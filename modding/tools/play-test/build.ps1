@@ -5,7 +5,7 @@ $root='C:\PhantomMenace\build-tools'
 $env:PATH="$root\tc\bin;$root\tc\python;C:\Windows\System32;C:\Windows;C:\Program Files\Git\cmd"
 $env:PSXRECOMP_TOOLCHAIN_DIR="$root\tc"
 Set-Location "$root\src"
-cmake -S . -B "$root\$Dir" -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ "-DCMAKE_PREFIX_PATH=$root/tc/deps" -DPSX_DEBUG_TOOLS=$Debug
+cmake -S . -B "$root\$Dir" -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ "-DCMAKE_PREFIX_PATH=$root/tc/deps" "-DPSX_DEBUG_TOOLS=$Debug"
 if($LASTEXITCODE){exit $LASTEXITCODE}
 if($env:CONFIG_ONLY){exit 0}
 cmake --build "$root\$Dir" --target psx-runtime -j 8
