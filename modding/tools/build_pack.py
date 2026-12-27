@@ -34,7 +34,7 @@ lo,hi=min(a['at'] for a in A),struct.unpack('<I',b[36:40])[0]; lold,lnew=b[lo:hi
 word=lambda x:struct.pack('<I',x).hex(' ')
 M=f'''format_version = 10
 id = "phantom.first-pack"
-version = "0.1.0"
+version = "0.2.0"
 name = "Phantom Menace First Pack"
 author = "Matthew"
 description = "Subtitles, level choice and rewritten dialogue for the first level."
@@ -123,7 +123,7 @@ id = "big-memory"
 name = "Levels in extra memory"
 description = "Loads each level into the added memory, so levels can grow."
 group = "Advanced"
-default_enabled = false
+default_enabled = true
 
 [[requirement]]
 feature = "big-memory"
@@ -154,7 +154,7 @@ def add(src,route,health=None):
     while len(G)%4: G.append(0)
     table.append(len(G)); G.extend(r); [G.extend(struct.pack('<4h',*w,0)) for w in route]
 add(89,route)                                                                      # new astromech in the opening room
-add(89,[(x,y,z) for x,y,z in reversed(route)])                                      # and a second one going the other way
+add(89,[(-1900,7150,-22004),(-1900,7000,-22004),(-1900,7400,-22004),(-1900,7150,-22004)])   # and a second one by the wall (TC-14 walks here; some spots are refused)
 while len(G)%4: G.append(0)
 struct.pack_into('<2I',G,83*4,len(table),len(G)); G.extend(struct.pack(f'<{len(table)}I',*table)); size=len(G); G.extend(bytes(-size%2048))
 assert len(G)<=29360128; open(out+'/assets/fedship-bigger.bin','wb').write(G)
@@ -167,7 +167,7 @@ id = "bigger-ship"
 name = "Bigger Trade Federation ship"
 description = "Loads a longer version of the first level with new characters added."
 group = "Gameplay"
-default_enabled = false
+default_enabled = true
 
 [[constraint]]
 kind = "requires_feature"

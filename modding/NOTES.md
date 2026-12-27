@@ -42,4 +42,8 @@ Port commit 6c9283a, test build. Intro movies, title screen, new game, first lev
 - Level loader 0x800129f8: loads the LVL to one base address (was 0x800bbd40), stores it at 0x8009a9fc, then relocates every pointer from it. Drawing buffers follow the level, up to a limit set at 0x80012bc8.
 - `big-memory` feature: three patches put the level at 0x80200000 and the limit at 0x807ff800. All 11 levels loaded and drew this way in the test build; the largest (RACE) ends at 0x803100bc.
 - Framework change (port/psxrecomp branch `big-memory`, copy in `patches/`): trusted mod memory raised from 1 MB to one 464 MB data block at 0x81000000, reserved by plugin `psx.data-ram`. CPU data only: disc and graphics DMA, and code, cannot use it. 512 MB is impossible as one block because console hardware owns the top of that range.
-- `bigger-ship` feature: a longer FEDSHIP.LVL in ZANZIBAR.000 (28 MB of zeros, sector 272687) with two added characters; the file table entry is patched to point there. NOT TESTED YET.
+- `bigger-ship` feature: a longer FEDSHIP.LVL in ZANZIBAR.000 (28 MB of zeros, sector 272687) with two added characters; the file table entry is patched to point there. Tested: both added characters (131, 132) are live and drawn; all other levels still load. Some start positions are refused without a message, so check with `play-test/act.py`.
+- 464 MB block tested at its first, middle and last bytes. Quick saves hold only the used part (2-4 MB files).
+- Quick load used to write the stock-format file table entry back over the converted one; fixed in the framework (`main_write_still_ours`) and tested by reloading the level after a quick load.
+- Playable copy: pack 0.2.0 with bigger memory and the longer first level on. The version before it is in `C:\PhantomMenace\build-tools\previous`.
+- Quick saves made before 28 Dec cannot load with the bigger memory on; memory card saves are unaffected.
