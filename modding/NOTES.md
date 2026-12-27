@@ -6,3 +6,9 @@ Order: unmodified game running on Windows; one tiny mod; decode level/script for
 - Text table decoded: see tools/dialogue.py header. All 11 levels parse. First byte of each entry is still unknown.
 - FILE.003 = 12 movies, MDEC 15 fps with 37.8 kHz stereo XA sound (tools/movies.py).
 - Not decoded yet: level geometry, scripts, in-engine scenes, FILE.001 and FILE.002 streams.
+
+## First Windows test (27 Dec 2026): works on the free BIOS
+Port commit 6c9283a, test build. Intro movies, title screen, new game, first level (Trade Federation ship), dialogue scene, walking and lightsaber all worked.
+- Hidden OpenGL run in the first level: 474 frames in about 10 s (PAL target is 50 a second).
+- `tools/play-test/`: build script and hidden test driver. Buttons use `press`; `set_input` holds a button for ever.
+- Not tested: sound, real controller or keyboard, saving and loading, later levels, long play.
