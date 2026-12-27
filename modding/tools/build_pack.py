@@ -78,23 +78,16 @@ type = "choice"
 default = "l0"
 '''
 for n,i in LEVELS: M+=f'\n[[option.choice]]\nvalue = "l{i}"\nlabel = "{n}"\n'
+# Title menu result (0x80030be0): keep the level number in a1 for a new game; a loaded game still overwrites it.
+CODE=[(0x80030bf8,0x24856b30,0x24050000),(0x80030c04,0xac836b30,0xac856b30),(0x80030c18,0xaca30004,0xac836b34)]
 for n,i in LEVELS[1:]:
-    # lui t0,0x800b -> addiu t0,zero,LEVEL ; sw zero,0x6b30(t0) -> sw t0,0x6b30(s5)   (s5 already holds 0x800b0000)
-    M+=f'''
+    for adr,old_,new_ in CODE: M+=f'''
 [[patch]]
 feature = "level-select"
 target = "main_exe"
-address = 0x80023784
-expected = "{word(0x3c08800b)}"
-replace = "{word(0x24080000|i)}"
-when = {{ level = "l{i}" }}
-
-[[patch]]
-feature = "level-select"
-target = "main_exe"
-address = 0x8002378c
-expected = "{word(0xad006b30)}"
-replace = "{word(0xaea86b30)}"
+address = {adr:#x}
+expected = "{word(old_)}"
+replace = "{word(new_+(i if adr==0x80030bf8 else 0))}"
 when = {{ level = "l{i}" }}
 '''
 open(out+'/manifest.toml','w').write(M)

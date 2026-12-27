@@ -27,3 +27,6 @@ Port commit 6c9283a, test build. Intro movies, title screen, new game, first lev
 - Level file: [6]/[7] character models (count, pointer table, 0x74-byte records), [8]/[9] scripts, last table = placed SOUNDS, not characters. The sounds table maps through 347 global ids.
 - First pack: `tools/build_pack.py extracted packs/first-pack OUT`; install under `mods/installed/phantom.first-pack/0.1.0`.
 - Seen working in the game: subtitles, new dialogue. Level choice and character swaps: not confirmed yet.
+- Level choice confirmed (New Game to Coruscant; Load Game still loads the saved level). The menu result is stored in 0x80030be0, so the patch goes there, not in the main loop.
+- Memory: the 8 MB feature (`psx.enhancement.8mb-ram`) runs with this game. 0x80200000-0x807fffff is separate, writable and unused by the original. Stock RAM is full: largest empty block seen is 12 KB. The game does not use the extra memory by itself; level buffers and limits must be moved or raised. 8 MB is the framework's ceiling for console memory; native C plugins can use ordinary PC memory.
+- Mods are on in the playable copy through `default_enabled`; level choice is off there.
