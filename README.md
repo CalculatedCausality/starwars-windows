@@ -18,4 +18,6 @@ Edit `port/`, never the copy on C:. Game files stay out of Git and are never pub
     python3 -I tools/extract.py IMAGE.bin ../port/disc/SLES_020.34 extracted
     python3 -I tools/dialogue.py extracted dialogue.tsv
     python3 -I tools/movies.py IMAGE.bin movies
+`characters.tsv` lists every placed character; `tools/characters.py extracted LEVEL` prints one level.
+`tools/build_pack.py extracted packs/first-pack OUT` builds the mod pack.
 `tools/disc.py IMAGE.bin OUTDIR` lists the disc and saves the main program.
