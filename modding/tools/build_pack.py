@@ -1,5 +1,6 @@
 """Build the first mod pack. usage: build_pack.py EXTRACTED PACKDIR OUTDIR   (disc itself is never changed)"""
 import sys,struct,hashlib,os,shutil
+sys.path.insert(0,os.path.dirname(os.path.abspath(__file__))); from characters import actors
 ext,pack,out=sys.argv[1:]; DISC='f5fcb2c83ccf2425c393bfc4f132b73f7e8c132aa2919b988d79170ef5d45d6c'
 LBA={'FEDSHIP.LVL':23+4389}
 LEVELS=[('Trade Federation Ship',0),('Naboo Swamp',1),('Otoh Gunga',2),('Theed Gardens',3),('Queen Amidala Rescue',4),('Mos Espa',5),('Mos Espa Arena',6),('Maul Encounter',7),('Coruscant',8),('Assault on Theed',9),('The Final Battle',10)]
@@ -20,6 +21,16 @@ def text(level,edits):
 edits={int(k):v.replace('\\r','\r') for k,v in (l.rstrip('\n').split('\t') for l in open(pack+'/fedship.tsv'))}
 off,old,new=text('FEDSHIP.LVL',edits); open(out+'/assets/fedship-text.bin','wb').write(new)
 b=open(ext+'/FEDSHIP.LVL','rb').read(); m=struct.unpack('<I',b[28:32])[0]
+# Level change: tougher guards, and the ship's astromech patrols the opening room
+B=bytearray(b); A=actors(b); tough=0
+for a in A:
+    if a['name'] in('baronsec','baroncom') and a['health']<=3: struct.pack_into('<h',B,a['at']+6,a['health']+3); tough+=1
+r2=A[89]; assert r2['name']=='r2blk' and r2['way']==6; q=r2['at']
+route=[(-1664,8450,-22004),(-1664,7600,-22004),(-1664,6800,-22004),(-1150,6800,-22004),(-1150,7600,-22004),(-1150,8450,-22004)]
+struct.pack_into('<I',B,q,r2['flags']|1)  # bit 0: present from the start
+struct.pack_into('<3h',B,q+0x44,*route[0])
+for k,w in enumerate(route): struct.pack_into('<3h',B,q+0x64+8*k,*w)
+lo,hi=min(a['at'] for a in A),struct.unpack('<I',b[36:40])[0]; lold,lnew=b[lo:hi],bytes(B[lo:hi]); open(out+'/assets/fedship-characters.bin','wb').write(lnew); print(tough,'guards toughened')
 word=lambda x:struct.pack('<I',x).hex(' ')
 M=f'''format_version = 10
 id = "phantom.first-pack"
@@ -62,6 +73,21 @@ offset = {LBA['FEDSHIP.LVL']*2048+off}
 file = "assets/fedship-text.bin"
 sha256 = "{sha(new)}"
 expected_sha256 = "{sha(old)}"
+
+[[feature]]
+id = "tougher-ship"
+name = "Tougher Trade Federation ship"
+description = "{tough} droid guards take more hits, and an astromech patrols the opening room."
+group = "Gameplay"
+default_enabled = true
+
+[[overlay]]
+feature = "tougher-ship"
+target = "disc_user"
+offset = {LBA['FEDSHIP.LVL']*2048+lo}
+file = "assets/fedship-characters.bin"
+sha256 = "{sha(lnew)}"
+expected_sha256 = "{sha(lold)}"
 
 [[feature]]
 id = "level-select"

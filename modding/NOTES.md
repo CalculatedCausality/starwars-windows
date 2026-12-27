@@ -30,3 +30,10 @@ Port commit 6c9283a, test build. Intro movies, title screen, new game, first lev
 - Level choice confirmed (New Game to Coruscant; Load Game still loads the saved level). The menu result is stored in 0x80030be0, so the patch goes there, not in the main loop.
 - Memory: the 8 MB feature (`psx.enhancement.8mb-ram`) runs with this game. 0x80200000-0x807fffff is separate, writable and unused by the original. Stock RAM is full: largest empty block seen is 12 KB. The game does not use the extra memory by itself; level buffers and limits must be moved or raised. 8 MB is the framework's ceiling for console memory; native C plugins can use ordinary PC memory.
 - Mods are on in the playable copy through `default_enabled`; level choice is off there.
+
+## Characters and scripts decoded (28 Dec 2026)
+- Level header u32 [83]/[84] = placed characters and objects (count, pointer table). Record layout in `tools/characters.py`; flag bit 0 = present from the start. All 11 levels parse: 2,249 records. No level has more than 255.
+- Live characters: array at 0x8008afec, 0x130 bytes each; +0x04 placement record, +0x0c id, +0x10 script, +0x80 position (`tools/actors.py`).
+- Scripts: interpreter at 0x800328cc, command table 0x800802d0. Instruction = u8, u8 command, u16 argument (index into the script's value pool, or the value itself when command bit 7 is set). 987 scripts, about 60 commands; meanings not worked out yet.
+- Moving, waking and strengthening existing characters works. Adding NEW ones needs a longer level file, so the level must move into the extra memory first.
+- Not checked: fights with the tougher guards.
