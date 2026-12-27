@@ -1,0 +1,7 @@
+port/
+tc/
+logs/
+modding/extracted/
+modding/movies/
+modding/dialogue.tsv
+__pycache__/
