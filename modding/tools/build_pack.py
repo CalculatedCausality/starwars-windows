@@ -116,4 +116,77 @@ expected = "{word(old_)}"
 replace = "{word(new_+(i if adr==0x80030bf8 else 0))}"
 when = {{ level = "l{i}" }}
 '''
+# Bigger memory: load the level at 0x80200000 instead of after the program, and end the free space at the top of the 8 MB.
+M+='''
+[[feature]]
+id = "big-memory"
+name = "Levels in extra memory"
+description = "Loads each level into the added memory, so levels can grow."
+group = "Advanced"
+default_enabled = false
+
+[[requirement]]
+feature = "big-memory"
+package = "psx.enhancement.8mb-ram"
+requires_feature = "8mb-ram"
+
+[[plugin]]
+feature = "big-memory"
+id = "psx.data-ram"
+'''
+# move a1,s2 -> lui a1,0x8020 ; sw s2,g_level -> sw a1,g_level ; lui a2,0x801f -> lui a2,0x807f
+for adr,old_,new_ in [(0x80012b3c,0x02402821,0x3c058020),(0x80012b50,0xae12a9fc,0xae05a9fc),(0x80012bc8,0x3c06801f,0x3c06807f)]: M+=f'''
+[[patch]]
+feature = "big-memory"
+target = "main_exe"
+address = {adr:#x}
+expected = "{word(old_)}"
+replace = "{word(new_)}"
+'''
+# Bigger level: a longer FEDSHIP.LVL goes in the disc's empty padding (ZANZIBAR.000) and the file table points at it.
+PAD=272687; FILE0=23; EXE=0x800715e4
+G=bytearray(B); struct.pack_into(f'<{len(new)}s',G,off,new); s0=A[89]          # start from the edited level
+orig=b[s0['at']:s0['at']+100+8*s0['way']]; G[s0['at']:s0['at']+len(orig)]=orig    # astromech 89 goes back to its own corridor
+n,t=struct.unpack('<2I',G[83*4:83*4+8]); table=list(struct.unpack(f'<{n}I',G[t:t+4*n]))
+def add(src,route,health=None):
+    r=bytearray(b[A[src]['at']:A[src]['at']+100]); struct.pack_into('<I',r,0,A[src]['flags']|1); struct.pack_into('<3h',r,0x44,*route[0]); struct.pack_into('<H',r,0x62,len(route))
+    if health: struct.pack_into('<h',r,6,health)
+    while len(G)%4: G.append(0)
+    table.append(len(G)); G.extend(r); [G.extend(struct.pack('<4h',*w,0)) for w in route]
+add(89,route)                                                                      # new astromech in the opening room
+add(89,[(x,y,z) for x,y,z in reversed(route)])                                      # and a second one going the other way
+while len(G)%4: G.append(0)
+struct.pack_into('<2I',G,83*4,len(table),len(G)); G.extend(struct.pack(f'<{len(table)}I',*table)); size=len(G); G.extend(bytes(-size%2048))
+assert len(G)<=29360128; open(out+'/assets/fedship-bigger.bin','wb').write(G)
+print('bigger level:',len(b),'->',size,'bytes,',n,'->',len(table),'characters')
+exe=open(ext+'/../../port/disc/SLES_020.34','rb').read(); i=next(k for k in range(107) if exe[EXE-0x80010000+0x800+24*k+8:][:12].rstrip(b'\0')==b'FEDSHIP.LVL'); adr=EXE+24*i; o=adr-0x80010000+0x800
+bcd=lambda v:(v//10<<4)|v%10; f=PAD-FILE0+150; msf=bytes([bcd(f//75//60),bcd(f//75%60),bcd(f%75),0])
+M+=f'''
+[[feature]]
+id = "bigger-ship"
+name = "Bigger Trade Federation ship"
+description = "Loads a longer version of the first level with new characters added."
+group = "Gameplay"
+default_enabled = false
+
+[[constraint]]
+kind = "requires_feature"
+feature = "bigger-ship"
+requires_feature = "big-memory"
+
+[[overlay]]
+feature = "bigger-ship"
+target = "disc_user"
+offset = {PAD*2048}
+file = "assets/fedship-bigger.bin"
+sha256 = "{sha(bytes(G))}"
+expected_sha256 = "{sha(bytes(len(G)))}"
+
+[[patch]]
+feature = "bigger-ship"
+target = "main_exe"
+address = {adr:#x}
+expected = "{exe[o:o+8].hex(' ')}"
+replace = "{(msf+struct.pack('<I',size)).hex(' ')}"
+'''
 open(out+'/manifest.toml','w').write(M)

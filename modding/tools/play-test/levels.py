@@ -17,4 +17,4 @@ for n in range(a,b+1):
     for k in range(5): cmd('press',buttons=0xBFFF,frames=5); time.sleep(1.2)
     shot(f'L{n:02}a'); cmd('press',buttons=0xFFEF,frames=60); time.sleep(3); f0=fr(); time.sleep(4); f1=fr(); shot(f'L{n:02}b')
     print(n,'loaded' if ok else 'NOT LOADED','%.0fs'%t1,'level/state',lvl(),'fps %.1f'%((f1-f0)/4),flush=True); 
-    cmd('savestate',op='save',slot=n%10) if n else None; time.sleep(1.5)
+    h=json.loads(cmd('read_ram',addr='0x80088a78',len=4))['hex']; print('   level ends at 0x'+''.join(reversed([h[i:i+2] for i in range(0,8,2)])))

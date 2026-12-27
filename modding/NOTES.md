@@ -37,3 +37,9 @@ Port commit 6c9283a, test build. Intro movies, title screen, new game, first lev
 - Scripts: interpreter at 0x800328cc, command table 0x800802d0. Instruction = u8, u8 command, u16 argument (index into the script's value pool, or the value itself when command bit 7 is set). 987 scripts, about 60 commands; meanings not worked out yet.
 - Moving, waking and strengthening existing characters works. Adding NEW ones needs a longer level file, so the level must move into the extra memory first.
 - Not checked: fights with the tougher guards.
+
+## Levels in the bigger memory (28 Dec 2026)
+- Level loader 0x800129f8: loads the LVL to one base address (was 0x800bbd40), stores it at 0x8009a9fc, then relocates every pointer from it. Drawing buffers follow the level, up to a limit set at 0x80012bc8.
+- `big-memory` feature: three patches put the level at 0x80200000 and the limit at 0x807ff800. All 11 levels loaded and drew this way in the test build; the largest (RACE) ends at 0x803100bc.
+- Framework change (port/psxrecomp branch `big-memory`, copy in `patches/`): trusted mod memory raised from 1 MB to one 464 MB data block at 0x81000000, reserved by plugin `psx.data-ram`. CPU data only: disc and graphics DMA, and code, cannot use it. 512 MB is impossible as one block because console hardware owns the top of that range.
+- `bigger-ship` feature: a longer FEDSHIP.LVL in ZANZIBAR.000 (28 MB of zeros, sector 272687) with two added characters; the file table entry is patched to point there. NOT TESTED YET.
