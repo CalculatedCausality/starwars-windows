@@ -10,7 +10,7 @@ Order: unmodified game running on Windows; one tiny mod; decode level/script for
 ## First Windows test (27 Dec 2026): works on the free BIOS
 Port commit 6c9283a, test build. Intro movies, title screen, new game, first level (Trade Federation ship), dialogue scene, walking and lightsaber all worked.
 - Hidden OpenGL run in the first level: 474 frames in about 10 s (PAL target is 50 a second).
-- `tools/play-test/`: build script and hidden test driver. Buttons use `press`; `set_input` holds a button for ever.
+- `tools/play-test/drive.py` drives the test build one step at a time (replaces play.py).
 - Not tested: sound, real controller or keyboard, saving and loading, later levels, long play.
 
 ## Playable copy in C:\PhantomMenace (27 Dec 2026)
@@ -18,3 +18,12 @@ Port commit 6c9283a, test build. Intro movies, title screen, new game, first lev
 - Movies ran at about 37 frames a second until the disc-loaded movie player was converted: `overlays.ps1` fills `cache/`. Now about 50, the PAL rate.
 - The framework's `overlay_toolchain/python` lacks its standard library; it was replaced from `tc/python`, and `psxrecomp-game.exe` needs libc++.dll and libunwind.dll beside it.
 - The test driver needs a build with `-Debug ON`; the playable copy has no debug server.
+
+## Tests and first mod pack (27 Dec 2026)
+- All 11 levels load and draw (levels.py). Memory card save then load after a full restart: passed. Sound output is present; nobody has listened to it.
+- Speed in the playable copy, levels 2, 5 and 8: steady 50 on the fast cores, 63-84% busy. Hidden runs land on the slow cores and read 27-46: set affinity before measuring.
+- Current level: u32 at 0x800b6b30; state at +4 (2 = playing, 3 = finished, moves to the next level). Level list at 0x800792d0.
+- Subtitles setting: byte at 0x80077b6c.
+- Level file: [6]/[7] character models (count, pointer table, 0x74-byte records), [8]/[9] scripts, last table = placed SOUNDS, not characters. The sounds table maps through 347 global ids.
+- First pack: `tools/build_pack.py extracted packs/first-pack OUT`; install under `mods/installed/phantom.first-pack/0.1.0`.
+- Seen working in the game: subtitles, new dialogue. Level choice and character swaps: not confirmed yet.
