@@ -1,10 +1,12 @@
 // Re-run the recovered game from a clean level, never serialise pointers.
+#include <stddef.h>
 typedef struct {s8 x,y;u8 actions,block;u16 buttons;u8 combo,pad;} InputFrame;
 typedef struct {
     unsigned version,level,original,battle,count,levelHash;
     SVec at;
     int health,actors,kills;
     float viewYaw,viewPitch;
+    CampaignCarry initial;
 } SaveHeader;
 static SaveHeader saved;
 static InputFrame *inputs;
@@ -46,8 +48,8 @@ static void recordInput(unsigned tick,int *actions,int *buttons,int *block,Playe
 }
 static int saveGame(unsigned count,int original,int battle){
     if(!recording || !savePath[0] || !count || count>2000000 || D_8007A7A8->dead)return 0;
-    SaveHeader h={0x504d0001,D_800B6AD4,original,battle,count,levelHash,
-        D_8007A7A8->at,D_800B2F10->health,actors.count,D_800B88A0[2],yaw,pitch};
+    SaveHeader h={0x504d0002,D_800B6AD4,original,battle,count,levelHash,
+        D_8007A7A8->at,D_800B2F10->health,actors.count,D_800B88A0[2],yaw,pitch,initialCarry};
     FILE *f=_wfopen(tempPath,L"wb");if(!f)return 0;
     unsigned check=fingerprint((u8*)inputs,count*sizeof *inputs)^fingerprint((u8*)&h,sizeof h);
     int ok=fwrite(&h,sizeof h,1,f)==1 && fwrite(inputs,sizeof *inputs,count,f)==count &&
@@ -58,15 +60,23 @@ static int saveGame(unsigned count,int original,int battle){
 static int readSave(int load){
     if(!savePath[0])return 0;
     FILE *f=_wfopen(savePath,L"rb");if(!f)return 0;
-    SaveHeader h;unsigned check;
-    int ok=fread(&h,sizeof h,1,f)==1 && h.version==0x504d0001 && h.level<campaignCount &&
+    // Version 1 always started with fresh status and flags. Hash only the
+    // original prefix for those saves; menu probes must never change carry.
+    SaveHeader h={0};unsigned check;
+    size_t headerBytes=offsetof(SaveHeader,initial);
+    int ok=fread(&h,headerBytes,1,f)==1 && (h.version==0x504d0001 || h.version==0x504d0002) && h.level<campaignCount &&
         h.battle<=1 && h.original<=1 && (!h.battle || (h.level==3 && !h.original)) &&
         h.count && h.count<=2000000 && isfinite(h.viewYaw) && isfinite(h.viewPitch);
+    if(ok && h.version==0x504d0002){
+        headerBytes=sizeof h;
+        ok=fread(&h.initial,sizeof h.initial,1,f)==1 && validCarry(&h.initial,h.level) &&
+            !(h.battle && h.initial.level);
+    }
     InputFrame *data=ok?malloc(h.count*sizeof *data):NULL;
     ok=data && fread(data,sizeof *data,h.count,f)==h.count && fread(&check,sizeof check,1,f)==1 &&
-        fgetc(f)==EOF && check==(fingerprint((u8*)data,h.count*sizeof *data)^fingerprint((u8*)&h,sizeof h));
+        fgetc(f)==EOF && check==(fingerprint((u8*)data,h.count*sizeof *data)^fingerprint((u8*)&h,headerBytes));
     fclose(f);
-    if(ok && load){saved=h;inputs=data;inputCapacity=h.count;restoring=1;}
+    if(ok && load){saved=h;initialCarry=h.initial;inputs=data;inputCapacity=h.count;restoring=1;}
     else free(data);
     return ok;
 }

@@ -256,6 +256,38 @@ static void fxShot(const Shot *s){
     case 14:case SHOT_THIN_LIGHTNING:case 24:fxLightning(s);break;
     }
 }
+// Front hemisphere, with picture 6 repeated around the rim as in 80021D10.
+static unsigned drawnHalos;
+static void fxHalo(NativeHalo *h){
+    Body *b=h->body;
+    Vec center={b->x,b->y,b->z+b->height*.5f};
+    int depth=fxDepth(center);
+    float fade=h->time/1024.f;
+    if(h->owner)fade+=h->owner->health/(float)h->health-1;
+    if(depth<16 || depth>=1024 || fade<=0 || h->size<=0)return;
+    float radius=h->size*5.333333f;
+    float r=(h->color&255)/48.f,g=((h->color>>8)&255)/48.f,bv=((h->color>>16)&255)/48.f;
+    glEnable(GL_TEXTURE_2D);
+    glBindTexture(GL_TEXTURE_2D,fxPictures[6]);
+    for(int j=0;j<8;j++){
+        glBegin(GL_TRIANGLE_STRIP);
+        for(int i=0;i<=64;i++){
+            float angle=i*.09817477f;
+            Vec dir=fxOffset((Vec){0},fxRight,cosf(angle));
+            dir=fxOffset(dir,fxUp,sinf(angle));
+            for(int k=j;k<=j+1;k++){
+                float t=k*.19634954f,z=cosf(t);
+                Vec v=fxOffset(fxOffset(center,dir,radius*sinf(t)),fxForward,-radius*z);
+                glColor4f(r,g,bv,fminf(1,fade)*(.14f+.86f*powf(1-z,3)));
+                glTexCoord2f(i*.25f,k*.125f);
+                glVertex3f(v.x,v.y,v.z);
+            }
+        }
+        glEnd();
+    }
+    glDisable(GL_TEXTURE_2D);
+    drawnHalos++;
+}
 static void drawEffects(void){
     if(!fxPictures[0])fxLoadArt();
     float c=cosf(yaw),sn=sinf(yaw),v=sinf(pitch),h=cosf(pitch);
@@ -277,4 +309,8 @@ static void drawEffects(void){
         }
     }
     for(Shot *s=D_800B6DDC;s;s=s->next)if(!(s->flags&SHOT_GONE))fxShot(s);
+    for(int i=0;i<haloCapacity;i++){
+        Body *b=halos[i].body;
+        if(b && b->halo==i && b->skeleton && (b->flags&BODY_THERE))fxHalo(halos+i);
+    }
 }

@@ -4,6 +4,7 @@ typedef struct {Vec a,u,v,n;Contact contact;} Surface;
 typedef struct {unsigned *items,count,fixed,cap;} Bucket;
 static Bucket grid[128][128],*bucket;
 static unsigned cursor;
+static int searchX,searchY,firstX,lastX,lastY;
 static Surface *surfaces;
 static SVec corner;
 static int deltaZ,lastCrate=-1;
@@ -39,7 +40,14 @@ static void buildSurfaces(int fixed){
                 bkt->cap=bkt->cap?2*bkt->cap:16;
                 bkt->items=realloc(bkt->items,bkt->cap*sizeof(unsigned));CHECK(bkt->items);
             }
-            bkt->items[bkt->count++]=j/3;
+            // Ground queries keep the first face on ties. Put pressure
+            // plates ahead of coplanar art, preserving all other surfaces.
+            unsigned slot=bkt->count++;
+            if(fixed && (s->contact.kind->flags&FACE_BUTTON) && slot){
+                memmove(bkt->items+1,bkt->items,slot*sizeof *bkt->items);
+                slot=0;
+            }
+            bkt->items[slot]=j/3;
         }
     }
     if(fixed){
@@ -52,10 +60,27 @@ static void freeSurfaces(void){
     free(surfaces);
 }
 void func_8005FE28(SVec *a,int r,int how,SVec *to,int margin){
-    bucket=&grid[cell(a->y)][cell(a->x)];cursor=0;
+    firstX=lastX=cell(a->x);
+    searchY=lastY=cell(a->y);
+    // A reach can cross a grid boundary even when the player cannot.
+    if(how==2 && to){
+        firstX=cell(min(a->x,to->x)-margin);
+        lastX=cell(max(a->x,to->x)+margin);
+        searchY=cell(min(a->y,to->y)-margin);
+        lastY=cell(max(a->y,to->y)+margin);
+    }
+    searchX=firstX;
+    bucket=&grid[searchY][searchX];cursor=0;
 }
 void *func_8005F880(int mask,int b,int c){
-    while(cursor<bucket->count){
+    for(;;){
+        if(cursor>=bucket->count){
+            if(searchX<lastX)searchX++;
+            else if(searchY<lastY){searchY++;searchX=firstX;}
+            else return NULL;
+            bucket=&grid[searchY][searchX];cursor=0;
+            continue;
+        }
         Surface *s=surfaces+bucket->items[cursor++];
         if(s->contact.crate>=0 && !crateVisible(s->contact.crate))continue;
         if(mask==FACE_HOLD){
@@ -63,11 +88,18 @@ void *func_8005F880(int mask,int b,int c){
             ledge.face=(u32)s->contact.kind;
             ledge.thing=s->contact.thing;
             ledge.corners[0]=narrow(s->a);
-            ledge.corners[1]=narrow(addScaled(s->a,s->u,1));
-            ledge.corners[2]=ledge.corners[3]=narrow(addScaled(s->a,s->v,1));
+            // crosses() walks each edge backwards. Present horizontal
+            // ledges clockwise so the grab direction points onto the ledge.
+            int reverse=s->n.z>0 && !(s->contact.kind->flags&8);
+            ledge.corners[1]=narrow(addScaled(s->a,reverse?s->v:s->u,1));
+            ledge.corners[2]=ledge.corners[3]=narrow(addScaled(s->a,reverse?s->u:s->v,1));
             return &ledge;
         }
-        if(!(s->contact.kind->flags&mask) && fabsf(s->n.z)>.65f)return s;
+        // The fall handler needs the height and normal of steep slopes
+        // even when the player cannot stand on them (actor6.c, 80049DA8).
+        unsigned flags=s->contact.kind->flags;
+        if(!(flags&mask) && (fabsf(s->n.z)>.65f ||
+           (mask==9 && (flags&FACE_FALL) && s->n.z!=0)))return s;
     }
     return NULL;
 }
@@ -101,8 +133,11 @@ int func_8005765C(SVec *at,int unused){
     int low=0;
     func_8005FE28(at,0,0,NULL,0);
     Surface *s;
-    while((s=func_8005F880(0x800,0,0)))
+    // Decorative dome triangles and hanging vines must not stop a jump.
+    while((s=func_8005F880(FACE_TWO_SIDES|0x80000000u,0,0))){
+        if((s->contact.kind->flags & (FACE_HOLD|8))==(FACE_HOLD|8))continue;
         if(func_8005A09C(at,s) && deltaZ>128 && deltaZ<=716 && (!low || deltaZ<low))low=deltaZ;
+    }
     return low;
 }
 void func_800573D8(SVec *unused,SVec *normal){*normal=nativeNormal;}
@@ -122,6 +157,9 @@ int func_80057418(SVec *from,SVec *to,int up,int radius,int mask,int how,int all
             if(mask && !(flags&mask))continue;
             Vec start=sub(a,s->a);
             float d=dot(start,s->n),v=dot(dir,s->n);
+            // A closing panel can leave a body partly behind its front
+            // face. Let it step back out unless both sides are solid.
+            if(radius && mask==3 && d<0 && d>-radius && v>0 && !(flags&FACE_TWO_SIDES))continue;
             if(d*v>=0 && dot(dir,dir)>0)continue;
             if(fabsf(d)>radius+fabsf(v))continue;
             float t=fabsf(d)<=radius?0:(fabsf(d)-radius)/fabsf(v);
@@ -129,7 +167,20 @@ int func_80057418(SVec *from,SVec *to,int up,int radius,int mask,int how,int all
             Vec at=addScaled(start,dir,t);
             float area=dot(cross(s->u,s->v),s->n);
             float u=dot(cross(at,s->v),s->n),w=dot(cross(s->u,at),s->n);
-            if(u<0 || w<0 || u+w>area)continue;
+            if(u<0 || w<0 || u+w>area){
+                // A use probe can reach the edge of a raised switch even
+                // when its centre line passes below the panel.
+                if(mask!=0x100 || !radius)continue;
+                Vec edges[]={s->a,addScaled(s->a,s->u,1),addScaled(s->a,s->v,1),s->a};
+                int edge;
+                for(edge=0;edge<3;edge++){
+                    Vec e=sub(edges[edge+1],edges[edge]),q=sub(b,edges[edge]);
+                    float f=dot(q,e)/fmaxf(1,dot(e,e));
+                    Vec gap=addScaled(q,e,-fminf(1,fmaxf(0,f)));
+                    if(dot(gap,gap)<=radius*radius)break;
+                }
+                if(edge==3)continue;
+            }
             best=t;hit=s;
             nativeNormal=narrow(addScaled((Vec){0},s->n,d<0?-4096:4096));
         }

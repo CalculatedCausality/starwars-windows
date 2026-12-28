@@ -6,7 +6,7 @@ typedef struct {
     unsigned count;
 } FxMesh;
 static FxMesh fxStake,fxMissile;
-static GLuint fxPictures[6];
+static GLuint fxPictures[7];
 static int fxCurve[9];
 
 static void fxReadMesh(FILE *f,long address,FxMesh *mesh){
@@ -35,28 +35,31 @@ static void fxLoadArt(void){
     unsigned size;
     u8 *page=readFile(useBuilt?"TPAGE1":"modding/extracted/TPAGE1","BTP",&size);
     CHECK(size==32768);
-    glGenTextures(6,fxPictures);
+    glGenTextures(7,fxPictures);
     int index=0;
-    for(int id=13;id<=15;id++){
+    const int ids[]={13,14,15,6};
+    for(int j=0;j<4;j++){
+        int id=ids[j],side=id==6?16:32;
         u16 pic[10];
         table(f,0x79018-0xf800+24*id,pic,sizeof pic);
         int rows=id==13?4:1;
-        CHECK(pic[8]==rows && pic[9]==1 && !pic[6] && !pic[7]);
-        CHECK(pic[2]==32 && pic[3]==32*rows && pic[0]+32<=256 && pic[1]+pic[3]<=256);
+        CHECK(pic[8]==rows && pic[9]==1 && !pic[6] && pic[7]==(id==6?2:0));
+        CHECK(pic[2]==side && pic[3]==side*rows && pic[0]+side<=256 && pic[1]+pic[3]<=256);
         CHECK(pic[4]<=192 && !(pic[4]&63) && pic[5]<256);
         const u16 *palette=(const u16*)(page+128*pic[5]+pic[4]/2);
         for(int row=0;row<rows;row++){
-            u8 pixels[32][32][4];
-            for(int y=0;y<32;y++)for(int x=0;x<32;x++){
-                int u=pic[0]+x,v=pic[1]+row*32+y;
+            u8 pixels[32*32][4];
+            for(int y=0;y<side;y++)for(int x=0;x<side;x++){
+                int u=pic[0]+x,v=pic[1]+row*side+y;
                 u16 color=palette[(page[128*v+u/2]>>(4*(u&1)))&15];
-                for(int k=0;k<3;k++)pixels[y][x][k]=((color>>(5*k))&31)*255/31;
-                pixels[y][x][3]=!color?0:(color&0x8000)?128:255;
+                u8 *pixel=pixels[y*side+x];
+                for(int k=0;k<3;k++)pixel[k]=((color>>(5*k))&31)*255/31;
+                pixel[3]=!color?0:id==6?255:(color&0x8000)?128:255;
             }
             glBindTexture(GL_TEXTURE_2D,fxPictures[index++]);
             glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_NEAREST);
             glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_NEAREST);
-            glTexImage2D(GL_TEXTURE_2D,0,GL_RGBA,32,32,0,GL_RGBA,GL_UNSIGNED_BYTE,pixels);
+            glTexImage2D(GL_TEXTURE_2D,0,GL_RGBA,side,side,0,GL_RGBA,GL_UNSIGNED_BYTE,pixels);
         }
     }
     free(page);

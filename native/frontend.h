@@ -60,7 +60,11 @@ static void menuChoose(HWND hwnd){
         menuNotice=saveSuccess?"Game saved":D_8007A7A8->dead?"Cannot save after death":"Could not save";
         hasSave=readSave(0);menuDirty=1;
     }else if(!titleScreen && menuRow==3){
-        if(campaignMap)menuLaunch(hwnd,campaignLevels[D_800B6AD4],menuOriginal,menuBattle?" --battle":"");
+        if(campaignMap){
+            if(restartGame(menuOriginal,menuBattle))
+                MessageBoxA(hwnd,"Windows could not restart the level.","Restart",MB_ICONERROR);
+            else PostQuitMessage(0);
+        }
     }else menuShow(LEVELS);
 }
 static RECT menuBounds(HWND hwnd){

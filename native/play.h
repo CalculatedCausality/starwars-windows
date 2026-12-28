@@ -45,6 +45,7 @@ static void startGame(HDC dc,int encounter,int battle,int exitProof,int garden){
     }
     func_8004C4BC(1);
     D_800B7790=&controls;
+    beginCarry();
     func_80042FA0(l->who,&start,angle);
     func_8004764C();
     yaw=-angle/651.89865f;pitch=scenario==DOOR?-.15f:battle?-.29f:-.44f;follow();
@@ -55,6 +56,7 @@ static void startGame(HDC dc,int encounter,int battle,int exitProof,int garden){
     SelectObject(dc,old);DeleteObject(face);
     printf("Start %s at %d %d %d angle %d encounter %d\n",D_8007A7A8->kind->name,start.x,start.y,start.z,angle,encounter);
 }
+#include "route.h"
 static void runTick(int keys,int walk,int fight){
     Player *p=D_8007A7A8;
     int actions=0,block=0;
@@ -63,6 +65,8 @@ static void runTick(int keys,int walk,int fight){
         stickX=4096*(down('A')-down('D'));stickY=4096*(down('W')-down('S'));
         if(down(VK_CONTROL))actions|=ACTION_ATTACK;
         if(down('Q'))actions|=ACTION_FORCE;
+        if(down('X'))actions|=ACTION_NEXT_WEAPON;
+        if(down('Z'))actions|=ACTION_LAST_WEAPON;
         if(down(VK_SPACE))actions|=ACTION_JUMP;
         if(down('E'))actions|=ACTION_USE;
         if(down(VK_SHIFT))actions|=ACTION_RUN;
@@ -103,6 +107,7 @@ static void runTick(int keys,int walk,int fight){
     if(scenario==CRATE && ticks>=2 && ticks<16){stickY=4096;actions|=ACTION_USE;}
     int buttons=keys?(down(VK_UP)*BUTTON_UP | down(VK_DOWN)*BUTTON_DOWN |
         (down('E')||down(VK_RETURN))*BUTTON_CROSS):0;
+    if(route)routeInput(p,&actions,&buttons,&block);
     recordInput(ticks,&actions,&buttons,&block,p);
     D_80086374=D_80086814&~actions;D_80086814=actions;
     D_800B7780=D_800B6B94=136+((ticks%15)*8%15>=7);
@@ -154,6 +159,8 @@ static void runTick(int keys,int walk,int fight){
     func_8002AE50();
     func_80024734();
     statusTick(D_800B7780);
+    tickHalos();
+    cameraTick();
     if(p->blocked && p->action==func_8004703C)parries++;
     D_800B84F8=D_800B84F4.on;
     if(++ticks==1 || ticks==31 || (fight && (ticks%60==0 || ticks==150))){

@@ -331,6 +331,7 @@ static void move(float dt){
     eye.y+=a*cosf(yaw)-r*sinf(yaw);
     eye.z+=d*(down('E')-down('Q'));
 }
+#include "cameras.h"
 #include "checks.h"
 #include "progression.h"
 #include "save.h"
@@ -344,31 +345,40 @@ int main(int argc,char **argv){
     CHECK(len && len<MAX_PATH);
     *wcsrchr(root,L'\\')=0;
     CHECK(SetCurrentDirectoryW(root) && SetCurrentDirectoryW(L"..\\.."));
-    int title=argc==1,load=0;
+    int title=argc==1,load=0,testCarry=0;
     if(title){
         DWORD ids[2];
         if(GetConsoleProcessList(ids,2)==1)ShowWindow(GetConsoleWindow(),SW_HIDE);
     }
     const char *name=NULL;
-    int original=0,battle=0,walkProof=0,fight=0,captureProof=0,exitProof=0;
+    int original=0,battle=0,walkProof=0,fight=0,captureProof=0,exitProof=0,shieldTest=0;
     for(int i=1;i<argc;i++){
         int test=1;
         while(test<=FINISH && strcmp(argv[i],starts[test].option))test++;
         if(test<=FINISH){CHECK(!scenario);scenario=test;continue;}
         if(!strcmp(argv[i],"--load"))load=1;
+        else if(!strncmp(argv[i],"--carry=",8))CHECK(decodeCarry(argv[i]+8));
+        else if(!strcmp(argv[i],"--test-carry"))testCarry=1;
         else if(!strcmp(argv[i],"--test-menu"))saveTest=title=1;
         else if(!strcmp(argv[i],"--test-load")){saveTest=2;load=1;}
         else if(!strcmp(argv[i],"--original"))original=1;
         else if(!strcmp(argv[i],"--battle"))battle=1;
         else if(!strcmp(argv[i],"--capture"))captureProof=1;
+        else if(!strcmp(argv[i],"--test-shields"))shieldTest=captureProof=1;
         else if(!strcmp(argv[i],"--test-exit"))exitProof=1;
         else if(!strcmp(argv[i],"--test-return"))exitProof=2;
         else if(!strcmp(argv[i],"--fight"))fight=1;
         else if(!strcmp(argv[i],"--walk"))walkProof=1;
+        else if(!strcmp(argv[i],"--route") && i+1<argc){
+            CHECK(!route);
+            route=fopen(argv[++i],"r");CHECK(route);
+        }
         else if(!name && argv[i][0]!='-')name=argv[i];
         else {fprintf(stderr,"Unexpected argument: %s\n",argv[i]);return 2;}
     }
     CHECK(!(saveTest || load) || !(walkProof || fight || captureProof || exitProof || scenario));
+    CHECK(!initialCarry.level || !(load || saveTest || battle || scenario || route));
+    CHECK(!testCarry || (captureProof && initialCarry.level));
     saveLocation();
     if(load){
         if(!readSave(1)){
@@ -392,6 +402,10 @@ int main(int argc,char **argv){
         name=path;
     }
     int proof=fight || walkProof || captureProof || exitProof || scenario;
+    if(route){
+        CHECK(!proof && !battle && !load && !title && !saveTest);
+        proof=1;
+    }
     CHECK(battle+!!exitProof+fight+walkProof+!!scenario<=1);
     CHECK(!scenario || !_stricmp(base,starts[scenario].level));
     CHECK(!garden || exitProof!=2);
@@ -399,6 +413,7 @@ int main(int argc,char **argv){
     CHECK(!exitProof || (useBuilt && (garden || !_stricmp(base,"FEDSHIP"))));
     CHECK(!fight || garden || !_stricmp(base,"FEDSHIP"));
     relocate(name);
+    cameraReset();
     if(load && levelHash!=saved.levelHash){
         if(!saveTest)MessageBoxA(NULL,"This level has changed since you saved.","Load game",MB_ICONERROR);
         return 1;
@@ -432,7 +447,15 @@ int main(int argc,char **argv){
     initAudio(base,(!proof && !saveTest) || scenario==AUDIO);
     recording=campaignMap && !proof && (name==path || base==name);
     srand(1);
-    startGame(dc,fight?(garden?10:15):-1,battle,exitProof,garden);
+    if(shieldTest)CHECK(useBuilt && (battle || !_stricmp(base,"FEDSHIP")) && !scenario && !fight && !exitProof);
+    startGame(dc,shieldTest&&!battle?131:fight?(garden?10:15):-1,battle,exitProof,garden);
+    if(shieldTest && !battle){
+        extern void func_80043B70(int,Body*);
+        static Body item;
+        func_80043B70(10,&item);
+        CHECK((item.flags&8) && D_8007A7A8->shield==0x64000 && haloAt(D_8007A7A8->body->halo));
+    }
+    finishCarry(testCarry);
     prepareCheck();
     glEnable(GL_DEPTH_TEST);glEnable(GL_TEXTURE_2D);
     glEnable(GL_ALPHA_TEST);glAlphaFunc(GL_GREATER,.45f);
@@ -441,6 +464,16 @@ int main(int argc,char **argv){
     ShowWindow(hwnd,SW_SHOW);
     menuInit(title,original,battle,!proof);
     if(battle)func_80013408(110);
+    if(route){
+        CHECK(campaignMap);
+        while(D_800B6AD8!=3){
+            advanceMoving();runTick(0,0,0);audioTick();
+            CHECK(!D_800B7818 && !D_8007A7A8->dead);
+        }
+        printf("Route won %s at tick %u health %d\n",base,ticks,D_800B2F10->health);
+        fclose(route);
+        goto done;
+    }
     if(load){
         for(unsigned i=0;i<saved.count;i++){
             if(!(i%120)){
@@ -524,6 +557,10 @@ int main(int argc,char **argv){
         RECT r;GetClientRect(hwnd,&r);
         int w=r.right,h=r.bottom;
         if(w && h){
+            CameraView view=cameraBegin();
+            if(shieldTest && battle){
+                eye=(Vec){-2260,-10560,-24170};yaw=1.93f;pitch=-.22f;
+            }
             glViewport(0,0,w,h);
             glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);
             glMatrixMode(GL_PROJECTION);glLoadIdentity();
@@ -540,7 +577,23 @@ int main(int argc,char **argv){
             glDrawArrays(GL_TRIANGLES,first,movingVertices-first);
             drawModels();
             overlay(w,h);
-            if(proof && frames==(battle?99:fight?41:30)) capture(w,h);
+            cameraEnd(view);
+            if(proof && frames==(battle?99:shieldTest?119:fight?41:30)) capture(w,h);
+            if(shieldTest){
+                CHECK(glGetError()==GL_NO_ERROR && SwapBuffers(dc));
+                if(frames++==119){
+                    int count=0;
+                    for(int i=0;i<haloCapacity;i++)if(halos[i].body){
+                        Body *body=halos[i].body;
+                        CHECK(body->halo==i);
+                        printf("Halo %d %s at %d %d %d\n",i,body->kind->name,body->x,body->y,body->z);
+                        if(!_strnicmp(body->kind->name,"destroyr",8) && (battle?body->x==-1584:halos[i].owner && halos[i].owner==target->actor))count++;
+                    }
+                    CHECK(count==(battle?2:1) && drawnHalos && !D_800B7818);
+                    break;
+                }
+                continue;
+            }
             CHECK(glGetError()==GL_NO_ERROR && SwapBuffers(dc));
             if(++frames==(battle?180:fight?(garden?330:150):scenario==DOOR?540:scenario==AUDIO||scenario==MOUSE||scenario==GUARD?120:scenario==LIFT||scenario==PLATFORM?170:31) && proof){
                 if(scenario)checkWorld();
@@ -566,5 +619,6 @@ done:
     freeStatusArt();
     wglMakeCurrent(NULL,NULL);wglDeleteContext(rc);ReleaseDC(hwnd,dc);DestroyWindow(hwnd);
     free(waves);freeCrates();free(active);freeModels();free(mesh);free(contacts);freeSurfaces();free(file);
+    free(halos);
     return 0;
 }

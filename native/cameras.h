@@ -1,0 +1,165 @@
+// object2.c: keep the scripted viewer separate from the player's manual
+// orbit and the gameplay listener/trigger position. Replay advances this
+// state once per simulation tick, including ticks with no rendered frame.
+static struct {
+    LevelCamera slots[16];
+    Viewer view;
+    SVec target;
+    int facing,previousFacing,ground,actorTarget;
+    int fixed,number,relative,up,moving,active,fast;
+} shotCamera;
+
+// After relocation, before player/actor initialisation can set a camera.
+static void cameraReset(void){
+    Level *l=D_8009A9A0;
+    memset(&shotCamera,0,sizeof shotCamera);
+    memcpy(shotCamera.slots,l->cameras,sizeof shotCamera.slots);
+    shotCamera.fixed=shotCamera.number=-1;
+    shotCamera.target=l->cameraAt;
+    Viewer *v=&shotCamera.view;
+    v->at[0]=l->cameraAt.x;v->at[1]=l->cameraAt.y;v->at[2]=l->cameraAt.z;
+    v->unk1C[0]=l->cameraTurn.x;v->unk1C[1]=l->cameraTurn.y;
+    v->offset.x=l->cameraFrom.x-l->cameraAt.x;
+    v->offset.y=l->cameraFrom.y-l->cameraAt.y;
+    v->offset.z=l->cameraFrom.z-l->cameraAt.z;
+}
+
+void func_80029980(int n,int flags,SVec *offset,SVec *turn){
+    if((unsigned)n>=16 || !offset || !turn)return;
+    LevelCamera *c=&shotCamera.slots[n];
+    c->flags=flags;c->up=turn->x;c->around=turn->y;
+    c->x=offset->x;c->y=offset->y;c->z=offset->z;
+}
+void func_8002995C(int n){if((unsigned)n<16)shotCamera.fixed=n;}
+void func_80029974(void){shotCamera.fixed=-1;}
+
+// Native FaceHit.face is a full pointer to the flags. Snapshot the slot
+// while the actor and its contact are live, never retain either pointer.
+static int cameraGround(u32 face){
+    return face?(word((const u8*)(uintptr_t)face)>>14)&15:0;
+}
+void func_80028E78(FaceHit *under,SVec *at,int around,int turns){
+    (void)turns; // 28EE0 recomputes the change from consecutive frames.
+    if(!at)return;
+    shotCamera.ground=cameraGround(under?under->face:0);
+    shotCamera.target=*at;
+    shotCamera.facing=around&4095;
+    shotCamera.actorTarget=at!=&D_8007A7A8->at;
+}
+
+static int cameraNear(int k,int from,int to){
+    return abs(from-to)<=2?to:to+(((from-to)*k)>>12);
+}
+static int cameraSin(int a){
+    int i=(a&4095)>>2,s=D_800828E4[i].sin;
+    return s+(((D_800828E4[(i+1)&1023].sin-s)*(a&3))>>2);
+}
+// 28C74, 59E98 and 58E88: rotate horizontal offset, then add
+// vertical offset in world space. No writes to the shared GTE.
+static void cameraPlace(Viewer *v){
+    int x=v->offset.x,y=v->offset.y;
+    if(v->mode<2){
+        int sn=cameraSin(v->unk1C[1]),cs=cameraSin(v->unk1C[1]+1024);
+        int cp=cameraSin(v->unk1C[0]+1024);
+        x=(cs*v->offset.x+((-sn*cp)>>12)*v->offset.y)>>12;
+        y=(sn*v->offset.x+((cs*cp)>>12)*v->offset.y)>>12;
+        x=max(-32768,min(32767,x));y=max(-32768,min(32767,y));
+    }
+    v->x=v->at[0]+x;v->y=v->at[1]+y;v->z=v->at[2]+v->offset.z;
+}
+
+// 28EE0. Keep slot zero warm even while the normal follow view is shown.
+static void cameraTick(void){
+    Viewer *v=&shotCamera.view;
+    int n=shotCamera.fixed;
+    if(n<0)n=D_8007A7A8->state==STATE_HANG?cameraGround(D_80057734):shotCamera.ground;
+    LevelCamera *c=&shotCamera.slots[n];
+    int last=shotCamera.number,first=last<0;
+    int previous=first?0:shotCamera.slots[last].flags;
+    int jump=first || ((previous|c->flags)&CAMERA_JUMPS);
+    int rotation=shotCamera.fast?0x666:0xf5c;
+    int position=shotCamera.fast?0x666:0xd55;
+    shotCamera.fast=c->flags&CAMERA_FAST;
+    shotCamera.active=shotCamera.fixed>=0 || n!=0 || shotCamera.actorTarget;
+    if(last!=n)shotCamera.moving=1;
+    shotCamera.number=n;
+    v->at[0]=(v->at[0]+shotCamera.target.x)>>1;
+    v->at[1]=(v->at[1]+shotCamera.target.y)>>1;
+    v->at[2]=(v->at[2]+shotCamera.target.z)>>1;
+    if(!first)v->unk1C[0]=max(0xc00,cameraNear(rotation,v->unk1C[0],shotCamera.up));
+    int facing=shotCamera.facing,delta=facing-shotCamera.previousFacing;
+    shotCamera.previousFacing=facing;
+    if(delta>2048)delta-=4096;
+    if(delta< -2048)delta+=4096;
+    if(first || abs(delta)<204)delta=0;
+
+    SVec dest={c->x,c->y,c->z,0};
+    int bearing=c->around;
+    shotCamera.up=c->up;
+    if(c->flags&(CAMERA_STANDS|CAMERA_STANDS_TURNED|CAMERA_FOLLOWS)){
+        if(!v->mode)shotCamera.relative+=facing;
+        facing=delta=0;
+        v->mode=1;
+        if(c->flags&CAMERA_STANDS){
+            s16 dx=v->at[0]-dest.x,dy=v->at[1]-dest.y,dz=v->at[2]-dest.z;
+            int x=abs(dx),y=abs(dy),distance=max(x,y)+((min(x,y)*13)>>5);
+            bearing=ratan2(-dx,dy)&4095;
+            shotCamera.up=ratan2(dz,distance)&4095;
+            dest.x=0;dest.y=-distance;dest.z=-dz;
+        }else if(c->flags&CAMERA_STANDS_TURNED){
+            v->mode=2;
+            dest.x-=v->at[0];dest.y-=v->at[1];dest.z-=v->at[2];
+        }
+    }else if(v->mode){
+        shotCamera.relative-=facing;
+        delta=0;v->mode=0;
+    }
+    int from=shotCamera.relative&4095,to=bearing;
+    if(abs(from-to)>2048){
+        if(from<1024 || to>3072)from+=4096;
+        else if(from>3072 || to<1024)to+=4096;
+    }
+    shotCamera.relative=cameraNear(rotation,from,to)&4095;
+    s16 dx=dest.x-v->offset.x,dy=dest.y-v->offset.y,dz=dest.z-v->offset.z;
+    unsigned distance2=(unsigned)(dx*dx)+(unsigned)(dy*dy)+(unsigned)(dz*dz);
+    if(distance2>=257*257)shotCamera.moving=1;
+    if(jump){
+        shotCamera.moving=0;
+        shotCamera.relative=bearing;
+        v->unk1C[0]=shotCamera.up;
+        v->offset=dest;
+    }else if(!shotCamera.moving && distance2<51*51){
+        v->offset=dest;
+    }else{
+        v->offset.x=cameraNear(position,v->offset.x,dest.x);
+        v->offset.y=cameraNear(position,v->offset.y,dest.y);
+        v->offset.z=cameraNear(position,v->offset.z,dest.z);
+        if(distance2<4)shotCamera.moving=0;
+    }
+    int angle=(facing+shotCamera.relative)&4095;
+    if(delta){
+        int old=v->unk1C[1];
+        if(delta>0 && old>3072 && angle<1024)old-=4096;
+        if(delta<0 && old<1024 && angle>3072)old+=4096;
+        angle=cameraNear(2048,old,angle);
+    }
+    v->unk1C[1]=angle&4095;
+    cameraPlace(v);
+}
+
+// Scope to rendering (including billboards and effects); saveGame and
+// keyboard orbit always see the original manual view.
+typedef struct {Vec eye;float yaw,pitch;} CameraView;
+static CameraView cameraBegin(void){
+    CameraView savedView={eye,yaw,pitch};
+    if(following && shotCamera.active){
+        Viewer *v=&shotCamera.view;
+        eye=(Vec){v->x,v->y,v->z};
+        yaw=-v->unk1C[1]/651.89865f;
+        pitch=(((v->unk1C[0]+2048)&4095)-2048)/651.89865f;
+    }
+    return savedView;
+}
+static void cameraEnd(CameraView view){
+    eye=view.eye;yaw=view.yaw;pitch=view.pitch;
+}

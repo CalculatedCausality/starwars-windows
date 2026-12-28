@@ -115,7 +115,13 @@ def battle(level, gate, pack=Path(__file__).resolve().parents[1] / 'packs' / 'fi
         (118, 'destroyr', -1584, (-640, 640), 75, 2, 1, 2304),
     ):
         assert level.actors[src]['name'] == model
-        script = level.add_script(source, dict(shot=shot, anim=anim, reach=reach))
+        gun = source
+        if model == 'destroyr':
+            # Already deployed, unlike the rolling ship patrols. Use the
+            # original GARDEN destroyer's SPECIAL 2 colour and drop it on death.
+            gun = gun.replace('state wa\n', 'state wa\nSPECIAL 2 0 0 else armed\n:armed\n')
+            gun = gun.replace('state di\n', 'state di\nSPECIAL 3 0 0 else down\n:down\n')
+        script = level.add_script(gun, dict(shot=shot, anim=anim, reach=reach))
         for dy in offsets:
             i = level.add(src, [(x, centre + dy, z)], script=script, facing=1024, health=hp)
             at = level.record(i)

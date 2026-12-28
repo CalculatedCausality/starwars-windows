@@ -1,0 +1,75 @@
+// Input-only campaign tests. Each line is x y arrival-radius tick-budget keys.
+// A zero radius holds the specified inputs for the full duration.
+static FILE *route;
+static unsigned routeLine,routeUntil;
+static void routeInput(Player *p,int *actions,int *buttons,int *block){
+    static int x,y,r;
+    static char keys[32];
+    for(;;){
+        int dx=x-p->at.x,dy=y-p->at.y;
+        if(routeLine && (r?hypotf(dx,dy)>r:ticks<routeUntil)){
+            if(ticks>=routeUntil){
+                fprintf(stderr,"Waypoint %u timed out at %d %d %d heading %d button %d\n",
+                    routeLine,p->at.x,p->at.y,p->at.z,p->around,p->button);
+                exit(1);
+            }
+            if(r){
+                int angle=lroundf(atan2f(-dx,dy)*651.89865f);
+                int delta=((angle-p->around+2048)&4095)-2048;
+                if(abs(delta)>14)stickX=delta>0?4096:-4096;
+                if(abs(delta)<320)stickY=4096;
+            }
+            break;
+        }
+        unsigned duration;
+        int fields=fscanf(route,"%d%d%d%u%31s",&x,&y,&r,&duration,keys);
+        if(fields==EOF && feof(route)){
+            fprintf(stderr,"Route exhausted after waypoint %u at tick %u, position %d %d %d without a win\n",
+                routeLine,ticks,p->at.x,p->at.y,p->at.z);
+            exit(1);
+        }
+        CHECK(fields==5);
+        CHECK(duration && duration<=18000 && ticks<180000 && r>=0);
+        routeUntil=ticks+duration;
+        printf("Route %u tick %u at %d %d %d heading %d hp %d -> %d %d %s\n",
+            ++routeLine,ticks,p->at.x,p->at.y,p->at.z,p->around,D_800B2F10->health,x,y,keys);
+    }
+    if(strchr(keys,'R'))*actions|=ACTION_RUN;
+    // Release between presses so a Jedi can flip during the ascent.
+    if(strchr(keys,'J') || (strchr(keys,'K') && ticks%6<4))*actions|=ACTION_JUMP;
+    if(strchr(keys,'A'))*actions|=ACTION_ATTACK;
+    if(strchr(keys,'F'))*actions|=ACTION_FORCE;
+    if(strchr(keys,'X'))*actions|=ACTION_NEXT_WEAPON;
+    if(strchr(keys,'Z'))*actions|=ACTION_LAST_WEAPON;
+    if(strchr(keys,'B'))*block=1;
+    if(strchr(keys,'W'))stickY=4096;
+    if(strchr(keys,'S'))stickY=-4096;
+    if(strchr(keys,'L'))stickX=4096;
+    if(strchr(keys,'H'))stickX=-4096;
+    if(strchr(keys,'E') && ticks%10==0){*buttons|=BUTTON_CROSS;*actions|=ACTION_USE;}
+    if(strchr(keys,'D'))*buttons|=BUTTON_DOWN;
+    if(strchr(keys,'P')){
+        for(Shot *s=D_800B6DDC;s;s=s->next)if(s->body->side==BODY_PLAYER)
+            printf("Shot %u %d %d %d angle %d\n",ticks,s->at.x,s->at.y,s->at.z,p->around);
+    }
+    if(strchr(keys,'T') && !(ticks%30)){
+        printf("Trace %u %d %d %d anim %d button %d movers",ticks,p->at.x,p->at.y,p->at.z,p->body->anim,p->button);
+        for(unsigned i=0;i<moverCount;i++){
+            unsigned state=((u32*)D_8009A9A4)[i]&0x7fff;
+            if(state)printf(" %u:%x",i+1,state);
+        }
+        puts("");
+        printf("Weapon %d ammo",p->weapon);
+        for(int i=1;i<13;i++)printf(" %d",D_800B2F10->ammo[i]);
+        puts("");
+        for(int i=0;i<D_8009A9A0->spawnCount;i++){
+            Actor *a=D_8009A9A0->spawns[i]->actor;
+            if(a && (strchr(keys,'G') || (abs(a->at.x-p->at.x)<850 && abs(a->at.y-p->at.y)<850)))
+                printf("Actor %d %d %d %d health %d state %d label %d place %d anim %d vars %d %d %d %d\n",
+                    i,a->at.x,a->at.y,a->at.z,a->health,a->state,a->label,a->place,a->anim,
+                    a->vars[0],a->vars[1],a->vars[2],a->vars[3]);
+        }
+    }
+    if(ticks%100==0)printf("tick %u at %d %d %d heading %d mode %d hp %d talk %d\n",
+        ticks,p->at.x,p->at.y,p->at.z,p->around,p->mode,D_800B2F10->health,D_800B84F4.on);
+}

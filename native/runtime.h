@@ -20,7 +20,6 @@ s32 D_8007788C,D_80077890,D_80077894,D_80077898,D_8007789C[28],D_8007790C;
 s32 D_8007A6F8[4],D_8007AC48,D_80086374,D_800B6AC8,D_800B6AD0=FAR_AWAY,D_800B6AE4;
 s16 D_8008897C,D_80088A10,D_80088A0C;
 s32 D_800B6F90,D_800B6F98[10][3],D_800B8614,D_800B8624,D_800B8894;
-u8 D_800B7D12[6];
 char *D_8007A708[]={"obiwan.baf","quigon.baf","panaka.baf","queen.baf"};
 static int stickX,stickY;
 int func_80010BAC(int axis){return axis==1?stickX:stickY;}
@@ -31,7 +30,6 @@ void *func_8001F9CC(int unused,const char *name){
     }
     fprintf(stderr,"Missing player model: %s\n",name);exit(1);
 }
-void func_80029980(int n,int flags,SVec *offset,SVec *turn){}
 u32 D_80057734;
 s32 D_80086364,D_8008635C;
 static Viewer camera;
@@ -129,6 +127,10 @@ static void loadTables(void){
     GET(0x7a754,D_8007A728);
     GET(0x7a764,D_8007A738);
     GET(0x7a774,D_8007A748);
+    table(exe,0x7a264-0xf800,&D_8007A238,sizeof(SVec));
+    table(exe,0x7a26c-0xf800,&D_8007A240,sizeof(SVec));
+    table(exe,0x7a274-0xf800,&D_8007A248,sizeof(SVec));
+    table(exe,0x7a27c-0xf800,&D_8007A250,sizeof(SVec));
     GET(0x7a284,D_8007A258);
     GET(0x79380,D_80079354);
     GET(0x79f08,D_80079EDC);
@@ -172,12 +174,16 @@ void *func_8004E50C(List *l){
 }
 List *func_8004E44C(List *l,List *copy){*copy=*l;return copy;}
 void func_8004E424(List *copy){CHECK(copy!=&actors && copy!=&bodies);}
+#include "halos.h"
 void func_8004E53C(List *l,void *p){
     for(ListNode **link=&l->first;*link;link=&(*link)->next){
         ListNode *n=*link;
         if(n+1!=p)continue;
         if(n==l->at)l->at=n->next;
         *link=n->next;
+        if(l==&actors || l==&bodies)
+            for(int i=0;i<haloCapacity;i++)
+                if(halos[i].body==p || halos[i].owner==p)func_80022194(i);
         detachSounds(n+1,l->size);
         free(n);l->count--;return;
     }
@@ -242,7 +248,7 @@ void *nativeFunction(u32 address){
     default:return playerFunction(address);
     }
 }
-// Host integration still missing: vibration, decorative effects and scripted camera cuts.
+// Host integration still missing: vibration and decorative effects.
 void func_80010BEC(int n){}
 void func_8001185C(int n){}
 void func_8001ECA8(int n){}
@@ -260,16 +266,8 @@ int func_8002138C(Body *b){return 0;}
 void func_800213E8(Body *b){}
 void func_800214FC(Body *b){}
 void func_800218DC(int n){}
-int func_80021C70(Body *b,void *owner){return -1;}
-void func_800220AC(int n,int a,int b,int c,int d){}
-void func_80022108(int n,int a){}
-void func_80022174(int n,int a){}
-void func_80022194(int n){}
 int func_800230B0(int k,SVec *at,u32 a,u32 b,int c,int d,int e,int f,SVec *v,SVec *w,void *fn){return -1;}
 void func_80028238(int c,SVec *v){}
-void func_80028E78(FaceHit *f,SVec *at,int a,int t){}
-void func_8002995C(int n){}
-void func_80029974(void){}
 void func_8002F340(Skeleton *s){s->hidden=-1;}
 void func_8004EB80(int n,int x,int y,int z,int what){}
 int func_8004ECE8(int n,SVec *v,int what){return -1;}

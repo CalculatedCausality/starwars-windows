@@ -23,18 +23,21 @@ static void progressionStart(const char *base){
     }
 }
 
-/* Pass the exact executable path separately. Only fixed campaign names
-   enter the writable command line, and the child inherits the game cwd. */
-static DWORD launchGame(const char *next,int original,const char *option){
-    WCHAR exe[MAX_PATH],command[64];
+#include "carry.h"
+
+/* Pass the exact executable path separately. The only variable argument
+   besides fixed campaign names and options is hexadecimal campaign data. */
+static DWORD launchWithCarry(const char *next,int original,const char *option,const CampaignCarry *carry){
+    WCHAR exe[MAX_PATH],command[96+carryChars];
     DWORD n=GetModuleFileNameW(NULL,exe,MAX_PATH);
     if(!n)return GetLastError();
     if(n>=MAX_PATH)return ERROR_FILENAME_EXCED_RANGE;
-    char args[64];
-    int len=snprintf(args,sizeof args,"level.exe %s%s%s",next,original?" --original":"",
-                     option);
-    if(len<0 || (size_t)len>=sizeof args)return ERROR_INSUFFICIENT_BUFFER;
-    if(!MultiByteToWideChar(CP_UTF8,0,args,-1,command,64))return GetLastError();
+    char args[96+carryChars];
+    int len=snprintf(args,96,"level.exe %s%s%s%s",next,original?" --original":"",
+                     option,carry?" --carry=":"");
+    if(len<0 || len>=96)return ERROR_INSUFFICIENT_BUFFER;
+    if(carry)encodeCarry(args+len,carry);
+    if(!MultiByteToWideChar(CP_UTF8,0,args,-1,command,96+carryChars))return GetLastError();
     STARTUPINFOW startup={0};
     PROCESS_INFORMATION child={0};
     startup.cb=sizeof startup;
@@ -50,6 +53,13 @@ static DWORD launchGame(const char *next,int original,const char *option){
     CloseHandle(child.hProcess);
     return ERROR_SUCCESS;
 }
+static DWORD launchGame(const char *next,int original,const char *option){
+    return launchWithCarry(next,original,option,NULL);
+}
+static DWORD restartGame(int original,int battle){
+    return launchWithCarry(campaignLevels[D_800B6AD4],original,battle?" --battle":"",
+                           initialCarry.level?&initialCarry:NULL);
+}
 
 /* After runTick in interactive play: true means leave via viewer cleanup. */
 static int progressionAfterTick(HWND hwnd,int original){
@@ -60,9 +70,20 @@ static int progressionAfterTick(HWND hwnd,int original){
         return 1;
     }
     const char *next=campaignLevels[D_800B6AD4+1];
+    if(scenario==FINISH){
+        CHECK(D_800B8894==0);
+        D_800B2F10->health=73;
+        D_800B2F10->ammo[2]=37;
+        D_800B7D0C[itemOffset]|=8; // menu2.c: FIRST_ITEM = bit 51
+        D_800B8630[2].health=61;
+        D_800B7D0C[1249]=0x52;
+    }
+    CampaignCarry carry=captureCarry(D_800B6AD4+1);
+    CHECK(validCarry(&carry,D_800B6AD4+1));
     for(;;){
-        DWORD error=launchGame(next,original,scenario==FINISH?" --capture":"");
+        DWORD error=launchWithCarry(next,original,scenario==FINISH?" --capture --test-carry":"",&carry);
         if(!error)return 1;
+        CHECK(scenario!=FINISH);
         char message[160];
         snprintf(message,sizeof message,"Could not start %s (Windows error %lu).\nRetry or cancel to exit.",
                  next,(unsigned long)error);

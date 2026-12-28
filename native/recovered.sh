@@ -68,7 +68,7 @@ roots+=,func_80035048,func_80043600,func_800471FC,func_80046BCC,func_800470C4,fu
 roots+=,func_800241D0,func_80024918,func_80024734,func_80024D1C,func_8004C55C,func_8004CE50,func_8004C360,func_8004C60C
 # Keep camera, effects and linked-list storage on the Windows side.
 host=()
-for f in 28238 28E78 2995C 29974 29980 4E424 4E44C 4E498 4E4F8 4E50C 4E53C 4EB80 4ED1C 4ECE8 4FCE8 578F0 57A48 58E78 58E88 59AD4; do
+for f in 28238 28E78 2995C 29974 29980 4DFDC 4E424 4E44C 4E498 4E4F8 4E50C 4E53C 4EB80 4ED1C 4ECE8 4FCE8 578F0 57A48 58E78 58E88 59AD4; do
     host+=("--func=func_800$f")
 done
 nice -n 10 llvm-extract-14 --delete "${host[@]}" build/all.bc -o build/logic.bc

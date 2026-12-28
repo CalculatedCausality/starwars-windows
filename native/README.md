@@ -38,6 +38,13 @@ nice -n 10 native/build/level.exe GARDEN --original
 ```
 
 `GARDEN --battle --capture` checks for fire from both sides over 180 ticks.
+Rebuild the custom pack after changing `gungans.py`. `GARDEN --battle --test-shields`
+checks the two deployed destroyers; `FEDSHIP --test-shields` stages the added patrol
+and calls the player pickup handler with item 10. Both capture `native/build/level.bmp`.
+The renderer uses picture 6 and fades actor bubbles with health. The recovered
+shot handler skips the shock effect for halos (the shock effect itself is still
+stubbed). Actor defense handles shot blocks and saber clashes. Player protection
+uses the recovered shield timer.
 `--test-exit` starts within the scripted gate radius on FEDSHIP or GARDEN;
 `FEDSHIP --test-return` checks the hangar gate. Teleports skip the fade.
 Use `--original` for the original `--fight` scenarios below.
@@ -46,7 +53,7 @@ W/S move, A/D turn, Shift runs, Space jumps. Left click or Ctrl attacks.
 Tap repeatedly to chain strikes, or hold for a sustained attack. The click
 that focuses the window counts. Hold right mouse or B with the saber drawn
 to block incoming shots or nearby blows.
-E interacts, arrows and Enter select replies. F toggles free flight
+Q uses Force Push. X/Z cycle weapons. E interacts, arrows and Enter select replies. F toggles free flight
 (WASD, Q/E, arrows). Free flight leaves the game running. Use Esc then Quit to exit.
 
 Append `--capture` to run 31 ticks from the level start, or `--walk` for
@@ -73,7 +80,8 @@ alone after leaving the plate to check the return without further triggers.
 and check carrying. `FINAL --test-crate` uses forward and interact to push.
 `SWAMP --test-water` checks swimming; `FEDSHIP --test-pickup` checks healing.
 `FEDSHIP --test-finish` invokes the win action and checks SWAMP startup.
-Level transitions launch another process and reset player inventory and health.
+Level transitions launch another process with per-character health, ammo,
+items and campaign flags. Version 2 saves include the level's starting state.
 `FEDSHIP --test-audio` checks for non-silent music, dialogue and effects
 and buffers returned by Windows. Other encounter checks mix silently.
 `--test-menu` exercises title, level selection, pause and saving in
@@ -83,9 +91,33 @@ Use `GARDEN --battle --test-menu` then `--test-load` for the custom battle.
 Status bars use FRONT.VRM and recovered HUD routines. The native menus use
 the disc title picture. Projectile sprites, weapon meshes and blade geometry
 come from the game. The camera, lighting, reflection mapping, saber trails,
-lightning, explosions and audio mix are approximate. Scripted camera cuts,
-reverb, missile smoke and some impact particles remain missing. Level startup
+lightning, explosions and audio mix are approximate. Scripted and dialogue
+cameras need visual checks. Movies, reverb, missile smoke and some impact
+particles remain missing. Level startup
 checks do not verify full missions, special weapons or branching conversations.
+
+## Campaign completion
+
+Run `nice -n 10 native/build/level.exe FEDSHIP --route native/routes/FEDSHIP.txt`
+from the repository root. Each line supplies X, Y, arrival radius, tick budget
+and keys. A zero radius holds input for the specified duration. A pass requires
+the level's win action from its normal entrance. Runs use the default level
+files and fresh starting inventory. They test simulation without rendering
+intermediate frames. A continuous campaign with carried inventory is a separate check.
+
+| Mission | Finish verified? | Evidence or missing check |
+| --- | --- | --- |
+| FEDSHIP | Yes | Won at tick 8,536 with 50 health, using switches 18–20 and the lift. |
+| SWAMP | Yes | Won at tick 12,328 with 31 health after moving the crate, crossing the vine and escorting Jar Jar to Qui-Gon. |
+| GUNGA | Yes | Won at tick 15,528 with 100 health. Jar Jar left his cell but waited partway along his route; the bongo bay win script still ran. |
+| GARDEN | Yes | Won at tick 1,568 with 70 health via the custom battlefield and jumping Force pushes on levers 123 and 122. |
+| QUEEN | Pending | Entrance-to-win run. |
+| ESPA | Pending | Entrance-to-win run. |
+| RACE | Pending | Race mechanics and finish. |
+| MAUL | Pending | Encounter and exit. |
+| BIGCITY | Pending | Entrance-to-win run. |
+| ASSAULT | Pending | Entrance-to-win run. |
+| FINAL | Pending | Final fight and ending. |
 
 ## Whole-source compile inventory
 
