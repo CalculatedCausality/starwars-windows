@@ -87,7 +87,11 @@ def campaign_level(name, original, brain, destination):
     level = Level(original)
     # FEDSHIP script 3 sets world[3] = 2 on proximity, releasing
     # Qui-Gon's gas-room wait even before the commander has a clear shot.
-    report = droids.upgrade(level, original, brain, preserve=(3,) if name == 'FEDSHIP' else ())
+    # In FINAL, 27's patrol turns just inside a cabinet. An eastward
+    # offset from 28 crosses the wall, beyond the edge of the floor.
+    spots = {27: (5504, 2880, -22272), 28: (5248, 3200, -22272)} if name == 'FINAL' else {}
+    report = droids.upgrade(level, original, brain, preserve=(3,) if name == 'FEDSHIP' else (),
+                            spots=spots)
     if name == 'FEDSHIP':
         quest(level)
         exits(level)

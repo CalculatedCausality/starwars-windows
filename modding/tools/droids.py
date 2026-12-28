@@ -32,8 +32,8 @@ def kit(dec, scripts):
     return shot, aim if aim is not None else 9, death if death is not None else 6
 
 
-def upgrade(level, data, brain, *, preserve=(), reinforcements=True):
-    """level: a level.Level being built from `data`. Returns a short report."""
+def upgrade(level, data, brain, *, preserve=(), reinforcements=True, spots=None):
+    """Give each new squad mate a position keyed by its original actor, or use a patrol point."""
     dec = Decoded(data)
     droids = [a for a in level.actors if battle(a['name'])]
     ops = {n: {OPS.get(s[2], ('',))[0] for s in dec.steps(n)[0][1:]} for n in {a['script'] for a in droids}}
@@ -73,10 +73,12 @@ def upgrade(level, data, brain, *, preserve=(), reinforcements=True):
         wheel = a['name'].startswith('destroyr')
         if not (battle(a['name']) or wheel) or not a['flags'] & 1 or a['flags'] & 0x2000:
             continue
-        here = a['pos']
-        # A comrade starts on one of the original's own patrol points: those are known to be floor.
-        far = [w for w in level.waypoints(a['id']) if 120 <= abs(w[0] - here[0]) + abs(w[1] - here[1]) <= 1400]
-        spot = max(far, key=lambda w: abs(w[0] - here[0]) + abs(w[1] - here[1])) if far else (here[0] + 190, here[1], here[2])
+        if spots and a['id'] in spots:
+            spot = spots[a['id']]
+        else:
+            here = a['pos']
+            far = [w for w in level.waypoints(a['id']) if 120 <= abs(w[0] - here[0]) + abs(w[1] - here[1]) <= 1400]
+            spot = max(far, key=lambda w: abs(w[0] - here[0]) + abs(w[1] - here[1])) if far else (here[0] + 190, here[1], here[2])
         if wheel:
             level.add(a['id'], [spot], health=max(1, a['health'] // 2))
             rollers += 1

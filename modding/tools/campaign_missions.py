@@ -1,7 +1,7 @@
 """Optional encounters in the extracted campaign rooms. All spawns start asleep."""
 from field import FLOOR
 from front_terrain import GROUND
-from mission import Mission, after, blast, dead, enter, hide, move, press, sequence, stand, wake
+from mission import Mission, after, blast, camera, dead, enter, hide, move, press, sequence, stand, wake
 
 
 def _ship(level):
@@ -160,7 +160,10 @@ def _palace(level):
     m.when(sequence(east, north, 150), then=[
         move(east, z=-168, ticks=14), after(15, hide(east)),
         after(6, move(locker, z=-152, ticks=14)), after(21, hide(locker)),
-        after(22, wake('supplies'))])
+        after(22, wake('supplies')),
+        # Face back along the balcony as the locker retracts. Both pickups
+        # are behind the player when the second switch is pressed.
+        camera((-5320, 20110, deck+500), (-5368, 20572, deck+75), 55)])
     return m
 
 

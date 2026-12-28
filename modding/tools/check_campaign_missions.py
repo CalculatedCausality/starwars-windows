@@ -184,6 +184,8 @@ def check(folder):
     copyfile(image, folder / image)
     verify_sluice(play(folder, 'GARDEN', Path('native/routes/GARDEN-sluice.txt'), 1480))
     route = Path('native/routes/QUEEN-balcony.txt')
+    shot = 'do 0 camera -5320 20110 -21260 -5368 20572 -21685 55'
+    assert (out / 'QUEEN.MIS').read_text().splitlines()[-2:] == ['do 22 wake supplies', shot]
     verify_balcony(play(folder, 'QUEEN', route, 2460), False)
     retry = folder / 'retry.txt'
     # Try the wrong switch, then let the five seconds elapse at the first.
