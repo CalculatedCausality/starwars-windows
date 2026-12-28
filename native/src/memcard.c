@@ -6,9 +6,9 @@
 #include "card.h"
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/memcard", func_8001ED1C);
+INCLUDE_ASM("asm/us/nonmatchings/memcard", isLastHudMessageItem);
 #else
-/* The memory card: one task at a time that goes on in the background, func_8001F324 looks after it each frame. */
+/* The memory card: one task at a time that goes on in the background, advanceMemoryCardTask looks after it each frame. */
 enum { STEP_START, STEP_READY, STEP_LIST, STEP_SAVED };
 enum { TASK_NONE, TASK_ACCEPT, TASK_EXIST, TASK_LOAD, TASK_SAVE };
 extern s32 D_800B3F6C, D_800B3F70; /* what the card did, and how that went (nobody asks) */
@@ -28,25 +28,25 @@ s32 MemCardCreateFile(s32 chan, char* file, s32 blocks);
 s32 MemCardDeleteFile(s32 chan, char* file);
 s32 MemCardFormat(s32 chan);
 s32 MemCardUnformat(s32 chan);
-s32 func_8001ED1C(s32 a) {
+s32 isLastHudMessageItem(s32 a) {
     return D_800B3BD9 == a;
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/memcard", func_8001ED34);
+INCLUDE_ASM("asm/us/nonmatchings/memcard", initMemoryCardLibrary);
 #else
-void func_8001ED34(void) {
+void initMemoryCardLibrary(void) {
     MemCardInit(1);
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/memcard", func_8001ED54);
+INCLUDE_ASM("asm/us/nonmatchings/memcard", resetAndStartMemoryCard);
 #else
-void func_8001ED54(void) {
+void resetAndStartMemoryCard(void) {
     MemCardSync(0, &D_800B3F6C, &D_800B3F70);
-    func_8008470C(&D_800B3F74, 0, sizeof(D_800B3F74));
+    fillMemoryBytes(&D_800B3F74, 0, sizeof(D_800B3F74));
     D_800B3F74.free = SAVES;
     MemCardStart();
     MemCardSync(0, &D_800B3F6C, &D_800B3F70);
@@ -54,7 +54,7 @@ void func_8001ED54(void) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/memcard", func_8001EDD4);
+INCLUDE_ASM("asm/us/nonmatchings/memcard", buildCardSaveHeader);
 #else
 /* A saved game: a file of one block, first what the console shows of it, */
 typedef struct {
@@ -85,47 +85,47 @@ typedef struct {
     /* 0x0224 */ s32 time; /* the level's */
     /* 0x0228 */ u8 unk228;
     /* 0x022C */ s32 unk22C;
-    /* 0x0230 */ u8 state[0x1DD0]; /* the level's and everybody's in it (func_80051708) */
+    /* 0x0230 */ u8 state[0x1DD0]; /* the level's and everybody's in it (serializeSavedGame) */
 } Save; /* size = 0x2000 */
 AT(Save, unk22C, 0x22C);
 SIZE(Save, 0x2000);
 #define SAVE_MAGIC 0x99081000
 extern Save D_801FD800;
 extern SaveIcon D_8007874C;
-void func_8001EDD4(SaveTitle* title, SaveHeader* h) {
+void buildCardSaveHeader(SaveTitle* title, SaveHeader* h) {
     h->magic[0] = 'S';
     h->magic[1] = 'C';
     h->type = 0x13;
     h->blocks = 1;
     h->title = *title;
-    func_8008470C(h->unk44, 0, sizeof(h->unk44));
+    fillMemoryBytes(h->unk44, 0, sizeof(h->unk44));
     h->icon = D_8007874C;
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/memcard", func_8001EF58);
+INCLUDE_ASM("asm/us/nonmatchings/memcard", prepareCardSaveBuffer);
 #else
-void func_8001F0A0(Save* s);
-void func_8001EF58(char* name, SaveTitle* title) {
-    func_8001EDD4(title, &D_801FD800.header);
-    func_8001F0A0(&D_801FD800);
+void packCardSaveData(Save* s);
+void prepareCardSaveBuffer(char* name, SaveTitle* title) {
+    buildCardSaveHeader(title, &D_801FD800.header);
+    packCardSaveData(&D_801FD800);
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/memcard", func_8001EF8C);
+INCLUDE_ASM("asm/us/nonmatchings/memcard", deleteMemoryCardFile);
 #else
-void func_8001EF8C(char* name) {
+void deleteMemoryCardFile(char* name) {
     MemCardSync(0, &D_800B3F6C, &D_800B3F70);
     MemCardDeleteFile(0, name);
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/memcard", func_8001EFD0);
+INCLUDE_ASM("asm/us/nonmatchings/memcard", formatMemoryCard);
 #else
-s32 func_8001EFD0(s32 chan) {
+s32 formatMemoryCard(s32 chan) {
     s32 error;
     MemCardSync(0, &D_800B3F6C, &D_800B3F70);
     error = MemCardFormat(chan);
@@ -137,9 +137,9 @@ s32 func_8001EFD0(s32 chan) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/memcard", func_8001F050);
+INCLUDE_ASM("asm/us/nonmatchings/memcard", unformatMemoryCard);
 #else
-s32 func_8001F050(s32 chan) {
+s32 unformatMemoryCard(s32 chan) {
     s32 error;
     MemCardSync(0, &D_800B3F6C, &D_800B3F70);
     error = MemCardUnformat(chan);
@@ -150,12 +150,12 @@ s32 func_8001F050(s32 chan) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/memcard", func_8001F0A0);
+INCLUDE_ASM("asm/us/nonmatchings/memcard", packCardSaveData);
 #else
 extern Unk8007A0A0 D_8007A0A0;
 extern s32 D_8009AE90;
-void func_80051708(void* to, s32 size); /* what is in the level, packed */
-void func_8001F0A0(Save* s) {
+void serializeSavedGame(void* to, s32 size); /* what is in the level, packed */
+void packCardSaveData(Save* s) {
     s->magic = SAVE_MAGIC;
     s->options = D_80077B34;
     s->unk22C = D_8009AE90;
@@ -163,20 +163,20 @@ void func_8001F0A0(Save* s) {
     s->unk21C[1] = D_8007A0A0.unk0[1];
     s->unk228 = D_8007A0A0.unk8;
     s->time = D_8009A9A0->time;
-    func_80051708(s->state, 0x1DCC);
+    serializeSavedGame(s->state, 0x1DCC);
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/memcard", func_8001F14C);
+INCLUDE_ASM("asm/us/nonmatchings/memcard", validateCardSaveAndRestoreGlobals);
 #else
-void func_80010000(s32 a);
+void resetControllerVibration(s32 a);
 /* what does not need the level, from a file that was read; 0: it is no saved game */
-s32 func_8001F14C(Save* s) {
+s32 validateCardSaveAndRestoreGlobals(Save* s) {
     if (s->magic != SAVE_MAGIC) {
         return 0;
     }
-    func_80010000(1);
+    resetControllerVibration(1);
     D_80077B34 = s->options;
     D_8009AE90 = s->unk22C;
     D_8007A0A0.unk0[0] = s->unk21C[0];
@@ -187,23 +187,23 @@ s32 func_8001F14C(Save* s) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/memcard", func_8001F1F4);
+INCLUDE_ASM("asm/us/nonmatchings/memcard", restoreSavedLevelStateAndTime);
 #else
-s32 func_80051BD8(void* from);
+s32 restoreSavedGame(void* from);
 /* and the rest, when the level is there */
-s32 func_8001F1F4(void) {
-    s32 failed = func_80051BD8(D_801FD800.state);
+s32 restoreSavedLevelStateAndTime(void) {
+    s32 failed = restoreSavedGame(D_801FD800.state);
     D_8009A9A0->time = D_801FD800.time;
     return failed;
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/memcard", func_8001F228);
+INCLUDE_ASM("asm/us/nonmatchings/memcard", controlMemoryCardService);
 #else
-void func_8001F324(void);
+void advanceMemoryCardTask(void);
 /* 0: stop, 1: start, 2: go on */
-void func_8001F228(s32 what) {
+void controlMemoryCardService(s32 what) {
     switch (what) {
     case 0:
         MemCardSync(0, &D_800B3F6C, &D_800B3F70);
@@ -211,25 +211,25 @@ void func_8001F228(s32 what) {
         MemCardSync(0, &D_800B3F6C, &D_800B3F70);
         break;
     case 1:
-        func_8001ED54();
+        resetAndStartMemoryCard();
         D_800B3F74.unk0 = 0;
         D_800B3F74.state = 0;
         D_800B3F74.step = STEP_START;
         D_800B3F74.task = TASK_NONE;
         break;
     case 2:
-        func_8001F324();
+        advanceMemoryCardTask();
         break;
     }
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/memcard", func_8001F2D8);
+INCLUDE_ASM("asm/us/nonmatchings/memcard", matchesGameSavePrefix);
 #else
 extern char* D_8007804C; /* "BASLUS-00884PM000000" */
 /* is a file one of the game's? */
-s32 func_8001F2D8(char* name) {
+s32 matchesGameSavePrefix(char* name) {
     u32 i;
     if (name == NULL) {
         return 0;
@@ -244,7 +244,7 @@ s32 func_8001F2D8(char* name) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/memcard", func_8001F324);
+INCLUDE_ASM("asm/us/nonmatchings/memcard", advanceMemoryCardTask);
 #else
 extern char D_8007FA54[]; /* "*" */
 static inline void swap(u8* a, u8* b) {
@@ -252,7 +252,7 @@ static inline void swap(u8* a, u8* b) {
     *a = *b;
     *b = c;
 }
-void func_8001F324(void) {
+void advanceMemoryCardTask(void) {
     Card* const c = &D_800B3F74;
     s32 r = MemCardSync(1, &D_800B3F6C, &D_800B3F74.error);
     c->result = r;
@@ -267,7 +267,7 @@ void func_8001F324(void) {
             } else if (c->task == TASK_LOAD) {
                 c->task = TASK_EXIST;
                 c->state &= ~CARD_LOADS;
-                c->state |= func_8001F14C(&D_801FD800) ? CARD_LOADED : CARD_WRONG_FILE;
+                c->state |= validateCardSaveAndRestoreGlobals(&D_801FD800) ? CARD_LOADED : CARD_WRONG_FILE;
             } else if (c->task == TASK_SAVE) {
                 c->task = TASK_EXIST;
                 c->state = (c->state & ~CARD_SAVES) | CARD_SAVED;
@@ -335,7 +335,7 @@ void func_8001F324(void) {
                 char* name = c->files[i].name;
                 u32 size = c->files[i].size;
                 blocks += (size + ((size + 0x1FFF) & 0x1FFF)) >> 13;
-                if (func_8001F2D8(name)) {
+                if (matchesGameSavePrefix(name)) {
                     c->level[n] = name[15] - 'A';
                     c->index[n] = i;
                     c->hours[n] = (name[16] - '0') * 10 + name[17] - '0';
@@ -375,23 +375,23 @@ void func_8001F324(void) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/memcard", func_8001F958);
+INCLUDE_ASM("asm/us/nonmatchings/memcard", queueCardFileLoad);
 #else
 /* load that file */
-void func_8001F958(s32 file) {
+void queueCardFileLoad(s32 file) {
     D_800B3F74.load = 1;
     D_800B3F74.file = file;
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/memcard", func_8001F970);
+INCLUDE_ASM("asm/us/nonmatchings/memcard", queueCardFileSave);
 #else
 char* strcpy(char* to, const char* from);
 /* save */
-void func_8001F970(char* name, SaveTitle* title) {
+void queueCardFileSave(char* name, SaveTitle* title) {
     strcpy(D_800B3F74.name, name);
-    func_8001EF58(name, title);
+    prepareCardSaveBuffer(name, title);
     D_800B3F74.save = 1;
 }
 #endif

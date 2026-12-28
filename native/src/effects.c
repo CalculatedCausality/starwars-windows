@@ -5,15 +5,15 @@
 #include "draw.h"
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/effects", func_8001F9CC);
+INCLUDE_ASM("asm/us/nonmatchings/effects", requireLevelModelByName);
 #else
 #ifdef TPM_PORT /* (the host has one of its own) */
-#define exit func_8006456C
+#define exit gameExit
 #endif
 s32 strcmp(const char* a, const char* b);
 void exit(s32 status);
 /* one of the level's, by its name; without it there is no game */
-void* func_8001F9CC(s32 unused, const char* name) {
+void* requireLevelModelByName(s32 unused, const char* name) {
     s32 i;
     for (i = 0; i < D_8009A9A0->unk18; i++) {
         if (strcmp(name, D_8009A9A0->unk1C[i]) == 0) {
@@ -26,7 +26,7 @@ void* func_8001F9CC(s32 unused, const char* name) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/effects", func_8001FA84);
+INCLUDE_ASM("asm/us/nonmatchings/effects", resetSparkBursts);
 #else
 /* Sparks: up to sixteen bursts at a time, of 32 lists of sparks they share. */
 typedef struct {
@@ -61,7 +61,7 @@ extern SparkBurst D_800B4250[16];
 extern SparkList D_800B4650[32];
 extern u32 D_800B4750; /* a bit for each that is used */
 extern PacketList D_800B4754[16];
-void func_8001FA84(void) {
+void resetSparkBursts(void) {
     s32 i;
     for (i = 0; i < 16; i++) {
         D_800B4250[i].lists = 0;
@@ -71,17 +71,17 @@ void func_8001FA84(void) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/effects", func_8001FAB0);
+INCLUDE_ASM("asm/us/nonmatchings/effects", updateAndDrawSparkBursts);
 #else
 s32 RotTransPers(SVec* v, s32* xy, s32* p, s32* flag);
-void* func_8005B67C(u32* used, SparkList* lists, void* packets); /* they fly on, and are drawn */
+void* advanceSparksAndBuildPackets(u32* used, SparkList* lists, void* packets); /* they fly on, and are drawn */
 /* the packets from `packets` on: where they end; how many lists, and the lists */
-void* func_8001FAB0(void* packets, s32 unused, PacketList** lists, s32* count) {
+void* updateAndDrawSparkBursts(void* packets, s32 unused, PacketList** lists, s32* count) {
     s32 flag;
     s32 i, n;
     u32 before;
     u32* p;
-    func_80084368();
+    loadCachedWorldViewMatrix();
     for (i = 0; i < 16; i++) {
         if (D_800B4250[i].lists) {
             RotTransPers(&D_800B4250[i].at, &D_800B4250[i].xy, &D_800B4250[i].cue, &flag);
@@ -90,11 +90,11 @@ void* func_8001FAB0(void* packets, s32 unused, PacketList** lists, s32* count) {
         D_800B4250[i].last = NULL;
     }
     before = D_800B4750;
-    p = func_8005B67C(&D_800B4750, D_800B4650, ADDR24(packets));
+    p = advanceSparksAndBuildPackets(&D_800B4750, D_800B4650, ADDR24(packets));
     before ^= D_800B4750;
     for (i = 0; i < 32; i++) {
         if (before & (1 << i)) {
-            func_80011DC4(D_800B4650[i].sparks);
+            freeGameMemory(D_800B4650[i].sparks);
             D_800B4650[i].sparks = NULL;
         }
     }
@@ -108,7 +108,7 @@ void* func_8001FAB0(void* packets, s32 unused, PacketList** lists, s32* count) {
             D_800B4754[n].first = p;
             D_800B4754[n].last = b->last;
             D_800B4754[n].cue = b->cue;
-            depth = func_800848A4(&b->at) - 16;
+            depth = getPointSortDepth(&b->at) - 16;
             p += 2;
             if (depth < 0) {
                 depth = 0;
@@ -130,11 +130,11 @@ void* func_8001FAB0(void* packets, s32 unused, PacketList** lists, s32* count) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/effects", func_8001FD00);
+INCLUDE_ASM("asm/us/nonmatchings/effects", spawnSparkBurst);
 #else
-void func_8005B958(SparkList* list, s32 narrow, s32 aging, s32 less); /* sixteen of them, with random speeds */
+void initSparkBurst(SparkList* list, s32 narrow, s32 aging, s32 less); /* sixteen of them, with random speeds */
 /* a burst: `lists` times sixteen sparks, fewer if there are no more; 0: none */
-SparkBurst* func_8001FD00(s32 lists, SVec* at, s32 gravity, s32 narrow, s32 aging, s32 blend, s32 streak, u32 color,
+SparkBurst* spawnSparkBurst(s32 lists, SVec* at, s32 gravity, s32 narrow, s32 aging, s32 blend, s32 streak, u32 color,
                           u32 streakColor, s32 drag) {
     s32 i;
     for (i = 0; i < 16; i++) {
@@ -147,7 +147,7 @@ SparkBurst* func_8001FD00(s32 lists, SVec* at, s32 gravity, s32 narrow, s32 agin
         SparkList* list = D_800B4650;
         s32 made = 0;
         u32 bit;
-        s32 less = func_800848A4(at);
+        s32 less = getPointSortDepth(at);
         if (less < 0) {
             less = 0;
         } else if (less >= 1024) {
@@ -161,14 +161,14 @@ SparkBurst* func_8001FD00(s32 lists, SVec* at, s32 gravity, s32 narrow, s32 agin
             if (D_800B4750 & bit) {
                 continue;
             }
-            list->sparks = func_80011CFC(SPARKS * sizeof(Spark));
+            list->sparks = allocateGameMemory(SPARKS * sizeof(Spark));
             if (list->sparks == NULL) {
                 break;
             }
             list->burst = b;
             D_800B4750 |= bit;
             made++;
-            func_8005B958(list, narrow, aging, less);
+            initSparkBurst(list, narrow, aging, less);
             if (made == (s16)lists) {
                 break;
             }
@@ -193,13 +193,13 @@ SparkBurst* func_8001FD00(s32 lists, SVec* at, s32 gravity, s32 narrow, s32 agin
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/effects", func_8001FF0C);
+INCLUDE_ASM("asm/us/nonmatchings/effects", freeAllSparkBursts);
 #else
-void func_8001FF0C(void) {
+void freeAllSparkBursts(void) {
     s32 i;
     for (i = 0; i < 32; i++) {
         if (D_800B4650[i].sparks != NULL) {
-            func_80011DC4(D_800B4650[i].sparks);
+            freeGameMemory(D_800B4650[i].sparks);
             D_800B4650[i].sparks = NULL;
         }
     }
@@ -211,7 +211,7 @@ void func_8001FF0C(void) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/effects", func_8001FF90);
+INCLUDE_ASM("asm/us/nonmatchings/effects", initExplosionEffects);
 #else
 /* Explosions: a square of colored cells, that go from one picture to the next. */
 typedef struct {
@@ -241,7 +241,7 @@ extern struct {
     /* 0x0C */ s32 length[2]; /* times end there */
 } D_800B4854;
 extern ExplosionPictures D_8005C568, D_8005CE6C;
-void func_8001FF90(void) {
+void initExplosionEffects(void) {
     s32 i;
     for (i = 0; i < 32; i++) {
         D_800B4874[i].time = 0;
@@ -258,12 +258,12 @@ void func_8001FF90(void) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/effects", func_8002003C);
+INCLUDE_ASM("asm/us/nonmatchings/effects", buildExplosionFramePackets);
 #else
-void func_8005BAAC(u8* cells, u8* next, s32 size, s32 part); /* the colors, between two pictures', to the scratchpad */
-void* func_8005BCE0(s32 x, s32 y, s32 width, s32 height, void* packets, s32 unused, s32 half, PacketList* list);
+void interpolateExplosionCellColors(u8* cells, u8* next, s32 size, s32 part); /* the colors, between two pictures', to the scratchpad */
+void* drawExplosionGrid(s32 x, s32 y, s32 width, s32 height, void* packets, s32 unused, s32 half, PacketList* list);
 /* an explosion's packets, from `packets` on: where they end */
-void* func_8002003C(s32 time, s32 x, s32 y, s32 width, s32 height, void* packets, PacketList* list, s32 kind) {
+void* buildExplosionFramePackets(s32 time, s32 x, s32 y, s32 width, s32 height, void* packets, PacketList* list, s32 kind) {
     s32 length, last, picture, part, half, room;
     u8* cells;
     u8* next;
@@ -301,21 +301,21 @@ void* func_8002003C(s32 time, s32 x, s32 y, s32 width, s32 height, void* packets
         list->first = NULL;
         return packets;
     }
-    func_8005BAAC(cells, picture != last ? next : NULL, D_800B4854.size, part);
+    interpolateExplosionCellColors(cells, picture != last ? next : NULL, D_800B4854.size, part);
     list->first = packets;
-    return func_8005BCE0(x, y, width, height, packets, 0, half, list);
+    return drawExplosionGrid(x, y, width, height, packets, 0, half, list);
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/effects", func_800201C4);
+INCLUDE_ASM("asm/us/nonmatchings/effects", spawnOrQueueExplosion);
 #else
 extern SVec D_80079290;
 struct Flyer;
-s32 func_800230B0(s32 kind, SVec* at, u32 to, u32 from, s32 size, s32 sizeEnd, s32 angle, s32 angleEnd, SVec* v, SVec* a,
+s32 spawnFlyer(s32 kind, SVec* at, u32 to, u32 from, s32 size, s32 sizeEnd, s32 angle, s32 angleEnd, SVec* v, SVec* a,
                   s32 (*step)(struct Flyer* f));
 /* an explosion begins (in `delay` frames); a small one is a picture that flies up */
-void func_800201C4(SVec* at, s32 size, s32 speed, s32 delay, s32 kind) {
+void spawnOrQueueExplosion(SVec* at, s32 size, s32 speed, s32 delay, s32 kind) {
     s32 i;
     if (delay != 0) {
         for (i = 0; i < 16; i++) {
@@ -331,7 +331,7 @@ void func_800201C4(SVec* at, s32 size, s32 speed, s32 delay, s32 kind) {
         }
     } else if (size < 64) {
         s32 angle = (rand() & 3) << 10;
-        func_800230B0(0, at, 0x181818, 0x7F7F7F, 32, 24, angle, angle, NULL, &D_80079290, NULL);
+        spawnFlyer(0, at, 0x181818, 0x7F7F7F, 32, 24, angle, angle, NULL, &D_80079290, NULL);
     } else {
         for (i = 0; i < 32; i++) {
             Explosion* e = &D_800B4874[i];
@@ -349,12 +349,12 @@ void func_800201C4(SVec* at, s32 size, s32 speed, s32 delay, s32 kind) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/effects", func_80020350);
+INCLUDE_ASM("asm/us/nonmatchings/effects", updateAndDrawExplosions);
 #else
 extern PacketList D_800B4B74[32];
 extern s32 D_800B4EF4; /* how many were drawn */
-/* they go on, and are drawn: as func_8001FAB0 */
-void* func_80020350(s32 time, void* packets, s32 unused, PacketList** lists, s32* count) {
+/* they go on, and are drawn: as updateAndDrawSparkBursts */
+void* updateAndDrawExplosions(s32 time, void* packets, s32 unused, PacketList** lists, s32* count) {
     s16 xy[2];
     s32 p, flag;
     s32 n = 0;
@@ -363,10 +363,10 @@ void* func_80020350(s32 time, void* packets, s32 unused, PacketList** lists, s32
     for (i = 0; i < 16; i++) {
         LaterExplosion* e = &D_800B4D74[i];
         if (e->delay != 0 && --e->delay == 0) {
-            func_800201C4(&e->at, e->size, e->speed, 0, e->kind);
+            spawnOrQueueExplosion(&e->at, e->size, e->speed, 0, e->kind);
         }
     }
-    func_80084368();
+    loadCachedWorldViewMatrix();
     for (i = 0; i < 32; i++) {
         Explosion* e = &D_800B4874[i];
         s32 z, size;
@@ -386,7 +386,7 @@ void* func_80020350(s32 time, void* packets, s32 unused, PacketList** lists, s32
             PacketList* list = &D_800B4B74[n];
             s32 depth;
             list->cue = z;
-            depth = func_800848A4(&e->at) - ((size >> 2) + 16);
+            depth = getPointSortDepth(&e->at) - ((size >> 2) + 16);
             if (depth < 0) {
                 depth = 0;
             } else if (depth >= 0x40F) {
@@ -394,7 +394,7 @@ void* func_80020350(s32 time, void* packets, s32 unused, PacketList** lists, s32
             }
             list->depth = depth;
             D_800B4EF4++;
-            packets = func_8002003C(e->time, xy[0], xy[1], size, size, packets, list, e->kind);
+            packets = buildExplosionFramePackets(e->time, xy[0], xy[1], size, size, packets, list, e->kind);
             n++;
             e->time += e->speed * time >> 8;
             if (e->time >= D_800B4854.length[e->kind != 0]) {
@@ -415,7 +415,7 @@ void* func_80020350(s32 time, void* packets, s32 unused, PacketList** lists, s32
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/effects", func_800206EC);
+INCLUDE_ASM("asm/us/nonmatchings/effects", freeAllParticles);
 #else
 /* Particles: sixteen places they come from, each with a list of its own. */
 typedef struct Particle {
@@ -477,14 +477,14 @@ extern struct {
     s32 depth;
 } D_800B5248;
 extern s16 D_8007B03C[512]; /* sines: a turn */
-/* all of them away; the sources forget theirs in func_80020768 */
-void func_800206EC(void) {
+/* all of them away; the sources forget theirs in resetParticleLists */
+void freeAllParticles(void) {
     s32 i;
     for (i = 0; i < 16; i++) {
         Particle* p = D_800B4F08[i].first;
         while (p != NULL) {
             Particle* next = p->next;
-            func_80011DC4(p);
+            freeGameMemory(p);
             p = next;
         }
     }
@@ -493,9 +493,9 @@ void func_800206EC(void) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/effects", func_80020768);
+INCLUDE_ASM("asm/us/nonmatchings/effects", resetParticleLists);
 #else
-void func_80020768(void) {
+void resetParticleLists(void) {
     s32 i;
     D_800B4EF8 = 0;
     for (i = 0; i < 16; i++) {
@@ -505,10 +505,10 @@ void func_80020768(void) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/effects", func_80020798);
+INCLUDE_ASM("asm/us/nonmatchings/effects", updateAndDrawParticles);
 #else
 /* they move on, and are drawn */
-void func_80020798(void) {
+void updateAndDrawParticles(void) {
     s32 i;
     for (i = 0; i < 16; i++) {
         ParticleSource* src = &D_800B4F08[i];
@@ -518,7 +518,7 @@ void func_80020798(void) {
         s32 n = 0;
         s32 depth;
         D_800B5248.packets = D_80088A08;
-        depth = func_800848A4(&src->start) - 6;
+        depth = getPointSortDepth(&src->start) - 6;
         if (depth < 0) {
             depth = 0;
         } else if (depth >= 1024) {
@@ -545,12 +545,12 @@ void func_80020798(void) {
             size = b->size * src->kind->size;
             b->size = size > 0xFFFE ? 0xFFFE : size;
             b->picture = ((life >> 4) + D_80078FEC[7].first) << 12;
-            func_8005D970(p->from, p->to, life);
-            b->color = func_8005DA3C();
+            interpolateGteColor(p->from, p->to, life);
+            b->color = readGteColor();
             b++;
             if (++n == BILLBOARDS) {
                 b = SCRATCH(0);
-                func_80084AF8(b, BILLBOARDS);
+                drawBillboardBatch(b, BILLBOARDS);
                 n = 0;
             }
             if (life < p->aging) {
@@ -559,7 +559,7 @@ void func_80020798(void) {
                 } else {
                     src->first = next;
                 }
-                func_80011DC4(p);
+                freeGameMemory(p);
                 D_800B4EF8--;
             } else {
                 s32 vx = p->vx;
@@ -577,19 +577,19 @@ void func_80020798(void) {
             p = next;
         }
         if (n != 0) {
-            func_80084AF8(SCRATCH(0), n);
+            drawBillboardBatch(SCRATCH(0), n);
         }
     }
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/effects", func_80020B40);
+INCLUDE_ASM("asm/us/nonmatchings/effects", emitAndUpdateParticles);
 #else
 /* new ones, between where a source was and where it is now */
-void func_80020B40(void) {
+void emitAndUpdateParticles(void) {
     s32 i, k;
-    func_80084368();
+    loadCachedWorldViewMatrix();
     for (i = 0; i < 16; i++) {
         ParticleSource* src = &D_800B4F08[i];
         if (!src->on) {
@@ -614,7 +614,7 @@ void func_80020B40(void) {
                     if (D_800B4EF8 >= PARTICLES_MOST) {
                         break;
                     }
-                    p = func_80011CFC(sizeof(Particle));
+                    p = allocateGameMemory(sizeof(Particle));
                     if (p == NULL) {
                         break;
                     }
@@ -671,18 +671,18 @@ void func_80020B40(void) {
             src->on = 0;
         }
     }
-    func_80020798();
+    updateAndDrawParticles();
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/effects", func_80021188);
+INCLUDE_ASM("asm/us/nonmatchings/effects", startParticleSource);
 #else
 #define SOURCE_GOES_WITH 0 /* what is at `at` (with flags of its own) */
 #define SOURCE_ONCE 1
-#define SOURCE_STAYS 2     /* until func_8002135C */
+#define SOURCE_STAYS 2     /* until stopParticleSource */
 /* a place where particles come from; 0: there are too many. v: their speed */
-Place* func_80021188(Place* at, SVec* v, ParticleKind* kind, s32 how) {
+Place* startParticleSource(Place* at, SVec* v, ParticleKind* kind, s32 how) {
     s32 i;
     for (i = 0; i < 16; i++) {
         ParticleSource* src = &D_800B4F08[i];
@@ -717,10 +717,10 @@ Place* func_80021188(Place* at, SVec* v, ParticleKind* kind, s32 how) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/effects", func_8002135C);
+INCLUDE_ASM("asm/us/nonmatchings/effects", stopParticleSource);
 #else
 /* a source of the kind SOURCE_STAYS (its own place is its start) ends; was it on? */
-s32 func_8002135C(ParticleSource* src) {
+s32 stopParticleSource(ParticleSource* src) {
     s32 on = src->on;
     if (on) {
         src->on = 0;
@@ -730,7 +730,7 @@ s32 func_8002135C(ParticleSource* src) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/effects", func_80021378);
+INCLUDE_ASM("asm/us/nonmatchings/effects", resetLightningEffects);
 #else
 /* Two that lightning goes between, from one's place to the other's bone of the kind 1. */
 typedef struct {
@@ -756,17 +756,17 @@ extern Bolt D_800B535C[8];
 extern u32 D_800B545C; /* a bit for each that is used */
 extern Shock D_800B546C[16];
 extern u32 D_800B57AC; /* a bit for each that is used */
-void func_80021378(void) {
+void resetLightningEffects(void) {
     D_800B545C = 0;
     D_800B57AC = 0;
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/effects", func_8002138C);
+INCLUDE_ASM("asm/us/nonmatchings/effects", isBodyShocked);
 #else
 /* has he? */
-s32 func_8002138C(Body* b) {
+s32 isBodyShocked(Body* b) {
     s32 i;
     for (i = 0; i < 16; i++) {
         if ((D_800B57AC & (1 << i)) && D_800B546C[i].body == b) {
@@ -778,12 +778,12 @@ s32 func_8002138C(Body* b) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/effects", func_800213E8);
+INCLUDE_ASM("asm/us/nonmatchings/effects", startBodyShock);
 #else
-s32 func_8002ABD8(Body* b, s32 kind);          /* the bone of a kind */
-s32 func_8002AC38(Body* b);                    /* any bone that is drawn */
-s32 func_8002B5F0(Body* b, s32 bone, SVec* at); /* where it is */
-void func_800213E8(Body* b, u32 color, s32 life, s32 every, s32 value) {
+s32 findBodyBoneByKind(Body* b, s32 kind);          /* the bone of a kind */
+s32 pickRandomNonRootPartBone(Body* b);                    /* any bone that is drawn */
+s32 getBoneBoundingSphere(Body* b, s32 bone, SVec* at); /* where it is */
+void startBodyShock(Body* b, u32 color, s32 life, s32 every, s32 value) {
     s32 i, k;
     for (i = 0; i < 16; i++) {
         if (!(D_800B57AC & (1 << i))) {
@@ -791,7 +791,7 @@ void func_800213E8(Body* b, u32 color, s32 life, s32 every, s32 value) {
             D_800B57AC |= 1 << i;
             s->body = b;
             for (k = 0; k < 4; k++) {
-                s->bones[k] = func_8002ABD8(s->body, rand() & 3);
+                s->bones[k] = findBodyBoneByKind(s->body, rand() & 3);
             }
             s->color = color;
             s->left = life;
@@ -807,9 +807,9 @@ void func_800213E8(Body* b, u32 color, s32 life, s32 every, s32 value) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/effects", func_800214FC);
+INCLUDE_ASM("asm/us/nonmatchings/effects", clearBodyShocks);
 #else
-void func_800214FC(Body* b) {
+void clearBodyShocks(Body* b) {
     s32 i;
     for (i = 0; i < 16; i++) {
         if ((D_800B57AC & (1 << i)) && D_800B546C[i].body == b) {
@@ -820,12 +820,12 @@ void func_800214FC(Body* b) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/effects", func_8002155C);
+INCLUDE_ASM("asm/us/nonmatchings/effects", updateAndDrawBodyShocks);
 #else
-void func_8002C464(Body* to, s32 from, s32 what, s32 a, s32 b, s32 c); /* a message */
-void* func_8005DEE4(void* packets, PacketList* list, SVec* from, SVec* to, u32 color); /* a thin lightning */
-void func_8004E968(PacketList* list);
-void func_8002155C(s32 time) {
+void notifyBodyOfContact(Body* to, s32 from, s32 what, s32 a, s32 b, s32 c); /* a message */
+void* drawThinLightningBolt(void* packets, PacketList* list, SVec* from, SVec* to, u32 color); /* a thin lightning */
+void linkPacketListToOrderingTable(PacketList* list);
+void updateAndDrawBodyShocks(s32 time) {
     s32 i, k;
     for (i = 0; i < 16; i++) {
         Shock* s = &D_800B546C[i];
@@ -840,25 +840,25 @@ void func_8002155C(s32 time) {
         s->left -= time;
         s->timer -= time;
         if (s->timer <= 0) {
-            func_8002C464(s->body, 0, 36, 0, 0, s->value);
+            notifyBodyOfContact(s->body, 0, 36, 0, 0, s->value);
             if (!(D_800B57AC & (1 << i))) {
                 continue; /* (that was the end of him) */
             }
             s->timer = s->every;
         }
-        s->bones[s->last] = func_8002AC38(s->body);
+        s->bones[s->last] = pickRandomNonRootPartBone(s->body);
         s->last = (s->last + 1) & 3;
         unused1->x = unused1->y = unused1->z = 0;
         unused2->x = unused2->y = unused2->z = 0;
-        func_8005D970(s->color, 0, (s->left << 8) / s->life);
+        interpolateGteColor(s->color, 0, (s->left << 8) / s->life);
         for (k = 0; k < 4; k++) {
-            func_8002B5F0(s->body, s->bones[k], &at[k]);
+            getBoneBoundingSphere(s->body, s->bones[k], &at[k]);
         }
-        color = func_8005DA3C();
-        func_80084368();
+        color = readGteColor();
+        loadCachedWorldViewMatrix();
         for (k = 0; k < 3; k++) {
-            D_80088A08 = func_8005DEE4(D_80088A08, &list, &at[k], &at[k + 1], color);
-            func_8004E968(&list);
+            D_80088A08 = drawThinLightningBolt(D_80088A08, &list, &at[k], &at[k + 1], color);
+            linkPacketListToOrderingTable(&list);
         }
         if (s->left <= 0) {
             D_800B57AC &= ~(1 << i);
@@ -868,10 +868,10 @@ void func_8002155C(s32 time) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/effects", func_800217C4);
+INCLUDE_ASM("asm/us/nonmatchings/effects", startLightningBolt);
 #else
 /* lightning begins; its bit, 0: there is too much of it */
-s32 func_800217C4(Body* from, Body* to, u32 color, u32 colorEnd, u32 color2, u32 colorEnd2, s32 life) {
+s32 startLightningBolt(Body* from, Body* to, u32 color, u32 colorEnd, u32 color2, u32 colorEnd2, s32 life) {
     s32 i;
     for (i = 0; i < 8; i++) {
         s32 bit = 1 << i;
@@ -896,25 +896,25 @@ s32 func_800217C4(Body* from, Body* to, u32 color, u32 colorEnd, u32 color2, u32
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/effects", func_800218DC);
+INCLUDE_ASM("asm/us/nonmatchings/effects", stopLightningBoltsByMask);
 #else
-void func_80021938(s32 i);
+void stopLightningBoltByIndex(s32 i);
 /* these end */
-void func_800218DC(s32 bolts) {
+void stopLightningBoltsByMask(s32 bolts) {
     s32 i;
     for (i = 0; i < 8; i++) {
         if (bolts & (1 << i)) {
-            func_80021938(i);
+            stopLightningBoltByIndex(i);
         }
     }
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/effects", func_80021938);
+INCLUDE_ASM("asm/us/nonmatchings/effects", stopLightningBoltByIndex);
 #else
 /* one ends. (The original takes its bits from the wrong ones of the two.) */
-void func_80021938(s32 i) {
+void stopLightningBoltByIndex(s32 i) {
     Bolt* bolt = &D_800B535C[i];
     bolt->to->boltsFrom &= ~(1 << i);
     if (bolt->to->boltsFrom == 0x8000) {
@@ -926,11 +926,11 @@ void func_80021938(s32 i) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/effects", func_800219AC);
+INCLUDE_ASM("asm/us/nonmatchings/effects", updateAndDrawLightningBolts);
 #else
-void* func_8005DA94(void* packets, PacketList* list, SVec* from, SVec* to, u32 color, u32 color2); /* lightning */
-void func_80022704(SVec* from, SVec* to, s32 size, u32 color);
-void func_800219AC(void) {
+void* drawTripleLightningBolt(void* packets, PacketList* list, SVec* from, SVec* to, u32 color, u32 color2); /* lightning */
+void drawLineGlow(SVec* from, SVec* to, s32 size, u32 color);
+void updateAndDrawLightningBolts(void) {
     s32 i;
     for (i = 0; i < 8; i++) {
         Bolt* bolt = &D_800B535C[i];
@@ -946,12 +946,12 @@ void func_800219AC(void) {
             D_800B545C &= ~(1 << i);
             continue;
         }
-        func_8002B5F0(bolt->to, func_8002ABD8(bolt->to, 1), &to);
+        getBoneBoundingSphere(bolt->to, findBodyBoneByKind(bolt->to, 1), &to);
         from.x = bolt->from->x;
         from.y = bolt->from->y;
         from.z = bolt->from->z;
-        depth = func_800848A4(&from) - 32;
-        d = func_800848A4(&to) - 32;
+        depth = getPointSortDepth(&from) - 32;
+        d = getPointSortDepth(&to) - 32;
         if (d < depth) {
             depth = d;
         }
@@ -959,25 +959,25 @@ void func_800219AC(void) {
             continue;
         }
         fade = (4095 - (bolt->time << 12) / (bolt->life != 0 ? bolt->life : 1)) >> 4;
-        func_8005D970(bolt->color, bolt->colorEnd, fade);
-        color = func_8005DA3C();
-        func_8005D970(bolt->color2, bolt->colorEnd2, fade);
-        color2 = func_8005DA3C();
-        func_80084368();
-        D_80088A08 = func_8005DA94(D_80088A08, &list, &from, &to, color, color2);
+        interpolateGteColor(bolt->color, bolt->colorEnd, fade);
+        color = readGteColor();
+        interpolateGteColor(bolt->color2, bolt->colorEnd2, fade);
+        color2 = readGteColor();
+        loadCachedWorldViewMatrix();
+        D_80088A08 = drawTripleLightningBolt(D_80088A08, &list, &from, &to, color, color2);
         if (list.first != NULL) {
             u32* last = ADDR24(list.last);
             *last |= D_80088A14[depth];
             D_80088A14[depth] = TAG(0, list.first);
         }
-        func_8005D970(0x400040, 0, fade);
-        func_80022704(&from, &to, 24, func_8005DA3C());
+        interpolateGteColor(0x400040, 0, fade);
+        drawLineGlow(&from, &to, 24, readGteColor());
     }
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/effects", func_80021C70);
+INCLUDE_ASM("asm/us/nonmatchings/effects", createBodyHalo);
 #else
 /* Halos around somebody, as bright as he is well. */
 typedef struct {
@@ -998,7 +998,7 @@ SIZE(Halo, 0x1C);
 extern Halo D_800B57C0[8];
 extern u32 D_80078FE4; /* a bit for each that is used */
 /* its number, -1: there are too many */
-s32 func_80021C70(Body* b, HaloOwner* owner) {
+s32 createBodyHalo(Body* b, HaloOwner* owner) {
     s32 i;
     if (b != NULL) {
         for (i = 0; i < 8; i++) {
@@ -1023,7 +1023,7 @@ s32 func_80021C70(Body* b, HaloOwner* owner) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/effects", func_80021D10);
+INCLUDE_ASM("asm/us/nonmatchings/effects", drawBodyHalo);
 #else
 typedef struct {
     u32 tag;
@@ -1045,7 +1045,7 @@ extern u16 D_800B58A0; /* the halo's picture: tpage, */
 extern u16 D_800B58A2; /* clut */
 #define HALO_PICTURE 6
 /* a wheel of sixteen triangles, black in the middle (at: a matrix, not used) */
-void func_80021D10(s32 i, s32 at0, s32 at1, s32 at2, s32 at3, s32 at4, s32 at5, s32 at6, s32 at7) {
+void drawBodyHalo(s32 i, s32 at0, s32 at1, s32 at2, s32 at3, s32 at4, s32 at5, s32 at6, s32 at7) {
     s16* const center = SCRATCH(0);
     Halo* h = &D_800B57C0[i];
     Body* b = h->body;
@@ -1056,13 +1056,13 @@ void func_80021D10(s32 i, s32 at0, s32 at1, s32 at2, s32 at3, s32 at4, s32 at5, 
     s32 u, v;
     u32 color;
     u32* mode;
-    func_8008470C(&unused, 0, sizeof(unused));
+    fillMemoryBytes(&unused, 0, sizeof(unused));
     h->time += 256;
-    depth = func_800848A4(&b->x);
+    depth = getPointSortDepth(&b->x);
     at.x = b->x;
     at.y = b->y;
     at.z = b->z + (b->height >> 1);
-    func_80084368();
+    loadCachedWorldViewMatrix();
     z = RotTransPers(&at, (s32*)center, &p, &flag);
     if (z <= 0 || depth < 16 || depth >= 1024) {
         return;
@@ -1082,15 +1082,15 @@ void func_80021D10(s32 i, s32 at0, s32 at1, s32 at2, s32 at3, s32 at4, s32 at5, 
             fade = 4096;
         }
     }
-    func_8005D970(h->color, 0, fade >> 4);
+    interpolateGteColor(h->color, 0, fade >> 4);
     u = D_80078FEC[HALO_PICTURE].u;
     v = D_80078FEC[HALO_PICTURE].v;
-    x = (func_80084ADC(-256) * size >> 12) + center[0];
-    y = (func_80084AD8(-256) * size >> 12) + center[1];
-    color = func_8005DA3C();
+    x = (lookupFixedSine(-256) * size >> 12) + center[0];
+    y = (lookupFixedCosine(-256) * size >> 12) + center[1];
+    color = readGteColor();
     for (k = 0; k < 16; k++) {
-        s32 x0 = (func_80084ADC(k * 256) * size >> 12) + center[0];
-        s32 y0 = (func_80084AD8(k * 256) * size >> 12) + center[1];
+        s32 x0 = (lookupFixedSine(k * 256) * size >> 12) + center[0];
+        s32 y0 = (lookupFixedCosine(k * 256) * size >> 12) + center[1];
         PolyGT3* poly = (PolyGT3*)D_80088A08;
         D_80088A08 += sizeof(PolyGT3);
         poly->tag = 9 << 24;
@@ -1124,63 +1124,63 @@ void func_80021D10(s32 i, s32 at0, s32 at1, s32 at2, s32 at3, s32 at4, s32 at5, 
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/effects", func_800220AC);
+INCLUDE_ASM("asm/us/nonmatchings/effects", setHaloColorRgb);
 #else
-void func_800220AC(s32 i, s32 r, s32 g, s32 b, s32 unused) {
+void setHaloColorRgb(s32 i, s32 r, s32 g, s32 b, s32 unused) {
     D_800B57C0[i].color = (r & 0xFF) | (g & 0xFF) << 8 | (b & 0xFF) << 16;
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/effects", func_800220E8);
+INCLUDE_ASM("asm/us/nonmatchings/effects", setHaloPackedColor);
 #else
-void func_800220E8(s32 i, u32 color) {
+void setHaloPackedColor(s32 i, u32 color) {
     D_800B57C0[i].color = color;
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/effects", func_80022108);
+INCLUDE_ASM("asm/us/nonmatchings/effects", setHaloSize);
 #else
-void func_80022108(s32 i, s32 size) {
+void setHaloSize(s32 i, s32 size) {
     D_800B57C0[i].size = size >> 3;
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/effects", func_8002212C);
+INCLUDE_ASM("asm/us/nonmatchings/effects", getHaloPackedColor);
 #else
-u32 func_8002212C(s32 i) {
+u32 getHaloPackedColor(s32 i) {
     return D_800B57C0[i].color;
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/effects", func_80022150);
+INCLUDE_ASM("asm/us/nonmatchings/effects", getHaloSize);
 #else
-s32 func_80022150(s32 i) {
+s32 getHaloSize(s32 i) {
     return D_800B57C0[i].size << 3;
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/effects", func_80022174);
+INCLUDE_ASM("asm/us/nonmatchings/effects", setHaloMode);
 #else
-void func_80022174(s32 i, s32 a) {
+void setHaloMode(s32 i, s32 a) {
     D_800B57C0[i].unk0 = a;
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/effects", func_80022194);
+INCLUDE_ASM("asm/us/nonmatchings/effects", removeBodyHalo);
 #else
-void func_80022194(s32 i) {
+void removeBodyHalo(s32 i) {
     D_80078FE4 &= ~(1 << i);
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/effects", func_800221B4);
+INCLUDE_ASM("asm/us/nonmatchings/effects", initBodyHalos);
 #else
 /* a frame of a picture, as polygons want it */
 typedef struct {
@@ -1194,7 +1194,7 @@ typedef struct {
     u16 pad3;
 } PictureFrame; /* size = 0x10 */
 extern PictureFrame D_800B62C0[];
-void func_800221B4(void) {
+void initBodyHalos(void) {
     PictureFrame* f = &D_800B62C0[D_80078FEC[HALO_PICTURE].first];
     D_80078FE4 = 0;
     D_800B58A0 = f->tpage;
@@ -1203,7 +1203,7 @@ void func_800221B4(void) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/effects", func_800221F4);
+INCLUDE_ASM("asm/us/nonmatchings/effects", spawnRippleRing);
 #else
 /* Rings that grow, like a wave in water. */
 typedef struct {
@@ -1213,7 +1213,7 @@ typedef struct {
 } Ring; /* size = 0x14 */
 extern Ring D_800B58B0[32];
 extern u32 D_80078FE8; /* a bit for each that is used */
-void func_800221F4(SVec* at, s32 life, u32 color) {
+void spawnRippleRing(SVec* at, s32 life, u32 color) {
     s32 i;
     for (i = 0; i < 32; i++) {
         if (!(D_80078FE8 & (1 << i))) {
@@ -1232,15 +1232,15 @@ void func_800221F4(SVec* at, s32 life, u32 color) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/effects", func_80022280);
+INCLUDE_ASM("asm/us/nonmatchings/effects", updateAndDrawRippleRings);
 #else
 #define RING_POINTS 16
-void func_80022280(void) {
+void updateAndDrawRippleRings(void) {
     SVec* const points = SCRATCH(0);
     u32* const xy = SCRATCH(0);
     u32* const colors = SCRATCH(0x80);
     s32 i, k;
-    func_80084368();
+    loadCachedWorldViewMatrix();
     for (i = 0; i < 32; i++) {
         Ring* r = &D_800B58B0[i];
         if (!(D_80078FE8 & (1 << i))) {
@@ -1254,21 +1254,21 @@ void func_80022280(void) {
             u32* mode;
             u32* p;
             s32 fade = (r->time << 12) / r->life;
-            s32 depth = func_800848A4(r) - 8;
+            s32 depth = getPointSortDepth(r) - 8;
             if ((u32)depth >= 1024) {
                 break;
             }
-            color = func_8005DA0C(r->color, fade * 2);
+            color = fadeColorToBlack(r->color, fade * 2);
             for (k = 0; k < RING_POINTS; k++) {
-                colors[k] = func_8005DA0C(color, k * 16);
+                colors[k] = fadeColorToBlack(color, k * 16);
             }
             size = (r->time * r->life) >> 12;
             for (k = 0; k < RING_POINTS; k++) {
-                points[k].x = r->x + (func_80084ADC(k * 256) * size >> 17);
-                points[k].y = r->y + (func_80084AD8(k * 256) * size >> 17);
+                points[k].x = r->x + (lookupFixedSine(k * 256) * size >> 17);
+                points[k].y = r->y + (lookupFixedCosine(k * 256) * size >> 17);
                 points[k].z = r->z;
             }
-            func_80084448(points, xy, RING_POINTS);
+            projectPointsWithGte(points, xy, RING_POINTS);
             mode = (u32*)D_80088A08;
             D_80088A08 += 8;
             mode[0] = TAG(1, mode + 2);
@@ -1293,7 +1293,7 @@ void func_80022280(void) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/effects", func_800225D4);
+INCLUDE_ASM("asm/us/nonmatchings/effects", drawLineGlowQuad);
 #else
 /* What shines around a line (a shot, a lightning): two half circles and what is between them. The twelve points, made in
  * the scratchpad, by their numbers:
@@ -1312,7 +1312,7 @@ typedef struct {
 #define SHINE_FROM 5
 #define SHINE_TO 6
 /* Four of them make a piece: a number in each four bits, and a 1 for those that have the color (the others are black). */
-void func_800225D4(s32 points, s32 lit, u32 color, s32 depth) {
+void drawLineGlowQuad(s32 points, s32 lit, u32 color, s32 depth) {
     u32* const at = SCRATCH(0);
     u32 p0 = at[points & 15];
     u32 p1 = at[points >> 4 & 15];
@@ -1339,10 +1339,10 @@ void func_800225D4(s32 points, s32 lit, u32 color, s32 depth) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/effects", func_80022704);
+INCLUDE_ASM("asm/us/nonmatchings/effects", drawLineGlow);
 #else
-s32 func_8006031C(s32 x, s32 y, s32 z, void* to); /* the same direction, 4096 long; how long it was */
-void func_80022704(SVec* from, SVec* to, s32 size, u32 color) {
+s32 normalizeVectorAndGetLength(s32 x, s32 y, s32 z, void* to); /* the same direction, 4096 long; how long it was */
+void drawLineGlow(SVec* from, SVec* to, s32 size, u32 color) {
     Shine* const s = SCRATCH(0);
     s32 zFrom, zTo, sizeFrom, sizeTo, x, y, depthFrom, depthTo;
     if ((u32)(D_80088A2C - D_80088A08) < 264) {
@@ -1355,7 +1355,7 @@ void func_80022704(SVec* from, SVec* to, s32 size, u32 color) {
     }
     sizeFrom = 0x10000 / zFrom;
     sizeTo = 0x10000 / zTo;
-    func_8006031C(s->at[SHINE_TO].x - s->at[SHINE_FROM].x, s->at[SHINE_TO].y - s->at[SHINE_FROM].y, 0, &s->from);
+    normalizeVectorAndGetLength(s->at[SHINE_TO].x - s->at[SHINE_FROM].x, s->at[SHINE_TO].y - s->at[SHINE_FROM].y, 0, &s->from);
     x = (s16)(s->from.x * size >> 12);
     y = (s16)(s->from.y * size >> 12);
     s->to.x = x * sizeTo >> 8;
@@ -1378,23 +1378,23 @@ void func_80022704(SVec* from, SVec* to, s32 size, u32 color) {
     POINT(10, SHINE_TO, s->to.y, -s->to.x);
     POINT(11, SHINE_TO, s->toHalf.y, -s->toHalf.x);
 #undef POINT
-    depthTo = func_800848A4(to) - 24;
-    depthFrom = func_800848A4(from) - 24;
+    depthTo = getPointSortDepth(to) - 24;
+    depthFrom = getPointSortDepth(from) - 24;
     if ((u32)depthFrom < 0x40F) {
-        func_800225D4(0x1054, 0x0010, color, depthFrom);
-        func_800225D4(0x1256, 0x0011, color, depthFrom);
-        func_800225D4(0x4589, 0x0100, color, depthFrom);
-        func_800225D4(0x569A, 0x1100, color, depthFrom);
+        drawLineGlowQuad(0x1054, 0x0010, color, depthFrom);
+        drawLineGlowQuad(0x1256, 0x0011, color, depthFrom);
+        drawLineGlowQuad(0x4589, 0x0100, color, depthFrom);
+        drawLineGlowQuad(0x569A, 0x1100, color, depthFrom);
     }
     if ((u32)depthTo < 0x40F) {
-        func_800225D4(0x2367, 0x0010, color, depthTo);
-        func_800225D4(0x76BA, 0x0100, color, depthTo);
+        drawLineGlowQuad(0x2367, 0x0010, color, depthTo);
+        drawLineGlowQuad(0x76BA, 0x0100, color, depthTo);
     }
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/effects", func_80022BA0);
+INCLUDE_ASM("asm/us/nonmatchings/effects", uploadEffectTexturesAndInitFrames);
 #else
 typedef struct {
     /* 0x00 */ s32 picture;
@@ -1405,10 +1405,10 @@ typedef struct {
     /* 0x14 */ u16 frames, unk16;
 } FlyerKind; /* size = 0x18 */
 extern FlyerKind D_80079170[11];
-s32 func_80061934(s32 mode);            /* (DrawSync) */
-s32 func_80061B48(Rect* rect, void* p); /* (LoadImage) */
+s32 DrawSync(s32 mode);            /* (DrawSync) */
+s32 LoadImage(Rect* rect, void* p); /* (LoadImage) */
 /* the pictures go to x, y of the VRAM; where each frame of each is, for polygons */
-void func_80022BA0(void* pictures, s32 x, s32 y) {
+void uploadEffectTexturesAndInitFrames(void* pictures, s32 x, s32 y) {
     PictureFrame* f = D_800B62C0;
     Rect rect;
     s32 n = 0;
@@ -1417,8 +1417,8 @@ void func_80022BA0(void* pictures, s32 x, s32 y) {
     rect.y = y;
     rect.w = 64;
     rect.h = 256;
-    func_80061934(0);
-    func_80061B48(&rect, pictures);
+    DrawSync(0);
+    LoadImage(&rect, pictures);
     for (i = 0; i < 11; i++) {
         FlyerKind* kind = &D_80079170[i];
         Picture* p = &D_80078FEC[kind->picture];
@@ -1472,7 +1472,7 @@ void func_80022BA0(void* pictures, s32 x, s32 y) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/effects", func_80023070);
+INCLUDE_ASM("asm/us/nonmatchings/effects", getActiveFlyer);
 #else
 /* Pictures that fly: 32, each with a speed of its own and somebody to ask whether it goes on. */
 typedef struct Flyer {
@@ -1490,7 +1490,7 @@ SIZE(Flyer, 0x3C);
 extern Flyer D_800B5B40[32];
 extern u32 D_8007916C; /* a bit for each that is used */
 /* one of them by its number; 0: it is over */
-Flyer* func_80023070(s32 i) {
+Flyer* getActiveFlyer(s32 i) {
     if (D_8007916C & (1 << i)) {
         return &D_800B5B40[i];
     }
@@ -1499,11 +1499,11 @@ Flyer* func_80023070(s32 i) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/effects", func_800230B0);
+INCLUDE_ASM("asm/us/nonmatchings/effects", spawnFlyer);
 #else
 /* a new one: its number, -1: there are too many. Its color goes from `from` to `to` in its life, its size and angle to
  * their ends (kind 0: 0 or 1); v: the speed, a: what is added to it, both may be 0 */
-s32 func_800230B0(s32 kind, SVec* at, u32 to, u32 from, s32 size, s32 sizeEnd, s32 angle, s32 angleEnd, SVec* v, SVec* a,
+s32 spawnFlyer(s32 kind, SVec* at, u32 to, u32 from, s32 size, s32 sizeEnd, s32 angle, s32 angleEnd, SVec* v, SVec* a,
                   s32 (*step)(Flyer* f)) {
     FlyerKind* k;
     s32 i;
@@ -1545,13 +1545,13 @@ s32 func_800230B0(s32 kind, SVec* at, u32 to, u32 from, s32 size, s32 sizeEnd, s
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/effects", func_8002331C);
+INCLUDE_ASM("asm/us/nonmatchings/effects", updateAndDrawFlyers);
 #else
-void func_8002331C(s32 time) {
+void updateAndDrawFlyers(s32 time) {
     Billboard* b = SCRATCH(0);
     s32 n = 0;
     s32 i;
-    func_80084368();
+    loadCachedWorldViewMatrix();
     for (i = 0; i < 32; i++) {
         Flyer* f = &D_800B5B40[i];
         FlyerKind* kind;
@@ -1566,7 +1566,7 @@ void func_8002331C(s32 time) {
             if (frame > kind->frames - 1) {
                 frame = kind->frames - 1;
             }
-            func_8005D970(f->to, f->from, f->time * kind->speed >> 8);
+            interpolateGteColor(f->to, f->from, f->time * kind->speed >> 8);
             f->x += f->v.x * time >> 12;
             f->y += f->v.y * time >> 12;
             f->z += f->v.z * time >> 12;
@@ -1577,7 +1577,7 @@ void func_8002331C(s32 time) {
             b->y = f->y;
             b->z = f->z;
             b->size = f->size >> 16 > 0 ? f->size >> 16 : 1;
-            b->color = func_8005DA3C();
+            b->color = readGteColor();
             b->picture = (picture->blend == 0) << 31 | (frame + picture->first) << 12 | ((f->angle >> 16) & 0xFFF);
             b++;
             n++;
@@ -1593,7 +1593,7 @@ void func_8002331C(s32 time) {
         }
     }
     if (n != 0) {
-        func_80084AF8(SCRATCH(0), n);
+        drawBillboardBatch(SCRATCH(0), n);
     }
 }
 #endif

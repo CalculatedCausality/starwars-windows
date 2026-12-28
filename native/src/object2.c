@@ -5,10 +5,10 @@
 #include "task.h"
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/object2", func_80028858);
+INCLUDE_ASM("asm/us/nonmatchings/object2", computeShortestAngleDelta);
 #else
 /* how far it is from one angle to another, the shorter way */
-s32 func_80028858(s32 from, s32 to) {
+s32 computeShortestAngleDelta(s32 from, s32 to) {
     s32 d = (to & 0xFFF) - (from & 0xFFF);
     if (d < 0) {
         return d < -0x800 ? d + 0x1000 : d;
@@ -18,40 +18,40 @@ s32 func_80028858(s32 from, s32 to) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/object2", func_80028898);
+INCLUDE_ASM("asm/us/nonmatchings/object2", handleCameraTaskMessage);
 #else
-/* The camera. It looks at who is played (or at what func_80028E78 is told) from behind, or as one of the level's
+/* The camera. It looks at who is played (or at what setCameraTarget is told) from behind, or as one of the level's
  * sixteen says; which one that is, the ground has in it where he stands. */
-s32 func_80028954(void);
-s32 func_80028998(Task* task);
-s32 func_80028B04(s32 what);
-s32 func_80028B40(void);
-Viewer* func_80028C64(Viewer* v);
-void func_80029974(void);
+s32 initCameraTracking(void);
+s32 saveCameraState(Task* task);
+s32 readCameraSaveBlock(s32 what);
+s32 applySavedCameraState(void);
+Viewer* swapActiveViewer(Viewer* v);
+void clearLevelCameraOverride(void);
 extern s32 D_800B6DFC; /* so many frames it jumps to where it has to be, and does not glide */
 /* the part "Camera" */
-s32 func_80028898(s32 message, s32 a) {
+s32 handleCameraTaskMessage(s32 message, s32 a) {
     s32 r = TASK_IGNORES;
     switch (message) {
     case MSG_BOOT:
-        r = func_80028954();
+        r = initCameraTracking();
         break;
     case MSG_LEVEL:
         D_800B6DFC = 1;
-        func_80028C64(D_8007A08C);
+        swapActiveViewer(D_8007A08C);
         break;
     case MSG_LEVEL_END:
         r = TASK_DONE;
-        func_80029974();
+        clearLevelCameraOverride();
         break;
     case MSG_SAVE:
-        r = func_80028998((Task*)a);
+        r = saveCameraState((Task*)a);
         break;
     case MSG_LOAD:
-        r = func_80028B04(a);
+        r = readCameraSaveBlock(a);
         break;
     case MSG_LOADED:
-        r = func_80028B40();
+        r = applySavedCameraState();
         break;
     }
     return r;
@@ -59,7 +59,7 @@ s32 func_80028898(s32 message, s32 a) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/object2", func_80028954);
+INCLUDE_ASM("asm/us/nonmatchings/object2", initCameraTracking);
 #else
 extern LevelCamera* D_8007A084; /* the level's that it was in the last frame, 0: none, */
 extern LevelCamera* D_8007A088; /* and now */
@@ -68,7 +68,7 @@ extern s32 D_800B6DF8;          /* it goes to where another one is, and is not t
 extern s32 D_800B6E90; /* up and down, */
 extern s32 D_800B6E68; /* around, */
 extern s32 D_800B6E9C; /* its place */
-s32 func_80028954(void) {
+s32 initCameraTracking(void) {
     D_8007A084 = NULL;
     D_800B6DF8 = 1;
     D_800B6DFC = 1;
@@ -80,7 +80,7 @@ s32 func_80028954(void) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/object2", func_80028998);
+INCLUDE_ASM("asm/us/nonmatchings/object2", saveCameraState);
 #else
 #define SAVED_CAMERA 0x104
 typedef struct {
@@ -101,11 +101,11 @@ extern s32 D_800B6E04;  /* that */
 extern s32 D_800B6E08;  /* the number of the one it is */
 #define COPY_XYZ(TO, FROM) ((TO).x = (FROM).x, (TO).y = (FROM).y, (TO).z = (FROM).z)
 void srand(s32 seed);
-s32 func_80051E2C(Task* task, void* from, s32 size, s32 what); /* a block of the saved game */
-s32 func_80051E84(void* to, s32 size);                         /* what comes from there: how much */
+s32 writeTaskSaveRecord(Task* task, void* from, s32 size, s32 what); /* a block of the saved game */
+s32 readTaskSaveData(void* to, s32 size);                         /* what comes from there: how much */
 /* The original keeps what srand(0) returns as the first generator's state. It returns nothing: that is always what the
- * caller had in $v0, the address of func_80028898's table. (The PlayStation's: the translated original has the host's.) */
-s32 func_80028998(Task* task) {
+ * caller had in $v0, the address of handleCameraTaskMessage's table. (The PlayStation's: the translated original has the host's.) */
+s32 saveCameraState(Task* task) {
     srand(0);
     COPY_XYZ(D_800B6E30.turn, D_800B6E10);
     COPY_XYZ(D_800B6E30.offset, D_800B6E20);
@@ -120,36 +120,36 @@ s32 func_80028998(Task* task) {
     D_800B6E30.random = 0x8007FF90;
     D_800B6E30.random2 = D_8005B678;
     srand(D_800B6E30.random);
-    return func_80051E2C(task, &D_800B6E30, sizeof(SavedCamera), SAVED_CAMERA) != 0;
+    return writeTaskSaveRecord(task, &D_800B6E30, sizeof(SavedCamera), SAVED_CAMERA) != 0;
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/object2", func_80028B04);
+INCLUDE_ASM("asm/us/nonmatchings/object2", readCameraSaveBlock);
 #else
-s32 func_80028B04(s32 what) {
+s32 readCameraSaveBlock(s32 what) {
     if (what == SAVED_CAMERA) {
-        return func_80051E84(&D_800B6E30, sizeof(SavedCamera)) == 0;
+        return readTaskSaveData(&D_800B6E30, sizeof(SavedCamera)) == 0;
     }
     return 1;
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/object2", func_80028B40);
+INCLUDE_ASM("asm/us/nonmatchings/object2", applySavedCameraState);
 #else
-void func_8002995C(s32 number);
+void overrideLevelCamera(s32 number);
 /* when all of a saved game is there */
-s32 func_80028B40(void) {
+s32 applySavedCameraState(void) {
     D_8007A080 = D_800B6E30.around;
     COPY_XYZ(D_800B6E10, D_800B6E30.turn);
     COPY_XYZ(D_800B6E20, D_800B6E30.offset);
     COPY_XYZ(D_800B6E88, D_800B6E30.angles);
     COPY_XYZ(D_800B6E78, D_800B6E30.where);
     COPY_XYZ(D_800B6E70, D_800B6E30.from);
-    func_80029974();
+    clearLevelCameraOverride();
     if (D_800B6E30.fixed) {
-        func_8002995C(D_800B6E30.fixedTo);
+        overrideLevelCamera(D_800B6E30.fixedTo);
     }
     D_800B6E08 = D_800B6E30.number;
     D_800B6DF8 = D_800B6E30.moves;
@@ -162,10 +162,10 @@ s32 func_80028B40(void) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/object2", func_80028C64);
+INCLUDE_ASM("asm/us/nonmatchings/object2", swapActiveViewer);
 #else
 /* another one; the one before */
-Viewer* func_80028C64(Viewer* v) {
+Viewer* swapActiveViewer(Viewer* v) {
     Viewer* before = D_8007A08C;
     D_8007A08C = v;
     return before;
@@ -173,23 +173,23 @@ Viewer* func_80028C64(Viewer* v) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/object2", func_80028C74);
+INCLUDE_ASM("asm/us/nonmatchings/object2", updateCameraTransform);
 #else
 extern Matrix D_800B7740; /* the camera's */
-void func_80059E98(Matrix* m, s16* angles);
-void func_80058E88(SVec* to, SVec* v, Matrix* m); /* turned (and moved, if m does: it does not yet) */
-void func_80030514(Matrix* m);
-void func_800842F8(void);
+void buildCameraRotationMatrix(Matrix* m, s16* angles);
+void rotateByTransposeAndTranslate(SVec* to, SVec* v, Matrix* m); /* turned (and moved, if m does: it does not yet) */
+void setModelViewMatrix(Matrix* m);
+void cacheWorldViewMatrix(void);
 /* its place, and its matrix for all that is drawn */
-void func_80028C74(void) {
+void updateCameraTransform(void) {
     Viewer* v = D_8007A08C;
-    func_80059E98(&D_800B7740, v->unk1C);
+    buildCameraRotationMatrix(&D_800B7740, v->unk1C);
     if ((u32)D_8007A08C->mode < 2) {
         SVec offset, turned;
         offset.x = v->offset.x;
         offset.y = v->offset.y;
         offset.z = 0;
-        func_80058E88(&turned, &offset, &D_800B7740);
+        rotateByTransposeAndTranslate(&turned, &offset, &D_800B7740);
         v->x = v->at[0] + turned.x;
         v->y = v->at[1] + turned.y;
         v->z = v->at[2] + v->offset.z;
@@ -201,16 +201,16 @@ void func_80028C74(void) {
     D_800B7740.t[0] = v->x;
     D_800B7740.t[1] = v->y;
     D_800B7740.t[2] = v->z;
-    func_80030514(&D_800B7740);
-    func_800842F8();
+    setModelViewMatrix(&D_800B7740);
+    cacheWorldViewMatrix();
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/object2", func_80028DA8);
+INCLUDE_ASM("asm/us/nonmatchings/object2", initLevelCameraView);
 #else
 /* a level's first camera */
-void func_80028DA8(Level* level) {
+void initLevelCameraView(Level* level) {
     D_8007A08C->at[0] = level->cameraAt.x;
     D_8007A08C->at[1] = level->cameraAt.y;
     D_8007A08C->at[2] = level->cameraAt.z;
@@ -227,7 +227,7 @@ void func_80028DA8(Level* level) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/object2", func_80028E78);
+INCLUDE_ASM("asm/us/nonmatchings/object2", setCameraTarget);
 #else
 /* what it looks at: */
 extern u32* D_800B6DE4; /* the ground there: an address in the lower 24 bits, or 0 */
@@ -236,7 +236,7 @@ extern SVec D_800B6DE8; /* a frame before, */
 extern s32 D_800B6E94;  /* and how that is turned, */
 extern s32 D_800B6E98;  /* a frame before */
 extern s32 D_800B6EA0;  /* how much it has turned since then (it is computed again) */
-void func_80028E78(u32* ground, SVec* at, s32 around, s32 turns) {
+void setCameraTarget(u32* ground, SVec* at, s32 around, s32 turns) {
     COPY_XYZ(D_800B6DE8, D_800B6DF0);
     D_800B6E98 = D_800B6E94;
     D_800B6E94 = around;
@@ -247,17 +247,17 @@ void func_80028E78(u32* ground, SVec* at, s32 around, s32 turns) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/object2", func_80028EE0);
+INCLUDE_ASM("asm/us/nonmatchings/object2", updateCameraTracking);
 #else
-s32 func_8004C124(void); /* (is it a certain state of the player's?) */
+s32 isPlayerHangingFromLedge(void); /* (is it a certain state of the player's?) */
 s32 ratan2(s32 y, s32 x);
-void func_800236D0(void);
+void cameraSmoothingHook(void);
 extern u32 D_80057734;  /* the ground the player is on, as at D_800B6DE4 (hand-written code finds it) */
 extern s32 D_8007A090;  /* D_800B6E94, a frame ago */
 /* V on its way to TO: K / 4096 of what is still between them stays */
 #define NEARER(K, V, TO) ((u32)((V) - (TO) + 2) < 5 ? (TO) : (TO) + (((V) - (TO)) * (K) >> 12))
 /* each frame (not when the game stands still): where it has to be, and a step on the way */
-void func_80028EE0(void) {
+void updateCameraTracking(void) {
     SVec at, turn, d;
     s32 around = D_800B6E94;
     s32 jumps, number, far, angle;
@@ -274,7 +274,7 @@ void func_80028EE0(void) {
     if (turn.x < 0xC00) {
         turn.x = 0xC00;
     }
-    D_800B6EA0 = D_800B6DFC == 0 ? -func_80028858(around, D_8007A090) : 0;
+    D_800B6EA0 = D_800B6DFC == 0 ? -computeShortestAngleDelta(around, D_8007A090) : 0;
     D_8007A090 = around;
     if (ABS(D_800B6EA0) < 204) {
         D_800B6EA0 = 0;
@@ -293,7 +293,7 @@ void func_80028EE0(void) {
     } else {
         number = 0;
         if (D_800B6DE4 != NULL) {
-            u32 ground = func_8004C124() ? D_80057734 : *D_800B6DE4;
+            u32 ground = isPlayerHangingFromLedge() ? D_80057734 : *D_800B6DE4;
             if (ground != 0) {
                 number = *(s32*)ADDR24(ground) >> 14 & 15;
             }
@@ -395,7 +395,7 @@ void func_80028EE0(void) {
     } else if (D_800B6DF8 == 0 && far < 51) {
         COPY_XYZ(D_8007A08C->offset, D_800B6E20);
     } else {
-        func_800236D0(); /* (does nothing) */
+        cameraSmoothingHook(); /* (does nothing) */
         d.x = NEARER(D_800B6E9C, D_8007A08C->offset.x, D_800B6E20.x);
         d.y = NEARER(D_800B6E9C, D_8007A08C->offset.y, D_800B6E20.y);
         d.z = NEARER(D_800B6E9C, D_8007A08C->offset.z, D_800B6E20.z);
@@ -436,29 +436,29 @@ void func_80028EE0(void) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/object2", func_8002995C);
+INCLUDE_ASM("asm/us/nonmatchings/object2", overrideLevelCamera);
 #else
 /* it is this one of the level's from now on, */
-void func_8002995C(s32 number) {
+void overrideLevelCamera(s32 number) {
     D_800B6E00 = 1;
     D_800B6E04 = number;
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/object2", func_80029974);
+INCLUDE_ASM("asm/us/nonmatchings/object2", clearLevelCameraOverride);
 #else
 /* until here */
-void func_80029974(void) {
+void clearLevelCameraOverride(void) {
     D_800B6E00 = 0;
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/object2", func_80029980);
+INCLUDE_ASM("asm/us/nonmatchings/object2", configureLevelCamera);
 #else
 /* one of the level's gets another place */
-void func_80029980(s32 number, s32 flags, SVec* offset, SVec* turn) {
+void configureLevelCamera(s32 number, s32 flags, SVec* offset, SVec* turn) {
     LevelCamera* c = &D_8009A9A0->cameras[number];
     c->flags = flags;
     c->up = turn->x;
@@ -470,9 +470,9 @@ void func_80029980(s32 number, s32 flags, SVec* offset, SVec* turn) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/object2", func_800299E8);
+INCLUDE_ASM("asm/us/nonmatchings/object2", smoothTowardTarget);
 #else
-s32 func_800299E8(s32 k, s32 v, s32 to) {
+s32 smoothTowardTarget(s32 k, s32 v, s32 to) {
     return NEARER(k, v, to);
 }
 #endif

@@ -17,7 +17,7 @@ typedef struct {
 SIZE(Glyph, 0x8);
 extern Glyph D_800B2F3C[];
 
-/* func_80015524 looks at a register (t2) that it has not set yet: at what the function before it left there. That is the
+/* drawGlyphRegion looks at a register (t2) that it has not set yet: at what the function before it left there. That is the
  * same number each time, so the game draws some pictures of its menus a column narrower. LEFT: who leaves what (an address
  * of the PlayStation's is a negative number). */
 #define LEFT_ADDRESS (-0x8000)

@@ -78,15 +78,15 @@ extern s32 D_80077B18;   /* frames since the last sector that was right */
 #define LOC(POS) (*(s32*)&(POS))
 #define LOC_ADD(POS, N) CdIntToPos(CdPosToInt(&(POS)) + (N), &(POS))
 
-void func_80013218(s32 stream);  /* a stream's volume to its voices */
-void func_800131C8(void);        /* the music fades out, and no other starts */
-void func_80013734(s32 which);   /* the last sector has been read */
-void func_8001389C(void);        /* the next piece, behind the one that plays */
-void func_80014640(void);        /* speech from the start of its ring */
-void func_80014864(s32 which, s32* header);
-void func_80014A54(s32 state);
-void func_80014AD0(void);
-void func_80014D34(void);
-void func_80014D74(s32 event);
+void applyMusicStreamVolume(s32 stream);  /* a stream's volume to its voices */
+void fadeOutCurrentMusic(void);        /* the music fades out, and no other starts */
+void handleAudioStreamReadEnd(s32 which);   /* the last sector has been read */
+void prepareQueuedMusicTrack(void);        /* the next piece, behind the one that plays */
+void resetSpeechStreamCursors(void);        /* speech from the start of its ring */
+void applyMusicStreamHeader(s32 which, s32* header);
+void initDiscAudioReader(s32 state);
+void updateDiscAudioReader(void);
+void switchDiscReaderToMusic(void);
+void handleDiscAudioSectorReady(s32 event);
 
 #endif

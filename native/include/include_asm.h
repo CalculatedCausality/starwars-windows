@@ -40,13 +40,12 @@ __asm__(".include \"include/labels.inc\"\n");
 
 #endif /* !defined(M2CTX) && !defined(PERMUTER) */
 
-/* A function's address that is stored or compared: FN(8002E42C). Where the game's code is translated that is the address
- * its own pointers have, in guest RAM (recomp/rv/rv.h); a decompiled function's name would be the C's own. */
+/* A function's address that is stored or compared (bridge.h maps it for the native program) */
+#define FN(NAME) ((void*)NAME)
+
+/* (game.h's 24-bit addresses; the native program replaces them in bridge.h) */
 #ifdef TPM_PORT
 extern unsigned char g_ram[];
-#define FN(ADDRESS) ((void*)(g_ram + (0x##ADDRESS & 0x1FFFFF)))
-#else
-#define FN(ADDRESS) ((void*)func_##ADDRESS)
 #endif
 
 /* What the original reads through a null pointer (the start of RAM; the host has nothing at address 0) */

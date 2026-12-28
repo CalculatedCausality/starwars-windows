@@ -6,7 +6,7 @@
 #include "actor.h"
 
 /* Whom an actor means. The scripts say it with a number: the player, the nearest one of a kind, or one of those that
- * the actor's spawn names. (In the original this is inlined nine times over, in actor3.c and actor4.c; func_80039E94 is
+ * the actor's spawn names. (In the original this is inlined nine times over, in actor3.c and actor4.c; resolveActorTarget is
  * it alone.) */
 #define WHO_PLAYER 0
 #define WHO_NEAREST_1 1 /* the nearest of the player's side, he himself, too */
@@ -23,11 +23,11 @@ extern s32 D_8007A1B8;     /* the nearest of this kind (WHO_) was looked for in 
 extern Body* D_8007A1BC;   /* he, */
 extern s32 D_800B8208;     /* how far away, squared (FAR_AWAY: there is none), */
 extern SVec D_800B7810;    /* and where */
-List* func_8004E44C(List* list, List* copy); /* to go through a list while somebody else does */
-void func_8004E424(List* list);
-void* func_8004E4F8(List* list);
-void* func_8004E50C(List* list);
-Body* func_80042E0C(void); /* the player; NULL: he is not to be found now */
+List* copyListCursor(List* list, List* copy); /* to go through a list while somebody else does */
+void releaseObjectList(List* list);
+void* firstListItem(List* list);
+void* nextListItem(List* list);
+Body* getTargetablePlayerBody(void); /* the player; NULL: he is not to be found now */
 
 /* an actor by his spawn's number; not 0: he is not there, or about to go */
 static inline s32 targetSpawned(s32 n, SVec* at, Body** body) {
@@ -67,10 +67,10 @@ static inline s32 targetNearest(Actor* a, s32 what, s32 orWhat, SVec* at, Body**
     at->x = D_800B7810.x;
     at->y = D_800B7810.y;
     at->z = D_800B7810.z;
-    list = func_8004E44C(D_8007A144, &copy);
-    func_8004E4F8(list);
+    list = copyListCursor(D_8007A144, &copy);
+    firstListItem(list);
     nearest = FAR_AWAY;
-    while ((other = func_8004E50C(list)) != NULL) {
+    while ((other = nextListItem(list)) != NULL) {
         if (other != a && other->state == ACTOR_ACTS && other->stateBefore == 0 && other->health > 0 &&
             (other->what == what || other->what == orWhat)) {
             s32 far = SQUARE_DISTANCE(a->at, other->at);
@@ -83,7 +83,7 @@ static inline s32 targetNearest(Actor* a, s32 what, s32 orWhat, SVec* at, Body**
             }
         }
     }
-    func_8004E424(list);
+    releaseObjectList(list);
     D_8007A1B8 = what;
     D_800B8208 = nearest;
     D_800B7810.x = at->x;
@@ -106,7 +106,7 @@ static inline s32 targetFind(Actor* a, s32 who, SVec* at) {
     } else {
         switch (who) {
         case WHO_PLAYER:
-            body = func_80042E0C();
+            body = getTargetablePlayerBody();
             if (body != NULL) {
                 at->x = body->x;
                 at->y = body->y;
@@ -117,7 +117,7 @@ static inline s32 targetFind(Actor* a, s32 who, SVec* at) {
         case WHO_NEAREST_1: {
             Body* other;
             s32 player = FAR_AWAY;
-            body = func_80042E0C();
+            body = getTargetablePlayerBody();
             if (body != NULL) {
                 player = SQUARE(a->at.x - body->x) + SQUARE(a->at.y - body->y) + SQUARE(a->at.z - body->z);
             }

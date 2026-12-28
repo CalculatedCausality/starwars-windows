@@ -77,8 +77,8 @@ static void relocate(const char *name){
     CHECK(word(world+20)-word(world+16)>=512);
     l->modelPoints=(u32*)span(word(file),0);
     l->modelFaces=(u32*)span(word(file+4),0);
-    func_80012DCC(); func_80012EE0(); func_80012F54(); func_8001300C();
-    func_80013060(); func_80013080(); func_800130A0(); func_80013040(); func_80013138();
+    relocateActorKinds(); relocateLevelSpawns(); relocateActorScripts(); relocateDialogueText();
+    relocateLevelSoundIds(); relocateLevelEmitters(); relocateLevelSounds(); relocateEffectTriggers(); relocateWorldSections();
     printf("%s: %d spawns, %d scripts\n",name,l->spawnCount,l->unk20);
 }
 
@@ -497,9 +497,9 @@ int main(int argc,char **argv){
     if(shieldTest)CHECK(useBuilt && (battle==1 || !_stricmp(base,"FEDSHIP")) && !scenario && !fight && !exitProof);
     startGame(dc,shieldTest&&!battle?131:fight?(garden?10:15):-1,battle,exitProof);
     if(shieldTest && !battle){
-        extern void func_80043B70(int,Body*);
+        extern void handlePlayerItemPickup(int,Body*);
         static Body item;
-        func_80043B70(10,&item);
+        handlePlayerItemPickup(10,&item);
         CHECK((item.flags&8) && D_8007A7A8->shield==0x64000 && haloAt(D_8007A7A8->body->halo));
     }
     finishCarry(testCarry);
@@ -522,7 +522,7 @@ int main(int argc,char **argv){
     int intro=!proof && !saveTest && !load && campaignMap && !battle
               ? (title?3:levelMovie(D_800B6AD4)) : -1;
     menuInit(title,original,battle,!proof);
-    if(battle)func_80013408(110);
+    if(battle)setFallbackMusicTrack(110);
     if(rollTest || carrierTest){
         while(ticks<(carrierTest?1100u:600u)){
             advanceMoving();runTick(0,0,0);audioTick();

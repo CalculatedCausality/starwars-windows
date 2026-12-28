@@ -6,11 +6,11 @@
 #include "text.h"
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/stream", func_80014864);
+INCLUDE_ASM("asm/us/nonmatchings/stream", applyMusicStreamHeader);
 #else
 /* A piece's first sector tells where it starts again and how long it is (0: the file's length, and it does not start
  * again). It goes behind the one that plays, if there is one: that one's end comes nearer then */
-void func_80014864(s32 which, s32* header) {
+void applyMusicStreamHeader(s32 which, s32* header) {
     D_8009AA28 = header[1];
     D_8009AA24 = header[2];
     D_8009AA2C = header[3];
@@ -43,7 +43,7 @@ void func_80014864(s32 which, s32* header) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/stream", func_80014A54);
+INCLUDE_ASM("asm/us/nonmatchings/stream", initDiscAudioReader);
 #else
 #define CD_PAUSE 9
 #define CD_READ 6
@@ -53,11 +53,11 @@ INCLUDE_ASM("asm/us/nonmatchings/stream", func_80014A54);
 void DsControl(s32 command, u8* param, u8* result);
 void DsSyncCallback(void* f); /* (the symbols have it so; it is DsReadyCallback: f is told of each sector) */
 /* the drive, to begin with */
-void func_80014A54(s32 state) {
+void initDiscAudioReader(s32 state) {
     u8 result[8];
     s32 mode = CD_DOUBLE_SPEED | CD_WITH_HEADERS;
     DsControl(CD_SET_MODE, (u8*)&mode, result);
-    DsSyncCallback(FN(80014D74));
+    DsSyncCallback(FN(handleDiscAudioSectorReady));
     D_800B2ED4[0].ring = D_800A2EB0;
     D_800B2ED4[1].ring = D_8009AE94;
     D_80077B14 = state;
@@ -67,20 +67,20 @@ void func_80014A54(s32 state) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/stream", func_80014AD0);
+INCLUDE_ASM("asm/us/nonmatchings/stream", updateDiscAudioReader);
 #else
 #define SECTOR_ROOM 0x1000 /* a ring is full if it has no more than that */
 #define CD_READY 1
-s32 func_800672D8(s32 command, u8* param, void* f, s32 tries); /* DsCommand: it is done some time (-1: tried on and on) */
-s32 func_80067B80(void); /* DsSystemStatus */
+s32 DsCommand(s32 command, u8* param, void* f, s32 tries); /* DsCommand: it is done some time (-1: tried on and on) */
+s32 DsSystemStatus(void); /* DsSystemStatus */
 static s32 room(DiscStream* d) {
     return d->size - (*d->read - *d->played);
 }
 /* the drive, each frame: it starts when something is wanted, stops when nothing is, and goes on when there is room */
-void func_80014AD0(void) {
+void updateDiscAudioReader(void) {
     s32 state = D_80077B14;
     if ((state & (DISC_READS | DISC_SPEECH | DISC_MUSIC)) == DISC_READS) {
-        func_800672D8(CD_PAUSE, NULL, NULL, -1);
+        DsCommand(CD_PAUSE, NULL, NULL, -1);
         D_80077B14 = 0;
         state = 0;
     }
@@ -95,7 +95,7 @@ void func_80014AD0(void) {
             D_800B2EB4 = 1;
         }
         LOC_ADD(D_800B2ED4[D_800B2EB4].at, 1);
-        func_800672D8(CD_READ, (u8*)&D_800B2ED4[D_800B2EB4].at, NULL, -1);
+        DsCommand(CD_READ, (u8*)&D_800B2ED4[D_800B2EB4].at, NULL, -1);
         D_80077B14 |= DISC_READS;
     }
     if ((D_80077B14 & DISC_FULL) && room(&D_800B2ED4[D_800B2EB4]) > SECTOR_ROOM) {
@@ -105,21 +105,21 @@ void func_80014AD0(void) {
     }
     if (D_80077B18 > 240 && (D_80077B14 & DISC_READS)) { /* four seconds without a sector: again */
         s32 mode = CD_DOUBLE_SPEED | CD_WITH_HEADERS;
-        while (func_80067B80() != CD_READY) {
+        while (DsSystemStatus() != CD_READY) {
             WAITS();
         }
         DsControl(CD_SET_MODE, (u8*)&mode, NULL);
-        func_800672D8(CD_READ, (u8*)&D_800B2ED4[D_800B2EB4].at, NULL, -1);
+        DsCommand(CD_READ, (u8*)&D_800B2ED4[D_800B2EB4].at, NULL, -1);
         D_80077B18 = 0;
     }
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/stream", func_80014D34);
+INCLUDE_ASM("asm/us/nonmatchings/stream", switchDiscReaderToMusic);
 #else
 /* the music's turn, if the drive reads speech */
-void func_80014D34(void) {
+void switchDiscReaderToMusic(void) {
     if (D_800B2EB4 != 0 && (D_80077B14 & DISC_MUSIC)) {
         D_800B2EB4 ^= 1;
         D_80077B10 = 1;
@@ -128,13 +128,13 @@ void func_80014D34(void) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/stream", func_80014D74);
+INCLUDE_ASM("asm/us/nonmatchings/stream", handleDiscAudioSectorReady);
 #else
 #define CD_DATA_READY 1
 extern s32 D_800B2EB8[3]; /* a sector's header */
 extern s32 D_800B2EC4[4]; /* the start of a piece's first sector */
-void func_8006461C(void* to, s32 words); /* CdGetSector: the next words of the sector */
-void func_8006463C(void* to, s32 words); /* CdGetSector2: the same, and does not wait for them */
+void CdGetSector(void* to, s32 words); /* CdGetSector: the next words of the sector */
+void CdGetSector2(void* to, s32 words); /* CdGetSector2: the same, and does not wait for them */
 /* the ring is full (or nothing more is wanted): the other one's turn, if that is wanted */
 static void other_ones_turn(void) {
     D_80077B14 |= DISC_FULL;
@@ -143,18 +143,18 @@ static void other_ones_turn(void) {
     }
 }
 /* the drive has a sector */
-void func_80014D74(s32 event) {
+void handleDiscAudioSectorReady(s32 event) {
     KEPT s32 wanted; /* (DsCommand keeps the address, and may look there later) */
     DiscStream* d;
     wanted = LOC(D_800B2ED4[D_800B2EB4].at);
     if ((u8)event != CD_DATA_READY || !(D_80077B14 & DISC_READS)) {
         return;
     }
-    func_8006461C(D_800B2EB8, 3);
+    CdGetSector(D_800B2EB8, 3);
     if ((D_800B2EB8[0] & 0xFFFFFF) != wanted) {
         if (!(D_80077B14 & DISC_FULL) && (D_80077B14 & (DISC_SPEECH | DISC_MUSIC))) {
             if (D_80077B10 != 0) {
-                func_800672D8(CD_READ, (u8*)&wanted, NULL, -1);
+                DsCommand(CD_READ, (u8*)&wanted, NULL, -1);
             }
             D_80077B10 = 1;
         }
@@ -163,19 +163,19 @@ void func_80014D74(s32 event) {
     D_80077B18 = 0;
     D_80077B10 = 0;
     if (D_800B2EB4 != 0 && (D_80077B14 & DISC_SPEECH_STARTS)) {
-        func_80014640();
+        resetSpeechStreamCursors();
     }
     if (D_800B2EB4 == 0 && D_800B2EB0 != 0) {
-        func_8006461C(D_800B2EC4, 4);
-        func_80014864(D_800B2EB4, D_800B2EC4);
+        CdGetSector(D_800B2EC4, 4);
+        applyMusicStreamHeader(D_800B2EB4, D_800B2EC4);
         LOC_ADD(D_800B2ED4[D_800B2EB4].at, 1);
         return;
     }
     d = &D_800B2ED4[D_800B2EB4];
-    func_8006463C(d->ring + (*d->read & (d->size - 1)), 512);
+    CdGetSector2(d->ring + (*d->read & (d->size - 1)), 512);
     *d->read += 2048;
     if (LOC(d->end) == wanted) {
-        func_80013734(D_800B2EB4);
+        handleAudioStreamReadEnd(D_800B2EB4);
     }
     if (!(D_80077B14 & DISC_WANTS(D_800B2EB4))) {
         other_ones_turn();
@@ -184,7 +184,7 @@ void func_80014D74(s32 event) {
         LOC_ADD(d->at, 1);
     } else {
         if (D_800A2E98 >= 0 && D_800B2EB4 == 0 && !(D_80077B14 & DISC_20) && !(D_80077B14 & DISC_FOLLOWS)) {
-            func_8001389C();
+            prepareQueuedMusicTrack();
         }
         other_ones_turn();
     }
@@ -192,13 +192,13 @@ void func_80014D74(s32 event) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/stream", func_800150E4);
+INCLUDE_ASM("asm/us/nonmatchings/stream", checkSecretMenuButtonSequence);
 #else
 extern u32 D_800B3F24[8]; /* the last buttons pressed in the menu */
 extern u32 D_80077B6C[8]; /* those that are the secret */
 extern u32 D_80077B8C;    /* it has been found */
-void func_80015214(s32 sound, s32 volume);
-void func_800150E4(u32 buttons) {
+void playMenuSound(s32 sound, s32 volume);
+void checkSecretMenuButtonSequence(u32 buttons) {
     s32 same = 1;
     u32 i;
     if (D_80077B8C == 0) {
@@ -213,19 +213,19 @@ void func_800150E4(u32 buttons) {
         }
         if (same) {
             D_80077B8C = 0x460924;
-            func_80015214(2, D_80077B3C);
+            playMenuSound(2, D_80077B3C);
         }
     }
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/stream", func_800151BC);
+INCLUDE_ASM("asm/us/nonmatchings/stream", pushMenuHistory);
 #else
 extern u8 D_800B3BD4[4]; /* the menus one came through, the last one first */
 extern s16 D_800B3BF0;   /* the menu that is to come */
 /* on to another menu: back from there goes to this one */
-void func_800151BC(s32 menu) {
+void pushMenuHistory(s32 menu) {
     D_800B3BD4[3] = D_800B3BD4[2];
     D_800B3BD4[2] = D_800B3BD4[1];
     D_800B3BD4[1] = D_800B3BD4[0];
@@ -234,10 +234,10 @@ void func_800151BC(s32 menu) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/stream", func_800151E4);
+INCLUDE_ASM("asm/us/nonmatchings/stream", popMenuHistory);
 #else
 /* back */
-void func_800151E4(void) {
+void popMenuHistory(void) {
     D_800B3BF0 = D_800B3BD4[0];
     D_800B3BD4[0] = D_800B3BD4[1];
     D_800B3BD4[1] = D_800B3BD4[2];
@@ -247,27 +247,27 @@ void func_800151E4(void) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/stream", func_80015214);
+INCLUDE_ASM("asm/us/nonmatchings/stream", playMenuSound);
 #else
-s32 func_80012864(void);
-s32 func_80012418(u32 id, s32 volume, s32 pan, s32 fixed, s32 voice);
+s32 findFreeSpuEffectVoice(void);
+s32 playSpuBankSound(u32 id, s32 volume, s32 pan, s32 fixed, s32 voice);
 /* a sound of the menus */
-void func_80015214(s32 sound, s32 volume) {
-    func_80012418(sound, volume * 16, 1, 1, func_80012864());
+void playMenuSound(s32 sound, s32 volume) {
+    playSpuBankSound(sound, volume * 16, 1, 1, findFreeSpuEffectVoice());
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/stream", func_8001525C);
+INCLUDE_ASM("asm/us/nonmatchings/stream", stopMenuSounds);
 #else
-void func_8001290C(void);
-void func_8001525C(void) {
-    func_8001290C();
+void stopSpuEffectVoices(void);
+void stopMenuSounds(void) {
+    stopSpuEffectVoices();
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/stream", func_8001527C);
+INCLUDE_ASM("asm/us/nonmatchings/stream", queueMenuRectangle);
 #else
 /* a rectangle of one color */
 typedef struct {
@@ -277,7 +277,7 @@ typedef struct {
 } FlatBox; /* size = 0x18 */
 #define CODE_F4 0x28
 #define CODE_SEE_THROUGH 2
-void func_8001527C(s32 x, s32 y, s32 w, s32 h, s32 color, s32 seeThrough) {
+void queueMenuRectangle(s32 x, s32 y, s32 w, s32 h, s32 color, s32 seeThrough) {
     FlatBox* p = (FlatBox*)D_80088A08;
     D_80088A08 = (u8*)(p + 1);
     p->words = 5;
@@ -302,12 +302,12 @@ void func_8001527C(s32 x, s32 y, s32 w, s32 h, s32 color, s32 seeThrough) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/stream", func_80015330);
+INCLUDE_ASM("asm/us/nonmatchings/stream", drawInterlaceProbeSquare);
 #else
-void func_80061D0C(void* prim); /* DrawPrim */
-s32 func_80061934(s32 how);     /* DrawSync (0: waits) */
-/* 4 x 4 pixels of a color in the picture's corner, at once (func_8001B794 reads them back) */
-void func_80015330(s32 color) {
+void DrawPrim(void* prim); /* DrawPrim */
+s32 DrawSync(s32 how);     /* DrawSync (0: waits) */
+/* 4 x 4 pixels of a color in the picture's corner, at once (initCreditsDisplayAndText reads them back) */
+void drawInterlaceProbeSquare(s32 color) {
     FlatBox box;
     box.words = 5;
     box.code = CODE_F4;
@@ -322,7 +322,7 @@ void func_80015330(s32 color) {
     box.y2 = 4;
     box.x3 = 4;
     box.y3 = 4;
-    func_80061D0C(&box);
-    func_80061934(0);
+    DrawPrim(&box);
+    DrawSync(0);
 }
 #endif

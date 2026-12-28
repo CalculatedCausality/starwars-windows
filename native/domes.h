@@ -50,7 +50,7 @@ static void domeTick(void){
         domeHits[i]++;
         // Normal end callback releases missile smoke. Remove the body now,
         // before touch processing, without triggering a blast inside.
-        func_80024850(s);
+        destroyShot(s);
     }
 }
 

@@ -6,7 +6,7 @@
 #include "task.h"
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/body", func_80029A14);
+INCLUDE_ASM("asm/us/nonmatchings/body", drawSkeletalModel);
 #else
 extern Matrix D_800B7740; /* the camera's */
 extern Skeleton* D_800B6EA8;
@@ -16,15 +16,15 @@ extern s32 D_80059AC4;
 extern struct { s16 unk0, nearer, unk4[4]; } D_80077A58[]; /* by level: how much is added to a figure's height
                                                               * where its place in the drawing order is computed */
 extern struct { u32 color; s32 unk4; } D_800792FC[];
-s32 func_80058D28(s32 x, s32 y, s32 z, s32 radius); /* is it out of sight? */
-void func_8002F654(Skeleton* s, Matrix* at);
-void func_80059084(Skeleton* s, Matrix* at);        /* the bones' matrices */
-void func_80058D98(s32* at);
-u32 func_80057A24(u32 color, u32 light);
-s32 func_8002ABD8(Body* b, s32 kind);
-void* func_800838E4(ModelPart* part, void* packets, u32* ot, Matrix* m);
+s32 isSphereOutsideViewFrustum(s32 x, s32 y, s32 z, s32 radius); /* is it out of sight? */
+void updateFallingSkeletonPieces(Skeleton* s, Matrix* at);
+void updateSkeletonPose(Skeleton* s, Matrix* at);        /* the bones' matrices */
+void setBodySortDepth(s32* at);
+u32 modulateRgb555(u32 color, u32 light);
+s32 findBodyBoneByKind(Body* b, s32 kind);
+void* drawModelPart(ModelPart* part, void* packets, u32* ot, Matrix* m);
 /* a model is drawn; 0: it is out of sight */
-s32 func_80029A14(Skeleton* s, Matrix* at) {
+s32 drawSkeletalModel(Skeleton* s, Matrix* at) {
     u32* const color = SCRATCH(0);
     s16* const depth = SCRATCH(4);
     u32 own = 0;
@@ -33,9 +33,9 @@ s32 func_80029A14(Skeleton* s, Matrix* at) {
     ModelPart* part;
     s->drawn = 0;
     if (s->flags < 0) {
-        func_8002F654(s, at);
+        updateFallingSkeletonPieces(s, at);
     }
-    if (func_80058D28(at->t[0] - D_800B7740.t[0], at->t[1] - D_800B7740.t[1], at->t[2] - D_800B7740.t[2],
+    if (isSphereOutsideViewFrustum(at->t[0] - D_800B7740.t[0], at->t[1] - D_800B7740.t[1], at->t[2] - D_800B7740.t[2],
                       ((Model*)ADDR24(s->model))->radius)) {
         s->bones->t[0] = at->t[0];
         s->bones->t[1] = at->t[1];
@@ -46,7 +46,7 @@ s32 func_80029A14(Skeleton* s, Matrix* at) {
     D_800B6EAC = ADDR24(s->model);
     D_800B6EB0 = D_800B6EAC;
     if (!(s->flags & 0x80000000)) {
-        func_80059084(s, at);
+        updateSkeletonPose(s, at);
         s->drawn = -1;
     }
     if (D_800B6AD4 == 4 && ((void**)D_8009A9A0->unk1C)[3] == s->body->kind) {
@@ -54,17 +54,17 @@ s32 func_80029A14(Skeleton* s, Matrix* at) {
     } else {
         D_80059AC4 = D_80077A58[D_800B6AD4].nearer;
     }
-    func_80058D98(s->bones->t);
+    setBodySortDepth(s->bones->t);
     *(s32*)SCRATCH(8) = 0;
     if (s->body->actor != NULL) {
         *color = s->body->actor->color;
     } else {
-        Hero* hero = func_8004C144();
+        Hero* hero = getPlayerHero();
         u32 c = hero->color;
         if (hero->lit != 0) {
             own = c;
-            c = func_80057A24(own, D_800792FC[D_800B6AD4].color);
-            bone = func_8002ABD8(s->body, 1);
+            c = modulateRgb555(own, D_800792FC[D_800B6AD4].color);
+            bone = findBodyBoneByKind(s->body, 1);
         }
         *color = c;
     }
@@ -77,14 +77,14 @@ s32 func_80029A14(Skeleton* s, Matrix* at) {
         if (D_80088A2C - D_80088A08 < (part->quads + part->faces * 5) * 8) {
             break;
         }
-        D_80088A08 = func_800838E4(part, D_80088A08, D_80088A14 + 2, &D_800B6EA8->bones[i]);
+        D_80088A08 = drawModelPart(part, D_80088A08, D_80088A14 + 2, &D_800B6EA8->bones[i]);
     }
     if (own != 0) {
         part = &D_800B6EB0->parts[D_800B6EAC->bones[bone].part];
         if (D_80088A2C - D_80088A08 >= (part->quads + part->faces * 5) * 8) {
             *color = own;
             *depth -= 20;
-            D_80088A08 = func_800838E4(part, D_80088A08, D_80088A14 + 2, &D_800B6EA8->bones[bone]);
+            D_80088A08 = drawModelPart(part, D_80088A08, D_80088A14 + 2, &D_800B6EA8->bones[bone]);
         }
     }
     return 1;
@@ -92,24 +92,24 @@ s32 func_80029A14(Skeleton* s, Matrix* at) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/body", func_80029E64);
+INCLUDE_ASM("asm/us/nonmatchings/body", handleBodyTaskMessage);
 #else
 extern List* D_8007A094;  /* all bodies */
 extern s32 D_800B6EB8;    /* the game stands still */
-List* func_8004E390(s32 size, s32 count);
-void* func_8004E498(List* list);          /* a new one, */
-void func_8004E53C(List* list, void* one); /* and it goes */
-void* func_8004E4F8(List* list);          /* from the first one on: */
-void* func_8004E50C(List* list);          /* the next one; NULL at the end */
-s32 func_8002A858(s32 time);
-s32 func_8002AE50(void);
+List* createObjectList(s32 size, s32 count);
+void* prependListItem(List* list);          /* a new one, */
+void removeListItem(List* list, void* one); /* and it goes */
+void* firstListItem(List* list);          /* from the first one on: */
+void* nextListItem(List* list);          /* the next one; NULL at the end */
+s32 animateAndDrawBodies(s32 time);
+s32 processBodyContacts(void);
 #define BODIES 64
 /* the task "Bapobj" */
-s32 func_80029E64(s32 message, s32 a, s32 time) {
+s32 handleBodyTaskMessage(s32 message, s32 a, s32 time) {
     s32 answer = TASK_IGNORES;
     switch (message) {
     case MSG_BOOT:
-        D_8007A094 = func_8004E390(sizeof(Body), BODIES);
+        D_8007A094 = createObjectList(sizeof(Body), BODIES);
         D_800B6EB8 = 0;
         answer = TASK_DONE;
         break;
@@ -124,10 +124,10 @@ s32 func_80029E64(s32 message, s32 a, s32 time) {
         answer = TASK_DONE;
         break;
     case MSG_DRAW:
-        answer = func_8002A858(time);
+        answer = animateAndDrawBodies(time);
         break;
     case MSG_FRAME:
-        answer = func_8002AE50();
+        answer = processBodyContacts();
         break;
     }
     return answer;
@@ -135,20 +135,20 @@ s32 func_80029E64(s32 message, s32 a, s32 time) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/body", func_80029F10);
+INCLUDE_ASM("asm/us/nonmatchings/body", createBody);
 #else
-Skeleton* func_80030400(Body* b);
+Skeleton* createBodySkeleton(Body* b);
 /* a new one, with what it needs for a model, if it gets one; NULL: there are too many */
-Body* func_80029F10(s32 hasModel) {
-    Body* b = func_8004E498(D_8007A094);
+Body* createBody(s32 hasModel) {
+    Body* b = prependListItem(D_8007A094);
     if (b == NULL) {
         return NULL;
     }
-    func_8008470C(b, 0, sizeof(Body));
+    fillMemoryBytes(b, 0, sizeof(Body));
     if (hasModel) {
-        b->skeleton = func_80030400(b);
+        b->skeleton = createBodySkeleton(b);
         if (b->skeleton == NULL) {
-            func_8004E53C(D_8007A094, b);
+            removeListItem(D_8007A094, b);
             return NULL;
         }
     } else {
@@ -167,32 +167,32 @@ Body* func_80029F10(s32 hasModel) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/body", func_80029FC4);
+INCLUDE_ASM("asm/us/nonmatchings/body", playBodyAnimation);
 #else
-void func_8002FE68(AnimState* anim, s32 n);              /* a track is free, */
-void func_8002FE94(AnimState* anim, s32 n, s32 time);    /* fades in, */
-void func_8002FF10(AnimState* anim, s32 n, s32 time);    /* fades out, */
-void func_8002FFC8(AnimState* anim, s32 n);              /* is there at once */
-s32 func_8002FD44(AnimState* anim, AnimSeq* seq, s32 a, s32 b); /* an animation on a free one: which? */
+void clearAnimationTrack(AnimState* anim, s32 n);              /* a track is free, */
+void fadeInAnimationTrack(AnimState* anim, s32 n, s32 time);    /* fades in, */
+void fadeOutAnimationTrack(AnimState* anim, s32 n, s32 time);    /* fades out, */
+void resumeAnimationTrackAtFullBlend(AnimState* anim, s32 n);              /* is there at once */
+s32 startAnimationOnAvailableTrack(AnimState* anim, AnimSeq* seq, s32 a, s32 b); /* an animation on a free one: which? */
 #define ANIM_AT_ONCE 2
 #define ANIM_BLENDS 4
 /* one of its animations begins (how: ANIM_); 0: there is no such one, or no free track */
-s32 func_80029FC4(Body* b, s32 n, s32 how) {
+s32 playBodyAnimation(Body* b, s32 n, s32 how) {
     if (n < b->kind->animCount) {
         AnimState* anim = b->skeleton->anim;
         s32 i;
         if (b->sound >= 0) {
-            func_8002E3C8(b->sound);
+            stopSoundChannel(b->sound);
         }
         if (b->track != -1) {
             if (how == ANIM_BLENDS) {
-                func_8002FF10(b->skeleton->anim, b->track, b->kind->anims[n].blend);
+                fadeOutAnimationTrack(b->skeleton->anim, b->track, b->kind->anims[n].blend);
                 b->lastTrack = b->track;
             } else {
-                func_8002FE68(b->skeleton->anim, b->track);
+                clearAnimationTrack(b->skeleton->anim, b->track);
             }
         }
-        i = func_8002FD44(b->skeleton->anim, b->kind->anims[n].anim, 1, 2);
+        i = startAnimationOnAvailableTrack(b->skeleton->anim, b->kind->anims[n].anim, 1, 2);
         b->track = i;
         if ((s16)i >= 0) {
             AnimTrack* track = &anim->tracks[(s16)i];
@@ -200,9 +200,9 @@ s32 func_80029FC4(Body* b, s32 n, s32 how) {
             track->key = b->kind->anims[n].key;
             track->marks = b->kind->anims[n].marks & ~(MARK_ENDED | MARK_PASSED);
             if (how == ANIM_BLENDS) {
-                func_8002FE94(b->skeleton->anim, b->track, b->kind->anims[n].blend);
+                fadeInAnimationTrack(b->skeleton->anim, b->track, b->kind->anims[n].blend);
             } else {
-                func_8002FFC8(b->skeleton->anim, b->track);
+                resumeAnimationTrackAtFullBlend(b->skeleton->anim, b->track);
             }
             b->anim = n;
             return 1;
@@ -213,29 +213,29 @@ s32 func_80029FC4(Body* b, s32 n, s32 how) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/body", func_8002A1A0);
+INCLUDE_ASM("asm/us/nonmatchings/body", playBodyOverlayAnimation);
 #else
 /* another one at the same time, over the first; it goes when it is over */
-s32 func_8002A1A0(Body* b, s32 n, s32 how) {
+s32 playBodyOverlayAnimation(Body* b, s32 n, s32 how) {
     AnimState* anim = b->skeleton->anim;
     AnimTrack* track;
     if (b->track2 != -1 && anim->tracks[b->track2].anim == b->kind->anims[b->anim2].anim) {
         if (how == ANIM_BLENDS) {
-            func_8002FF10(anim, b->track2, b->kind->anims[n].blend);
+            fadeOutAnimationTrack(anim, b->track2, b->kind->anims[n].blend);
         } else {
-            func_8002FE68(anim, b->track2);
+            clearAnimationTrack(anim, b->track2);
         }
     }
-    b->track2 = func_8002FD44(b->skeleton->anim, b->kind->anims[n].anim, 0, 3);
+    b->track2 = startAnimationOnAvailableTrack(b->skeleton->anim, b->kind->anims[n].anim, 0, 3);
     track = &anim->tracks[b->track2];
     track->from = b->kind->anims[n].from;
     track->key = b->kind->anims[n].key;
     track->flags |= TRACK_ENDS;
     track->marks = b->kind->anims[n].marks & ~(MARK_ENDED | MARK_PASSED);
     if (how == ANIM_BLENDS) {
-        func_8002FE94(b->skeleton->anim, b->track2, b->kind->anims[n].blend);
+        fadeInAnimationTrack(b->skeleton->anim, b->track2, b->kind->anims[n].blend);
     } else {
-        func_8002FFC8(b->skeleton->anim, b->track2);
+        resumeAnimationTrackAtFullBlend(b->skeleton->anim, b->track2);
     }
     b->anim2 = n;
     return 1;
@@ -243,11 +243,11 @@ s32 func_8002A1A0(Body* b, s32 n, s32 how) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/body", func_8002A37C);
+INCLUDE_ASM("asm/us/nonmatchings/body", playBodyAnimationKeySounds);
 #else
-void func_8002E5E0(void* sound, s16* owner, s16* at);
+void playSoundFromDefinition(void* sound, s16* owner, s16* at);
 /* the sounds that belong to an animation: those of the keys it has passed with this step */
-void func_8002A37C(Body* b, s32 n, s32 step) {
+void playBodyAnimationKeySounds(Body* b, s32 n, s32 step) {
     AnimTrack* track = &b->skeleton->anim->tracks[n];
     AnimSeq* anim = track->anim;
     s32 i, k;
@@ -262,11 +262,11 @@ void func_8002A37C(Body* b, s32 n, s32 step) {
                     if (s->what & 2) {
                         s16* owner = (s->flags & 0x10) ? &b->sound : NULL;
                         if (b->skeleton->flags >= 0) {
-                            func_8002E5E0(s->sound, owner, &b->x);
+                            playSoundFromDefinition(s->sound, owner, &b->x);
                         }
                     }
                     if ((s->what & 1) && b->sound >= 0) {
-                        func_8002E3C8(b->sound);
+                        stopSoundChannel(b->sound);
                     }
                 }
             }
@@ -277,10 +277,10 @@ void func_8002A37C(Body* b, s32 n, s32 step) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/body", func_8002A510);
+INCLUDE_ASM("asm/us/nonmatchings/body", getBodyAnimationTrack);
 #else
 /* the track its animation is on (second: the other one) */
-AnimTrack* func_8002A510(Body* b, s32 second) {
+AnimTrack* getBodyAnimationTrack(Body* b, s32 second) {
     AnimState* anim = b->skeleton->anim;
     if (second) {
         return &anim->tracks[b->track2];
@@ -290,16 +290,16 @@ AnimTrack* func_8002A510(Body* b, s32 second) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/body", func_8002A574);
+INCLUDE_ASM("asm/us/nonmatchings/body", findNearestMatchingBody);
 #else
 s32 ratan2(s32 y, s32 x);
-s32 func_80028858(s32 from, s32 to); /* how far an angle is from another: -2048..2048 */
+s32 computeShortestAngleDelta(s32 from, s32 to); /* how far an angle is from another: -2048..2048 */
 #define FIND_ANY 0     /* however far away */
 #define FIND_NEAR 1    /* up to `range` */
 #define FIND_AIMED 3   /* what is meant for `from`, up to `range` */
 #define FIND_4 4       /* (range: its square) */
 /* the nearest one that is `what`; width: only if it is not further than that from the direction `angle`. NULL: none */
-Body* func_8002A574(Body* from, s32 what, s32 angle, s32 width, s32 range, s32 how) {
+Body* findNearestMatchingBody(Body* from, s32 what, s32 angle, s32 width, s32 range, s32 how) {
     Body* found = NULL;
     Body* b;
     if (how == FIND_ANY) {
@@ -307,8 +307,8 @@ Body* func_8002A574(Body* from, s32 what, s32 angle, s32 width, s32 range, s32 h
     } else if (how == FIND_NEAR || how == FIND_AIMED) {
         range = range * range;
     }
-    func_8004E4F8(D_8007A094);
-    while ((b = func_8004E50C(D_8007A094)) != NULL) {
+    firstListItem(D_8007A094);
+    while ((b = nextListItem(D_8007A094)) != NULL) {
         s32 d;
         switch (how) {
         case FIND_ANY:
@@ -335,7 +335,7 @@ Body* func_8002A574(Body* from, s32 what, s32 angle, s32 width, s32 range, s32 h
             continue;
         }
         if (width != 0) {
-            s32 off = func_80028858(ratan2(from->x - b->x, b->y - from->y), angle);
+            s32 off = computeShortestAngleDelta(ratan2(from->x - b->x, b->y - from->y), angle);
             if (ABS(off) > width) {
                 continue;
             }
@@ -348,33 +348,33 @@ Body* func_8002A574(Body* from, s32 what, s32 angle, s32 width, s32 range, s32 h
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/body", func_8002A814);
+INCLUDE_ASM("asm/us/nonmatchings/body", setBodyTarget);
 #else
-Body* func_80042E0C(void); /* who is played */
+Body* getTargetablePlayerBody(void); /* who is played */
 extern struct { s32 unk0[3], aimed; } D_800B88A0; /* what is counted (menu2.c's Statistics) */
-void func_8002A814(Body* b, Body* target) {
+void setBodyTarget(Body* b, Body* target) {
     b->target = target;
-    if (target == func_80042E0C()) {
+    if (target == getTargetablePlayerBody()) {
         D_800B88A0.aimed++;
     }
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/body", func_8002A858);
+INCLUDE_ASM("asm/us/nonmatchings/body", animateAndDrawBodies);
 #else
-void func_80059AC8(Matrix* m, SVec* angles); /* a rotation */
-void func_80059D6C(Matrix* m, s16* scale);   /* (scaled) */
-s32 func_80030228(AnimState* anim, s32 time, s32 n, s32 step);
-void func_8002A37C(Body* b, s32 n, s32 step);
-s32 func_8002AA60(Skeleton* s, Matrix* at);
-void func_8004F5E4(Body* b, s32 at0, s32 at1, s32 at2, s32 at3, s32 at4, s32 at5, s32 at6, s32 at7, s32 unused,
+void buildEulerRotationMatrix(Matrix* m, SVec* angles); /* a rotation */
+void scaleMatrixAxes(Matrix* m, s16* scale);   /* (scaled) */
+s32 updateAnimationTrackAndBlend(AnimState* anim, s32 time, s32 n, s32 step);
+void playBodyAnimationKeySounds(Body* b, s32 n, s32 step);
+s32 drawSkeletonByType(Skeleton* s, Matrix* at);
+void updateBodyHaloTransform(Body* b, s32 at0, s32 at1, s32 at2, s32 at3, s32 at4, s32 at5, s32 at6, s32 at7, s32 unused,
                    s32 unused2);     /* its halo (at: a matrix) */
 extern struct { u32* face; u32* packet; } D_800B75D8[], *D_800B75F8; /* light swords' edges, and the next one's place */
 extern s32 D_80086360;
 extern s32 D_800B6EBC; /* (nobody asks) */
 /* all are drawn, and their animations go on */
-s32 func_8002A858(s32 time) {
+s32 animateAndDrawBodies(s32 time) {
     Body* b;
     s32 a = D_80086360;
     D_800B75F8 = D_800B75D8;
@@ -382,15 +382,15 @@ s32 func_8002A858(s32 time) {
         a = D_800B6EBC;
     }
     D_800B6EBC = a;
-    func_8004E4F8(D_8007A094);
-    while ((b = func_8004E50C(D_8007A094)) != NULL) {
+    firstListItem(D_8007A094);
+    while ((b = nextListItem(D_8007A094)) != NULL) {
         Matrix m;
         s32 i, drawn;
         if (b->kind == NULL || !(b->flags & BODY_THERE) || b->skeleton == NULL) {
             continue;
         }
-        func_80059AC8(&m, &b->angles);
-        func_80059D6C(&m, &b->scaleX);
+        buildEulerRotationMatrix(&m, &b->angles);
+        scaleMatrixAxes(&m, &b->scaleX);
         m.t[0] = b->x + b->offsetX;
         m.t[1] = b->y + b->offsetY;
         m.t[2] = b->z + b->offsetZ;
@@ -399,16 +399,16 @@ s32 func_8002A858(s32 time) {
             if (D_800B6EB8 == 1 && !(b->flags & BODY_GOES_ON)) {
                 break;
             }
-            step = func_80030228(b->skeleton->anim, time, i, 0);
+            step = updateAnimationTrackAndBlend(b->skeleton->anim, time, i, 0);
             if (step != 0) {
-                func_8002A37C(b, i, step);
+                playBodyAnimationKeySounds(b, i, step);
             }
         }
         if ((b->flags & BODY_FLICKERS) && (rand() & 0xFFF) < 819) {
             continue;
         }
-        drawn = func_8002AA60(b->skeleton, &m);
-        func_8004F5E4(b, ((s32*)&m)[0], ((s32*)&m)[1], ((s32*)&m)[2], ((s32*)&m)[3], ((s32*)&m)[4], ((s32*)&m)[5],
+        drawn = drawSkeletonByType(b->skeleton, &m);
+        updateBodyHaloTransform(b, ((s32*)&m)[0], ((s32*)&m)[1], ((s32*)&m)[2], ((s32*)&m)[3], ((s32*)&m)[4], ((s32*)&m)[5],
                       ((s32*)&m)[6], ((s32*)&m)[7], 0, drawn);
     }
     return 0;
@@ -416,13 +416,13 @@ s32 func_8002A858(s32 time) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/body", func_8002AA60);
+INCLUDE_ASM("asm/us/nonmatchings/body", drawSkeletonByType);
 #else
 #define SKEL_KIND(S) (((u8*)&(S)->model)[3]) /* 1: with bones */
-s32 func_8002AA60(Skeleton* s, Matrix* at) {
+s32 drawSkeletonByType(Skeleton* s, Matrix* at) {
     switch (SKEL_KIND(s)) {
     case 1:
-        return func_80029A14(s, at);
+        return drawSkeletalModel(s, at);
     default: /* (others there are not) */
         return 0;
     }
@@ -430,21 +430,21 @@ s32 func_8002AA60(Skeleton* s, Matrix* at) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/body", func_8002AAC8);
+INCLUDE_ASM("asm/us/nonmatchings/body", assignBodyKind);
 #else
-s32 func_80030474(Skeleton* s, Model* model);
-void func_8002AB74(Body* b, s32 x, s32 y, s32 z);
+s32 allocateSkeletonBonesForModel(Skeleton* s, Model* model);
+void setBodyScale(Body* b, s32 x, s32 y, s32 z);
 /* it gets its kind's model; 0: no memory */
-s32 func_8002AAC8(Body* b, BodyKind* kind) {
+s32 assignBodyKind(Body* b, BodyKind* kind) {
     b->kind = kind;
-    if (!func_80030474(b->skeleton, &kind->model)) {
+    if (!allocateSkeletonBonesForModel(b->skeleton, &kind->model)) {
         return 0;
     }
     b->flags &= ~2;
     b->offsetX = kind->x;
     b->offsetY = kind->y;
     b->offsetZ = kind->z;
-    func_8002AB74(b, kind->scale, kind->scale, kind->scale);
+    setBodyScale(b, kind->scale, kind->scale, kind->scale);
     b->radius = kind->radius;
     b->height = kind->height;
     return 1;
@@ -452,10 +452,10 @@ s32 func_8002AAC8(Body* b, BodyKind* kind) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/body", func_8002AB74);
+INCLUDE_ASM("asm/us/nonmatchings/body", setBodyScale);
 #else
 /* how large it is (4096: as the model) */
-void func_8002AB74(Body* b, s32 x, s32 y, s32 z) {
+void setBodyScale(Body* b, s32 x, s32 y, s32 z) {
     s32 most;
     b->scaleX = x;
     b->scaleY = y;
@@ -473,10 +473,10 @@ void func_8002AB74(Body* b, s32 x, s32 y, s32 z) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/body", func_8002ABD8);
+INCLUDE_ASM("asm/us/nonmatchings/body", findBodyBoneByKind);
 #else
 /* the model's bone of that kind (0 if there is none) */
-s32 func_8002ABD8(Body* b, s32 kind) {
+s32 findBodyBoneByKind(Body* b, s32 kind) {
     Model* m = ADDR24(b->skeleton->model);
     s32 i;
     for (i = 0; i < m->boneCount; i++) {
@@ -489,10 +489,10 @@ s32 func_8002ABD8(Body* b, s32 kind) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/body", func_8002AC38);
+INCLUDE_ASM("asm/us/nonmatchings/body", pickRandomNonRootPartBone);
 #else
 /* any bone that is there, but not the first (it may be hidden) */
-s32 func_8002AC38(Body* b) {
+s32 pickRandomNonRootPartBone(Body* b) {
     Model* m = ADDR24(b->skeleton->model);
     s32 bones = m->boneCount;
     s32 i = rand() % bones;
@@ -508,10 +508,10 @@ s32 func_8002AC38(Body* b) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/body", func_8002AD18);
+INCLUDE_ASM("asm/us/nonmatchings/body", disableChildBones);
 #else
 /* the bones right on this one are not drawn any more; 0: there is no such bone */
-s32 func_8002AD18(Body* b, u32 bone) {
+s32 disableChildBones(Body* b, u32 bone) {
     Skeleton* s = b->skeleton;
     Model* m = ADDR24(s->model);
     s32 i;
@@ -526,10 +526,10 @@ s32 func_8002AD18(Body* b, u32 bone) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/body", func_8002ADA4);
+INCLUDE_ASM("asm/us/nonmatchings/body", enableBodyBone);
 #else
 /* a bone is drawn again */
-s32 func_8002ADA4(Body* b, u32 bone) {
+s32 enableBodyBone(Body* b, u32 bone) {
     Skeleton* s = b->skeleton;
     if (bone >= ((Model*)ADDR24(s->model))->boneCount) {
         return 0;
@@ -540,29 +540,29 @@ s32 func_8002ADA4(Body* b, u32 bone) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/body", func_8002ADF0);
+INCLUDE_ASM("asm/us/nonmatchings/body", destroyBody);
 #else
-void func_800218DC(s32 bolts); /* lightning ends */
-void func_80023698(void);
-void func_8003054C(Skeleton* s);
+void stopLightningBoltsByMask(s32 bolts); /* lightning ends */
+void bodyRemovalHook(void);
+void destroySkeleton(Skeleton* s);
 /* it goes */
-void func_8002ADF0(Body* b) {
-    func_800218DC((s16)b->boltsFrom);
-    func_800218DC((s16)b->boltsTo);
-    func_80023698();
-    func_8003054C(b->skeleton);
+void destroyBody(Body* b) {
+    stopLightningBoltsByMask((s16)b->boltsFrom);
+    stopLightningBoltsByMask((s16)b->boltsTo);
+    bodyRemovalHook();
+    destroySkeleton(b->skeleton);
     b->skeleton = NULL;
-    func_8004E53C(D_8007A094, b);
+    removeListItem(D_8007A094, b);
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/body", func_8002AE50);
+INCLUDE_ASM("asm/us/nonmatchings/body", processBodyContacts);
 #else
-s32 func_8002B5F0(Body* b, s32 bone, SVec* at);
-s32 func_8002C6DC(Body* a, Body* b);
-List* func_8004E44C(List* list, List* copy); /* to go through a list while somebody else does */
-void func_8004E424(List* list);
+s32 getBoneBoundingSphere(Body* b, s32 bone, SVec* at);
+s32 checkBodyPairContact(Body* a, Body* b);
+List* copyListCursor(List* list, List* copy); /* to go through a list while somebody else does */
+void releaseObjectList(List* list);
 /* somebody is told: D_800B77C4 says what */
 static inline void tell(Body* who) {
     Process* p = who->process;
@@ -595,14 +595,14 @@ static inline s32 model_radius(Body* b) {
 #define APART_3(A, B) (APART_2(A, B) + ((A).z - (B).z) * ((A).z - (B).z))
 /* who touches whom? Both are told: bodies that touch; the parts that hit, if each has one, and they do; and a part that
  * touches the other's body. */
-s32 func_8002AE50(void) {
+s32 processBodyContacts(void) {
     Body *a, *b;
     SVec partA, partB;
     s32 radiusA = 0;
     s32 radiusB = 0;
     D_800B77C4.unk18 = 0;
-    func_8004E4F8(D_8007A094);
-    while ((a = func_8004E50C(D_8007A094)) != NULL) {
+    firstListItem(D_8007A094);
+    while ((a = nextListItem(D_8007A094)) != NULL) {
         List copy;
         List* rest;
         s32 hits = 0;
@@ -610,7 +610,7 @@ s32 func_8002AE50(void) {
             continue;
         }
         if (HITS(a)) {
-            radiusA = func_8002B5F0(a, a->part, &partA);
+            radiusA = getBoneBoundingSphere(a, a->part, &partA);
             if (a->reach > 0) {
                 radiusA = a->reach;
             }
@@ -619,8 +619,8 @@ s32 func_8002AE50(void) {
             }
         }
         /* with those behind it in the list */
-        rest = func_8004E44C(D_8007A094, &copy);
-        while ((b = func_8004E50C(rest)) != NULL) {
+        rest = copyListCursor(D_8007A094, &copy);
+        while ((b = nextListItem(rest)) != NULL) {
             s32 how;
             if (b->what == 0) {
                 continue;
@@ -634,7 +634,7 @@ s32 func_8002AE50(void) {
                     continue;
                 }
             }
-            how = func_8002C6DC(a, b);
+            how = checkBodyPairContact(a, b);
             if (how < 0) {
                 continue;
             }
@@ -649,7 +649,7 @@ s32 func_8002AE50(void) {
                 }
             }
             if (b->partWhat != 0 && b->part != 0) {
-                radiusB = func_8002B5F0(b, b->part, &partB);
+                radiusB = getBoneBoundingSphere(b, b->part, &partB);
                 if (b->reach > 0) {
                     radiusB = b->reach;
                 }
@@ -660,7 +660,7 @@ s32 func_8002AE50(void) {
                     continue;
                 }
                 if (b->partWhat != 0 && b->part != 0) {
-                    radiusB = func_8002B5F0(b, b->part, &partB);
+                    radiusB = getBoneBoundingSphere(b, b->part, &partB);
                     if (b->reach > 0) {
                         radiusB = b->reach;
                     }
@@ -684,25 +684,25 @@ s32 func_8002AE50(void) {
                 touch(a, b, a->what, 0, 1);
             }
         }
-        func_8004E424(rest);
+        releaseObjectList(rest);
     }
     return 0;
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/body", func_8002B5F0);
+INCLUDE_ASM("asm/us/nonmatchings/body", getBoneBoundingSphere);
 #else
-void func_80058E88(SVec* to, SVec* at, Matrix* m); /* a place of the matrix's in the world */
+void rotateByTransposeAndTranslate(SVec* to, SVec* at, Matrix* m); /* a place of the matrix's in the world */
 #define BONE_NONE_RADIUS 20
 /* where a bone of it is, and how large (its radius); if that is not drawn: the middle of the body */
-s32 func_8002B5F0(Body* b, s32 bone, SVec* at) {
+s32 getBoneBoundingSphere(Body* b, s32 bone, SVec* at) {
     Skeleton* s = b->skeleton;
     Model* m = ADDR24(s->model);
     ModelBone* mb = &m->bones[bone];
     if (((s->drawn >> bone) & 1) && mb->part >= 0 && bone < 32) {
         ModelPart* part = &m->parts[mb->part];
-        func_80058E88(at, &part->center, &s->bones[bone]);
+        rotateByTransposeAndTranslate(at, &part->center, &s->bones[bone]);
         return part->radius;
     }
     at->x = b->skeleton->bones[0].t[0];
@@ -713,23 +713,23 @@ s32 func_8002B5F0(Body* b, s32 bone, SVec* at) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/body", func_8002B6F8);
+INCLUDE_ASM("asm/us/nonmatchings/body", switchBodyAnimationAtHalfPreviousKey);
 #else
 /* another animation, at half the key the one before was at */
-s32 func_8002B6F8(Body* b, s32 n) {
-    s32 key = func_8002A510(b, 0)->time / 2 >> 12;
-    func_80029FC4(b, n, ANIM_AT_ONCE);
-    func_8002A510(b, 0)->last = key << 12;
+s32 switchBodyAnimationAtHalfPreviousKey(Body* b, s32 n) {
+    s32 key = getBodyAnimationTrack(b, 0)->time / 2 >> 12;
+    playBodyAnimation(b, n, ANIM_AT_ONCE);
+    getBodyAnimationTrack(b, 0)->last = key << 12;
     return 1;
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/body", func_8002B76C);
+INCLUDE_ASM("asm/us/nonmatchings/body", getBoneRotationOffsetX);
 #else
 /* how a bone is turned besides what the animation does: up or down (x), to a side (y) */
 #define TURNS(S) ((SVec*)(S)->unkC)
-s32 func_8002B76C(Body* b, u32 bone) {
+s32 getBoneRotationOffsetX(Body* b, u32 bone) {
     Skeleton* s = b->skeleton;
     if (bone >= ((Model*)ADDR24(s->model))->boneCount) {
         return 0;
@@ -739,9 +739,9 @@ s32 func_8002B76C(Body* b, u32 bone) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/body", func_8002B7B4);
+INCLUDE_ASM("asm/us/nonmatchings/body", setBoneRotationOffsetY);
 #else
-s32 func_8002B7B4(Body* b, u32 bone, s32 angle) {
+s32 setBoneRotationOffsetY(Body* b, u32 bone, s32 angle) {
     Skeleton* s = b->skeleton;
     if (bone >= ((Model*)ADDR24(s->model))->boneCount) {
         return 0;
@@ -752,9 +752,9 @@ s32 func_8002B7B4(Body* b, u32 bone, s32 angle) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/body", func_8002B7F8);
+INCLUDE_ASM("asm/us/nonmatchings/body", getBoneRotationOffsetY);
 #else
-s32 func_8002B7F8(Body* b, u32 bone) {
+s32 getBoneRotationOffsetY(Body* b, u32 bone) {
     Skeleton* s = b->skeleton;
     if (bone >= ((Model*)ADDR24(s->model))->boneCount) {
         return 0;
@@ -764,9 +764,9 @@ s32 func_8002B7F8(Body* b, u32 bone) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/body", func_8002B840);
+INCLUDE_ASM("asm/us/nonmatchings/body", setBoneRotationOffsetX);
 #else
-s32 func_8002B840(Body* b, u32 bone, s32 angle) {
+s32 setBoneRotationOffsetX(Body* b, u32 bone, s32 angle) {
     Skeleton* s = b->skeleton;
     if (bone >= ((Model*)ADDR24(s->model))->boneCount) {
         return 0;
@@ -777,24 +777,24 @@ s32 func_8002B840(Body* b, u32 bone, s32 angle) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/body", func_8002B884);
+INCLUDE_ASM("asm/us/nonmatchings/body", stopBodyOverlayAnimation);
 #else
 /* the second animation goes: fades out in that time, or at once */
-void func_8002B884(Body* b, s32 time, s32 fades) {
+void stopBodyOverlayAnimation(Body* b, s32 time, s32 fades) {
     if (fades == 1) {
-        func_8002FF10(b->skeleton->anim, b->track2, time);
+        fadeOutAnimationTrack(b->skeleton->anim, b->track2, time);
     } else if (b->track2 != -1) {
-        func_8002FE68(b->skeleton->anim, b->track2);
+        clearAnimationTrack(b->skeleton->anim, b->track2);
         b->track2 = -1;
     }
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/body", func_8002B8FC);
+INCLUDE_ASM("asm/us/nonmatchings/body", findBodyAnimationByKind);
 #else
 /* which of its animations is for that (0: none) */
-s32 func_8002B8FC(Body* b, s32 what) {
+s32 findBodyAnimationByKind(Body* b, s32 what) {
     s32 found = 0;
     s32 i;
     for (i = 0; i < b->kind->animCount; i++) {
@@ -808,16 +808,16 @@ s32 func_8002B8FC(Body* b, s32 what) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/body", func_8002B950);
+INCLUDE_ASM("asm/us/nonmatchings/body", notifyBodiesOfExplosion);
 #else
-s32 func_800847F8(s16* a, s16* b);
+s32 getScaledSquaredDistance(s16* a, s16* b);
 /* an explosion: those that are near enough are told, but no shots */
-void func_8002B950(Body* by, s32 radius) {
+void notifyBodiesOfExplosion(Body* by, s32 radius) {
     s32 near = radius * radius >> 12;
     ListNode* n;
     for (n = D_8007A094->first; n != NULL; n = n->next) {
         Body* b = (Body*)(n + 1);
-        if (b != by && b->what != 0 && b->what != BODY_SHOT && func_800847F8(&by->x, &b->x) <= near) {
+        if (b != by && b->what != 0 && b->what != BODY_SHOT && getScaledSquaredDistance(&by->x, &b->x) <= near) {
             D_800B77C4.force = 0x7FFF;
             touch(by, b, BODY_EXPLOSION, 0, 0);
         }
@@ -826,7 +826,7 @@ void func_8002B950(Body* by, s32 radius) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/body", func_8002BA78);
+INCLUDE_ASM("asm/us/nonmatchings/body", saveBodyAppearance);
 #else
 /* what is saved of what a body looks like */
 typedef struct {
@@ -842,18 +842,18 @@ AT(BodyLook, radius, 0x10);
 SIZE(BodyLook, 0x1C);
 extern BodyLook D_800B6F68;
 /* (the size) */
-s32 func_8002BA78(Body* b, BodyLook** save) {
+s32 saveBodyAppearance(Body* b, BodyLook** save) {
     if (b == NULL) {
         return 0;
     }
     if (save != NULL) {
         Skeleton* s = b->skeleton;
         AnimTrack* track;
-        func_8008470C(&D_800B6F68, 0, sizeof(BodyLook));
+        fillMemoryBytes(&D_800B6F68, 0, sizeof(BodyLook));
         if (s->anim->paused) {
             D_800B6F68.flags = 1;
         }
-        track = func_8002A510(b, 0);
+        track = getBodyAnimationTrack(b, 0);
         if (b->skeleton->anim->tracks[b->track].marks & MARK_HOLD) {
             D_800B6F68.flags |= 2;
         }
@@ -867,7 +867,7 @@ s32 func_8002BA78(Body* b, BodyLook** save) {
         }
         D_800B6F68.anim2 = b->anim2;
         if (b->track2 >= 0) {
-            D_800B6F68.time2 = func_8002A510(b, 1)->time;
+            D_800B6F68.time2 = getBodyAnimationTrack(b, 1)->time;
         }
         D_800B6F68.radius = b->radius;
         D_800B6F68.height = b->height;
@@ -880,15 +880,15 @@ s32 func_8002BA78(Body* b, BodyLook** save) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/body", func_8002BC08);
+INCLUDE_ASM("asm/us/nonmatchings/body", restoreBodyAppearance);
 #else
 /* and as it was again */
-s32 func_8002BC08(Body* b, BodyLook* save) {
+s32 restoreBodyAppearance(Body* b, BodyLook* save) {
     Skeleton* s = b->skeleton;
     AnimTrack* track;
-    func_80029FC4(b, save->anim, ANIM_AT_ONCE);
-    track = func_8002A510(b, 0);
-    func_80030228(s->anim, 0, b->track, save->time);
+    playBodyAnimation(b, save->anim, ANIM_AT_ONCE);
+    track = getBodyAnimationTrack(b, 0);
+    updateAnimationTrackAndBlend(s->anim, 0, b->track, save->time);
     if (save->ended) {
         track->marks |= MARK_ENDED;
     }
@@ -899,12 +899,12 @@ s32 func_8002BC08(Body* b, BodyLook* save) {
         b->skeleton->anim->tracks[b->track].marks |= MARK_HOLD;
     }
     if (save->anim2 != 0) {
-        func_8002A1A0(b, save->anim2, ANIM_AT_ONCE);
-        func_8002A510(b, 1);
+        playBodyOverlayAnimation(b, save->anim2, ANIM_AT_ONCE);
+        getBodyAnimationTrack(b, 1);
         if (save->time2 < 0) {
             save->time2 = 0;
         }
-        func_80030228(s->anim, 0, b->track2, save->time2);
+        updateAnimationTrackAndBlend(s->anim, 0, b->track2, save->time2);
     }
     b->radius = save->radius;
     b->height = save->height;
@@ -918,7 +918,7 @@ s32 func_8002BC08(Body* b, BodyLook* save) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/body", func_8002BD9C);
+INCLUDE_ASM("asm/us/nonmatchings/body", saveBodyState);
 #else
 typedef struct {
     /* 0x00 */ Body body;
@@ -927,11 +927,11 @@ typedef struct {
 SIZE(BodySave, 0xA4);
 extern BodySave D_800B6EC4;
 /* a whole body is saved (the player's): the size */
-s32 func_8002BD9C(Body* b, BodySave** save) {
+s32 saveBodyState(Body* b, BodySave** save) {
     if (save != NULL) {
         BodyLook* look;
         D_800B6EC4.body = *b;
-        func_8002BA78(b, &look);
+        saveBodyAppearance(b, &look);
         D_800B6EC4.look = *look;
         *save = &D_800B6EC4;
     }
@@ -940,30 +940,30 @@ s32 func_8002BD9C(Body* b, BodySave** save) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/body", func_8002BE64);
+INCLUDE_ASM("asm/us/nonmatchings/body", createBodyFromSave);
 #else
 /* a new one, from there */
-Body* func_8002BE64(BodySave* save, BodyKind* kind) {
-    Body* b = func_80029F10(1);
+Body* createBodyFromSave(BodySave* save, BodyKind* kind) {
+    Body* b = createBody(1);
     Body new;
     if (kind != NULL) {
-        func_8002AAC8(b, kind);
+        assignBodyKind(b, kind);
     }
     new = *b;
     *b = save->body;
     b->kind = new.kind;
     b->skeleton = new.skeleton;
-    func_8002BC08(b, &save->look);
+    restoreBodyAppearance(b, &save->look);
     return b;
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/body", func_8002BF64);
+INCLUDE_ASM("asm/us/nonmatchings/body", resolveBodyMovementCollisions);
 #else
 #define WALKS(B) ((B)->what > 0 && (B)->what < BODY_WALKS_END)
 /* does it walk into others, on its way to a place? They push each other aside, the heavier one less. */
-s32 func_8002BF64(Body* b, SVec* to) {
+s32 resolveBodyMovementCollisions(Body* b, SVec* to) {
     SVec step;
     s32 z, top, radius;
     s32 touches = 0;
@@ -977,8 +977,8 @@ s32 func_8002BF64(Body* b, SVec* to) {
     z = to->z;
     top = z + b->height;
     radius = b->radius;
-    func_8004E4F8(D_8007A094);
-    while ((other = func_8004E50C(D_8007A094)) != NULL && b->bumps) {
+    firstListItem(D_8007A094);
+    while ((other = nextListItem(D_8007A094)) != NULL && b->bumps) {
         SVec from, side;
         s32 weight, weight2, speed, angle, sine, cosine, push, push2;
         if (other->kind == NULL || other == b || !WALKS(other)) {
@@ -997,8 +997,8 @@ s32 func_8002BF64(Body* b, SVec* to) {
         from.y = b->y - other->y;
         from.z = b->z - other->z;
         angle = ratan2(from.y, from.x);
-        sine = func_80084ADC(angle);
-        cosine = func_80084AD8(angle);
+        sine = lookupFixedSine(angle);
+        cosine = lookupFixedCosine(angle);
         push2 = (weight << 12) / (weight + weight2) * speed >> 12;
         push = (weight2 << 12) / (weight + weight2) * speed >> 12;
         side.x = -from.y;
@@ -1024,10 +1024,10 @@ s32 func_8002BF64(Body* b, SVec* to) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/body", func_8002C464);
+INCLUDE_ASM("asm/us/nonmatchings/body", notifyBodyOfContact);
 #else
 /* somebody is told that something touches him */
-void func_8002C464(Body* who, Body* by, s32 what, s32 byPart, s32 part, s32 weapon) {
+void notifyBodyOfContact(Body* who, Body* by, s32 what, s32 byPart, s32 part, s32 weapon) {
     D_800B77C4.by = by;
     D_800B77C4.who = who;
     D_800B77C4.what = what;
@@ -1039,10 +1039,10 @@ void func_8002C464(Body* who, Body* by, s32 what, s32 byPart, s32 part, s32 weap
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/body", func_8002C4E4);
+INCLUDE_ASM("asm/us/nonmatchings/body", setBodyBoneVisibility);
 #else
 /* one bone of it: 1: drawn, 2: not drawn (`hidden`), else: not drawn */
-void func_8002C4E4(Body* b, s32 bone, s32 how) {
+void setBodyBoneVisibility(Body* b, s32 bone, s32 how) {
     Skeleton* s = b->skeleton;
     if (how == 1) {
         s->flags &= ~(1 << bone);
@@ -1056,15 +1056,15 @@ void func_8002C4E4(Body* b, s32 bone, s32 how) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/body", func_8002C548);
+INCLUDE_ASM("asm/us/nonmatchings/body", doesMoveApproachNearbyBody);
 #else
 /* does the way from one place to another lead closer to somebody who is near there? (not `but`) */
-s32 func_8002C548(s32 height, s32 unused, SVec* from, SVec* to, Body* but) {
+s32 doesMoveApproachNearbyBody(s32 height, s32 unused, SVec* from, SVec* to, Body* but) {
     s32 z = to->z;
     s32 top = z + height;
     Body* b;
-    func_8004E4F8(D_8007A094);
-    while ((b = func_8004E50C(D_8007A094)) != NULL) {
+    firstListItem(D_8007A094);
+    while ((b = nextListItem(D_8007A094)) != NULL) {
         if (b == but || b->kind == NULL || !WALKS(b)) {
             continue;
         }
@@ -1080,12 +1080,12 @@ s32 func_8002C548(s32 height, s32 unused, SVec* from, SVec* to, Body* but) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/body", func_8002C6DC);
+INCLUDE_ASM("asm/us/nonmatchings/body", checkBodyPairContact);
 #else
-s32 func_8006031C(s32 x, s32 y, s32 z, SVec* to); /* the same direction, 4096 long; how long it was */
+s32 normalizeVectorAndGetLength(s32 x, s32 y, s32 z, SVec* to); /* the same direction, 4096 long; how long it was */
 /* do two touch? 1: yes, 0: no, -1: they are not at the same height. A ball that touches the other (from where it was a
  * frame ago) is moved there, but not the Force. */
-s32 func_8002C6DC(Body* a, Body* b) {
+s32 checkBodyPairContact(Body* a, Body* b) {
     s32 ball = 0;
     if (a->kind == BODY_BALL) {
         ball = b->kind != BODY_BALL;
@@ -1111,7 +1111,7 @@ s32 func_8002C6DC(Body* a, Body* b) {
         step.y = a->y - a->lastY;
         reach = ABS(step.x) + ABS(step.y) + radius + radius2;
         if ((a->lastX - b->x) * (a->lastX - b->x) + (a->lastY - b->y) * (a->lastY - b->y) < reach * reach) {
-            s32 length = func_8006031C(step.x, step.y, 0, &step);
+            s32 length = normalizeVectorAndGetLength(step.x, step.y, 0, &step);
             SVec to, nearest;
             s32 along;
             to.x = b->x - a->lastX;
@@ -1147,17 +1147,17 @@ s32 func_8002C6DC(Body* a, Body* b) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/body", func_8002CA5C);
+INCLUDE_ASM("asm/us/nonmatchings/body", handleWorldTaskMessage);
 #else
 extern s32 D_80077914, D_80088978; /* how long a frame is to be, and was (video.c) */
 extern u8* D_800B6F88;  /* the spawns that are in sight (their numbers, 0: the end) */
 extern u8 D_8007A09C[]; /* (none) */
 extern s32 D_80057C94;  /* the floor mirrors (level 8) */
-void func_80059AB0(void);
-void func_80056E70(void);
-void func_80056F44(Vec3* at);
-s32 func_8002D4B4(s32 a);
-s32 func_8002D524(s32 a);
+void setGteDepthScaleFactors(void);
+void prepareDistantTerrainTextures(void);
+void updateCameraHaze(Vec3* at);
+s32 saveLevelBlockState(s32 a);
+s32 loadLevelBlockState(s32 a);
 /* lights in the world */
 typedef struct {
     /* 0x0 */ u16 x, y, z; /* (as the world has them: positive numbers) */
@@ -1170,10 +1170,10 @@ SIZE(Light, 0xC);
 extern s32 D_800B6F90;
 extern Light D_800B6F98[LIGHTS];
 /* the task "Bapworld" */
-s32 func_8002CA5C(s32 message, s32 a, s32 b) {
+s32 handleWorldTaskMessage(s32 message, s32 a, s32 b) {
     s32 answer = TASK_IGNORES;
     Vec3 at;
-    func_8008470C(&at, 0, sizeof(at));
+    fillMemoryBytes(&at, 0, sizeof(at));
     switch (message) {
     case MSG_INIT:
         answer = TASK_DONE;
@@ -1181,19 +1181,19 @@ s32 func_8002CA5C(s32 message, s32 a, s32 b) {
     case MSG_LEVEL:
         D_80077914 = 2;
         D_80088978 = 2;
-        func_80059AB0();
+        setGteDepthScaleFactors();
         D_800B6F88 = D_8007A09C;
         D_8009A9A0->time = 0;
         D_80057C94 = D_800B6AD4 == 8;
         D_800B6F90 = 0;
-        func_80056E70();
-        func_80056F44(&at);
+        prepareDistantTerrainTextures();
+        updateCameraHaze(&at);
         return TASK_DONE;
     case MSG_SAVE:
-        answer = func_8002D4B4(a);
+        answer = saveLevelBlockState(a);
         break;
     case MSG_LOAD:
-        answer = func_8002D524(a);
+        answer = loadLevelBlockState(a);
         break;
     }
     return answer;
@@ -1201,10 +1201,10 @@ s32 func_8002CA5C(s32 message, s32 a, s32 b) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/body", func_8002CB74);
+INCLUDE_ASM("asm/us/nonmatchings/body", drawWorldFrame);
 #else
-void func_8002CBE4(void);
-void func_8002D304(void);
+void renderWorldAndReflections(void);
+void fadeWorldLights(void);
 /* The packets' addresses have no segment (KUSEG); while the level is drawn they are KSEG0's. (The port's are the host's:
  * they stay as they are.) */
 #ifdef TPM_PORT
@@ -1215,32 +1215,32 @@ void func_8002D304(void);
 #define SEGMENT_OFF(P) ((P) = (u8*)((u32)(P) & 0x7FFFFFFF))
 #endif
 /* the level is drawn */
-void func_8002CB74(void) {
+void drawWorldFrame(void) {
     SEGMENT_ON(D_80088A08);
     SEGMENT_ON(D_80088A2C);
-    func_8002CBE4();
+    renderWorldAndReflections();
     SEGMENT_OFF(D_80088A08);
     SEGMENT_OFF(D_80088A2C);
-    func_8002D304();
+    fadeWorldLights();
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/body", func_8002CBE4);
+INCLUDE_ASM("asm/us/nonmatchings/body", renderWorldAndReflections);
 #else
-s32 func_8004C124(void);
-void func_80057264(s32 time);
-void func_8002FA44(Matrix* m);
-void func_80054C04(s32 a);
-void* func_800545B4(Light* from, Light* end, void* to, s32 bytes);
-void func_800520D0(Matrix* m, s32 a);
-void* func_800569A8(void* packets, u32* ot, s32 a, s32 b);
-u32* func_80055148(s32 frames, u8* seen, u8* seen2, s32 a, void* packets);
-void func_800521C0(Matrix* m, s32 x, s32 y, s32 a);
-void* func_80052618(void* packets, u32* ot, s32 x, s32 y, s32 z, s32 a, u8* cell, s32 page, void* end, s32 b, s32 time);
-void func_80056824(u8* seen);
+s32 isPlayerHangingFromLedge(void);
+void animateWorldTextures(s32 time);
+void transposeRotationInPlace(Matrix* m);
+void advanceWorldGlows(s32 a);
+void* applyWorldCellLights(Light* from, Light* end, void* to, s32 bytes);
+void setGteCameraTransform(Matrix* m, s32 a);
+void* drawDistantTerrain(void* packets, u32* ot, s32 a, s32 b);
+u32* advanceAndDrawWorldMovers(s32 frames, u8* seen, u8* seen2, s32 a, void* packets);
+void setWorldCameraAndFrustum(Matrix* m, s32 x, s32 y, s32 a);
+void* drawWorldFromCamera(void* packets, u32* ot, s32 x, s32 y, s32 z, s32 a, u8* cell, s32 page, void* end, s32 b, s32 time);
+void unlinkMoversFromWorldBlocks(u8* seen);
 extern u8 D_80057737;                 /* the bits of the camera's place (the top byte of a word, as the player's) */
-extern s32 D_80057248, D_8005724C, D_80057250; /* (func_80056F44 sets them, by the camera's place) */
+extern s32 D_80057248, D_8005724C, D_80057250; /* (updateCameraHaze sets them, by the camera's place) */
 /* The world has eight groups of polygons that get darker or brighter: how bright they are, and by how much that changes
  * each frame: the other way as soon as a group's bit in the player's place is another one than before */
 extern u8 D_80080A9C[8];
@@ -1250,31 +1250,31 @@ extern u8* D_8009A998;                /* the world's cells: 256 to a row, 8 byte
 extern s32 D_8009A9AC;                /* the first row's number */
 extern s32 D_8009912C;                /* how much room is for its packets */
 extern s32 D_800B6F94;                /* so much further back in the drawing order */
-extern void *D_800B6F8C, *D_800B6F84; /* the lights' cells (put back by func_80054B78) */
+extern void *D_800B6F8C, *D_800B6F84; /* the lights' cells (put back by restoreWorldCellColors) */
 extern s32 D_80077928;                /* which of the two frames is drawn into */
 #define LIGHT_BYTES 10000
 #define SEEN_BYTES 4096
 #define WORLD_ZERO 0x8000             /* the world's places are positive numbers */
 #define FLOOR 0x4000                  /* of the hall whose floor mirrors */
 static inline void draw_world(Matrix* m, u8* end) {
-    func_800521C0(m, 160, 120, 0x1000);
-    D_80088A08 = func_80052618(D_80088A08, D_80088A14 + D_800B6F94, m->t[0], m->t[1], m->t[2], D_80057250,
+    setWorldCameraAndFrustum(m, 160, 120, 0x1000);
+    D_80088A08 = drawWorldFromCamera(D_80088A08, D_80088A14 + D_800B6F94, m->t[0], m->t[1], m->t[2], D_80057250,
                                D_8009A998 + (m->t[0] >> 8) * 8 + ((m->t[1] >> 8) - D_8009A9AC) * 2048,
                                (D_80077928 ^ 1) * 16 + 256, end, 0xF840FC10, D_8009A9A0->time * 120);
 }
-void func_8002CBE4(void) {
-    Hero* hero = func_8004C144();
+void renderWorldAndReflections(void) {
+    Hero* hero = getPlayerHero();
     u8* end = D_80088A08 + D_8009912C;
     Matrix m;
     u8* seen;
     s32 i, bits, changed;
     s32 z, a;
     u32* p;
-    func_80057264(D_8009A9A0->time);
-    func_80056F44((Vec3*)D_800B7740.t);
+    animateWorldTextures(D_8009A9A0->time);
+    updateCameraHaze((Vec3*)D_800B7740.t);
     D_800B6F8C = D_80088A2C - LIGHT_BYTES;
     D_800B6F88 = D_80088A2C - LIGHT_BYTES - SEEN_BYTES;
-    bits = func_8004C124() ? D_80057737 : ((u8*)&hero->under.face)[3];
+    bits = isPlayerHangingFromLedge() ? D_80057737 : ((u8*)&hero->under.face)[3];
     changed = bits ^ D_8007A0A8;
     if (changed != 0 && hero->under.face != 0 && !(*(s32*)ADDR24(hero->under.face) & 0x80080)) {
         D_8007A0A8 = bits;
@@ -1301,15 +1301,15 @@ void func_8002CBE4(void) {
     m.m[2][0] = -D_800B7740.m[1][0];
     m.m[2][1] = -D_800B7740.m[1][1];
     m.m[2][2] = -D_800B7740.m[1][2];
-    func_8002FA44(&m);
+    transposeRotationInPlace(&m);
     m.t[0] += WORLD_ZERO;
     m.t[1] += WORLD_ZERO;
     m.t[2] += WORLD_ZERO;
-    func_80054C04(0xC000);
-    D_800B6F84 = func_800545B4(D_800B6F98, D_800B6F98 + D_800B6F90, D_800B6F8C, LIGHT_BYTES);
-    func_800520D0(&m, 0x1000);
-    D_80088A08 = func_800569A8(D_80088A08, D_80088A14 + D_800B6F94 + 2, D_8005724C, D_80057248);
-    p = func_80055148(D_80077914, (u8*)(((u32)D_800B6F88 & 0x7FFFFFFF) | D_80057C94 << 31), D_800B6F88, D_80057250,
+    advanceWorldGlows(0xC000);
+    D_800B6F84 = applyWorldCellLights(D_800B6F98, D_800B6F98 + D_800B6F90, D_800B6F8C, LIGHT_BYTES);
+    setGteCameraTransform(&m, 0x1000);
+    D_80088A08 = drawDistantTerrain(D_80088A08, D_80088A14 + D_800B6F94 + 2, D_8005724C, D_80057248);
+    p = advanceAndDrawWorldMovers(D_80077914, (u8*)(((u32)D_800B6F88 & 0x7FFFFFFF) | D_80057C94 << 31), D_800B6F88, D_80057250,
                       D_80088A08);
     D_80088A08 = (u8*)p;
     if (end >= (u8*)p[0] - 0x2000) {
@@ -1343,15 +1343,15 @@ void func_8002CBE4(void) {
         }
         D_80057250 = a;
     }
-    func_80056824(D_800B6F88);
+    unlinkMoversFromWorldBlocks(D_800B6F88);
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/body", func_8002D1D8);
+INCLUDE_ASM("asm/us/nonmatchings/body", addWorldLight);
 #else
 /* a light in the world, that goes out in that time (or is there for one frame) */
-void func_8002D1D8(SVec* at, u32 color, s32 bright, s32 time) {
+void addWorldLight(SVec* at, u32 color, s32 bright, s32 time) {
     s16 b = bright;
     s16 t = time;
     if (D_800B6F90 < LIGHTS) {
@@ -1375,10 +1375,10 @@ void func_8002D1D8(SVec* at, u32 color, s32 bright, s32 time) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/body", func_8002D304);
+INCLUDE_ASM("asm/us/nonmatchings/body", fadeWorldLights);
 #else
 /* they go out */
-void func_8002D304(void) {
+void fadeWorldLights(void) {
     s32 i;
     for (i = 0; i < D_800B6F90; i++) {
         s32 bright = D_800B6F98[i].bright - D_800B6F98[i].fades;

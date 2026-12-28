@@ -5,11 +5,11 @@
 #include "actor.h"
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/task", func_8003067C);
+INCLUDE_ASM("asm/us/nonmatchings/task", initializeTaskSystemOnce);
 #else
 #include "task.h"
 /* 0: the first call, 1: there are tasks already */
-s32 func_8003067C(void) {
+s32 initializeTaskSystemOnce(void) {
     s32 again = 1;
     if (D_8007A13C == 0) {
         D_8007A13C = 1;
@@ -20,13 +20,13 @@ s32 func_8003067C(void) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/task", func_800306A0);
+INCLUDE_ASM("asm/us/nonmatchings/task", createTask);
 #else
 char* strncpy(char* to, const char* from, u32 n);
 s32 strncmp(const char* a, const char* b, u32 n);
 /* a new task, behind the others */
-Task* func_800306A0(TaskFunc func, char* name) {
-    Task* t = func_80011CFC(sizeof(Task));
+Task* createTask(TaskFunc func, char* name) {
+    Task* t = allocateGameMemory(sizeof(Task));
     Task* id = NULL;
     if (t != NULL) {
         t->id = t;
@@ -58,13 +58,13 @@ Task* func_800306A0(TaskFunc func, char* name) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/task", func_800307C4);
+INCLUDE_ASM("asm/us/nonmatchings/task", dispatchTaskSave);
 #else
 /* a task (NULL: each) saves what it has to */
-s32 func_800307C4(Task* id) {
+s32 dispatchTaskSave(Task* id) {
     s32 r = TASK_DONE;
     if (id != NULL) {
-        Task* t = func_80030A2C(id);
+        Task* t = findTaskById(id);
         if (t != NULL) {
             r = (*t->func)(MSG_SAVE, (s32)id, 0);
         }
@@ -79,13 +79,13 @@ s32 func_800307C4(Task* id) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/task", func_80030870);
+INCLUDE_ASM("asm/us/nonmatchings/task", dispatchTaskLoad);
 #else
 /* and gets it back */
-s32 func_80030870(Task* id, s32 what) {
+s32 dispatchTaskLoad(Task* id, s32 what) {
     s32 r = TASK_DONE;
     if (id != NULL) {
-        Task* t = func_80030A2C(id);
+        Task* t = findTaskById(id);
         if (t != NULL) {
             r = (*t->func)(MSG_LOAD, what, 0);
         }
@@ -95,13 +95,13 @@ s32 func_80030870(Task* id, s32 what) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/task", func_800308C8);
+INCLUDE_ASM("asm/us/nonmatchings/task", sendTaskMessage);
 #else
 /* a message to a task, or (NULL) to all, the last one first */
-s32 func_800308C8(Task* id, s32 message) {
+s32 sendTaskMessage(Task* id, s32 message) {
     s32 r = TASK_FAILED;
     if (id != NULL) {
-        Task* t = func_80030A2C(id);
+        Task* t = findTaskById(id);
         if (t != NULL) {
             r = (*t->func)(message, 0, 0);
         }
@@ -117,13 +117,13 @@ s32 func_800308C8(Task* id, s32 message) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/task", func_80030974);
+INCLUDE_ASM("asm/us/nonmatchings/task", sendTaskMessageWithValue);
 #else
 /* the same with a number */
-s32 func_80030974(Task* id, s32 message, s32 b) {
+s32 sendTaskMessageWithValue(Task* id, s32 message, s32 b) {
     s32 r = TASK_FAILED;
     if (id != NULL) {
-        Task* t = func_80030A2C(id);
+        Task* t = findTaskById(id);
         if (t != NULL) {
             r = (*t->func)(message, 0, b);
         }
@@ -139,9 +139,9 @@ s32 func_80030974(Task* id, s32 message, s32 b) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/task", func_80030A2C);
+INCLUDE_ASM("asm/us/nonmatchings/task", findTaskById);
 #else
-Task* func_80030A2C(Task* id) {
+Task* findTaskById(Task* id) {
     Task* t;
     for (t = D_8007A134; t != NULL; t = t->next) {
         if (t->id == id) {
@@ -153,11 +153,11 @@ Task* func_80030A2C(Task* id) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/task", func_80030A70);
+INCLUDE_ASM("asm/us/nonmatchings/task", copyTaskName);
 #else
 /* a task's name; 1: there is no such task */
-s32 func_80030A70(Task* id, char* to, s32 size) {
-    Task* t = func_80030A2C(id);
+s32 copyTaskName(Task* id, char* to, s32 size) {
+    Task* t = findTaskById(id);
     if (t == NULL) {
         return 1;
     }
@@ -167,10 +167,10 @@ s32 func_80030A70(Task* id, char* to, s32 size) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/task", func_80030AC0);
+INCLUDE_ASM("asm/us/nonmatchings/task", findTaskIdByNamePrefix);
 #else
 /* the task whose name starts like that */
-Task* func_80030AC0(char* name, s32 n) {
+Task* findTaskIdByNamePrefix(char* name, s32 n) {
     Task* t;
     for (t = D_8007A134; t != NULL; t = t->next) {
         if (strncmp(name, t->name, n) == 0) {
@@ -182,42 +182,42 @@ Task* func_80030AC0(char* name, s32 n) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/task", func_80030B38);
+INCLUDE_ASM("asm/us/nonmatchings/task", applyMusicOption);
 #else
 #define MENU_MUSIC 145
 extern s32 D_8009AE88; /* the piece of music that is to play (music.h) */
 extern u8 D_80077B35;  /* music on (options) */
-void func_800131C8(void);
-void func_80013314(void);
-s32 func_8001337C(s32 id);
+void fadeOutCurrentMusic(void);
+void resumeMusicPlayback(void);
+s32 setPriorityMusicTrack(s32 id);
 /* the music as the options want it: the menus' own (menu), or what there was */
-void func_80030B38(s32 menu) {
+void applyMusicOption(s32 menu) {
     if (menu) {
         if (D_8009AE88 != MENU_MUSIC) {
-            func_8001337C(MENU_MUSIC);
+            setPriorityMusicTrack(MENU_MUSIC);
         }
         if (D_80077B35 != 0) {
             return;
         }
     }
     if (D_80077B35 == 0) {
-        func_800131C8();
+        fadeOutCurrentMusic();
     } else {
-        func_80013314();
+        resumeMusicPlayback();
     }
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/task", func_80030BB0);
+INCLUDE_ASM("asm/us/nonmatchings/task", runTitleMenu);
 #else
 extern s32 D_800B6AD8;  /* what becomes of the level (main.c); 4: a saved game was loaded */
 extern s32 D_8008640C;
-s32 func_8001D910(s32 page);
-s32 func_8001D79C(void);
+s32 runMenuSession(s32 page);
+s32 runLevelFailureMenu(void);
 /* the menus (menu3.c), each until it is over: the title, with the level it is to start with */
-void func_80030BB0(void) {
-    D_800B6AD4 = func_8001D910(0);
+void runTitleMenu(void) {
+    D_800B6AD4 = runMenuSession(0);
     if (D_800B6AD4 & 0x10) {
         D_800B6AD4 &= ~0x10;
         D_800B6AD8 = 4;
@@ -226,59 +226,59 @@ void func_80030BB0(void) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/task", func_80030BFC);
+INCLUDE_ASM("asm/us/nonmatchings/task", runDeathMenu);
 #else
-s32 func_80030BFC(void) {
+s32 runDeathMenu(void) {
     D_8008640C = 0xFFFF;
-    return func_8001D79C();
+    return runLevelFailureMenu();
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/task", func_80030C24);
+INCLUDE_ASM("asm/us/nonmatchings/task", showLoadGameFailure);
 #else
-void func_80030C24(void) {
-    func_8001D910(12);
+void showLoadGameFailure(void) {
+    runMenuSession(12);
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/task", func_80030C44);
+INCLUDE_ASM("asm/us/nonmatchings/task", runLoadGameMenu);
 #else
-s32 func_80030C44(void) {
-    return func_8001D910(10);
+s32 runLoadGameMenu(void) {
+    return runMenuSession(10);
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/task", func_80030C64);
+INCLUDE_ASM("asm/us/nonmatchings/task", runPauseMenu);
 #else
 /* the menu in a level */
-s32 func_80030C64(void) {
-    return func_8001D910(5);
+s32 runPauseMenu(void) {
+    return runMenuSession(5);
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/task", func_80030C84);
+INCLUDE_ASM("asm/us/nonmatchings/task", showEndCredits);
 #else
-void func_80030C84(void) {
-    func_8001D910(9);
+void showEndCredits(void) {
+    runMenuSession(9);
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/task", func_80030CA4);
+INCLUDE_ASM("asm/us/nonmatchings/task", handleTaskManagerMessage);
 #else
 extern s32 D_800B779C;
 /* the task "Taskman": the processes */
-s32 func_80030CA4(s32 message, s32 a, s32 b) {
+s32 handleTaskManagerMessage(s32 message, s32 a, s32 b) {
     if (message == MSG_INIT) {
         D_800B7798 = 0;
         D_800B779C = -1;
         D_800B7794 = 0;
         D_800B7790 = NULL;
-        func_8008470C(D_800B77A0, 0, sizeof(D_800B77A0));
+        fillMemoryBytes(D_800B77A0, 0, sizeof(D_800B77A0));
         return TASK_DONE;
     }
     return TASK_IGNORES;
@@ -286,10 +286,10 @@ s32 func_80030CA4(s32 message, s32 a, s32 b) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/task", func_80030D04);
+INCLUDE_ASM("asm/us/nonmatchings/task", registerProcess);
 #else
 /* a new process; -1: no room */
-Process* func_80030D04(void (*func)(void)) {
+Process* registerProcess(void (*func)(void)) {
     u32 i;
     for (i = 0; i < PROCESSES; i++) {
         if (D_800B77A0[i].func == NULL) {
@@ -298,7 +298,7 @@ Process* func_80030D04(void (*func)(void)) {
     }
     if (i < PROCESSES) {
         Process* p = &D_800B77A0[i];
-        func_8008470C(p, 0, sizeof(Process));
+        fillMemoryBytes(p, 0, sizeof(Process));
         p->func = func;
         D_800B7798++;
         return p;
@@ -308,10 +308,10 @@ Process* func_80030D04(void (*func)(void)) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/task", func_80030DA4);
+INCLUDE_ASM("asm/us/nonmatchings/task", runProcessesAndDispatchFrame);
 #else
 extern s32 D_800B773C; /* frames */
-void func_80030DA4(void) {
+void runProcessesAndDispatchFrame(void) {
     if (D_800B7798 != 0) {
         for (D_800B7794 = 0; D_800B7794 < PROCESSES; D_800B7794++) {
             Process* p = &D_800B77A0[D_800B7794];
@@ -320,22 +320,22 @@ void func_80030DA4(void) {
                 (*p->func)();
             }
         }
-        func_80030974(NULL, MSG_FRAME, D_800B7780);
+        sendTaskMessageWithValue(NULL, MSG_FRAME, D_800B7780);
         D_800B773C++;
     }
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/task", func_80030E60);
+INCLUDE_ASM("asm/us/nonmatchings/task", runTaskFrame);
 #else
-void func_80030E60(void) {
-    func_80030DA4();
+void runTaskFrame(void) {
+    runProcessesAndDispatchFrame();
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/task", func_80030E80);
+INCLUDE_ASM("asm/us/nonmatchings/task", handleEnemyTaskMessage);
 #else
 #define ACTORS 40
 struct List;
@@ -344,47 +344,47 @@ extern s32 D_8007A148;          /* what their process returns */
 extern Process* D_800B77F8;     /* it */
 extern s32 D_800B7804;          /* they stand still */
 extern s32 D_800B7818, D_800B820C;
-/* four numbers that can be something else for a while (func_80040A90): what they are, until when, what they were */
+/* four numbers that can be something else for a while (setTemporaryActorVariable): what they are, until when, what they were */
 extern s32 D_800B81F8[4], D_800B8214[4], D_800B8224[4];
-s32 func_8003102C(void);
-s32 func_800310B8(void);
-s32 func_80031100(void);
-s32 func_800311A0(s32 task);
-s32 func_80031658(s32 what);
-s32 func_80031CF4(void);
-void func_80031E2C(void);
-void func_8003251C(void);
-s32 func_80032548(void);
-s32 func_80032600(void);
-void func_80038790(Actor* actor, s32 why);
-struct List* func_8004E390(s32 size, s32 most);
-void func_8004E424(struct List* list);
-void* func_8004E4F8(struct List* list);
-void* func_8004E50C(struct List* list);
+s32 initializeEnemyTask(void);
+s32 shutDownEnemyTask(void);
+s32 removeLevelActors(void);
+s32 saveActorState(s32 task);
+s32 loadActorState(s32 what);
+s32 syncHaltedActorBodies(void);
+void updateActors(void);
+void clearGameFlags(void);
+s32 snapshotLevelStartFlags(void);
+s32 restoreLevelStartFlags(void);
+void despawnActor(Actor* actor, s32 why);
+struct List* createObjectList(s32 size, s32 most);
+void releaseObjectList(struct List* list);
+void* firstListItem(struct List* list);
+void* nextListItem(struct List* list);
 /* the task "Enemy" */
-s32 func_80030E80(s32 message, s32 a, s32 b) {
+s32 handleEnemyTaskMessage(s32 message, s32 a, s32 b) {
     s32 r = TASK_IGNORES;
     switch (message) {
     case MSG_BOOT:
-        r = func_8003102C();
+        r = initializeEnemyTask();
         break;
     case MSG_QUIT:
-        r = func_800310B8();
+        r = shutDownEnemyTask();
         break;
     case MSG_NEW_GAME:
-        func_8003251C();
+        clearGameFlags();
         break;
     case MSG_LEVEL_END:
-        r = func_80031100();
+        r = removeLevelActors();
         break;
     case MSG_LEVEL:
         D_800B7804 = 0;
         D_800B7818 = 0;
         D_800B820C = 0;
-        r = func_80032548();
+        r = snapshotLevelStartFlags();
         break;
     case MSG_AGAIN:
-        r = func_80032600();
+        r = restoreLevelStartFlags();
         break;
     case MSG_PAUSE:
         D_800B7804 = 1;
@@ -393,13 +393,13 @@ s32 func_80030E80(s32 message, s32 a, s32 b) {
         D_800B7804 = 0;
         break;
     case MSG_SAVE:
-        r = func_800311A0(a);
+        r = saveActorState(a);
         break;
     case MSG_LOAD:
-        r = func_80031658(a);
+        r = loadActorState(a);
         break;
     case MSG_LOADED:
-        r = func_80031CF4();
+        r = syncHaltedActorBodies();
         break;
     }
     return r;
@@ -407,55 +407,55 @@ s32 func_80030E80(s32 message, s32 a, s32 b) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/task", func_80030F8C);
+INCLUDE_ASM("asm/us/nonmatchings/task", bufferActivatePress);
 #else
-extern s32 D_8007A1C0; /* so many frames yet Activate counts for who stands there (func_8004164C): nothing else took it */
-extern s32 D_8007A1C4; /* (func_8004164C as well) */
-void func_80030F8C(void) {
+extern s32 D_8007A1C0; /* so many frames yet Activate counts for who stands there (evaluateActorScriptCondition): nothing else took it */
+extern s32 D_8007A1C4; /* (evaluateActorScriptCondition as well) */
+void bufferActivatePress(void) {
     D_8007A1C0 = 3;
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/task", func_80030F9C);
+INCLUDE_ASM("asm/us/nonmatchings/task", setDialogueSkippedFlag);
 #else
-void func_80030F9C(s32 a) {
+void setDialogueSkippedFlag(s32 a) {
     D_8007A1C4 = a;
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/task", func_80030FA8);
+INCLUDE_ASM("asm/us/nonmatchings/task", suspendActor);
 #else
-void func_80030FA8(Actor* actor) {
+void suspendActor(Actor* actor) {
     actor->stateBefore = actor->state;
     actor->state = 3;
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/task", func_80030FC4);
+INCLUDE_ASM("asm/us/nonmatchings/task", restorePreviousActorState);
 #else
 /* and as it was before */
-void func_80030FC4(Actor* actor) {
+void restorePreviousActorState(Actor* actor) {
     actor->state = actor->stateBefore;
     actor->stateBefore = 0;
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/task", func_80030FD4);
+INCLUDE_ASM("asm/us/nonmatchings/task", markActorDead);
 #else
-void func_80030FD4(Actor* actor) {
+void markActorDead(Actor* actor) {
     actor->state = 1;
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/task", func_80030FE0);
+INCLUDE_ASM("asm/us/nonmatchings/task", getActorBySpawnIndex);
 #else
 /* who has come from the level's nth spawn */
-Actor* func_80030FE0(s32 n) {
+Actor* getActorBySpawnIndex(s32 n) {
     if (n < 0 || n >= D_8009A9A0->spawnCount) {
         return NULL;
     }
@@ -464,26 +464,26 @@ Actor* func_80030FE0(s32 n) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/task", func_8003102C);
+INCLUDE_ASM("asm/us/nonmatchings/task", initializeEnemyTask);
 #else
-s32 func_8003102C(void) {
-    D_800B77F8 = func_80030D04(FN(80031E2C));
-    D_8007A144 = func_8004E390(sizeof(Actor), ACTORS);
+s32 initializeEnemyTask(void) {
+    D_800B77F8 = registerProcess(FN(updateActors));
+    D_8007A144 = createObjectList(sizeof(Actor), ACTORS);
     D_8007A148 = 0;
-    func_8008470C(D_800B81F8, 0, sizeof(D_800B81F8));
-    func_8008470C(D_800B8214, 0, sizeof(D_800B8214));
-    func_8008470C(D_800B8224, 0, sizeof(D_800B8224));
-    func_8003251C();
+    fillMemoryBytes(D_800B81F8, 0, sizeof(D_800B81F8));
+    fillMemoryBytes(D_800B8214, 0, sizeof(D_800B8214));
+    fillMemoryBytes(D_800B8224, 0, sizeof(D_800B8224));
+    clearGameFlags();
     return TASK_DONE;
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/task", func_800310B8);
+INCLUDE_ASM("asm/us/nonmatchings/task", shutDownEnemyTask);
 #else
-s32 func_800310B8(void) {
+s32 shutDownEnemyTask(void) {
     if (D_8007A144 != NULL) {
-        func_8004E424(D_8007A144);
+        releaseObjectList(D_8007A144);
     }
     D_8007A144 = NULL;
     D_8007A148 = -1;
@@ -492,21 +492,21 @@ s32 func_800310B8(void) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/task", func_80031100);
+INCLUDE_ASM("asm/us/nonmatchings/task", removeLevelActors);
 #else
 /* all of them go */
-s32 func_80031100(void) {
+s32 removeLevelActors(void) {
     Actor* actor;
     if (D_8007A144 == NULL) {
         return TASK_FAILED;
     }
-    func_8004E4F8(D_8007A144);
-    while ((actor = func_8004E50C(D_8007A144)) != NULL) {
-        func_80038790(actor, 4);
+    firstListItem(D_8007A144);
+    while ((actor = nextListItem(D_8007A144)) != NULL) {
+        despawnActor(actor, 4);
     }
-    func_8008470C(D_800B81F8, 0, sizeof(D_800B81F8));
-    func_8008470C(D_800B8214, 0, sizeof(D_800B8214));
-    func_8008470C(D_800B8224, 0, sizeof(D_800B8224));
+    fillMemoryBytes(D_800B81F8, 0, sizeof(D_800B81F8));
+    fillMemoryBytes(D_800B8214, 0, sizeof(D_800B8214));
+    fillMemoryBytes(D_800B8224, 0, sizeof(D_800B8224));
     return TASK_DONE;
 }
 #endif

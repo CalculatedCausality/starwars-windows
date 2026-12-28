@@ -3,7 +3,8 @@
 #define ADDR24(p) ((void*)(p))
 #undef FN
 void *nativeFunction(u32 address);
-#define FN(address) nativeFunction(0x##address)
+#include "ids.h"
+#define FN(name) nativeFunction(ID_##name)
 #undef OR_RAM
 #define OR_RAM(p) (p)
 extern SVec nativeNormal,nativeContact;

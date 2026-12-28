@@ -6,7 +6,7 @@
 #include "actor.h"
 #include "task.h"
 
-/* Who is played (actor4.c from func_80042848 on, actor5.c, actor6.c). In each frame a list of functions runs for him
+/* Who is played (actor4.c from handlePlayerTaskMessage on, actor5.c, actor6.c). In each frame a list of functions runs for him
  * (D_8007A7AC). What he does just now (his state) is a list as well: of what runs instead of them. */
 typedef void (*PlayerFunc)(void);
 #define USUAL ((PlayerFunc)0)     /* the one of D_8007A7AC, */
@@ -52,7 +52,7 @@ typedef struct {
 typedef struct Player {
     /* 0x000 */ BodyKind* kind;
     /* 0x004 */ s32 mode;       /* PLAYER_ */
-    /* 0x008 */ s32 modeBefore; /* (func_8004BB0C) */
+    /* 0x008 */ s32 modeBefore; /* (tryGiveScriptControlOfPlayer) */
     /* 0x00C */ Body* body;     /* NULL: he is not there */
     /* 0x010 */ Body* gun;      /* the one he shoots with, that stands there: */
     /* 0x014 */ s32 gunBone;    /* what turns of it, */
@@ -64,7 +64,7 @@ typedef struct Player {
     /* 0x030 */ s32 unk30;
     /* 0x034 */ s32 groans;     /* (a timer) no other sound of his before that */
     /* 0x038 */ s32 blocked;    /* the blade has stopped a shot, */
-    /* 0x03C */ s32 hits;    /* so many came while he blocked: the third one hurts (func_800471FC) */
+    /* 0x03C */ s32 hits;    /* so many came while he blocked: the third one hurts (updatePlayerMeleeBlock) */
     /* 0x040 */ s32 handBone;   /* the weapons hang on this one, */
     /* 0x044 */ s32 backBone;   /* he bends and turns here, */
     /* 0x048 */ s32 pushBone;   /* from here the Force pushes, */
@@ -83,7 +83,7 @@ typedef struct Player {
     /* 0x07C */ s32 unk7C;
     /* 0x080 */ s32 gravity;
     /* 0x084 */ s32 weapon;     /* 0: none, 1: the lightsaber... */
-    /* 0x088 */ s32 nextWeapon; /* (func_800462E4) */
+    /* 0x088 */ s32 nextWeapon; /* (equipPendingPlayerWeapon) */
     /* 0x08C */ s32 saber;      /* what a script has made of it: 1: it is lit, 0: it is not; -1: nothing */
     /* 0x090 */ s32 wait;       /* until he can shoot again */
     /* 0x094 */ s32 shield;     /* so long he has one */
@@ -103,7 +103,7 @@ typedef struct Player {
     /* 0x0F0 */ SVec way;       /* and where he goes, the same */
     /* 0x0F8 */ SVec at;
     /* 0x100 */ SVec to;        /* where he will be */
-    /* 0x108 */ SVec goal;      /* he is brought there (func_8004B6C0), */
+    /* 0x108 */ SVec goal;      /* he is brought there (planPlayerMoveToPose), */
     /* 0x110 */ SVec goalStep;  /* so far in a frame, */
     /* 0x118 */ s32 goalAngle, goalAngleStep; /* and turned */
     /* 0x120 */ s32 unk120;
@@ -111,7 +111,7 @@ typedef struct Player {
     /* 0x128 */ s32 atWall;
     /* 0x12C */ s32 unk12C;
     /* 0x130 */ s32 lowJump;    /* there was no room for a higher one: nor for a flip */
-    /* 0x134 */ s32 airStrike;  /* "Midair Attack" (func_80047508): 1: he strikes, 2: he will when he is down */
+    /* 0x134 */ s32 airStrike;  /* "Midair Attack" (updatePlayerMidairAttack): 1: he strikes, 2: he will when he is down */
     /* 0x138 */ s32 jumpWait;   /* he does not jump until this is 0 */
     /* 0x13C */ s32 unk13C;
     /* 0x140 */ s32 aimTo;      /* an angle up or down, for so long (4096: 40 frames): */
@@ -155,7 +155,7 @@ typedef struct Player {
     /* 0x24C */ s32 death;      /* STATE_DEATH: DEATH_ */
     /* 0x250 */ s32 deathTime;  /* DEATH_PIECES: until that is over */
     /* 0x254 */ u32 anim, anim2; /* the body's, as the frame began */
-    /* 0x25C */ s32 speaks;     /* he moves his hands as he does (func_8004428C) */
+    /* 0x25C */ s32 speaks;     /* he moves his hands as he does (updatePlayerSpeechGestures) */
     /* 0x260 */ s32 speech;
     /* 0x264 */ s32 gesture;    /* the last one, 0 to 2 */
     /* 0x268 */ s32 unk268;
@@ -195,9 +195,9 @@ SIZE(Player, 0x294);
 extern Player* D_8007A7A8; /* (always D_800B8248) */
 extern Player D_800B8248;
 extern Process* D_800B84DC; /* his */
-void func_80042FA0(s32 who, SVec* at, s32 around);
-void func_80043458(void);
-s32 func_80043600(void);
+void spawnPlayer(s32 who, SVec* at, s32 around);
+void despawnPlayer(void);
+s32 handlePlayerTouch(void);
 #define FALLS_DOWN 0
 #define FALLS_TOO_FAR 2 /* he dies, the camera does not follow him any more */
 #define FALLS_DOWN_HARD 3 /* he has come down, and has to get up */

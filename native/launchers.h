@@ -98,7 +98,7 @@ static void launcherTick(int use){
         if(use && !p->dead && p->mode==PLAYER_PLAYS && !D_800B84F4.on &&
            s->wait>4 && s->wait<=48 &&
            fabsf(s->base.z-p->at.z)<320 && x*x+y*y<520*520 &&
-           (-x*func_80084ADC(p->around)+y*func_80084AD8(p->around))>=2048*hypotf(x,y)){
+           (-x*lookupFixedSine(p->around)+y*lookupFixedCosine(p->around))>=2048*hypotf(x,y)){
             s->wait=4;
             slingManual++;
         }

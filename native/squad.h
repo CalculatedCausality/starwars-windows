@@ -89,7 +89,7 @@ static void squadThink(Player *p){
                 if(d<best){best=d;goal=b->at;}
             }
         }
-        if(!p->dead && squadNear(a->at,goal,reach) && !func_80057418(&a->at,&goal,128,0,3,2,1)){
+        if(!p->dead && squadNear(a->at,goal,reach) && !findSphereSweepHitFace(&a->at,&goal,128,0,3,2,1)){
             m->visible=1;m->seen=now;m->contact=goal;
         }
         if(wheel){

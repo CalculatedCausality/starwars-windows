@@ -23,8 +23,7 @@ awk '$1=="U"{need[$2]=1} NF==3{defined[$3]=1}
          if(s ~ /^(D_|g_(Disc|File|Movie|Stream))/) group="data"
          else if(s ~ /^(memcpy|rand|sprintf|srand|strcmp|strcpy|strlen|strncmp|strncpy|toupper)$/) group="crt"
          else if(s ~ /^rt_gte_/) group="geometry"
-         else if(s ~ /^(g_ram|g_rv_page|rv_waits|func_80083F00)$/) group="runtime"
-         else if(s ~ /^func_/) group="sdk-address"
+         else if(s ~ /^(g_ram|g_rv_page|rv_waits|runMoviePlayerProgram)$/) group="runtime"
          print group, s
      }}' build/nm.txt \
     | LC_ALL=C sort >build/undefined.txt

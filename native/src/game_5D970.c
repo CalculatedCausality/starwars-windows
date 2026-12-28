@@ -5,10 +5,10 @@
 #include "faces.h"
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/game_5D970", func_8005D970);
+INCLUDE_ASM("asm/us/nonmatchings/game_5D970", interpolateGteColor);
 #else
-/* a color between two, 256: `to`. func_8005DA3C gets it: the GTE keeps it */
-void func_8005D970(u32 to, u32 from, s32 at) {
+/* a color between two, 256: `to`. readGteColor gets it: the GTE keeps it */
+void interpolateGteColor(u32 to, u32 from, s32 at) {
     s32 r = (to & 0xFF) << 4;
     s32 g = (to >> 4) & 0xFF0;
     s32 b = (to >> 12) & 0xFF0;
@@ -23,7 +23,7 @@ void func_8005D970(u32 to, u32 from, s32 at) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/game_5D970", func_8005D9AC);
+INCLUDE_ASM("asm/us/nonmatchings/game_5D970", fadeColorsToBlack);
 #else
 /* what is left of a color that has gone `fade` of 4096 of the way to black */
 #define LEFT_OF(FADE) ((s16)(FADE) < 4096 ? 4096 - (s16)(FADE) : 0)
@@ -35,7 +35,7 @@ static inline void black_is_far(u32 color) {
     GTE_SET(GTE_RGBC, color);
 }
 /* colors on their way to black (fade 4096); three at a time */
-void func_8005D9AC(u32* colors, u32* to, s32 fade, s32 n) {
+void fadeColorsToBlack(u32* colors, u32* to, s32 fade, s32 n) {
     u32 part = LEFT_OF(fade);
     black_is_far(0);
     do {
@@ -53,45 +53,45 @@ void func_8005D9AC(u32* colors, u32* to, s32 fade, s32 n) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/game_5D970", func_8005DA0C);
+INCLUDE_ASM("asm/us/nonmatchings/game_5D970", fadeColorToBlack);
 #else
 /* and one */
-u32 func_8005DA0C(u32 color, s32 fade) {
+u32 fadeColorToBlack(u32 color, s32 fade) {
     black_is_far(color);
     return dimmed(color, LEFT_OF(fade));
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/game_5D970", func_8005DA3C);
+INCLUDE_ASM("asm/us/nonmatchings/game_5D970", readGteColor);
 #else
-u32 func_8005DA3C(void) {
+u32 readGteColor(void) {
     return GTE_GET(GTE_RGB2);
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/game_5D970", func_8005DA48);
+INCLUDE_ASM("asm/us/nonmatchings/game_5D970", beginSecondaryRandomSequence);
 #else
-/* (the second random generator, with its state in LO, for func_80020B40, which has it in C: RND_START in game.h) */
+/* (the second random generator, with its state in LO, for emitAndUpdateParticles, which has it in C: RND_START in game.h) */
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/game_5D970", func_8005DA64);
+INCLUDE_ASM("asm/us/nonmatchings/game_5D970", advanceSecondaryRandomSequence);
 #else
 /* (RND_NEXT) */
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/game_5D970", func_8005DA7C);
+INCLUDE_ASM("asm/us/nonmatchings/game_5D970", saveSecondaryRandomState);
 #else
 /* (RND_END) */
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/game_5D970", func_8005DA94);
+INCLUDE_ASM("asm/us/nonmatchings/game_5D970", drawTripleLightningBolt);
 #else
-s32 func_800848BC(s32 x, s32 y, s32 z); /* how far a point is, in the list's depths */
+s32 getCoordinateSortDepth(s32 x, s32 y, s32 z); /* how far a point is, in the list's depths */
 #define SCREEN_X 160 /* from the middle to the sides, */
 #define SCREEN_Y 120 /* up and down */
 /* are both ends of a line on the same side out of the picture? */
@@ -103,7 +103,7 @@ static inline s32 is_outside(u32 a, u32 b) {
 }
 /* the depth for what is between two points */
 static s32 depth_between(SVec* a, SVec* b) {
-    s32 depth = func_800848BC((a->x + b->x) >> 1, (a->y + b->y) >> 1, (a->z + b->z) >> 1) - 32;
+    s32 depth = getCoordinateSortDepth((a->x + b->x) >> 1, (a->y + b->y) >> 1, (a->z + b->z) >> 1) - 32;
     return depth < 0 ? 0 : depth > 1023 ? 1023 : depth;
 }
 /* one of the triangle's three points (V: its registers) at x, y, z (<< 16) */
@@ -128,7 +128,7 @@ static inline u32* line(u32* p, u32* next, u32 color, u32 from, u32 to) {
 #define LIGHTNING_PARTS 32
 /* Lightning between two points: three lines that jump about, the first (color) the least, the other two (color2) more.
  * list->first is NULL if nothing is seen of it, or the packets' buffer is full. Where the packets end. */
-void* func_8005DA94(u32* packets, PacketList* list, SVec* from, SVec* to, u32 color, u32 color2) {
+void* drawTripleLightningBolt(u32* packets, PacketList* list, SVec* from, SVec* to, u32 color, u32 color2) {
     s32 x, y, z, dx, dy, dz;
     s32 left;
     u32 last0, last1, last2;
@@ -199,11 +199,11 @@ void* func_8005DA94(u32* packets, PacketList* list, SVec* from, SVec* to, u32 co
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/game_5D970", func_8005DEE4);
+INCLUDE_ASM("asm/us/nonmatchings/game_5D970", drawThinLightningBolt);
 #else
 #define THIN_PARTS 16
 /* and a thin one: one line */
-void* func_8005DEE4(u32* packets, PacketList* list, SVec* from, SVec* to, u32 color) {
+void* drawThinLightningBolt(u32* packets, PacketList* list, SVec* from, SVec* to, u32 color) {
     s32 x, y, z, dx, dy, dz;
     s32 left;
     u32 last, r;
@@ -269,20 +269,20 @@ INCLUDE_ASM("asm/us/nonmatchings/game_5D970", __start);
 INCLUDE_ASM("asm/us/nonmatchings/game_5D970", __main);
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/game_5D970", func_8005F3C4);
+INCLUDE_ASM("asm/us/nonmatchings/game_5D970", faceSearchDispatchTable);
 #else
-/* (which routine is for which FACES_: the switch in func_8005FE28) */
+/* (which routine is for which FACES_: the switch in beginFaceSearch) */
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/game_5D970", func_8005F3D8);
+INCLUDE_ASM("asm/us/nonmatchings/game_5D970", unpackCellFaces);
 #else
-/* Which cell comes next: what the original has here are addresses of its own code (the parts of func_8005FBC0), which
+/* Which cell comes next: what the original has here are addresses of its own code (the parts of advanceFaceSearchCell), which
  * Search.step keeps. So a search can go on in the one what has begun in the other. */
-#define STEP_DOWN FN(8005FBC0)
-#define STEP_UP FN(8005FBE8)
-#define STEP_BOX FN(8005FC10)
-#define STEP_WAY FN(8005FC8C)
+#define STEP_DOWN ((void*)1)
+#define STEP_UP ((void*)2)
+#define STEP_BOX ((void*)3)
+#define STEP_WAY ((void*)4)
 extern s32 D_80057C94;     /* the floor mirrors (level 8): it has a second picture of the level under it, 70 rows on */
 extern FoundFace D_8005E288[]; /* the crates' faces near the search's point, */
 extern FoundFace D_8005E294[]; /* or a cell's (there is room for 99) */
@@ -521,30 +521,30 @@ static s32 next_cell(void) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/game_5D970", func_8005F838);
+INCLUDE_ASM("asm/us/nonmatchings/game_5D970", getWaterDepthAtPoint);
 #else
 /* (`at` is somewhat higher as long as it is looked for: the water may be above it) */
-s32 func_8005F838(SVec* at) {
+s32 getWaterDepthAtPoint(SVec* at) {
     Search* s = SEARCH;
     at->z += 512;
-    func_8005FE28(at, 0, FACES_BELOW, at, 0);
+    beginFaceSearch(at, 0, FACES_BELOW, at, 0);
     at->z -= 512;
     s->from.x = at->x;
     s->from.y = at->y;
     s->from.z = at->z;
-    return (s32)func_8005F880(-1, 0, 0);
+    return (s32)findNextMatchingFace(-1, 0, 0);
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/game_5D970", func_8005F880);
+INCLUDE_ASM("asm/us/nonmatchings/game_5D970", findNextMatchingFace);
 #else
 #define GROUND_WATER 14
 extern u8* D_800B6F88;
-extern s32 D_800B6AD0; /* the height of the water that func_8005F838 has found */
-void func_8005099C(FoundFace* to, SVec* at); /* the crates' faces near a place */
+extern s32 D_800B6AD0; /* the height of the water that getWaterDepthAtPoint has found */
+void collectNearbyCrateFaces(FoundFace* to, SVec* at); /* the crates' faces near a place */
 /* what moves in the level and has faces, and all that is in the box around them (a link takes 0x2C bytes only, without
- * the face's `crate`: func_80055148 makes them) */
+ * the face's `crate`: advanceAndDrawWorldMovers makes them) */
 typedef struct FaceLink {
     struct FaceLink* next;
     FoundFace at;
@@ -554,7 +554,7 @@ typedef struct FaceThing {
     /* 0x04 */ s16 lowX, highX, lowY, highY, lowZ, highZ;
     /* 0x10 */ FaceLink first;
 } FaceThing;
-s32 func_8006031C(s32 x, s32 y, s32 z, SVec* to);
+s32 normalizeVectorAndGetLength(s32 x, s32 y, s32 z, SVec* to);
 /* is it one of those that are looked for? (kinds -1: water) */
 static inline s32 is_wanted(u32 flags, s32 kinds, s32 with) {
     if (kinds == 0) {
@@ -583,17 +583,17 @@ static s32 water_above(FoundFace* f) {
     Search* s = SEARCH;
     s32 d;
     s->corners[0] = f->corners[0];
-    func_8005A510(f->corners);
-    d = func_8005A1B0();
+    computeSearchFaceNormal(f->corners);
+    d = getFaceHeightAboveSearchPoint();
     D_800B6AD0 = s->from.z + d;
     return d;
 }
-/* The next one of the faces near where func_8005FE28 was told to look: the level's, cell after cell, the crates', then
+/* The next one of the faces near where beginFaceSearch was told to look: the level's, cell after cell, the crates', then
  * those of what else moves. with 1: it has one of the FACE_ flags of `kinds`, 0: it has none of them; kinds 0: any.
  * near 2: only if the point is over it (of those that move). The original forgets that, and changes `with`, after the
  * first face that is not; nobody passes anything but 0. NULL: there are no more.
  * kinds -1: water. The result is how far it is above the point; FAR_AWAY: there is none. */
-FoundFace* func_8005F880(s32 kinds, s32 with, s32 near) {
+FoundFace* findNextMatchingFace(s32 kinds, s32 with, s32 near) {
     Search* s = SEARCH;
     SearchList* list = SEARCH_LIST;
     FaceThing* thing;
@@ -624,7 +624,7 @@ FoundFace* func_8005F880(s32 kinds, s32 with, s32 near) {
                 if (kinds < 0) {
                     break; /* (crates are no water) */
                 }
-                func_8005099C(D_8005E288, &s->from);
+                collectNearbyCrateFaces(D_8005E288, &s->from);
             }
         }
         list->things = 1;
@@ -669,13 +669,13 @@ FoundFace* func_8005F880(s32 kinds, s32 with, s32 near) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/game_5D970", func_8005FBC0);
+INCLUDE_ASM("asm/us/nonmatchings/game_5D970", advanceFaceSearchCell);
 #else
-/* (the next cell: `next_cell` over func_8005F838) */
+/* (the next cell: `next_cell` over getWaterDepthAtPoint) */
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/game_5D970", func_8005FE28);
+INCLUDE_ASM("asm/us/nonmatchings/game_5D970", beginFaceSearch);
 #else
 extern u8 *D_8009A998, *D_8009A994, *D_80099128; /* the level's cells, faces, and rows of cells (load.c) */
 extern s32 D_8009A9AC;                           /* the first row's number */
@@ -735,7 +735,7 @@ static inline void look_on_way(SVec* from, SVec* to, s32 margin) {
     }
     list->cell.line.over = far >= 0x8000 ? -1 : over;
 }
-void func_8005FE28(SVec* at, s32 radius, s32 how, SVec* to, s32 margin) {
+void beginFaceSearch(SVec* at, s32 radius, s32 how, SVec* to, s32 margin) {
     Search* s = SEARCH;
     SearchCells* cells = SEARCH_CELLS;
     SearchList* list = SEARCH_LIST;
@@ -771,43 +771,43 @@ void func_8005FE28(SVec* at, s32 radius, s32 how, SVec* to, s32 margin) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/game_5D970", func_8005FF20);
+INCLUDE_ASM("asm/us/nonmatchings/game_5D970", initVerticalFaceSearch);
 #else
-/* (FACES_BELOW: `look_in_column` over func_8005FE28) */
+/* (FACES_BELOW: `look_in_column` over beginFaceSearch) */
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/game_5D970", func_8005FFB8);
+INCLUDE_ASM("asm/us/nonmatchings/game_5D970", initBoxFaceSearch);
 #else
-/* (FACES_NEAR, in func_8005FE28) */
+/* (FACES_NEAR, in beginFaceSearch) */
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/game_5D970", func_80060004);
+INCLUDE_ASM("asm/us/nonmatchings/game_5D970", initPathFaceSearch);
 #else
-/* (FACES_WAY: `look_on_way` over func_8005FE28) */
+/* (FACES_WAY: `look_on_way` over beginFaceSearch) */
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/game_5D970", func_80060168);
+INCLUDE_ASM("asm/us/nonmatchings/game_5D970", setFaceSearchBounds);
 #else
-/* (`box_around` over func_8005FE28) */
+/* (`box_around` over beginFaceSearch) */
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/game_5D970", func_80060204);
+INCLUDE_ASM("asm/us/nonmatchings/game_5D970", isSearchPointOverFace);
 #else
-/* (`is_over` over func_8005F880) */
+/* (`is_over` over findNextMatchingFace) */
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/game_5D970", func_8006031C);
+INCLUDE_ASM("asm/us/nonmatchings/game_5D970", normalizeVectorAndGetLength);
 #else
 extern s16 D_80080424[]; /* what makes numbers of a square's size (its top 10 to 12 bits) 4096 long */
 /* The same direction, 4096 long (0, 0, 0: up); how long it was. to NULL: the GTE has it then, in IR1 to IR3, and the
  * result is 0. (It is not in recomp/native.us.txt: hand-written code that is translated keeps the original, which
- * leaves some registers alone that this does not: func_8005A7E4 has something in $v1, func_80084A74 in $t3 and $t4.) */
-s32 func_8006031C(s32 x, s32 y, s32 z, SVec* to) {
+ * leaves some registers alone that this does not: sweepSphereAgainstFaceAndEdges has something in $v1, computePerpendicularAxes in $t3 and $t4.) */
+s32 normalizeVectorAndGetLength(s32 x, s32 y, s32 z, SVec* to) {
     s16 x0 = x, y0 = y, z0 = z;
     s32 square = x0 * x0 + y0 * y0 + z0 * z0;
     s32 half, scale;

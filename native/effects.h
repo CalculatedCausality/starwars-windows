@@ -24,8 +24,8 @@ static void fxGlow(Vec p,float radius,u32 color,float alpha){
     glBegin(GL_TRIANGLE_FAN);
     fxVertex(p,color,alpha);
     for(int i=0;i<=32;i++){
-        float x=func_80084AD8(i*128)*radius/4096.f;
-        float y=func_80084ADC(i*128)*radius/4096.f;
+        float x=lookupFixedCosine(i*128)*radius/4096.f;
+        float y=lookupFixedSine(i*128)*radius/4096.f;
         fxVertex(fxOffset(fxOffset(p,fxRight,x),fxUp,y),color,0);
     }
     glEnd();
@@ -196,8 +196,8 @@ static void fxDome(const Shot *s,Vec p){
     glBegin(GL_TRIANGLE_FAN);
     fxVertex(p,0xffffff,bright/255.f);
     for(int i=0;i<=32;i++){
-        float x=func_80084ADC(i*128)*radius/4096.f;
-        float y=-func_80084AD8(i*128)*radius/4096.f;
+        float x=lookupFixedSine(i*128)*radius/4096.f;
+        float y=-lookupFixedCosine(i*128)*radius/4096.f;
         if(y<0)y*=fabsf(fxForward.z);
         fxVertex(fxOffset(fxOffset(p,fxRight,x),fxUp,y),0xffffff,0);
     }
@@ -228,7 +228,7 @@ static void fxShot(const Shot *s){
         glDisable(GL_DEPTH_TEST);
         glBegin(GL_TRIANGLE_STRIP);
         for(int i=0;i<=32;i++){
-            int x=func_80084ADC(128*i),y=func_80084AD8(128*i);
+            int x=lookupFixedSine(128*i),y=lookupFixedCosine(128*i);
             fxVertex(transform(&m,((x>>4)*scale)>>12,((y>>4)*scale)>>12,0),color,1);
             x-=x>>2;y-=y>>2;
             fxVertex(transform(&m,((x>>4)*scale)>>12,((y>>4)*scale)>>12,0),0,1);

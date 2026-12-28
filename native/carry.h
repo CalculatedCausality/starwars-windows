@@ -11,7 +11,7 @@ _Static_assert(sizeof(NativeStatus)==0x4c && sizeof D_800B7D0C==1250,"campaign l
 
 // hud.c: D_800B7D12 is actually D_800B7D0C+6. Use the flags themselves
 // so a script granting an item immediately before a switch is honoured.
-void func_8004DFDC(s32 who){
+void switchPlayerInventory(s32 who){
     CHECK((unsigned)who<4);
     u8 *items=D_800B7D0C+itemOffset;
     if(D_800B2F10)memcpy(D_800B2F10->items,items,itemBytes);
@@ -73,7 +73,7 @@ static int decodeCarry(const char *text){
     return 1;
 }
 
-// Before func_80042FA0: let recovered spawn select the new character,
+// Before spawnPlayer: let recovered spawn select the new character,
 // initialise their starter weapon and replace the six live item bytes.
 static void beginCarry(void){
     if(!initialCarry.level)return;

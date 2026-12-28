@@ -39,7 +39,7 @@ typedef struct {
 } Rect; /* (of VRAM) */
 typedef struct {
     /* 0x00 */ s16 m[3][3];
-    /* 0x12 */ u16 turn; /* (a piece of a skeleton that falls, func_8002F654) */
+    /* 0x12 */ u16 turn; /* (a piece of a skeleton that falls, updateFallingSkeletonPieces) */
     /* 0x14 */ s32 t[3];
 } Matrix; /* size = 0x20 */
 
@@ -64,14 +64,14 @@ typedef struct {
     u16 pad2;
 } PolyFT4; /* size = 0x28 */
 void AddPrim(void* ot, void* prim);
-void func_80084368(void);                 /* the camera's matrix to the GTE */
-s32 func_800848A4(void* at);              /* how far a point is, in the list's depths */
-void func_80084448(SVec* in, u32* xy, s32 n); /* points to the screen */
-s32 func_80084ADC(s32 angle);             /* sine, cosine (4096: a whole turn) */
-s32 func_80084AD8(s32 angle);
-u32 func_8005DA0C(u32 color, s32 fade);   /* a color on its way to black (0..4096) */
-void func_8005D970(u32 to, u32 from, s32 at); /* and one to another (0..256: the first): the GTE has it, func_8005DA3C gets it */
-u32 func_8005DA3C(void);
+void loadCachedWorldViewMatrix(void);                 /* the camera's matrix to the GTE */
+s32 getPointSortDepth(void* at);              /* how far a point is, in the list's depths */
+void projectPointsWithGte(SVec* in, u32* xy, s32 n); /* points to the screen */
+s32 lookupFixedSine(s32 angle);             /* sine, cosine (4096: a whole turn) */
+s32 lookupFixedCosine(s32 angle);
+u32 fadeColorToBlack(u32 color, s32 fade);   /* a color on its way to black (0..4096) */
+void interpolateGteColor(u32 to, u32 from, s32 at); /* and one to another (0..256: the first): the GTE has it, readGteColor gets it */
+u32 readGteColor(void);
 /* pictures that face the camera, made in the scratchpad and drawn 64 at a time */
 typedef struct {
     /* 0x0 */ s16 x, y, z;
@@ -80,7 +80,7 @@ typedef struct {
     /* 0xC */ u32 color;
 } Billboard; /* size = 0x10 */
 #define BILLBOARDS 64
-void func_80084AF8(Billboard* b, s32 n);
+void drawBillboardBatch(Billboard* b, s32 n);
 
 /* ---- the level ---- */
 /* a place that makes a sound now and then */
@@ -198,7 +198,7 @@ extern Level* D_8009A9A0;
 extern s32 D_800B6AD4; /* its number */
 extern s32 D_800B7780; /* a frame's time, 4096: a second */
 
-/* a face of the level's, or of a crate's, and how far a point is from it (func_8002D58C) */
+/* a face of the level's, or of a crate's, and how far a point is from it (findGroundFaceAtPoint) */
 typedef struct {
     /* 0x00 */ u32 face;     /* where its FACE_ flags are (24 bits); 0: none */
     /* 0x04 */ s32 thing;    /* whose face it is, if it can move; 0: nobody's */
@@ -207,7 +207,7 @@ typedef struct {
     /* 0x18 */ s32 distance; /* (negative: the face is below the point) */
     /* 0x1C */ s32 size;     /* that without its sign */
     /* 0x20 */ s32 below, nearest; /* the distance of the nearest face below, and of the nearest one */
-    /* 0x28 */ s32 crate;    /* (func_8002D58C does not set it) */
+    /* 0x28 */ s32 crate;    /* (findGroundFaceAtPoint does not set it) */
 } FaceHit; /* size = 0x2C */
 AT(FaceHit, crate, 0x28);
 #define FAR_AWAY 0x7FFFFFFF /* a distance, if there is no face */
@@ -216,7 +216,7 @@ AT(FaceHit, crate, 0x28);
 typedef struct {
     /* 0x0 */ u32 flags;
     /* 0x4 */ s32 unk4;
-    /* 0x8 */ s32 blocks;           /* FACE_BUTTON: what it does (func_8002D470) */
+    /* 0x8 */ s32 blocks;           /* FACE_BUTTON: what it does (triggerPackedMoverList) */
     /* 0xC */ u8 speed, direction;  /* FACE_BELT */
 } Face;
 #define FACE_FALL 2        /* he falls there; */
@@ -227,7 +227,7 @@ typedef struct {
 #define FACE_WATER 0x40    /* or swims over it, */
 #define FACE_WATER_END 0x2000 /* and falls when he gets here */
 #define FACE_CRATE 0x80
-#define FACE_HOLD 0x200     /* one can hold on to its edges (func_80057738) */
+#define FACE_HOLD 0x200     /* one can hold on to its edges (findNearestGrabbableEdge) */
 #define FACE_TWO_SIDES 0x800 /* one cannot walk through it from behind, either */
 #define FACE_BELT 0x1000   /* the ground moves */
 #define FACE_BUTTON 0x40000
@@ -242,7 +242,7 @@ typedef struct {
     /* 0x4 */ u32 moves;  /* a bit for each bone it has keys for */
     /* 0x8 */ u8 unk8[2];
     /* 0xA */ s16 length; /* keys */
-    /* 0xC */ u16 keys[1]; /* for each of those bones: where its AnimKeys are, in words from the AnimSeq's begin on (func_80059084) */
+    /* 0xC */ u16 keys[1]; /* for each of those bones: where its AnimKeys are, in words from the AnimSeq's begin on (updateSkeletonPose) */
 } AnimSeq;
 /* what a bone does: the first two are what it has at time 0, a place and angles (or all the time, if ANIM_PLACES or
  * ANIM_ANGLES is not set); then come the others, places or angles, or one of both for each time (if both are set) */
@@ -266,7 +266,7 @@ typedef struct {
     /* 0x00 */ s16 unk0;
     /* 0x02 */ s16 blend; /* the time it takes to come up from another one (4096: a second) */
     /* 0x04 */ s32 from, key, marks; /* the track's (bytes) */
-    /* 0x10 */ s32 what;  /* what it is for (func_8002B8FC) */
+    /* 0x10 */ s32 what;  /* what it is for (findBodyAnimationByKind) */
     /* 0x14 */ s32 count;
     /* 0x18 */ s32 unk18;
     /* 0x1C */ AnimSound* sounds;
@@ -384,7 +384,7 @@ typedef struct Body {
     /* 0x10 */ s16 lastTrack;    /* and the one that fades out */
     /* 0x12 */ s16 sound;        /* the one its animations make; -1: none */
     /* 0x14 */ s16 halo;         /* (effects.c) -1: none */
-    /* 0x16 */ s16 bumps;        /* it can walk into others (func_8002BF64) */
+    /* 0x16 */ s16 bumps;        /* it can walk into others (resolveBodyMovementCollisions) */
     /* 0x18 */ s16 lastX, lastY, lastZ, unk1E; /* a frame ago */
     /* 0x20 */ s16 x, y, z, unk26;
     /* 0x28 */ s32 flags;        /* BODY_ */
@@ -435,16 +435,16 @@ SIZE(Body, 0x88);
 #define BODY_SHOTS_END 40
 #define TOUCH_DEFENCE 28       /* (partWhat) a lightsaber that is held against others, */
 #define TOUCH_BLOW 33          /* a blow, */
-#define TOUCH_BLOW_2 37        /* and another kind of blow (it sounds different when a lightsaber stops it: func_8003FF14) */
+#define TOUCH_BLOW_2 37        /* and another kind of blow (it sounds different when a lightsaber stops it: playActorSaberBlockEffects) */
 /* a list of things of one size, of which there are only so many (hud.c): they stay where they are; what is free has -1
  * as its link */
 typedef struct ListNode {
     struct ListNode* next; /* (and then the thing) */
 } ListNode;
 typedef struct {
-    /* 0x00 */ s32 self;   /* its address; a copy (func_8004E44C) has that negative */
+    /* 0x00 */ s32 self;   /* its address; a copy (copyListCursor) has that negative */
     /* 0x04 */ ListNode* first;
-    /* 0x08 */ ListNode* at; /* where one is that goes through it (func_8004E50C) */
+    /* 0x08 */ ListNode* at; /* where one is that goes through it (nextListItem) */
     /* 0x0C */ s32 size, count;
     /* 0x14 */ s32 unk14;
 } List; /* size = 0x18 */
@@ -463,11 +463,11 @@ typedef struct {
 extern Touch D_800B77C4; /* what those are told who touch each other */
 
 /* a heap of the game's own: 56 KB for small things */
-void* func_80011CFC(s32 size);
-void* func_80011CB4(s32 size); /* (zeros) */
-void func_80011DC4(void* p);
+void* allocateGameMemory(s32 size);
+void* allocateZeroedGameMemory(s32 size); /* (zeros) */
+void freeGameMemory(void* p);
 
-void func_8008470C(void* to, s32 byte, s32 n); /* memset */
+void fillMemoryBytes(void* to, s32 byte, s32 n); /* memset */
 s32 rand(void);
 /* a second generator, in the original a few instructions that kept its state in LO */
 extern u32 D_8005B678;

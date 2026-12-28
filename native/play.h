@@ -1,8 +1,8 @@
-void func_80042FA0(int who,SVec *at,int angle),func_8004C4BC(int all);
-int func_80042E58(void),func_800241D0(void),func_8002AE50(void);
-int func_80046BCC(void),func_800470C4(void);
-void func_8004C834(int time),func_8004C55C(int speaks);
-int func_8004CD80(void),func_8004C5D0(int important),func_8004C360(void),func_80024734(void);
+void spawnPlayer(int who,SVec *at,int angle),resetDialogState(int all);
+int updatePlayerProcess(void),updateShotFlight(void),processBodyContacts(void);
+int tryBeginPlayerShotBlock(void),tryBeginPlayerMeleeBlock(void);
+void updateDialogSelection(int time),endDialog(int speaks);
+int areDialogAnswersReady(void),claimDialogInput(int important),isDialogLineActive(void),dispatchShotFrameEvents(void);
 static unsigned ticks,font;
 #include "status.h"
 static s32 D_800B85FC,D_800B8604,D_800B8600,D_800B8628,D_800B861C;
@@ -37,14 +37,14 @@ static void startGame(HDC dc,int encounter,int battle,int exitProof){
         CHECK(encounter<l->spawnCount);
         target=l->spawns[encounter];
         angle=(target->around+2048)&4095;
-        start=(SVec){target->x+func_80084ADC(angle)*450/4096,
-            target->y-func_80084AD8(angle)*450/4096,target->z};
+        start=(SVec){target->x+lookupFixedSine(angle)*450/4096,
+            target->y-lookupFixedCosine(angle)*450/4096,target->z};
     }
-    func_8004C4BC(1);
+    resetDialogState(1);
     D_800B7790=&controls;
     beginCarry();
-    func_80042FA0(l->who,&start,angle);
-    func_8004764C();
+    spawnPlayer(l->who,&start,angle);
+    commitPlayerBodyTransform();
     yaw=-angle/651.89865f;pitch=scenario==DOOR?-.15f:battle?-.29f:-.44f;follow();
     font=glGenLists(256);
     HFONT face=CreateFontA(-22,0,0,0,FW_BOLD,0,0,0,ANSI_CHARSET,0,0,0,0,"Arial");
@@ -171,26 +171,26 @@ static void runTick(int keys,int walk,int fight){
     if(t->on){
         spoke=1;
         if(t->asks){
-            func_8004C5D0(1);
+            claimDialogInput(1);
             stickX=stickY=D_80086814=D_80086374=block=0;
-            if(func_8004CD80())t->answersNow=1;
+            if(areDialogAnswersReady())t->answersNow=1;
         }else D_8008635C&=BUTTON_CROSS;
-        if(t->asks?t->end<D_8009A9A0->time:!func_8004C360())func_8004C55C(0);
+        if(t->asks?t->end<D_8009A9A0->time:!isDialogLineActive())endDialog(0);
         else if(t->wait>0)t->wait--;
-        else func_8004C834(D_800B7780);
+        else updateDialogSelection(D_800B7780);
     }
     D_800B84F8=t->on;
     saberInput(p,block);
     if(block && p->mode==PLAYER_PLAYS && p->state==STATE_STAND && p->weapon==WEAPON_SABER)
-        if(!func_80046BCC())func_800470C4();
-    func_80042E58();
+        if(!tryBeginPlayerShotBlock())tryBeginPlayerMeleeBlock();
+    updatePlayerProcess();
     // No video fade yet. Complete the recovered transition before a scene
     // can take the old body during PLAYER_FADES.
     if(p->mode==PLAYER_FADES){
         D_8008897C=0;
-        func_80042E58();
+        updatePlayerProcess();
         CHECK(p->mode==PLAYER_PLAYS);
-        func_8004764C();
+        commitPlayerBodyTransform();
         CHECK(p->at.x==D_800B84E0.at.x && p->at.y==D_800B84E0.at.y && p->at.z==D_800B84E0.at.z);
         printf("PLAYER_ACT arrived %d,%d,%d facing %d\n",p->at.x,p->at.y,p->at.z,p->around);
         teleports++;
@@ -202,25 +202,25 @@ static void runTick(int keys,int walk,int fight){
     camera.x=p->at.x;camera.y=p->at.y;camera.z=p->at.z;
     squadThink(p);
     tankThink();
-    D_800B7790=&enemies;func_80031E2C();
+    D_800B7790=&enemies;updateActors();
     carrierTick();
-    func_80050BA4();
-    D_800B7790=&bolts;func_800241D0();
+    updateCratePhysics();
+    D_800B7790=&bolts;updateShotFlight();
     if(battlefield==1){domeTick();launcherTick(use);}
     for(Shot *s=D_800B6DDC;s;s=s->next){
         if(s->kind==SHOT_BALL && s->body->side==1)balls=1;
         if(s->body->side==2)opposing=1;
     }
     poses(D_800B7780);
-    func_8002AE50();
-    func_80024734();
+    processBodyContacts();
+    dispatchShotFrameEvents();
     statusTick(D_800B7780);
     tickHalos();
     if(battlefield>=2)troopTick();
     walkerTick();
     missionTick(p);
     cameraTick();
-    if(p->blocked && p->action==func_8004703C)parries++;
+    if(p->blocked && p->action==updatePlayerShotBlock)parries++;
     D_800B84F8=D_800B84F4.on;
     if(++ticks==1 || ticks==31 || (fight && (ticks%60==0 || ticks==150))){
         Actor *a=target?target->actor:NULL;

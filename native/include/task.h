@@ -35,14 +35,14 @@ enum {
     MSG_NEW_GAME = 23,
     MSG_LOADED = 24
 };
-Task* func_800306A0(TaskFunc func, char* name);
-s32 func_800307C4(Task* id);
-s32 func_80030870(Task* id, s32 what);
-s32 func_800308C8(Task* id, s32 message);
-s32 func_80030974(Task* id, s32 message, s32 b);
-Task* func_80030A2C(Task* id);
-s32 func_80030A70(Task* id, char* to, s32 size);
-Task* func_80030AC0(char* name, s32 n);
+Task* createTask(TaskFunc func, char* name);
+s32 dispatchTaskSave(Task* id);
+s32 dispatchTaskLoad(Task* id, s32 what);
+s32 sendTaskMessage(Task* id, s32 message);
+s32 sendTaskMessageWithValue(Task* id, s32 message, s32 b);
+Task* findTaskById(Task* id);
+s32 copyTaskName(Task* id, char* to, s32 size);
+Task* findTaskIdByNamePrefix(char* name, s32 n);
 
 /* ---- what runs each frame, before the tasks' MSG_FRAME: the shots, the enemies, the player ---- */
 typedef struct Process {
@@ -55,7 +55,7 @@ extern Process D_800B77A0[PROCESSES];
 extern s32 D_800B7798;      /* how many there are */
 extern u32 D_800B7794;      /* which one it is, */
 extern Process* D_800B7790; /* the one that runs */
-Process* func_80030D04(void (*func)(void));
-void func_80030DA4(void);
+Process* registerProcess(void (*func)(void));
+void runProcessesAndDispatchFrame(void);
 
 #endif

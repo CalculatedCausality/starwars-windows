@@ -66,7 +66,7 @@ static void walkerTick(void){
         const Unit *u=units+w->kind;
         if(!w->dead && (!a || a->health<=0)){
             w->dead=1;w->clip=U_DOWN;w->phase=0;
-            func_8004EB80(0,w->at.x,w->at.y,w->at.z+(w->kind==TRANSPORT?1400:600),1);
+            spawnImpactEffectAtCoords(0,w->at.x,w->at.y,w->at.z+(w->kind==TRANSPORT?1400:600),1);
         }
         w->body=a?a->body:NULL;
         if(w->dead){
@@ -74,7 +74,7 @@ static void walkerTick(void){
             // The legs buckle, then it goes over on its side and blows.
             if(w->dead<TOPPLE_END && ++w->dead==TOPPLE_END)
                 for(int k=-1;k<=1;k++)
-                    func_8004EB80(0,w->at.x+k*(w->kind==TRANSPORT?600:250),w->at.y,w->at.z+120,1);
+                    spawnImpactEffectAtCoords(0,w->at.x+k*(w->kind==TRANSPORT?600:250),w->at.y,w->at.z+120,1);
             continue;
         }
         if(a->body){

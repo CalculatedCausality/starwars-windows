@@ -11,7 +11,7 @@ static u32 fxNoise(u32 *seed){
     *seed=(*seed+0x6437u)*0x731u;
     return *seed>>8;
 }
-void func_8001FD00(int lists,SVec *at,int gravity,int narrow,int aging,int blend,int streak,u32 color,u32 tail,int drag){
+void spawnSparkBurst(int lists,SVec *at,int gravity,int narrow,int aging,int blend,int streak,u32 color,u32 tail,int drag){
     static unsigned next;
     if(!at)return;
     Vec p=fxPoint(*at);
@@ -22,8 +22,8 @@ void func_8001FD00(int lists,SVec *at,int gravity,int narrow,int aging,int blend
         int speed=((int)(fxNoise(&seed)&32767)>>narrow)-less;
         int life=fxNoise(&seed)&4095;
         int age=aging+(fxNoise(&seed)&255);
-        fxSparks[next++%512]=(FxSpark){p,ticks,func_80084ADC(angle)*speed>>12,
-            func_80084AD8(angle)*speed>>12,gravity,age,life,drag,streak,blend,color,tail};
+        fxSparks[next++%512]=(FxSpark){p,ticks,lookupFixedSine(angle)*speed>>12,
+            lookupFixedCosine(angle)*speed>>12,gravity,age,life,drag,streak,blend,color,tail};
     }
 }
 // game_5B67C.c: screen offsets in 1/128 pixels, with the streak shift
@@ -67,47 +67,47 @@ static void fxFlash(SVec *at,int size,int delay,int duration,u32 color,int smoke
     static unsigned next;
     fxFlashes[next++%32]=(FxFlash){fxPoint(*at),ticks,delay,duration,size,color,smoke};
 }
-void func_800201C4(SVec *at,int size,int speed,int delay,int kind){
+void spawnOrQueueExplosion(SVec *at,int size,int speed,int delay,int kind){
     if(!at)return;
     if(size<64)fxFlash(at,32,delay,8,0x7f7f7f,1);
     else fxFlash(at,size,delay,max(1,61440/max(speed,1)),kind?0x288aff:0x185aff,0);
 }
 // level.c has separate effect numbers for projectile hits and actor cues.
-void func_8004EB80(int n,int x,int y,int z,int what){
+void spawnImpactEffectAtCoords(int n,int x,int y,int z,int what){
     SVec at={x,y,z,0};
     switch(what){
-    case 0:func_8001FD00(2,&at,32,3,255,1,1,0x8fcfcf,0xef8f8f,2000);break;
-    case 1:func_8001FD00(1,&at,32,3,192,1,1,0x0060ff,0xc08000,2000);break;
+    case 0:spawnSparkBurst(2,&at,32,3,255,1,1,0x8fcfcf,0xef8f8f,2000);break;
+    case 1:spawnSparkBurst(1,&at,32,3,192,1,1,0x0060ff,0xc08000,2000);break;
     case 5:fxFlash(&at,56,0,12,0xb0b0b0,1);break;
-    case 8:func_800201C4(&at,128,2800,0,1);break;
-    case 11:func_800201C4(&at,192,3200,0,0);break;
-    case 13:func_800201C4(&at,12,5000,0,0);break;
+    case 8:spawnOrQueueExplosion(&at,128,2800,0,1);break;
+    case 11:spawnOrQueueExplosion(&at,192,3200,0,0);break;
+    case 13:spawnOrQueueExplosion(&at,12,5000,0,0);break;
     case 14:case 15:fxFlash(&at,72,0,16,0x9fafff,1);break;
     }
 }
-int func_8004ECE8(int n,SVec *v,int what){
+int spawnImpactEffectAtPoint(int n,SVec *v,int what){
     if(!v)return -1;
-    func_8004EB80(n,v->x,v->y,v->z,what);
+    spawnImpactEffectAtCoords(n,v->x,v->y,v->z,what);
     return 0;
 }
-void func_8004ED1C(SVec *at,int what){
+void spawnTriggeredEffect(SVec *at,int what){
     if(!at)return;
     switch(what){
-    case 0:case 24:func_8001FD00(1,at,32,3,192,1,1,0xc08080,0xc08020,2000);break;
+    case 0:case 24:spawnSparkBurst(1,at,32,3,192,1,1,0xc08080,0xc08020,2000);break;
     case 5:case 6:case 11:case 12:case 21:case 22:case 23:case 25:case 29:
         fxFlash(at,64,0,18,0xb0b0b0,1);break;
     case 13:case 14:
         fxFlash(at,48,0,9,0xff7f3f,0);
-        func_8001FD00(1,at,32,3,192,1,1,0xff7f3f,0x007f00,2000);break;
+        spawnSparkBurst(1,at,32,3,192,1,1,0xff7f3f,0x007f00,2000);break;
     case 15:
-        func_800201C4(at,1600,440,15,1);
-        func_8001FD00(6,at,32,0,32,1,1,0x7fffff,0xff007f,1400);break;
+        spawnOrQueueExplosion(at,1600,440,15,1);
+        spawnSparkBurst(6,at,32,0,32,1,1,0x7fffff,0xff007f,1400);break;
     case 7:case 19:case 34:
         if(what==19)fxFlash(at,64,0,10,0xffffff,0);
-        func_8001FD00(1,at,32,1,192,1,1,0xffffff,0xffffff,2000);break;
+        spawnSparkBurst(1,at,32,1,192,1,1,0xffffff,0xffffff,2000);break;
     case 20:
-        func_8001FD00(4,at,32,1,192,1,1,0x3f7f7f,0xffffff,1500);
-        func_800201C4(at,384,2048,15,ticks&1);break;
+        spawnSparkBurst(4,at,32,1,192,1,1,0x3f7f7f,0xffffff,1500);
+        spawnOrQueueExplosion(at,384,2048,15,ticks&1);break;
     case 32:case 33:fxFlash(at,what==32?5:8,0,8,what==32?0x7f7f7f:0xffffff,0);break;
     }
 }
@@ -118,7 +118,7 @@ typedef struct {
     u32 color,end,outer,outerEnd;
 } FxArc;
 static FxArc fxArcs[8];
-int func_800217C4(Body *a,Body *b,u32 c,u32 d,u32 e,u32 f,int life){
+int startLightningBolt(Body *a,Body *b,u32 c,u32 d,u32 e,u32 f,int life){
     static unsigned next;
     if(a && b && life>0)
         fxArcs[next++%8]=(FxArc){{a->x,a->y,a->z},{b->x,b->y,b->z+b->height*.5f},

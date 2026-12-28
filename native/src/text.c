@@ -6,7 +6,7 @@
 #include "menu.h"
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/text", func_800153BC);
+INCLUDE_ASM("asm/us/nonmatchings/text", drawGradientBox);
 #else
 /* a box, darker at its left side */
 typedef struct {
@@ -21,7 +21,7 @@ typedef struct {
     /* 0x20 */ s16 x3, y3;
 } PolyG4; /* size = 0x24 */
 SIZE(PolyG4, 0x24);
-void func_800153BC(s32 x, s32 y, s32 width, s32 height, s32 color, s32 blend) {
+void drawGradientBox(s32 x, s32 y, s32 width, s32 height, s32 color, s32 blend) {
     PolyG4* p = (PolyG4*)D_80088A08;
     u8* c = D_80077B90[color];
     D_80088A08 += sizeof(PolyG4);
@@ -46,16 +46,16 @@ void func_800153BC(s32 x, s32 y, s32 width, s32 height, s32 color, s32 blend) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/text", func_800154FC);
+INCLUDE_ASM("asm/us/nonmatchings/text", getGlyphSize);
 #else
-void func_800154FC(s32 glyph, u16* width, u16* height) {
+void getGlyphSize(s32 glyph, u16* width, u16* height) {
     *width = D_800B2F3C[glyph].width;
     *height = D_800B2F3C[glyph].height;
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/text", func_80015524);
+INCLUDE_ASM("asm/us/nonmatchings/text", drawGlyphRegion);
 #else
 #define GLYPH_8_BITS 9 /* the one with 256 colors */
 #ifdef TPM_PORT
@@ -63,7 +63,7 @@ s32 leftOver __attribute__((section(".bss.kept"))); /* (text.h) */
 #endif
 /* A picture with its corner at x, y, as large as asked (0: as it is), or only a part of it (partX, partY; 0: all): how
  * wide it is drawn */
-s32 func_80015524(s32 glyph, s32 x, s32 y, s32 width, s32 height, s32 color, s32 partX, s32 partY) {
+s32 drawGlyphRegion(s32 glyph, s32 x, s32 y, s32 width, s32 height, s32 color, s32 partX, s32 partY) {
     PolyFT4* p = (PolyFT4*)D_80088A08;
     Glyph* g;
     s32 w, h, u, v, right, bottom, deep, foot;
@@ -121,19 +121,19 @@ s32 func_80015524(s32 glyph, s32 x, s32 y, s32 width, s32 height, s32 color, s32
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/text", func_80015738);
+INCLUDE_ASM("asm/us/nonmatchings/text", drawTintedGlyph);
 #else
 /* all of it, in a color */
-void func_80015738(s32 glyph, s32 x, s32 y, s32 color, s32 width, s32 height) {
-    func_80015524(glyph, x, y, width, height, color, 0, 0);
+void drawTintedGlyph(s32 glyph, s32 x, s32 y, s32 color, s32 width, s32 height) {
+    drawGlyphRegion(glyph, x, y, width, height, color, 0, 0);
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/text", func_8001576C);
+INCLUDE_ASM("asm/us/nonmatchings/text", drawTextGlyph);
 #else
 /* a character at x, y (its foot): how wide it is */
-s32 func_8001576C(s32 glyph, s32 x, s32 y, u8* color) {
+s32 drawTextGlyph(s32 glyph, s32 x, s32 y, u8* color) {
     Glyph* g = &D_800B2F3C[glyph];
     PolyFT4* p = (PolyFT4*)D_80088A08;
     s32 u, v, column, bottom, top;
@@ -182,12 +182,12 @@ s32 func_8001576C(s32 glyph, s32 x, s32 y, u8* color) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/text", func_8001597C);
+INCLUDE_ASM("asm/us/nonmatchings/text", drawTextLines);
 #else
 extern u8 D_8007858C[];    /* characters to glyphs */
-s32 func_8001576C(s32 glyph, s32 x, s32 y, u8* color);
+s32 drawTextGlyph(s32 glyph, s32 x, s32 y, u8* color);
 /* lines of text (0 or 1 ends them): where the last one's end is */
-s32 func_8001597C(s32 font, s32 x, s32 y, u8* text, s32 color) {
+s32 drawTextLines(s32 font, s32 x, s32 y, u8* text, s32 color) {
     u8 rgb[4];
     s32 at = x;
     s32 height;
@@ -215,7 +215,7 @@ s32 func_8001597C(s32 font, s32 x, s32 y, u8* text, s32 color) {
             width = 3;
             break;
         default:
-            width = func_8001576C(font + D_8007858C[*text], at, y, rgb);
+            width = drawTextGlyph(font + D_8007858C[*text], at, y, rgb);
             break;
         }
         if ((u32)menu.bottom < (u32)y) {
@@ -229,10 +229,10 @@ s32 func_8001597C(s32 font, s32 x, s32 y, u8* text, s32 color) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/text", func_80015B10);
+INCLUDE_ASM("asm/us/nonmatchings/text", measureTextLine);
 #else
 /* how wide a line of text is */
-s32 func_80015B10(s32 font, u8* text) {
+s32 measureTextLine(s32 font, u8* text) {
     s32 n = 0;
     s32 width;
     if (text == NULL) {
@@ -264,22 +264,22 @@ s32 func_80015B10(s32 font, u8* text) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/text", func_80015BE8);
+INCLUDE_ASM("asm/us/nonmatchings/text", drawMenuTextLine);
 #else
-s32 func_800170EC(s32 x, s32 font, u8* text); /* where it starts, to be centered */
-void func_80015BE8(s32 n) {
+s32 getCenteredMenuTextX(s32 x, s32 font, u8* text); /* where it starts, to be centered */
+void drawMenuTextLine(s32 n) {
     TextLine* line = &D_800783F8[n];
     u8* text = D_80078018[line->text];
     s32 x = line->x;
     if (x & TEXT_CENTERED) {
-        x = (u16)func_800170EC(x & 0x7FFF, line->font, text);
+        x = (u16)getCenteredMenuTextX(x & 0x7FFF, line->font, text);
     }
-    func_8001597C(line->font, x, line->y, text, line->color);
+    drawTextLines(line->font, x, line->y, text, line->color);
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/text", func_80015C90);
+INCLUDE_ASM("asm/us/nonmatchings/text", drawOffsetMenuLine);
 #else
 typedef struct {
     /* 0x00 */ u32 tag;
@@ -292,7 +292,7 @@ typedef struct {
     /* 0x8 */ u16 color;
 } MenuLine;
 /* a line, moved; a level one is shorter by that much */
-void func_80015C90(MenuLine* line, s32 dx, s32 dy, s32 shorter) {
+void drawOffsetMenuLine(MenuLine* line, s32 dx, s32 dy, s32 shorter) {
     LineF2* p = (LineF2*)D_80088A08;
     D_80088A08 += sizeof(LineF2);
     p->tag = 3 << 24;
@@ -313,9 +313,9 @@ void func_80015C90(MenuLine* line, s32 dx, s32 dy, s32 shorter) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/text", func_80015D8C);
+INCLUDE_ASM("asm/us/nonmatchings/text", drawSolidLine);
 #else
-void func_80015D8C(s32 x0, s32 y0, s32 x1, s32 y1, s32 color) {
+void drawSolidLine(s32 x0, s32 y0, s32 x1, s32 y1, s32 color) {
     LineF2* p = (LineF2*)D_80088A08;
     D_80088A08 += sizeof(LineF2);
     p->tag = 3 << 24;
@@ -333,28 +333,28 @@ void func_80015D8C(s32 x0, s32 y0, s32 x1, s32 y1, s32 color) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/text", func_80015E18);
+INCLUDE_ASM("asm/us/nonmatchings/text", drawOutlinedText);
 #else
 /* text with an edge that is see-through: where the last line's end is */
-s32 func_80015E18(s32 font, s32 x, s32 y, u8* text, s32 color, s32 unused) {
+s32 drawOutlinedText(s32 font, s32 x, s32 y, u8* text, s32 color, s32 unused) {
     s32 end;
     u8 blend = menu.blend;
-    func_8001597C(font, x, y, text, color);
+    drawTextLines(font, x, y, text, color);
     menu.blend = 3;
-    func_8001597C(font, x + 1, y + 1, text, color);
-    func_8001597C(font, x, y - 1, text, 25);
-    end = func_8001597C(font, x - 1, y, text, 25);
+    drawTextLines(font, x + 1, y + 1, text, color);
+    drawTextLines(font, x, y - 1, text, 25);
+    end = drawTextLines(font, x - 1, y, text, 25);
     menu.blend = blend;
     return end;
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/text", func_80015EE4);
+INCLUDE_ASM("asm/us/nonmatchings/text", locateMoviePlayerEntry);
 #else
 /* The movie player is a program of its own, loaded from the disc. Two words mark the place in it with its start (the
  * result; 0: not found) and, after that, what it is to play. */
-s32 func_80015EE4(u32* program, u32** what) {
+s32 locateMoviePlayerEntry(u32* program, u32** what) {
     u32 i;
     for (i = 0; i < 50000; i++, program++) {
         if (program[0] == 0xA0A1A2A3 && program[1] == 0x90919293) {

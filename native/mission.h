@@ -216,16 +216,16 @@ static void missionDo(MissionAction *x){
         for(int i=0;i<g->count;i++)D_8009A9A0->spawns[g->ids[i]]->flags|=1;
         break;}
     case DO_CAMERA:memcpy(mission.camera,x->v,sizeof mission.camera);mission.cameraTime=x->v[6];break;
-    case DO_BLAST:func_8004EB80(0,x->v[0],x->v[1],x->v[2],1);break;
+    case DO_BLAST:spawnImpactEffectAtCoords(0,x->v[0],x->v[1],x->v[2],1);break;
     case DO_SHAKE:mission.shake=x->v[0];break;
     case DO_WIN:D_800B6AD8=3;break;
     }
 }
-void func_80042D40(int who,SVec *at,int around),func_8004E200(int amount);
+void requestPlayerCharacterChange(int who,SVec *at,int around),decreasePlayerHealth(int amount);
 static void missionReturn(Player *p){
     SVec to={mission.checkpoint[0],mission.checkpoint[1],mission.floor};
-    func_80042D40(p->who,&to,(int)mission.checkpoint[2]);
-    if(D_800B2F10->health>15)func_8004E200(15);
+    requestPlayerCharacterChange(p->who,&to,(int)mission.checkpoint[2]);
+    if(D_800B2F10->health>15)decreasePlayerHealth(15);
     mission.falls++;
     // What broke under the player is whole again for the next try.
     for(int i=0;i<mission.pieces;i++){
@@ -285,7 +285,7 @@ static void missionTick(Player *p){
         if(q->crushes && !q->hidden && p->at.x>missionAt(q,0,0) && p->at.x<missionAt(q,0,1) &&
            p->at.y>missionAt(q,1,0) && p->at.y<missionAt(q,1,1) &&
            missionAt(q,2,0)<p->at.z+180 && missionAt(q,2,0)>p->at.z-60){
-            func_8004EB80(0,p->at.x,p->at.y,p->at.z+100,1);
+            spawnImpactEffectAtCoords(0,p->at.x,p->at.y,p->at.z+100,1);
             missionReturn(p);return;
         }
     }

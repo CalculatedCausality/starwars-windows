@@ -6,9 +6,9 @@
 #include "gte.h"
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/hand1", func_800520D0);
+INCLUDE_ASM("asm/us/nonmatchings/hand1", setGteCameraTransform);
 #else
-/* What is left of the game's own assembly begins here: how a level's world is drawn (func_80052618), its lights, what
+/* What is left of the game's own assembly begins here: how a level's world is drawn (drawWorldFromCamera), its lights, what
  * of it is in sight. */
 #define PAIR(LOW, HIGH) ((u32)(u16)(LOW) | (u32)(HIGH) << 16)
 extern u32* D_8009A99C; /* the world's 128 colors, a number of bytes, and Glows */
@@ -39,22 +39,22 @@ static inline void set_camera(Matrix* m, s32 scale, s32 x, s32 y, s32 z) {
     GTE_CSET(GTE_TRY, -GTE_GET(GTE_MAC2));
     GTE_CSET(GTE_TRZ, -GTE_GET(GTE_MAC3));
 }
-void func_800520D0(Matrix* m, s32 scale) {
+void setGteCameraTransform(Matrix* m, s32 scale) {
     set_camera(m, scale, m->t[0] - 0x8000, m->t[1] - 0x8000, m->t[2]);
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/hand1", func_800521C0);
+INCLUDE_ASM("asm/us/nonmatchings/hand1", setWorldCameraAndFrustum);
 #else
-u32 func_80052070(u32 n);
-/* The same for func_80052618, where the camera's cell is the one at 0x40, 0x40 (its places have to be positive
+u32 computeIntegerSquareRoot(u32 n);
+/* The same for drawWorldFromCamera, where the camera's cell is the one at 0x40, 0x40 (its places have to be positive
  * numbers); and what it asks whether a block is in sight: the planes through the camera and the sides of the screen,
  * which is 2 * right and 2 * down large. In the light matrix: the lower side, left, right; in the colors': the upper
  * side, and before it, for a whole stack of blocks, that one again or (if the camera looks up) one that stands upright.
  * What is not farther out than CELL_RADIUS is in sight. */
 #define CELL_RADIUS 222 /* from a block's middle to its corners */
-void func_800521C0(Matrix* m, s32 right, s32 down, s32 scale) {
+void setWorldCameraAndFrustum(Matrix* m, s32 right, s32 down, s32 scale) {
     s16* const eye = SCRATCH(0x3E4);
     s32 ahead = GTE_CGET(GTE_H);
     s32 n, cosine, sine, x, y, z;
@@ -72,7 +72,7 @@ void func_800521C0(Matrix* m, s32 right, s32 down, s32 scale) {
     GTE_CSET(GTE_R31R32, ((s32*)m)[3]);
     GTE_CSET(GTE_R33, m->m[2][2]);
     /* left and right */
-    n = func_80052070((x + z) << 12);
+    n = computeIntegerSquareRoot((x + z) << 12);
     cosine = (ahead << 18) / n;
     sine = (right << 18) / n;
     GTE_SET(GTE_VXY0, cosine);
@@ -86,7 +86,7 @@ void func_800521C0(Matrix* m, s32 right, s32 down, s32 scale) {
     GTE_CSET(GTE_L31L32, PAIR(GTE_GET(GTE_IR1), GTE_GET(GTE_IR2)));
     GTE_CSET(GTE_L33, GTE_GET(GTE_IR3));
     /* down and up */
-    n = func_80052070((y + z) << 12);
+    n = computeIntegerSquareRoot((y + z) << 12);
     cosine = (ahead << 18) / n;
     sine = (down << 18) / n;
     GTE_SET(GTE_VXY0, -cosine << 16);
@@ -110,7 +110,7 @@ void func_800521C0(Matrix* m, s32 right, s32 down, s32 scale) {
         GTE_SET(GTE_IR2, y);
         GTE_SQR0();
         GTE_CSET(GTE_LR3LG1, PAIR(0, x));
-        n = func_80052070(GTE_GET(GTE_MAC1) + GTE_GET(GTE_MAC2));
+        n = computeIntegerSquareRoot(GTE_GET(GTE_MAC1) + GTE_GET(GTE_MAC2));
         GTE_CSET(GTE_LR1LR2, PAIR((x << 12) / n, (y << 12) / n));
     }
     eye[0] = x = (m->t[0] & 0xFF) | 0x4000;
@@ -130,13 +130,13 @@ void func_800521C0(Matrix* m, s32 right, s32 down, s32 scale) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/hand1", func_80052538);
+INCLUDE_ASM("asm/us/nonmatchings/hand1", worldVisibilityStripTable);
 #else
-/* (numbers: how the eight strips of func_80052668 go around the camera) */
+/* (numbers: how the eight strips of findVisibleBlockRuns go around the camera) */
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/hand1", func_80052618);
+INCLUDE_ASM("asm/us/nonmatchings/hand1", drawWorldFromCamera);
 #else
 /* The world: cells of 256 * 256, 256 to a row from its first row on; D_80099128 has which of them there are. Over a
  * cell is a stack of blocks, each 256 high: a word for each (0: nothing is there). Where something is in the world is
@@ -175,11 +175,11 @@ static inline void corner_colors(u32* corners, u32 word, const u32* colors) {
         corners[3] = colors[word >> 24];
     }
 }
-/* The world as it is seen from a place in it (the GTE has the rest: func_800521C0): packets from `packet` on, in the
+/* The world as it is seen from a place in it (the GTE has the rest: setWorldCameraAndFrustum): packets from `packet` on, in the
  * drawing order `ot`. Nothing below `floor` is drawn. `cell` is the one the camera is in, `page` the picture of the
  * frame before, for what is half there. `seen`: where the packets have to end; behind it is room for the blocks in
  * sight. `waves`: the way they go (x, y). Returns the packets' end. */
-void* func_80052618(void* packet, u32* ot, s32 x, s32 y, s32 z, s32 floor, Cell* cell, s32 page, u32* seen, u32 waves,
+void* drawWorldFromCamera(void* packet, u32* ot, s32 x, s32 y, s32 z, s32 floor, Cell* cell, s32 page, u32* seen, u32 waves,
                     s32 time) {
     find_blocks(seen, cell, x, y, floor);
     return draw_blocks(packet, ot, x, y, z, page, seen, waves, time);
@@ -187,7 +187,7 @@ void* func_80052618(void* packet, u32* ot, s32 x, s32 y, s32 z, s32 floor, Cell*
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/hand1", func_80052668);
+INCLUDE_ASM("asm/us/nonmatchings/hand1", findVisibleBlockRuns);
 #else
 /* (its first part, up to 0x80052D10; the rest is draw_blocks) */
 /* The blocks in sight: runs of one over the other, a word each; 0 is the end. */
@@ -219,7 +219,7 @@ typedef struct {
 SIZE(StripStart, 0x1C);
 #define STRIPS 9
 extern StripStart D_8005251C[STRIPS]; /* the camera's cell, four from beside it on, four from its corners on */
-/* the planes around what is in sight (func_800521C0): how far in a place is, times 4096 (less than 0: out) */
+/* the planes around what is in sight (setWorldCameraAndFrustum): how far in a place is, times 4096 (less than 0: out) */
 enum { UNDER, LEFT, RIGHT, AHEAD, UPPER, SIDES };
 typedef struct {
     s32 x, y, z, more;
@@ -463,7 +463,7 @@ static void find_blocks(u32* runs, Cell* cell, s32 x, s32 y, s32 floor) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/hand1", func_80052EB4);
+INCLUDE_ASM("asm/us/nonmatchings/hand1", drawVisibleWorldBlocks);
 #else
 /* A block's word: where its faces are, and how they are turned. There, a word each: how many points and faces follow,
  * the points, the faces; and that again, if a block has more than 31 points. */
@@ -591,7 +591,7 @@ static inline void corners_on_screen(u32* screen, const Drawing* d, s32 x, s32 y
     screen[2] = on_screen(x, y, z);
     screen[3] = on_screen(x + xx, y + xy, z + xz);
 }
-/* Things that stand in a block (doors, crates: func_80055148 puts them there) are drawn among its faces: their packets
+/* Things that stand in a block (doors, crates: advanceAndDrawWorldMovers puts them there) are drawn among its faces: their packets
  * are there already and are linked in. How many faces (* FACE) it is until the next one's turn. */
 #define THING_AFTER(THING) ((THING) & 0x780) /* so many faces come before it (* FACE) */
 #define FACE 0x80
@@ -970,7 +970,7 @@ static u32* draw_blocks(u32* packet, u32* ot, s32 x, s32 y, s32 z, s32 page, con
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/hand1", func_80053BD4);
+INCLUDE_ASM("asm/us/nonmatchings/hand1", measureScreenEdgesAndClassifyPoints);
 #else
 /* so far apart are two points on the screen, in x or in y (/ 4) */
 static inline s32 distance_of(u32 a, u32 b) {
@@ -987,7 +987,7 @@ static inline u32 past_sides(u32 xy) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/hand1", func_80053D2C);
+INCLUDE_ASM("asm/us/nonmatchings/hand1", drawSubdividedWorldFaces);
 #else
 /* The point in the middle of two, into `p`; 0: it is behind the camera. (`uvs`: a mask for its texture's place) */
 static inline s32 between(const Drawing* d, Point* p, const Point* a, const Point* b, u32 uvs) {
@@ -1379,7 +1379,7 @@ static void draw_picture(Drawing* d, u32 face, u32 x, u32 y, s32 z, u32 color, c
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/hand1", func_800545B4);
+INCLUDE_ASM("asm/us/nonmatchings/hand1", applyWorldCellLights);
 #else
 /* a light (body.c) */
 typedef struct {
@@ -1406,11 +1406,11 @@ static inline u32 lit_color(u32 color, s32 r, s32 g, s32 b, s32 left) {
     b = b > 0xFF ? 0xFF : b;
     return (color & 0xFF000000) | (b & 0xFE) << 16 | (g & 0xFE) << 8 | (r & 0xFE);
 }
-void func_80054B78(Lit* from, Lit* end);
+void restoreWorldCellColors(Lit* from, Lit* end);
 /* The lights shine on the cells around them. Such a cell gets colors of its own for its corners. `lit` has `bytes` of
- * room: first for what the cells' words were (func_80054B78 puts them back; it returns their end), then for the
+ * room: first for what the cells' words were (restoreWorldCellColors puts them back; it returns their end), then for the
  * colors. A light for which there is no room is left out, and those after it. */
-Lit* func_800545B4(Light* light, Light* end, Lit* lit, s32 bytes) {
+Lit* applyWorldCellLights(Light* light, Light* end, Lit* lit, s32 bytes) {
     u32(*const corners)[AROUND + 1][AROUND + 1] = SCRATCH(0);
     LitCell* const around = SCRATCH(0x240);
     Lit* const litEnd = lit + LITS;
@@ -1557,16 +1557,16 @@ Lit* func_800545B4(Light* light, Light* end, Lit* lit, s32 bytes) {
     }
     return lit;
 full:
-    func_80054B78(first, lit);
+    restoreWorldCellColors(first, lit);
     return first;
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/hand1", func_80054B78);
+INCLUDE_ASM("asm/us/nonmatchings/hand1", restoreWorldCellColors);
 #else
-/* the cells' colors as they were before the lights (func_800545B4 has noted them there) */
-void func_80054B78(Lit* from, Lit* end) {
+/* the cells' colors as they were before the lights (applyWorldCellLights has noted them there) */
+void restoreWorldCellColors(Lit* from, Lit* end) {
     while (end != from) {
         end--;
         *end->at = end->was;
@@ -1575,17 +1575,17 @@ void func_80054B78(Lit* from, Lit* end) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/hand1", func_80054C04);
+INCLUDE_ASM("asm/us/nonmatchings/hand1", advanceWorldGlows);
 #else
 /* The world's colors that change with time (they glow, blink..): `time` goes on by so much. */
 typedef struct {
-    u32 what;  /* 0..14: the light's color; 15..22: its number (func_80054CF4); 23..30: how fast; top bit: it is on */
+    u32 what;  /* 0..14: the light's color; 15..22: its number (setWorldGlowEnabled); 23..30: how fast; top bit: it is on */
     u32 light; /* 0..10: how far it is (from 0x400 on it gets darker); 11..: the color without it; the top bit: up to
                 * 0x400 it is off (30, 31: so much faster) */
 } Glow;
 #define GLOWS(COLORS) ((Glow*)((COLORS) + 0x81))
 extern u8 D_80082424[]; /* a quarter of a sine's wave, up to 128 */
-void func_80054C04(s32 time) {
+void advanceWorldGlows(s32 time) {
     u32* color = D_8009A99C;
     s32 bytes = color[0x80];
     Glow* g = GLOWS(color);
@@ -1623,10 +1623,10 @@ void func_80054C04(s32 time) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/hand1", func_80054CF4);
+INCLUDE_ASM("asm/us/nonmatchings/hand1", setWorldGlowEnabled);
 #else
 /* the colors with that number glow, or do not */
-void func_80054CF4(s32 number, s32 on) {
+void setWorldGlowEnabled(s32 number, s32 on) {
     s32 bytes = D_8009A99C[0x80];
     Glow* g = GLOWS(D_8009A99C);
     Glow* end = (Glow*)((u8*)g + bytes);
@@ -1639,9 +1639,9 @@ void func_80054CF4(s32 number, s32 on) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/hand1", func_80054D44);
+INCLUDE_ASM("asm/us/nonmatchings/hand1", packMoversAndGlows);
 #else
-/* What changes in a world, packed into bits for a saved game (func_80054E7C has them back). Of D_8009A9A4's words those
+/* What changes in a world, packed into bits for a saved game (unpackMoversAndGlows has them back). Of D_8009A9A4's words those
  * that are more than 15 bits: is one of these bits set? Then the upper 4 of them, and the other 11 or (if 0x3000 is
  * not set) only whether they are 0. Of the glowing colors: whether they are on, and how far. */
 typedef struct {
@@ -1650,7 +1650,7 @@ typedef struct {
     s32 room; /* so many bits of it are free */
 } Packer;
 static void pack(Packer* p, u32 value, s32 bits);
-u32* func_80054D44(void* to) {
+u32* packMoversAndGlows(void* to) {
     u32* mark = D_8009A9A4;
     s32 bytes = D_8009A99C[0x80];
     Glow* g = GLOWS(D_8009A99C);
@@ -1687,13 +1687,13 @@ u32* func_80054D44(void* to) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/hand1", func_80054E20);
+INCLUDE_ASM("asm/us/nonmatchings/hand1", writeWorldStateBit);
 #else
 /* (one bit: in `pack`) */
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/hand1", func_80054E40);
+INCLUDE_ASM("asm/us/nonmatchings/hand1", writeWorldStateBits);
 #else
 static void pack(Packer* p, u32 value, s32 bits) {
     p->room -= bits;
@@ -1708,7 +1708,7 @@ static void pack(Packer* p, u32 value, s32 bits) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/hand1", func_80054E7C);
+INCLUDE_ASM("asm/us/nonmatchings/hand1", unpackMoversAndGlows);
 #else
 #define WORLD_CELL(X, Y) (D_8009A998[((Y) - WORLD_ROW(D_8009A998)) * 256 + (X)])
 extern s32 D_80057C94; /* the floor mirrors: what is over it is so far away */
@@ -1726,7 +1726,7 @@ typedef struct {
 /* What moves: a door, a lift, a wheel. D_8009A9A4 has a word for each, its number in the world's words over its state.
  * It has some words in front of its head. */
 typedef struct {
-    /* 0x00 */ u32 faces;  /* of the world, that are not there while it moves (func_800552E4 reads from here back) */
+    /* 0x00 */ u32 faces;  /* of the world, that are not there while it moves (swapMoverBlockFaces reads from here back) */
     /* 0x04 */ s16 box[6]; /* where it can be: x, x, y, y, z, z */
     /* 0x10 */ u16 pieces; /* how many bytes from the head they are */
     /* 0x12 */ u8 unk12;
@@ -1819,11 +1819,11 @@ typedef struct {
     u32 word, next;
     s32 left; /* bits of `word` */
 } Packed;
-static u32 func_800550EC(Packed* from, s32 bits);
-static u32 func_80055124(Packed* from);
-static void func_800552E4(u32* list);
-/* What has become of the level's movers and colors, from a saved game (func_80054D44 has packed it). */
-void func_80054E7C(void* data) {
+static u32 readWorldStateBits(Packed* from, s32 bits);
+static u32 readWorldStateBit(Packed* from);
+static void swapMoverBlockFaces(u32* list);
+/* What has become of the level's movers and colors, from a saved game (packMoversAndGlows has packed it). */
+void unpackMoversAndGlows(void* data) {
     Packed from;
     u32* movers = D_8009A9A4;
     u32 state;
@@ -1835,23 +1835,23 @@ void func_80054E7C(void* data) {
         Mover* m = THE_MOVER(state);
         u32 how;
         s32 frame;
-        if (state >> 15 == 0 || !func_80055124(&from)) {
+        if (state >> 15 == 0 || !readWorldStateBit(&from)) {
             continue;
         }
-        how = func_800550EC(&from, 4) << 11;
+        how = readWorldStateBits(&from, 4) << 11;
         if (how & (MOVER_RUNS | MOVER_WAITS)) {
-            frame = func_800550EC(&from, 11);
+            frame = readWorldStateBits(&from, 11);
         } else {
-            frame = func_80055124(&from) ? 0 : MOVER_FRAMES(m);
+            frame = readWorldStateBit(&from) ? 0 : MOVER_FRAMES(m);
         }
         state |= how | frame;
         movers[-1] = state;
         if (frame == 0) {
             continue;
         }
-        func_800552E4(&m->faces);
+        swapMoverBlockFaces(&m->faces);
         if (!(how & (MOVER_RUNS | MOVER_WAITS)) && !(state & MOVER_BACK) && MOVER_END(m) != 0) {
-            func_800552E4(&m->head - MOVER_END(m));
+            swapMoverBlockFaces(&m->head - MOVER_END(m));
         }
         frame = state & MOVER_FRAME;
         if (frame > MOVER_FRAMES(m)) {
@@ -1863,7 +1863,7 @@ void func_80054E7C(void* data) {
         Glow* g = GLOWS(D_8009A99C);
         Glow* end = (Glow*)((u8*)g + D_8009A99C[0x80]);
         for (; g != end; g++) {
-            u32 how = func_800550EC(&from, 12);
+            u32 how = readWorldStateBits(&from, 12);
             g->what = (g->what & 0x7FFFFFFF) | how >> 11 << 31;
             g->light = (g->light & ~0x7FF) | (how & 0x7FF);
         }
@@ -1872,9 +1872,9 @@ void func_80054E7C(void* data) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/hand1", func_800550EC);
+INCLUDE_ASM("asm/us/nonmatchings/hand1", readWorldStateBits);
 #else
-static u32 func_800550EC(Packed* from, s32 bits) {
+static u32 readWorldStateBits(Packed* from, s32 bits) {
     u32 got = from->word >> (32 - bits);
     from->left -= bits;
     if (from->left >= 0) {
@@ -1890,9 +1890,9 @@ static u32 func_800550EC(Packed* from, s32 bits) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/hand1", func_80055124);
+INCLUDE_ASM("asm/us/nonmatchings/hand1", readWorldStateBit);
 #else
-static u32 func_80055124(Packed* from) {
+static u32 readWorldStateBit(Packed* from) {
     u32 got;
     if (from->left == 0) {
         from->word = from->next;
@@ -1907,7 +1907,7 @@ static u32 func_80055124(Packed* from) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/hand1", func_80055148);
+INCLUDE_ASM("asm/us/nonmatchings/hand1", advanceAndDrawWorldMovers);
 #else
 /* ---- The movers ---- */
 /* What the drawing of the movers has in the scratchpad: corners, how its pieces are placed, and this: */
@@ -1958,7 +1958,7 @@ SIZE(Part, 0xC);
 #define MOST_IN_PART 9 /* (corners: with one more, and one cut more, the original forgets where the list ends. It is not cut
                         * at all here then, though most cuts would do no harm; no part in the levels gets there) */
 #define ORDER ((u8*)SCRATCH(0x310)) /* for each part: after how many of its block's faces it is drawn (face_order) */
-/* The movers' faces, for who looks for what is near (func_8005F880): a list of the movers that are drawn, with their
+/* The movers' faces, for who looks for what is near (findNextMatchingFace): a list of the movers that are drawn, with their
  * faces */
 typedef struct FaceOfMover {
     /* 0x00 */ struct FaceOfMover* next;
@@ -1989,8 +1989,8 @@ SIZE(MoverWork, 0x20);
 #define PACKETS_BEFORE (*(u32**)SCRATCH(0x240)) /* a mover */
 #define LAST_FACES (*(FacesOfMover***)SCRATCH(0x248))
 extern s16 D_800828E4[1024][2]; /* sine and cosine, of 1024 angles */
-void func_8002DF5C(s32 sound, s16* owner, s16* at);
-void func_8002E3C8(s32 voice);
+void playMoverKeyframeSound(s32 sound, s16* owner, s16* at);
+void stopSoundChannel(s32 voice);
 /* One of the movers after so many frames: is it to be drawn? `frame`: as it is then. */
 enum { MOVER_STANDS, MOVER_SEEN, MOVER_HEARD /* it runs all the time, but nobody has seen it: its sounds only */ };
 #define AT_END(HEAD) ((HEAD) & 0x7FF) /* what a mover does when it has moved: */
@@ -2013,12 +2013,12 @@ static inline s32 move_mover(u32* mover, Mover* m, s32 frames, s32* frame) {
                 return MOVER_SEEN;
             }
             /* it has moved, and is out of sight: from now on it is the world's */
-            func_800552E4(&m->head - MOVER_END(m));
+            swapMoverBlockFaces(&m->head - MOVER_END(m));
             *mover = (state ^ (MOVER_FRAME | MOVER_BACK)) | length;
             return MOVER_STANDS;
         }
         if (now == 0) {
-            func_800552E4(&m->faces);
+            swapMoverBlockFaces(&m->faces);
         } else {
             state = (state ^ now) | length;
             if (end != AT_END_CALLED) {
@@ -2030,7 +2030,7 @@ static inline s32 move_mover(u32* mover, Mover* m, s32 frames, s32* frame) {
             if (!(state & MOVER_BACK)) {
                 state |= MOVER_BACK;
                 if (MOVER_END(m) != 0) {
-                    func_800552E4(&m->head - MOVER_END(m));
+                    swapMoverBlockFaces(&m->head - MOVER_END(m));
                 }
             }
         }
@@ -2065,7 +2065,7 @@ static inline s32 move_mover(u32* mover, Mover* m, s32 frames, s32* frame) {
     }
     now = state & MOVER_FRAME;
     if (now == 0 && (state & MOVER_BACK)) { /* it is back */
-        func_800552E4(&m->faces);
+        swapMoverBlockFaces(&m->faces);
         *mover = state & ~(MOVER_RUNS | MOVER_WAITS | MOVER_BACK);
         return MOVER_STANDS;
     }
@@ -2216,13 +2216,13 @@ static inline u32 key_happens(u32 piece, s32 event, PieceSound* sound, u8* seen)
         if (!(piece & PIECE_SOUND)) {
             piece |= PIECE_SOUND;
             if (sound->voice < 0) {
-                func_8002DF5C(sound->sound, &sound->voice, sound->at);
+                playMoverKeyframeSound(sound->sound, &sound->voice, sound->at);
             }
         }
     } else {
         piece &= ~PIECE_SOUND;
         if ((event & KEY_SILENCE) && sound->voice >= 0) {
-            func_8002E3C8(sound->voice);
+            stopSoundChannel(sound->voice);
         }
     }
     return piece;
@@ -2875,11 +2875,11 @@ static inline u8* piece_faces(u8* from, u32 piece, s32 mirrors, u32** top, const
     return from;
 }
 /* All movers go on for so many frames, and are drawn: their packets are there (`packets`; where they end now is
- * returned), and Things in the world's blocks, until func_80056824 comes. Those, and other lists, are in front of
+ * returned), and Things in the world's blocks, until unlinkMoversFromWorldBlocks comes. Those, and other lists, are in front of
  * `top`, from there down: how far is in the first word that is free for packets. `seen`: the number of who is seen
  * now (one at most: another one takes its place), and 0; behind that is room for colors. It has the top bit if the
  * floor mirrors. bottom: how deep one sees. */
-u32* func_80055148(s32 frames, u8* seen, u32* top, s32 bottom, u32* packets) {
+u32* advanceAndDrawWorldMovers(s32 frames, u8* seen, u32* top, s32 bottom, u32* packets) {
     const s32 mirrors = (u32)seen >> 31;
     const u32* const lists = top; /* (their other end) */
     u32* movers = D_8009A9A4;
@@ -2989,13 +2989,13 @@ u32* func_80055148(s32 frames, u8* seen, u32* top, s32 bottom, u32* packets) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/hand1", func_800552E4);
+INCLUDE_ASM("asm/us/nonmatchings/hand1", swapMoverBlockFaces);
 #else
 /* While something moves the world has other faces than when it stands: some words of its blocks are exchanged for what
  * is in a list, which goes on in front of `list`; once more, and they are as before. First a word that says how many
  * (0..6: 1 and twice the number after the first; an even number: and one more list) and where they are (15..), then
  * what is changed in each. */
-static void func_800552E4(u32* list) {
+static void swapMoverBlockFaces(u32* list) {
     u32 head;
     while ((head = *list) != 0) {
         u32* at = WORDS(D_8009A998, head >> 15);
@@ -3024,10 +3024,10 @@ static void func_800552E4(u32* list) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/hand1", func_80056824);
+INCLUDE_ASM("asm/us/nonmatchings/hand1", unlinkMoversFromWorldBlocks);
 #else
-/* The movers' faces are out of the world's cells again (func_80055148 has put them there; `top` is what it had). */
-void func_80056824(void* top) {
+/* The movers' faces are out of the world's cells again (advanceAndDrawWorldMovers has put them there; `top` is what it had). */
+void unlinkMoversFromWorldBlocks(void* top) {
     MoversIn* in = (MoversIn*)((u8*)top - 16);
     u32 next = in->block >> 17;
     while (next != 0) {
@@ -3045,11 +3045,11 @@ void func_80056824(void* top) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/hand1", func_8005688C);
+INCLUDE_ASM("asm/us/nonmatchings/hand1", sampleWorldColor);
 #else
 /* The color of the world at a place (as it is lit now); -1: it has none there. Which cells a row of it has: how many
  * bytes after its word in D_80099128 are pairs, from and to; 0: the end. */
-s32 func_8005688C(SVec* at) {
+s32 sampleWorldColor(SVec* at) {
     s32 x = (u16)(at->x ^ 0x8000) >> 8;
     s32 y = (u16)(at->y ^ 0x8000) >> 8;
     s32 z = (u16)(at->z ^ 0x8000);
@@ -3099,12 +3099,12 @@ s32 func_8005688C(SVec* at) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/hand1", func_800569A8);
+INCLUDE_ASM("asm/us/nonmatchings/hand1", drawDistantTerrain);
 #else
 /* ---- What is far away, behind the world: ground of its own, with its own pictures. Behind the movers (D_8009A9A4)
  * are: how many bytes from there its first part is, its pictures, its parts. ---- */
 typedef struct {
-    /* 0x0 */ u16 clut, page; /* (as the world has it: a texture's number, two for each; func_80056E70) */
+    /* 0x0 */ u16 clut, page; /* (as the world has it: a texture's number, two for each; prepareDistantTerrainTextures) */
     /* 0x4 */ u16 uv[4];
 } FarTexture; /* size = 0xC */
 SIZE(FarTexture, 0xC);
@@ -3151,8 +3151,8 @@ typedef struct {
 SIZE(FarHaze, 0x28);
 #define SORTED_BY(PACKET) (((u16*)(PACKET))[0x13]) /* what is DEPTHS away and more is sorted in the list's last place */
 /* What is in sight of it is drawn: packets from `packets` on, into the drawing order `list`; where they end is
- * returned. The haze: its color, and how thick it is (func_80056F44). */
-void* func_800569A8(void* packets, u32* list, s32 slope, u32 color) {
+ * returned. The haze: its color, and how thick it is (updateCameraHaze). */
+void* drawDistantTerrain(void* packets, u32* list, s32 slope, u32 color) {
     s32 farthest = -0x1000000 / slope; /* nothing but haze from there on */
     FarTexture* textures = (FarTexture*)(D_80057254 + 1);
     FarCorner* const corners = SCRATCH(0);
@@ -3361,10 +3361,10 @@ void* func_800569A8(void* packets, u32* list, s32 slope, u32 color) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/hand1", func_80056E70);
+INCLUDE_ASM("asm/us/nonmatchings/hand1", prepareDistantTerrainTextures);
 #else
 /* A level begins: the pictures of what is far away, as the packets have them. */
-void func_80056E70(void) {
+void prepareDistantTerrainTextures(void) {
     u32* end = D_8009A9A4;
     FarTexture* t;
     while (*end++ != 0) {
@@ -3392,7 +3392,7 @@ void func_80056E70(void) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/hand1", func_80056F44);
+INCLUDE_ASM("asm/us/nonmatchings/hand1", updateCameraHaze);
 #else
 /* What the haze is like where the camera is: its color, how thick, and how deep one sees. */
 typedef struct {
@@ -3407,7 +3407,7 @@ typedef struct {
 } HazeRoom; /* size = 0x8 */
 extern Haze D_80057060[]; /* the levels' */
 extern s32 D_80057248, D_8005724C, D_80057250; /* color, slope, bottom */
-void func_80056F44(Vec3* at) {
+void updateCameraHaze(Vec3* at) {
     Haze* haze = &D_80057060[WORLD_LEVEL(D_8009A998)];
     u32 bottom = haze->color >> 24;
     u32 color = haze->color & 0xFFFFFF;
@@ -3438,9 +3438,9 @@ void func_80056F44(Vec3* at) {
 
 /* (with the tables, and the functions after them up to 0x80057734) */
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/hand1", func_80057060);
+INCLUDE_ASM("asm/us/nonmatchings/hand1", levelHazeTable);
 #else
-/* (the tables of func_80056F44; what is behind them are functions of their own:) */
+/* (the tables of updateCameraHaze; what is behind them are functions of their own:) */
 extern s32 D_80057258, D_8005725C, D_80057260;
 /* the pictures that change are in front of the textures, the last one first */
 typedef struct {
@@ -3449,7 +3449,7 @@ typedef struct {
 } TextureAnim; /* size = 6 */
 SIZE(TextureAnim, 6);
 /* the world's pictures that change; time: the level's */
-void func_80057264(s32 time) {
+void animateWorldTextures(s32 time) {
     Texture(*textures)[2] = D_8009A990;
     TextureAnim* t = (TextureAnim*)textures;
     s32 passed = time - D_80057260 - 184;
@@ -3476,36 +3476,36 @@ void func_80057264(s32 time) {
         textures[what >> 8 & 0xFFF][1] = textures[(what >> 20) + n][1];
     }
 }
-void func_80057398(void* face, FaceHit* hit);
-void func_800573D8(SVec* unused, SVec* normal);
-s32 func_800573FC(void);
-SVec* func_8005740C(void);
-s32 func_8006031C(s32 x, s32 y, s32 z, SVec* to);
+void copyFoundFaceToHit(void* face, FaceHit* hit);
+void copyLastHitNormal(SVec* unused, SVec* normal);
+s32 getLastHitCrateIndex(void);
+SVec* getLastHitFaceCorner(void);
+s32 normalizeVectorAndGetLength(s32 x, s32 y, s32 z, SVec* to);
 /* a face, and its normal, for who asked for it */
-void func_80057398(void* face, FaceHit* hit) {
+void copyFoundFaceToHit(void* face, FaceHit* hit) {
     FoundFace* f = face;
     hit->face = f->face;
     hit->thing = f->thing;
     hit->normal = SEARCH->normal;
     hit->corner = f->corners[0];
 }
-/* The face that func_80057418 has found: its normal, */
-void func_800573D8(SVec* unused, SVec* normal) {
+/* The face that findSphereSweepHitFace has found: its normal, */
+void copyLastHitNormal(SVec* unused, SVec* normal) {
     normal->x = SEARCH->bestNormal[0];
     normal->y = SEARCH->bestNormal[1];
     normal->z = SEARCH->bestNormal[2];
 }
 /* whose it is, */
-s32 func_800573FC(void) {
+s32 getLastHitCrateIndex(void) {
     return SEARCH->crate;
 }
 /* and its first corner. */
-SVec* func_8005740C(void) {
+SVec* getLastHitFaceCorner(void) {
     return (SVec*)SEARCH->bestCorner;
 }
 /* Which face does somebody (so wide, his middle so far up) touch on his way? 0: none. If he stays where he is: one that
  * he touches there. */
-u32 func_80057418(SVec* from, SVec* to, s32 up, s32 radius, s32 kinds, s32 how, s32 all) {
+u32 findSphereSweepHitFace(SVec* from, SVec* to, s32 up, s32 radius, s32 kinds, s32 how, s32 all) {
     Search* const s = SEARCH;
     s32 dx = to->x - from->x;
     s32 dy = to->y - from->y;
@@ -3521,21 +3521,21 @@ u32 func_80057418(SVec* from, SVec* to, s32 up, s32 radius, s32 kinds, s32 how, 
     s->to.x = to->x;
     s->to.y = to->y;
     s->to.z = toZ;
-    far = func_8006031C(dx, dy, toZ - z, (SVec*)s->way);
+    far = normalizeVectorAndGetLength(dx, dy, toZ - z, (SVec*)s->way);
     s->far = far;
     s->length = far;
-    func_8005FE28(&s->from, radius, how, &s->to, radius);
+    beginFaceSearch(&s->from, radius, how, &s->to, radius);
     s->face = 0;
     s->bestKind = 0;
     s->kind = 0;
-    while ((face = func_8005F880(kinds, 1, 0)) != NULL) {
+    while ((face = findNextMatchingFace(kinds, 1, 0)) != NULL) {
         if (s->moves == 0) {
-            if (func_8005B3A0(face, radius)) {
+            if (testStationarySphereAgainstFace(face, radius)) {
                 s->face = face->face;
                 s->crate = face->crate;
                 break;
             }
-        } else if (func_8005A7E4(face, radius, far)) {
+        } else if (sweepSphereAgainstFaceAndEdges(face, radius, far)) {
             s32 distance = s->distance < 0 ? 0 : s->distance;
             s32 kind = s->kind;
             s32 i;
@@ -3563,13 +3563,13 @@ u32 func_80057418(SVec* from, SVec* to, s32 up, s32 radius, s32 kinds, s32 how, 
 }
 /* How far up is the lowest ceiling over a place, if there is one that somebody hits his head at? 0: there is not. */
 #define HEAD 716
-s32 func_8005765C(SVec* at, s32 unused) {
+s32 findLowCeilingClearance(SVec* at, s32 unused) {
     s32 lowest = 972;
     FoundFace* face;
-    func_8005FE28(at, 2, 1, at, 0);
-    while ((face = func_8005F880(0x800, 1, 0)) != NULL) {
-        if (func_8005A09C(at, face)) {
-            s32 up = func_8005A1B0();
+    beginFaceSearch(at, 2, 1, at, 0);
+    while ((face = findNextMatchingFace(0x800, 1, 0)) != NULL) {
+        if (isPointInsideFaceXY(at, face)) {
+            s32 up = getFaceHeightAboveSearchPoint();
             if (up <= lowest && up <= HEAD && up > 128) {
                 lowest = up;
             }

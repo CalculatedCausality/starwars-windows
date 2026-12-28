@@ -4,7 +4,7 @@
 #include "game.h"
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/actor1", func_800311A0);
+INCLUDE_ASM("asm/us/nonmatchings/actor1", saveActorState);
 #else
 #include "actor.h"
 #include "shot.h"
@@ -20,7 +20,7 @@ SIZE(GameFlags, 1250);
 extern GameFlags D_800B7D0C;
 extern GameFlags D_800B7828; /* and as they were when the level began */
 extern List* D_8007A144;     /* the actors */
-/* four numbers of the scripts' that can be something else for a while (func_80040A90): what they are, until when, what
+/* four numbers of the scripts' that can be something else for a while (setTemporaryActorVariable): what they are, until when, what
  * they were */
 extern s32 D_800B81F8[4], D_800B8214[4], D_800B8224[4];
 /* The enemies in a saved game: this, the flags (twice), each enemy with what its body looks like, each spawn */
@@ -64,17 +64,17 @@ typedef struct {
     u16 made, flags;
 } SavedSpawn;
 #define SAVED_FIRST ((s32)(sizeof(SavedActors) + 2 * sizeof(GameFlags)))
-void* func_8004E4F8(List* list); /* from the first one on: */
-void* func_8004E50C(List* list); /* the next one */
-s32 func_80051DA4(Task* task, s32 size, s32 version); /* the head of a part's data into the saved game, */
-s32 func_80051E0C(void* data, s32 size);              /* and data */
-s32 func_80051E84(void* to, s32 size);                /* data from there; 0: there is no more */
-s32 func_8002BA78(Body* b, void** save);              /* what a body looks like (body.c): the size; where it is */
-s32 func_8002BC08(Body* b, void* save);
-u32 func_8002212C(s32 halo);
-s32 func_80022150(s32 halo);
+void* firstListItem(List* list); /* from the first one on: */
+void* nextListItem(List* list); /* the next one */
+s32 writeTaskSaveHeader(Task* task, s32 size, s32 version); /* the head of a part's data into the saved game, */
+s32 writeTaskSaveData(void* data, s32 size);              /* and data */
+s32 readTaskSaveData(void* to, s32 size);                /* data from there; 0: there is no more */
+s32 saveBodyAppearance(Body* b, void** save);              /* what a body looks like (body.c): the size; where it is */
+s32 restoreBodyAppearance(Body* b, void* save);
+u32 getHaloPackedColor(s32 halo);
+s32 getHaloSize(s32 halo);
 /* they are saved */
-s32 func_800311A0(Task* task) {
+s32 saveActorState(Task* task) {
     SavedActors head;
     SavedActor saved;
     SavedSpawn savedSpawn;
@@ -88,16 +88,16 @@ s32 func_800311A0(Task* task) {
     saved.haloSize = 0;
     size = SAVED_FIRST;
     count = 0;
-    func_8004E4F8(D_8007A144);
-    while ((actor = func_8004E50C(D_8007A144)) != NULL) {
+    firstListItem(D_8007A144);
+    while ((actor = nextListItem(D_8007A144)) != NULL) {
         count++;
         size += sizeof(SavedActor);
         if (actor->state != ACTOR_NO_BODY && !(actor->flags & ACTOR_PICTURE)) {
-            size += func_8002BA78(actor->body, &look);
+            size += saveBodyAppearance(actor->body, &look);
         }
     }
     spawnCount = D_8009A9A0->spawnCount;
-    func_80051DA4(task, size + spawnCount * sizeof(SavedSpawn), ACTORS_VERSION);
+    writeTaskSaveHeader(task, size + spawnCount * sizeof(SavedSpawn), ACTORS_VERSION);
     head.count = count;
     head.spawnCount = spawnCount;
     for (i = 0; i < 4; i++) {
@@ -105,11 +105,11 @@ s32 func_800311A0(Task* task) {
         head.before[i] = D_800B8224[i];
         head.until[i] = D_800B8214[i];
     }
-    func_80051E0C(&head, sizeof(head));
-    func_80051E0C(&D_800B7D0C, sizeof(D_800B7D0C));
-    func_80051E0C(&D_800B7828, sizeof(D_800B7828));
-    func_8004E4F8(D_8007A144);
-    while ((actor = func_8004E50C(D_8007A144)) != NULL) {
+    writeTaskSaveData(&head, sizeof(head));
+    writeTaskSaveData(&D_800B7D0C, sizeof(D_800B7D0C));
+    writeTaskSaveData(&D_800B7828, sizeof(D_800B7828));
+    firstListItem(D_8007A144);
+    while ((actor = nextListItem(D_8007A144)) != NULL) {
         saved.number = actor->number;
         saved.scriptNumber = actor->scriptNumber;
         saved.state = actor->state;
@@ -162,38 +162,38 @@ s32 func_800311A0(Task* task) {
             Body* body = OR_RAM(actor->body); /* (always there, as far as one can see) */
             saved.halo = body->halo;
             if (saved.halo >= 0) {
-                saved.haloColor = func_8002212C(saved.halo);
-                saved.haloSize = func_80022150(saved.halo);
+                saved.haloColor = getHaloPackedColor(saved.halo);
+                saved.haloSize = getHaloSize(saved.halo);
             }
-            saved.lookSize = func_8002BA78(actor->body, &look);
+            saved.lookSize = saveBodyAppearance(actor->body, &look);
         }
-        func_80051E0C(&saved, sizeof(saved));
+        writeTaskSaveData(&saved, sizeof(saved));
         if (saved.lookSize != 0) {
-            func_80051E0C(look, saved.lookSize);
+            writeTaskSaveData(look, saved.lookSize);
         }
     }
     for (i = 0; i < spawnCount; i++) {
         Spawn* s = D_8009A9A0->spawns[i];
         savedSpawn.made = s->made;
         savedSpawn.flags = s->flags;
-        func_80051E0C(&savedSpawn, sizeof(savedSpawn));
+        writeTaskSaveData(&savedSpawn, sizeof(savedSpawn));
     }
     return TASK_DONE;
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/actor1", func_80031658);
+INCLUDE_ASM("asm/us/nonmatchings/actor1", loadActorState);
 #else
-s32 func_80031100(void);                              /* all actors go */
-Actor* func_80037F94(Spawn* s, s32 number, s32 script); /* one is made (script -1: the spawn's); NULL: it cannot be */
-s32 func_80021C70(Body* b, void* owner);                /* a halo */
-void func_800220E8(s32 halo, u32 color);
-void func_80022108(s32 halo, s32 size);
-void func_800385A8(Actor* actor);                       /* ACTOR_PLAYER: it gets the player's body */
+s32 removeLevelActors(void);                              /* all actors go */
+Actor* createActorFromSpawn(Spawn* s, s32 number, s32 script); /* one is made (script -1: the spawn's); NULL: it cannot be */
+s32 createBodyHalo(Body* b, void* owner);                /* a halo */
+void setHaloPackedColor(s32 halo, u32 color);
+void setHaloSize(s32 halo, s32 size);
+void bindActorToPlayerBody(Actor* actor);                       /* ACTOR_PLAYER: it gets the player's body */
 /* An actor goes, and so does its body (why 14: it stays and lies there; 3, and ACTOR_PLAYER: the body stays). Its spawn
  * makes no other one if it is dead (1, 14) */
-void func_80038790(Actor* actor, s32 why);
+void despawnActor(Actor* actor, s32 why);
 /* the actor's body where it is, */
 static inline void moveBody(Body* b, Actor* actor) {
     b->lastX = b->x;
@@ -213,7 +213,7 @@ static inline void turnBody(Body* b, Actor* actor) {
     b->angles.z = actor->lean.z;
 }
 /* and they come back from a saved game */
-s32 func_80031658(s32 version) {
+s32 loadActorState(s32 version) {
     SavedActors head;
     SavedActor saved;
     SavedSpawn savedSpawn;
@@ -223,8 +223,8 @@ s32 func_80031658(s32 version) {
     if (version != ACTORS_VERSION) {
         return TASK_FAILED;
     }
-    func_80031100();
-    if (func_80051E84(&head, sizeof(head)) == 0) {
+    removeLevelActors();
+    if (readTaskSaveData(&head, sizeof(head)) == 0) {
         return TASK_FAILED;
     }
     for (i = 0; i < 4; i++) {
@@ -232,14 +232,14 @@ s32 func_80031658(s32 version) {
         D_800B8224[i] = head.before[i];
         D_800B81F8[i] = head.numbers[i];
     }
-    if (func_80051E84(&D_800B7D0C, sizeof(D_800B7D0C)) == 0 || func_80051E84(&D_800B7828, sizeof(D_800B7828)) == 0) {
+    if (readTaskSaveData(&D_800B7D0C, sizeof(D_800B7D0C)) == 0 || readTaskSaveData(&D_800B7828, sizeof(D_800B7828)) == 0) {
         return TASK_FAILED;
     }
     for (i = 0; i < head.count; i++) {
         Spawn* s;
         Actor* actor;
         s32 k;
-        if (func_80051E84(&saved, sizeof(saved)) == 0) {
+        if (readTaskSaveData(&saved, sizeof(saved)) == 0) {
             return TASK_FAILED;
         }
         s = D_8009A9A0->spawns[saved.number];
@@ -248,7 +248,7 @@ s32 func_80031658(s32 version) {
             s->y = saved.at.y;
             s->z = saved.at.z;
         }
-        actor = func_80037F94(s, saved.number, saved.scriptNumber);
+        actor = createActorFromSpawn(s, saved.number, saved.scriptNumber);
         if (actor == NULL) {
             return TASK_FAILED;
         }
@@ -300,31 +300,31 @@ s32 func_80031658(s32 version) {
         actor->unk11F = saved.unk11F;
         actor->until = 0;
         if (actor->state != ACTOR_NO_BODY) {
-            Body* body = OR_RAM(actor->body); /* (none: ACTOR_PLAYER, before func_800385A8) */
+            Body* body = OR_RAM(actor->body); /* (none: ACTOR_PLAYER, before bindActorToPlayerBody) */
             moveBody(body, actor);
             turnBody(body, actor);
             body->weight = actor->weight;
             if (saved.halo >= 0) {
-                body->halo = func_80021C70(actor->body, actor);
-                func_800220E8(body->halo, saved.haloColor);
-                func_80022108(body->halo, saved.haloSize);
+                body->halo = createBodyHalo(actor->body, actor);
+                setHaloPackedColor(body->halo, saved.haloColor);
+                setHaloSize(body->halo, saved.haloSize);
             }
             if (saved.what != 0) {
                 actor->what = saved.what;
                 body->what = actor->what;
             }
             if (actor->flags & ACTOR_PLAYER) {
-                func_800385A8(actor);
+                bindActorToPlayerBody(actor);
             }
         }
         if (saved.lookSize > 0) {
-            if (func_80051E84(look, saved.lookSize) == 0) {
+            if (readTaskSaveData(look, saved.lookSize) == 0) {
                 return TASK_FAILED;
             }
-            func_8002BC08(actor->body, look);
+            restoreBodyAppearance(actor->body, look);
         }
         if (actor->state == ACTOR_DEAD) {
-            func_80038790(actor, 1);
+            despawnActor(actor, 1);
         }
     }
     spawnCount = head.spawnCount;
@@ -334,7 +334,7 @@ s32 func_80031658(s32 version) {
     }
     for (i = 0; i < spawnCount; i++) {
         Spawn* s = D_8009A9A0->spawns[i];
-        if (func_80051E84(&savedSpawn, sizeof(savedSpawn)) == 0) {
+        if (readTaskSaveData(&savedSpawn, sizeof(savedSpawn)) == 0) {
             return TASK_FAILED;
         }
         s->made = savedSpawn.made;
@@ -345,13 +345,13 @@ s32 func_80031658(s32 version) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/actor1", func_80031CF4);
+INCLUDE_ASM("asm/us/nonmatchings/actor1", syncHaltedActorBodies);
 #else
-/* a saved game was loaded: those that stand still (a gun the player is at: func_80030FA8) are where they were */
-s32 func_80031CF4(void) {
+/* a saved game was loaded: those that stand still (a gun the player is at: suspendActor) are where they were */
+s32 syncHaltedActorBodies(void) {
     Actor* actor;
-    func_8004E4F8(D_8007A144);
-    while ((actor = func_8004E50C(D_8007A144)) != NULL) {
+    firstListItem(D_8007A144);
+    while ((actor = nextListItem(D_8007A144)) != NULL) {
         if (actor->state == ACTOR_HALTED) {
             turnBody(actor->body, actor);
             moveBody(actor->body, actor);
@@ -362,81 +362,81 @@ s32 func_80031CF4(void) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/actor1", func_80031E2C);
+INCLUDE_ASM("asm/us/nonmatchings/actor1", updateActors);
 #else
 extern s32 D_800B7804;             /* they stand still */
 extern s32 D_800B8210, D_800B820C; /* how many there are in this frame, and the most there have been */
-extern s32 D_8007A1C0;             /* so many frames yet (func_80030F8C) */
+extern s32 D_8007A1C0;             /* so many frames yet (bufferActivatePress) */
 extern s32 D_8007A148;
-Body* func_80042E0C(void);         /* the player; NULL: he is not there */
-void func_80037E0C(void);          /* those come that are to be there */
-s32 func_8002B8FC(Body* b, s32 what);          /* which of its animations is for that? 0: none */
+Body* getTargetablePlayerBody(void);         /* the player; NULL: he is not there */
+void spawnNearbyActors(void);          /* those come that are to be there */
+s32 findBodyAnimationByKind(Body* b, s32 what);          /* which of its animations is for that? 0: none */
 #define ANIM_DIES 1
 #define ANIM_HIT 2
 #define ANIM_THROWN 3
 #define ANIM_LANDS 5
-AnimTrack* func_8002A510(Body* b, s32 second); /* the track it is on */
-s32 func_8002138C(Body* b);                    /* lightning is all over it */
-void func_80028E78(FaceHit* under, SVec* at, s32 angle, s32 turns); /* (the player's camera wants to know) */
-void func_8003289C(Actor* actor);
-void func_8003409C(Actor* actor);
-void func_8003462C(Actor* actor);
-s32 func_800326B8(Actor* actor);
-void func_80038928(void);
-void func_80038960(Actor* actor);
-void func_80038A6C(void);
-void func_80038B38(Actor* actor);
-void func_80038B4C(void);
-s32 func_800395C4(Actor* actor, s32 thrown); /* it falls: 1: it is down */
-void func_8003E5EC(Actor* actor);            /* its body hits nobody */
-void func_80040AF4(void);
-void func_800417F4(Actor* actor);
-void func_80041818(Actor* actor);
-s32 func_8004BB0C(void);                     /* the player can act */
-void func_8004BECC(SVec* at, s32 angle);     /* the player's place */
+AnimTrack* getBodyAnimationTrack(Body* b, s32 second); /* the track it is on */
+s32 isBodyShocked(Body* b);                    /* lightning is all over it */
+void setCameraTarget(FaceHit* under, SVec* at, s32 angle, s32 turns); /* (the player's camera wants to know) */
+void runActorScript(Actor* actor);
+void prepareActorFrame(Actor* actor);
+void applyActorMovementAndAnimation(Actor* actor);
+s32 updateThrownActorMomentum(Actor* actor);
+void resetActorDebugSelection(void);
+void trackNearestActorForDebug(Actor* actor);
+void inspectSharedActorVariablesStub(void);
+void selectActorForDebug(Actor* actor);
+void inspectSelectedActorStub(void);
+s32 updateActorFall(Actor* actor, s32 thrown); /* it falls: 1: it is down */
+void clearActorMeleeHitbox(Actor* actor);            /* its body hits nobody */
+void restoreExpiredActorVariables(void);
+void endActorShock(Actor* actor);
+void updateShockedActor(Actor* actor);
+s32 tryGiveScriptControlOfPlayer(void);                     /* the player can act */
+void setPlayerPositionAndHeading(SVec* at, s32 angle);     /* the player's place */
 /* has its animation come to its end? */
 static inline s32 animEnded(Actor* actor) {
-    return func_8002A510(actor->body, 0)->marks & MARK_ENDED;
+    return getBodyAnimationTrack(actor->body, 0)->marks & MARK_ENDED;
 }
 /* the process: all of them, in each frame */
-s32 func_80031E2C(void) {
+s32 updateActors(void) {
     Body* player;
     Actor* actor;
     s32 anim;
     if (!D_800B7790->started) {
-        D_800B7790->touched = FN(80035048);
+        D_800B7790->touched = FN(handleActorTouch);
         D_800B7790->started = 1;
     }
     if (D_800B7804) {
         return D_8007A148;
     }
-    player = func_80042E0C();
-    func_80038928();
-    func_80040AF4();
-    func_80037E0C();
-    func_8004E4F8(D_8007A144);
+    player = getTargetablePlayerBody();
+    resetActorDebugSelection();
+    restoreExpiredActorVariables();
+    spawnNearbyActors();
+    firstListItem(D_8007A144);
     D_800B8210 = 0;
-    while ((actor = func_8004E50C(D_8007A144)) != NULL) {
+    while ((actor = nextListItem(D_8007A144)) != NULL) {
         D_800B8210++;
         if (actor->state == ACTOR_HALTED) {
             continue;
         }
         if (actor->flags & ACTOR_PLAYER) {
-            if (func_8004BB0C()) {
-                func_800385A8(actor);
+            if (tryGiveScriptControlOfPlayer()) {
+                bindActorToPlayerBody(actor);
                 actor->state = ACTOR_ACTS;
             } else if (actor->state == ACTOR_NO_BODY) {
                 continue;
             }
-            func_8004BECC(&actor->at, actor->angle);
+            setPlayerPositionAndHeading(&actor->at, actor->angle);
         }
         if (actor->flags & 0x8000) {
-            func_80038B38(actor);
+            selectActorForDebug(actor);
         }
-        func_8003409C(actor);
+        prepareActorFrame(actor);
         switch (actor->state) {
         case ACTOR_ACTS:
-            func_8003289C(actor);
+            runActorScript(actor);
             break;
         case ACTOR_HIT:
         case ACTOR_HIT_10:
@@ -444,14 +444,14 @@ s32 func_80031E2C(void) {
                 actor->state = ACTOR_ACTS;
                 break;
             }
-            anim = func_8002B8FC(actor->body, ANIM_HIT);
+            anim = findBodyAnimationByKind(actor->body, ANIM_HIT);
             if (anim == 0) {
                 actor->state = ACTOR_DAZED;
             } else if (actor->anim != anim) {
                 actor->animNext = anim;
             } else if (animEnded(actor)) {
                 actor->until = 0;
-                func_8002A510(actor->body, 0)->marks &= ~MARK_ENDED;
+                getBodyAnimationTrack(actor->body, 0)->marks &= ~MARK_ENDED;
                 actor->state = ACTOR_ACTS;
             }
             break;
@@ -461,7 +461,7 @@ s32 func_80031E2C(void) {
             }
             break;
         case ACTOR_THROWN:
-            if (func_800326B8(actor) == 0) {
+            if (updateThrownActorMomentum(actor) == 0) {
                 actor->state = ACTOR_THROWN_7;
                 actor->flags &= ~ACTOR_FLIES;
                 actor->v.z -= 2;
@@ -475,7 +475,7 @@ s32 func_80031E2C(void) {
                 actor->time = 0;
                 actor->state = ACTOR_FALLS;
             }
-            if (func_800395C4(actor, 1)) {
+            if (updateActorFall(actor, 1)) {
                 actor->state = ACTOR_LANDS;
                 if (actor->flags & ACTOR_KNOWS_FORCE) {
                     actor->state = ACTOR_ACTS;
@@ -484,7 +484,7 @@ s32 func_80031E2C(void) {
             break;
         case ACTOR_FALLS:
             actor->flags &= ~ACTOR_STANDS;
-            if (func_800395C4(actor, 0)) {
+            if (updateActorFall(actor, 0)) {
                 actor->state = ACTOR_LANDS;
                 if (actor->health <= 0) {
                     actor->state = (actor->flags & ACTOR_KNOWS_DEATH) ? ACTOR_ACTS : ACTOR_GOES_13;
@@ -503,7 +503,7 @@ s32 func_80031E2C(void) {
             }
             break;
         case ACTOR_LANDS:
-            actor->animNext = func_8002B8FC(actor->body, ANIM_LANDS);
+            actor->animNext = findBodyAnimationByKind(actor->body, ANIM_LANDS);
             if (actor->animNext == 0 || (actor->anim == actor->animNext && animEnded(actor))) {
                 actor->state = ACTOR_ACTS;
             }
@@ -511,13 +511,13 @@ s32 func_80031E2C(void) {
         case ACTOR_DIES:
             actor->body->what = 0;
             actor->body->flags &= ~2;
-            func_8003E5EC(actor);
-            actor->animNext = func_8002B8FC(actor->body, ANIM_DIES);
+            clearActorMeleeHitbox(actor);
+            actor->animNext = findBodyAnimationByKind(actor->body, ANIM_DIES);
             if (actor->anim == actor->animNext) {
                 actor->body->skeleton->anim->tracks[actor->body->track].marks |= MARK_HOLD;
             }
             if (actor->animNext <= 0 || (actor->anim == actor->animNext && animEnded(actor))) {
-                func_8002A510(actor->body, 0)->marks &= ~MARK_ENDED;
+                getBodyAnimationTrack(actor->body, 0)->marks &= ~MARK_ENDED;
                 actor->state = ACTOR_DEAD;
             }
             break;
@@ -532,22 +532,22 @@ s32 func_80031E2C(void) {
             actor->stateBefore = 1;
             break;
         case ACTOR_SHOCKED:
-            if (func_8002138C(actor->body) == 0) {
-                func_800417F4(actor);
+            if (isBodyShocked(actor->body) == 0) {
+                endActorShock(actor);
             } else {
-                func_80041818(actor);
+                updateShockedActor(actor);
             }
             break;
         }
-        func_8003462C(actor);
-        func_80038960(actor);
+        applyActorMovementAndAnimation(actor);
+        trackNearestActorForDebug(actor);
         if (actor->flags & ACTOR_PLAYER) {
-            func_80028E78(&actor->under, &actor->at, actor->angle, actor->turns << 12);
+            setCameraTarget(&actor->under, &actor->at, actor->angle, actor->turns << 12);
         }
         if (actor->stateBefore == 7) {
-            func_80038790(actor, 3);
+            despawnActor(actor, 3);
         } else if (actor->stateBefore != 0) {
-            func_80038790(actor, 1);
+            despawnActor(actor, 1);
         } else {
             s32 far = actor->spawn->unk16;
             if (far != 0 && player != NULL && actor->state != ACTOR_CRATE) {
@@ -555,7 +555,7 @@ s32 func_80031E2C(void) {
                 s32 dy = actor->at.y - player->y;
                 s32 dz = actor->at.z - player->z;
                 if ((dx * dx + dy * dy + dz * dz) >> 12 >= (far * far) >> 12) {
-                    func_80038790(actor, 0);
+                    despawnActor(actor, 0);
                 }
             }
         }
@@ -563,8 +563,8 @@ s32 func_80031E2C(void) {
     if (D_8007A1C0 != 0) {
         D_8007A1C0--;
     }
-    func_80038B4C();
-    func_80038A6C();
+    inspectSelectedActorStub();
+    inspectSharedActorVariablesStub();
     if (D_800B820C < D_800B8210) {
         D_800B820C = D_800B8210;
     }
@@ -573,39 +573,39 @@ s32 func_80031E2C(void) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/actor1", func_8003251C);
+INCLUDE_ASM("asm/us/nonmatchings/actor1", clearGameFlags);
 #else
 /* a new game: nothing was done yet */
-void func_8003251C(void) {
-    func_8008470C(&D_800B7D0C, 0, sizeof(D_800B7D0C));
+void clearGameFlags(void) {
+    fillMemoryBytes(&D_800B7D0C, 0, sizeof(D_800B7D0C));
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/actor1", func_80032548);
+INCLUDE_ASM("asm/us/nonmatchings/actor1", snapshotLevelStartFlags);
 #else
 /* a level begins, */
-s32 func_80032548(void) {
+s32 snapshotLevelStartFlags(void) {
     D_800B7828 = D_800B7D0C;
     return TASK_DONE;
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/actor1", func_80032600);
+INCLUDE_ASM("asm/us/nonmatchings/actor1", restoreLevelStartFlags);
 #else
 /* and begins again: what was done in it is not */
-s32 func_80032600(void) {
+s32 restoreLevelStartFlags(void) {
     D_800B7D0C = D_800B7828;
     return TASK_DONE;
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/actor1", func_800326B8);
+INCLUDE_ASM("asm/us/nonmatchings/actor1", updateThrownActorMomentum);
 #else
 /* ACTOR_THROWN: it slows down, 15% in each frame; 0: it does not fly any longer */
-s32 func_800326B8(Actor* actor) {
+s32 updateThrownActorMomentum(Actor* actor) {
     s32 flies = actor->health > 0;
     SVec push = actor->body->push;
     s32 anim;
@@ -618,7 +618,7 @@ s32 func_800326B8(Actor* actor) {
     push.x = push.x * 3481 >> 12;
     push.y = push.y * 3481 >> 12;
     push.z = push.z * 3481 >> 12;
-    anim = func_8002B8FC(actor->body, ANIM_THROWN);
+    anim = findBodyAnimationByKind(actor->body, ANIM_THROWN);
     if (anim != 0 && actor->anim == anim && animEnded(actor)) {
         flies = 0;
     }
@@ -634,7 +634,7 @@ s32 func_800326B8(Actor* actor) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/actor1", func_8003289C);
+INCLUDE_ASM("asm/us/nonmatchings/actor1", runActorScript);
 #else
 /* What the steps of a script are (what & 0x7F). Those that ask are marked ?: if the answer is no it goes on with `other`.
  * d: their data. `whom`: 0: the player, 1: the nearest enemy..., 4 and more: one of spawn->others. */
@@ -656,7 +656,7 @@ enum {
     STEP_COMPARE,          /* ? variable d[0], compared (d[1]) with d[2] */
     STEP_CHOOSE,           /* one of the STEP_CHOICEs that follow: the one with the value of variable d[0], */
     STEP_CHOICE,           /* or d[0] is CHOOSE_ */
-    STEP_NUMBER,           /* the level's (func_80040A90) */
+    STEP_NUMBER,           /* the level's (setTemporaryActorVariable) */
     STEP_NUMBER_IS,        /* ? */
     STEP_NUMBER_FOR,       /* for a time */
     STEP_SHOOT,
@@ -682,17 +682,17 @@ enum {
     STEP_BONE,             /* a bone is seen, or not */
     STEP_EFFECT,           /* d[0], where bone d[2] is */
     STEP_FLAG,             /* d[0]: which, d[1]: on or off */
-    STEP_PART,             /* a bit for spawn->unk38[d[0]] in a table of the level's (as func_8002D400) */
+    STEP_PART,             /* a bit for spawn->unk38[d[0]] in a table of the level's (as triggerMoversFromGroundFace) */
     STEP_FACES,            /* and one for the level's faces of the number spawn->unk3C[d[0]]: d[1] */
     STEP_TRIGGER,
     STEP_EMITTER,
     STEP_TIMER,
     STEP_TIME,             /* ? the time since then, compared (d[0]) with d[1] */
     STEP_SOUND,            /* d[0]; d[1]: how near the camera should be, but it is not kept to (startSound) */
-    STEP_CALCULATE,        /* variable d[0], d[1]: how (func_80040BE4), d[2]: with that */
+    STEP_CALCULATE,        /* variable d[0], d[1]: how (modifyActorScriptVariable), d[2]: with that */
     STEP_ANIM_2,           /* another animation at the same time: d[0]; */
     STEP_ANIM_2_OVER,      /* ? */
-    STEP_SPECIAL,          /* ? something of this level's (func_8004D184) */
+    STEP_SPECIAL,          /* ? something of this level's (applyLevelScriptEffect) */
     STEP_TOUCH,            /* ? as if it had hit whom d[0] */
     STEP_TALK,             /* text d[2], and the player answers: each STEP_ANSWER that follows is one; */
     STEP_ANSWER,           /* it goes on after the one that he has chosen */
@@ -701,7 +701,7 @@ enum {
     STEP_SET_DONE,         /* flag d[0] of the game's: d[1]; */
     STEP_DONE,             /* ? */
     STEP_CAMERA,           /* one of the level's: d[0]; less than 0: the player's */
-    STEP_IS,               /* ? something: d[0] (func_8004164C) */
+    STEP_IS,               /* ? something: d[0] (evaluateActorScriptCondition) */
     STEP_CAMERA_SCENE,
     STEP_ACT,              /* the player does something where spawn->others[d[1]] is */
     STEP_MAKE,             /* spawn->others[d[0]] comes, with script d[1] */
@@ -726,74 +726,74 @@ enum { DIE_GOES, DIE_1, DIE_PIECES, DIE_SHOT_36, DIE_EXPLODES, DIE_LIES, DIE_PIE
 extern s32 D_800B6AD8;   /* the game is over (main.c) */
 extern s32 D_800B8234;   /* the actor's stepNumber before; nobody reads it, nor these: */
 extern s32 D_800B7824;
-extern s32 D_800B7800;   /* (func_80038960) how far the nearest one is, */
+extern s32 D_800B7800;   /* (trackNearestActorForDebug) how far the nearest one is, */
 extern Actor* D_800B7820; /* and who */
 extern s32 D_800B7818;   /* a script was not understood */
 extern s16 D_800B77FC;   /* a sound's channel nobody asks for */
 extern Body* D_800B84F4; /* who talks, */
 extern s32 D_800B84F8;   /* if somebody does */
 s32 ratan2(s32 y, s32 x);
-s32 func_80028858(s32 from, s32 to); /* how far an angle is from another: -2048..2048 */
-void func_8003500C(Actor* actor, s32 what, s32 unused, s32 bone);
+s32 computeShortestAngleDelta(s32 from, s32 to); /* how far an angle is from another: -2048..2048 */
+void playActorBoneEffect(Actor* actor, s32 what, s32 unused, s32 bone);
 /* the steps: the script's */
-s32 func_80038BB4(Actor* actor, s32 whom, s32 anim, s32 near);
-s32 func_80040934(Actor* actor, s32 goesOn);
-s32 func_80040018(Actor* actor, s32 whom, s32 compare, s32 distance);
-s32 func_8003ACA4(Actor* actor, s32 whom, s32 direction, s32 width);
-s32 func_80039E94(Actor* actor, SVec* at, s32 whom); /* where he is; 0: he is not there */
-s32 func_80040B70(s32 a, s32 how, s32 b);            /* compares, */
-s32 func_80041DEC(s32 a, s32 how, s32 b);            /* the same, */
-void func_80040BE4(s16* a, s32 how, s32 b);          /* and calculates */
-void func_80040A44(s32 n, s32 number);
-s32 func_80040A6C(s32 n, s32 number);
-void func_80040A90(s32 n, s32 number, s32 time);
-void func_8003BDDC(Actor* actor, s32 a, s32 b, s32 c, s32 d);
-s32 func_8003E61C(Actor* actor, s32 whom, s32 b, s32 c, s32 bone);
-void func_8003F5B0(Actor* actor, s32 a, s32 b, s32 c);
-void func_8003F310(Actor* actor, s32 anim);
-s32 func_80039B80(Actor* actor, s32 anim, s32 speed);
-s32 func_80039798(Actor* actor, s32 anim, s32 speed, s32 a);
-s32 func_8003B5F4(Actor* actor, s32 whom);
-s32 func_8003F164(Actor* actor, s32 compare, s32 distance);
-void func_80041C2C(Actor* actor, s32 point);
-void func_80040D08(void);
-s32 func_80040D10(Actor* actor, s32 whom, s32 a, s32 b, s32 c, s32 d);
-s32 func_8004D184(Actor* actor, u32 what, s32 a, s32 b);
-s32 func_8004164C(Actor* actor, s32 what, s32 a);
+s32 moveActorTowardGoal(Actor* actor, s32 whom, s32 anim, s32 near);
+s32 advanceActorScriptAnimation(Actor* actor, s32 goesOn);
+s32 checkActorTargetDistance(Actor* actor, s32 whom, s32 compare, s32 distance);
+s32 checkActorViewCone(Actor* actor, s32 whom, s32 direction, s32 width);
+s32 resolveActorTarget(Actor* actor, SVec* at, s32 whom); /* where he is; 0: he is not there */
+s32 compareActorAttributes(s32 a, s32 how, s32 b);            /* compares, */
+s32 compareActorScriptValues(s32 a, s32 how, s32 b);            /* the same, */
+void modifyActorScriptVariable(s16* a, s32 how, s32 b);          /* and calculates */
+void setSharedActorVariable(s32 n, s32 number);
+s32 checkSharedActorVariable(s32 n, s32 number);
+void setTemporaryActorVariable(s32 n, s32 number, s32 time);
+void aimAndFireActorWeapon(Actor* actor, s32 a, s32 b, s32 c, s32 d);
+s32 updateActorMeleeStrike(Actor* actor, s32 whom, s32 b, s32 c, s32 bone);
+void defendActorAgainstStrike(Actor* actor, s32 a, s32 b, s32 c);
+void defendActorAgainstShot(Actor* actor, s32 anim);
+s32 updateActorSidestep(Actor* actor, s32 anim, s32 speed);
+s32 updateActorJump(Actor* actor, s32 anim, s32 speed, s32 a);
+s32 hasActorLineOfSight(Actor* actor, s32 whom);
+s32 checkActorHostileShotDistance(Actor* actor, s32 compare, s32 distance);
+void setActorWaypoint(Actor* actor, s32 point);
+void handleActorBoneCommandStub(void);
+s32 tryActorTouchAttack(Actor* actor, s32 whom, s32 a, s32 b, s32 c, s32 d);
+s32 applyLevelScriptEffect(Actor* actor, u32 what, s32 a, s32 b);
+s32 evaluateActorScriptCondition(Actor* actor, s32 what, s32 a);
 /* the level's */
-Actor* func_80030FE0(s32 n);                     /* who has come from spawn n */
-void func_80040800(Actor* actor, s32 on, s32 n);
-void func_80040844(Actor* actor, s32 on, s32 n);
-void func_80040888(Actor* actor, s32 on, s32 n);
-void func_800408F0(Actor* actor, s32 on, s32 n);
-s32 func_8003ABD8(Actor* actor, s16* at, s32 near); /* 1: it is near; else less than 0 */
-s32 func_8002EEC4(s32 n);                        /* a sound that goes on (SND_...) */
-void func_8002DFB0(s32 n, s16* owner, SVec* at); /* one of the level's sounds begins */
-void func_80039DF0(s32 n, SVec* at, Body** b);   /* where the one from spawn n is */
-void func_80042D40(s32 what, s16* at, s32 angle);
+Actor* getActorBySpawnIndex(s32 n);                     /* who has come from spawn n */
+void markActorLevelPart(Actor* actor, s32 on, s32 n);
+void setActorFaceGroupFlag(Actor* actor, s32 on, s32 n);
+void setActorTriggerEnabled(Actor* actor, s32 on, s32 n);
+void setActorSoundEmitterEnabled(Actor* actor, s32 on, s32 n);
+s32 checkActorArrival(Actor* actor, s16* at, s32 near); /* 1: it is near; else less than 0 */
+s32 shouldActorTrackSoundChannel(s32 n);                        /* a sound that goes on (SND_...) */
+void playActorLevelSound(s32 n, s16* owner, SVec* at); /* one of the level's sounds begins */
+void getSpawnedActorPosition(s32 n, SVec* at, Body** b);   /* where the one from spawn n is */
+void requestPlayerCharacterChange(s32 what, s16* at, s32 angle);
 /* the body */
-s32 func_80029FC4(Body* b, s32 anim, s32 how);   /* one of its animations begins, */
-s32 func_8002A1A0(Body* b, s32 anim, s32 how);   /* another one over it */
+s32 playBodyAnimation(Body* b, s32 anim, s32 how);   /* one of its animations begins, */
+s32 playBodyOverlayAnimation(Body* b, s32 anim, s32 how);   /* another one over it */
 #define ANIM_BLENDS 4
-void func_8002C4E4(Body* b, s32 bone, s32 how);
-void func_8002F340(Skeleton* s);                 /* it comes apart */
+void setBodyBoneVisibility(Body* b, s32 bone, s32 how);
+void toggleSkeletonBreakup(Skeleton* s);                 /* it comes apart */
 /* the camera, */
-void func_8002995C(s32 n);
-void func_80029974(void);
-void func_8001185C(s32 a);
+void overrideLevelCamera(s32 n);
+void clearLevelCameraOverride(void);
+void setCinematicLetterbox(s32 a);
 /* and talking (hud.c) */
-s32 func_8004C640(s32 a);        /* somebody talks (as important as that) */
-void func_8004C5D0(s32 a);
-s32 func_8004C60C(s32 a);
-s32 func_8004C3A4(void);
-void func_8004CE50(void);
-void func_8004C218(Body* b, s32 camera, s32 text, SVec* at);
-void func_8004CDFC(s32 text);    /* an answer to choose, */
-s32 func_8004CE70(s32 text);     /* and it was chosen */
-void func_8004CEE4(Body* b);
-s32 func_8004C360(void);         /* it still speaks */
-s32 func_8004C658(Body* b, s32 a);
-void func_8004C55C(Body* b);
+s32 hasDialogInputPriority(s32 a);        /* somebody talks (as important as that) */
+void claimDialogInput(s32 a);
+s32 releaseDialogInput(s32 a);
+s32 isPlayerDialogAnswerActive(void);
+void extendDialogTimeout(void);
+void beginOrRefreshDialogLine(Body* b, s32 camera, s32 text, SVec* at);
+void addDialogAnswer(s32 text);    /* an answer to choose, */
+s32 wasDialogAnswerChosen(s32 text);     /* and it was chosen */
+void markDialogAnswerHandled(Body* b);
+s32 isDialogLineActive(void);         /* it still speaks */
+s32 tryPrepareDialogForSpeaker(Body* b, s32 a);
+void endDialog(Body* b);
 /* where a step's `other` leads; NULL: nowhere */
 static inline ScriptStep* otherStep(Actor* actor, ScriptStep* step) {
     s32 n = step->other;
@@ -858,15 +858,15 @@ static inline s32 choose(Actor* actor, ScriptStep* step, s32 how) {
 static inline s32 facesPlayer(Actor* actor) {
     SVec at;
     s32 angle, off;
-    if (func_80039E94(actor, &at, ALONE(0)) == 0) {
+    if (resolveActorTarget(actor, &at, ALONE(0)) == 0) {
         return 0;
     }
     angle = ratan2(actor->at.x - at.x, at.y - actor->at.y);
-    off = func_80028858(angle, actor->lean.y);
+    off = computeShortestAngleDelta(angle, actor->lean.y);
     if (ABS(off) > actor->sight >> 1) {
         return 0;
     }
-    off = func_80028858(angle + 2048, func_80042E0C()->angles.y);
+    off = computeShortestAngleDelta(angle + 2048, getTargetablePlayerBody()->angles.y);
     return ABS(off) < 399 && ABS(at.z - actor->at.z) <= 256 && ABS(at.x - actor->at.x) <= 512 &&
            ABS(at.y - actor->at.y) <= 512;
 }
@@ -876,18 +876,18 @@ static inline s32 talk(Actor* actor, ScriptStep* step, s16* d) {
     s32 count = 0;
     ScriptStep* s;
     actor->text = d[2];
-    func_8004C218(actor->body, d[0], d[2], &actor->at);
+    beginOrRefreshDialogLine(actor->body, d[0], d[2], &actor->at);
     for (s = step + 1; s != NULL && STEP(s) == STEP_ANSWER; s = otherStep(actor, s)) {
         count++;
-        func_8004CDFC(s->data);
-        if (func_8004CE70(s->data)) {
-            func_8004CEE4(actor->body);
+        addDialogAnswer(s->data);
+        if (wasDialogAnswerChosen(s->data)) {
+            markDialogAnswerHandled(actor->body);
             actor->step = s;
             answer = 1;
         }
     }
     actor->animNext = d[1];
-    if (func_8004C360() == 0) {
+    if (isDialogLineActive() == 0) {
         actor->animNext = 0;
     }
     return count == 0 ? TALK_NONE : answer;
@@ -899,20 +899,20 @@ static inline void die(Actor* actor, s32 how) {
         actor->body->what = 0;
         actor->body->flags &= ~2;
     }
-    func_8003E5EC(actor);
+    clearActorMeleeHitbox(actor);
     switch (how) {
     case DIE_GOES:
         actor->state = ACTOR_GOES;
         break;
     case DIE_PIECES:
     case DIE_PIECES_6:
-        func_8002F340(actor->body->skeleton);
+        toggleSkeletonBreakup(actor->body->skeleton);
         actor->state = ACTOR_DEAD;
         actor->time = 0xA0000;
-        func_80038790(actor, 14);
+        despawnActor(actor, 14);
         break;
     case DIE_SHOT_36:
-        func_80024D1C(SHOT_36, &actor->at, 0, 0, actor->what);
+        fireShot(SHOT_36, &actor->at, 0, 0, actor->what);
         actor->state = ACTOR_GOES;
         break;
     case DIE_EXPLODES:
@@ -922,13 +922,13 @@ static inline void die(Actor* actor, s32 how) {
         at.z += (u32)((rand() & 0xFFF) * 51) >> 11;
         at.x += 25 - ((rand() & 0xFFF) * 51 >> 12);
         at.z += 25 - ((rand() & 0xFFF) * 51 >> 12); /* (and nothing to y) */
-        func_80024D1C(SHOT_EXPLOSION_MIDDLE, &at, 384, 0, actor->what);
+        fireShot(SHOT_EXPLOSION_MIDDLE, &at, 384, 0, actor->what);
         actor->state = ACTOR_GOES;
         break;
     case DIE_LIES:
         actor->state = ACTOR_DEAD;
         actor->time = 0;
-        func_80038790(actor, 14);
+        despawnActor(actor, 14);
         break;
     case DIE_2:
         actor->stateBefore = 2;
@@ -944,17 +944,17 @@ static inline void startSound(Actor* actor, s32 n, s32 near) {
     if (n <= 0 || n >= D_8009A9A0->soundCount || (n == actor->soundNumber && actor->sound >= 0)) {
         return;
     }
-    if (func_8003ABD8(actor, D_8007A08C->at, near) == 0) {
+    if (checkActorArrival(actor, D_8007A08C->at, near) == 0) {
         return; /* (never: it is less than 0 if the camera is far) */
     }
-    if (func_8002EEC4(n)) {
+    if (shouldActorTrackSoundChannel(n)) {
         if (actor->sound >= 0) {
             return;
         }
         owner = &actor->sound;
     }
     actor->soundNumber = n;
-    func_8002DFB0(n, owner, &actor->at);
+    playActorLevelSound(n, owner, &actor->at);
 }
 static inline void setActorFlag(Actor* actor, s32 flag, s32 on) {
     if (on) {
@@ -973,7 +973,7 @@ static inline void setDone(s32 n, s32 on) {
 /* An actor does what its script says: in each frame from the first step on (what it always looks for: is it dead?), then
  * from its label on (STEP_TO_LABEL), up to a step whose answer is no and that has no other one. So a step that takes time
  * comes in each of these frames, and asks if it is done. */
-void func_8003289C(Actor* actor) {
+void runActorScript(Actor* actor) {
     ScriptStep* step;
     if (actor->number == 79) {
         D_800B7824 = actor->number;
@@ -995,7 +995,7 @@ void func_8003289C(Actor* actor) {
             break;
         case STEP_GO:
             actor->walks = 1;
-            answer = func_80038BB4(actor, ALONE(d[0]), d[1], d[2]);
+            answer = moveActorTowardGoal(actor, ALONE(d[0]), d[1], d[2]);
             break;
         case STEP_ANIM:
             actor->animNext = d[1];
@@ -1006,13 +1006,13 @@ void func_8003289C(Actor* actor) {
                     actor->angleTo += d[0] & 0xFFF;
                 }
             }
-            answer = func_80040934(actor, d[2]);
+            answer = advanceActorScriptAnimation(actor, d[2]);
             break;
         case STEP_NEAR:
-            answer = func_80040018(actor, ALONE(d[0]), d[1], d[2]);
+            answer = checkActorTargetDistance(actor, ALONE(d[0]), d[1], d[2]);
             break;
         case STEP_SEES:
-            answer = func_8003ACA4(actor, ALONE(d[0]), ALONE(d[1]), ALONE(d[2]));
+            answer = checkActorViewCone(actor, ALONE(d[0]), ALONE(d[1]), ALONE(d[2]));
             break;
         case STEP_DEAD:
             actor->flags |= ACTOR_KNOWS_DEATH;
@@ -1055,33 +1055,33 @@ void func_8003289C(Actor* actor) {
         case STEP_COMPARE:
             answer = 0;
             if (d[0] < 5) {
-                answer = func_80040B70(actor->vars[d[0]], d[1], d[2]);
+                answer = compareActorAttributes(actor->vars[d[0]], d[1], d[2]);
             }
             break;
         case STEP_CHOOSE:
             answer = choose(actor, step, d[0]);
             break;
         case STEP_NUMBER:
-            func_80040A44(d[0], d[1]);
+            setSharedActorVariable(d[0], d[1]);
             break;
         case STEP_NUMBER_IS:
-            answer = func_80040A6C(d[0], d[1]);
+            answer = checkSharedActorVariable(d[0], d[1]);
             break;
         case STEP_NUMBER_FOR:
-            func_80040A90(d[0], d[1], d[2] << 6);
+            setTemporaryActorVariable(d[0], d[1], d[2] << 6);
             break;
         case STEP_SHOOT:
-            if (d[2] == 0 && func_8004C640(1)) {
+            if (d[2] == 0 && hasDialogInputPriority(1)) {
                 actor->animNext = 0;
                 actor->frames = 0;
             } else {
-                func_8003BDDC(actor, d[0], ALONE(d[1]), ALONE(d[2]), d[3]);
+                aimAndFireActorWeapon(actor, d[0], ALONE(d[1]), ALONE(d[2]), d[3]);
             }
             break;
         case STEP_STRIKE:
         case STEP_STRIKE_2:
             answer = 0;
-            if (d[0] == 0 && func_8004C640(1)) {
+            if (d[0] == 0 && hasDialogInputPriority(1)) {
                 actor->animNext = 0;
                 actor->frames = 0;
                 break;
@@ -1089,26 +1089,26 @@ void func_8003289C(Actor* actor) {
             if (actor->unk11E) {
                 actor->unk11E = 0;
                 if (actor->frames >= 2) {
-                    func_8003E5EC(actor);
+                    clearActorMeleeHitbox(actor);
                     setLabel(actor, d[3]);
                     break;
                 }
             }
             actor->body->unk3C = d[4] + 1;
-            answer = func_8003E61C(actor, ALONE(d[0]), d[1], d[2], actor->bones[what == STEP_STRIKE_2 ? 3 : 2]);
+            answer = updateActorMeleeStrike(actor, ALONE(d[0]), d[1], d[2], actor->bones[what == STEP_STRIKE_2 ? 3 : 2]);
             break;
         case STEP_DEFEND:
             if (d[3] != 0) {
-                func_8003F5B0(actor, ALONE(d[0]), ALONE(d[1]), d[2]);
+                defendActorAgainstStrike(actor, ALONE(d[0]), ALONE(d[1]), d[2]);
             } else {
-                func_8003F310(actor, d[2]);
+                defendActorAgainstShot(actor, d[2]);
             }
             break;
         case STEP_SIDESTEP:
-            answer = func_80039B80(actor, d[0], d[1]);
+            answer = updateActorSidestep(actor, d[0], d[1]);
             break;
         case STEP_JUMP:
-            answer = func_80039798(actor, d[0], d[1], d[2]);
+            answer = updateActorJump(actor, d[0], d[1], d[2]);
             break;
         case STEP_DIE:
             die(actor, d[0]);
@@ -1122,7 +1122,7 @@ void func_8003289C(Actor* actor) {
                     answer = 1;
                 }
             } else if (d[0] == 2) {
-                answer = func_8002138C(actor->body) != 0;
+                answer = isBodyShocked(actor->body) != 0;
             } else {
                 actor->flags |= ACTOR_KNOWS_HIT;
                 if (actor->unk11C) {
@@ -1133,13 +1133,13 @@ void func_8003289C(Actor* actor) {
             break;
         case STEP_HEALTH:
             actor->flags |= ACTOR_KNOWS_HIT;
-            answer = func_80040B70(actor->health, d[0], d[1]);
+            answer = compareActorAttributes(actor->health, d[0], d[1]);
             break;
         case STEP_FREE_LINE:
-            answer = func_8003B5F4(actor, ALONE(d[0]));
+            answer = hasActorLineOfSight(actor, ALONE(d[0]));
             break;
         case STEP_SHOT_NEAR:
-            answer = func_8003F164(actor, d[0], d[1]);
+            answer = checkActorHostileShotDistance(actor, d[0], d[1]);
             break;
         case STEP_SPEED:
             actor->speed = d[0];
@@ -1157,17 +1157,17 @@ void func_8003289C(Actor* actor) {
             }
             break;
         case STEP_SET_WHAT:
-            other = func_80030FE0(actor->spawn->others[d[0]]);
+            other = getActorBySpawnIndex(actor->spawn->others[d[0]]);
             if (other != NULL) {
                 other->body->what = d[1];
                 other->what = d[1];
             }
             break;
         case STEP_WHAT:
-            other = func_80030FE0(actor->spawn->others[d[0]]);
+            other = getActorBySpawnIndex(actor->spawn->others[d[0]]);
             answer = 0;
             if (other != NULL) {
-                answer = func_80040B70(other->body->what, d[1], d[2]);
+                answer = compareActorAttributes(other->body->what, d[1], d[2]);
             }
             break;
         case STEP_TURN_SPEED:
@@ -1175,13 +1175,13 @@ void func_8003289C(Actor* actor) {
             actor->turnSpeed = n * 3 >> 1;
             break;
         case STEP_ROUTE:
-            func_80041C2C(actor, d[0] > 0 ? d[0] - 1 : 0);
+            setActorWaypoint(actor, d[0] > 0 ? d[0] - 1 : 0);
             break;
         case STEP_SET_HEALTH:
             if (d[1] == 0) {
                 actor->health = actor->spawn->unk6;
             } else {
-                func_80040BE4(&actor->health, d[0], d[1]);
+                modifyActorScriptVariable(&actor->health, d[0], d[1]);
             }
             if (actor->health > actor->spawn->unk6) {
                 actor->health = actor->spawn->unk6;
@@ -1193,13 +1193,13 @@ void func_8003289C(Actor* actor) {
             break;
         case STEP_BONE:
             if (d[1] == 3) {
-                func_80040D08();
+                handleActorBoneCommandStub();
             } else {
-                func_8002C4E4(actor->body, d[0] - 1, d[1]);
+                setBodyBoneVisibility(actor->body, d[0] - 1, d[1]);
             }
             break;
         case STEP_EFFECT:
-            func_8003500C(actor, d[0], d[1], d[2] - 1);
+            playActorBoneEffect(actor, d[0], d[1], d[2] - 1);
             break;
         case STEP_FLAG:
             switch (d[0]) {
@@ -1218,78 +1218,78 @@ void func_8003289C(Actor* actor) {
             }
             break;
         case STEP_PART:
-            func_80040800(actor, d[1], ALONE(d[0]));
+            markActorLevelPart(actor, d[1], ALONE(d[0]));
             break;
         case STEP_PART_ON:
-            func_80040800(actor, 1, ALONE(d[0]));
+            markActorLevelPart(actor, 1, ALONE(d[0]));
             break;
         case STEP_PART_OFF:
-            func_80040800(actor, 0, ALONE(d[0]));
+            markActorLevelPart(actor, 0, ALONE(d[0]));
             break;
         case STEP_FACES:
-            func_80040844(actor, d[1], ALONE(d[0]));
+            setActorFaceGroupFlag(actor, d[1], ALONE(d[0]));
             break;
         case STEP_FACES_ON:
-            func_80040844(actor, 1, ALONE(d[0]));
+            setActorFaceGroupFlag(actor, 1, ALONE(d[0]));
             break;
         case STEP_FACES_OFF:
-            func_80040844(actor, 0, ALONE(d[0]));
+            setActorFaceGroupFlag(actor, 0, ALONE(d[0]));
             break;
         case STEP_TRIGGER:
-            func_80040888(actor, d[1], ALONE(d[0]));
+            setActorTriggerEnabled(actor, d[1], ALONE(d[0]));
             break;
         case STEP_EMITTER:
-            func_800408F0(actor, d[1], ALONE(d[0]));
+            setActorSoundEmitterEnabled(actor, d[1], ALONE(d[0]));
             break;
         case STEP_TIMER:
             actor->timer = D_8009A9A0->time;
             break;
         case STEP_TIME:
-            answer = func_80041DEC(D_8009A9A0->time, d[0], actor->timer + (d[1] << 6));
+            answer = compareActorScriptValues(D_8009A9A0->time, d[0], actor->timer + (d[1] << 6));
             break;
         case STEP_SOUND:
             startSound(actor, d[0], d[1]);
             break;
         case STEP_CALCULATE:
             if (d[0] < 5) {
-                func_80040BE4(&actor->vars[d[0]], d[1], d[2]);
+                modifyActorScriptVariable(&actor->vars[d[0]], d[1], d[2]);
             }
             break;
         case STEP_ANIM_2:
-            if (actor->body->anim2 == d[0] && !(func_8002A510(actor->body, 1)->marks & MARK_ENDED)) {
+            if (actor->body->anim2 == d[0] && !(getBodyAnimationTrack(actor->body, 1)->marks & MARK_ENDED)) {
                 break;
             }
             n = d[0];
             if (actor->body->kind->animCount < n) {
-                func_80038B38(actor);
+                selectActorForDebug(actor);
                 n = 0;
             }
-            func_8002A1A0(actor->body, n, ANIM_BLENDS);
+            playBodyOverlayAnimation(actor->body, n, ANIM_BLENDS);
             break;
         case STEP_ANIM_2_OVER:
-            track = func_8002A510(actor->body, 1);
+            track = getBodyAnimationTrack(actor->body, 1);
             answer = track->marks & MARK_ENDED;
             track->marks &= ~MARK_ENDED;
             break;
         case STEP_SPECIAL:
-            answer = func_8004D184(actor, d[0], d[1], d[2]);
+            answer = applyLevelScriptEffect(actor, d[0], d[1], d[2]);
             break;
         case STEP_TOUCH:
-            answer = func_80040D10(actor, ALONE(d[0]), d[1], d[2], d[3], d[4]);
+            answer = tryActorTouchAttack(actor, ALONE(d[0]), d[1], d[2], d[3], d[4]);
             break;
         case STEP_TALK:
             answer = 0;
-            if (D_800B6AD8 != OVER_PLAYS || (D_800B84F8 != 0 && func_8004C640(1) && D_800B84F4 != actor->body)) {
+            if (D_800B6AD8 != OVER_PLAYS || (D_800B84F8 != 0 && hasDialogInputPriority(1) && D_800B84F4 != actor->body)) {
                 break;
             }
-            if (!func_8004C640(1)) {
+            if (!hasDialogInputPriority(1)) {
                 if (!facesPlayer(actor)) {
                     break;
                 }
-                func_8004C5D0(1);
+                claimDialogInput(1);
             }
-            if (func_8004C3A4() || D_800B7804) {
-                func_8004CE50();
+            if (isPlayerDialogAnswerActive() || D_800B7804) {
+                extendDialogTimeout();
             } else {
                 answer = talk(actor, step, d);
             }
@@ -1300,13 +1300,13 @@ void func_8003289C(Actor* actor) {
             }
             break;
         case STEP_TALK_END:
-            func_8004C55C(actor->body);
+            endDialog(actor->body);
             actor->unk44 = D_8009A9A0->time;
             break;
         case STEP_SAY:
-            if (func_8004C658(actor->body, d[0])) {
+            if (tryPrepareDialogForSpeaker(actor->body, d[0])) {
                 actor->text = d[1];
-                func_8004C218(actor->body, d[0] < 16 ? d[0] : -1, d[1], &actor->at);
+                beginOrRefreshDialogLine(actor->body, d[0] < 16 ? d[0] : -1, d[1], &actor->at);
             }
             break;
         case STEP_SET_DONE:
@@ -1323,38 +1323,38 @@ void func_8003289C(Actor* actor) {
             break;
         case STEP_CAMERA:
             if (d[0] >= 0) {
-                func_8002995C(d[0]);
+                overrideLevelCamera(d[0]);
             } else {
-                func_80029974();
-                func_8004C60C(99);
-                func_8001185C(0);
+                clearLevelCameraOverride();
+                releaseDialogInput(99);
+                setCinematicLetterbox(0);
             }
             break;
         case STEP_CAMERA_SCENE:
-            func_8001185C(d[1]);
+            setCinematicLetterbox(d[1]);
             if (d[0] >= 0) {
-                func_8002995C(d[0]);
-                func_8004C5D0(5);
+                overrideLevelCamera(d[0]);
+                claimDialogInput(5);
             } else {
-                func_80029974();
-                func_8004C60C(5);
+                clearLevelCameraOverride();
+                releaseDialogInput(5);
             }
             break;
         case STEP_IS:
-            answer = func_8004164C(actor, d[0], d[1]);
+            answer = evaluateActorScriptCondition(actor, d[0], d[1]);
             break;
         case STEP_ACT: {
             SVec at; /* (nobody looks at it) */
             n = actor->spawn->others[d[1]];
-            func_80039DF0(n, &at, NULL);
+            getSpawnedActorPosition(n, &at, NULL);
             s = D_8009A9A0->spawns[n];
-            func_80042D40(d[0], &s->x, s->around);
+            requestPlayerCharacterChange(d[0], &s->x, s->around);
             break;
         }
         case STEP_MAKE:
             n = actor->spawn->others[d[0]];
             s = D_8009A9A0->spawns[n];
-            if (func_80037F94(s, n, d[1]) != NULL && !(actor->flags & ACTOR_PLAYER)) {
+            if (createActorFromSpawn(s, n, d[1]) != NULL && !(actor->flags & ACTOR_PLAYER)) {
                 s->made = 1;
             }
             break;
@@ -1390,17 +1390,17 @@ void func_8003289C(Actor* actor) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/actor1", func_8003409C);
+INCLUDE_ASM("asm/us/nonmatchings/actor1", prepareActorFrame);
 #else
-extern s32 D_8007A1B8;   /* whom it looks for: looked up in this frame already (func_80040018); -1: not yet */
+extern s32 D_8007A1B8;   /* whom it looks for: looked up in this frame already (checkActorTargetDistance); -1: not yet */
 extern Body* D_8007A1BC; /* and there he is */
 extern s32 D_800B6AE8;   /* the level has just begun */
 extern struct { u32 unk0, light; } D_800792FC[]; /* by level */
-void func_800578F0(SVec* at, FaceHit* under, u32 light); /* (hand-written) the color where it is, more and more */
-void func_8002D58C(SVec* at, FaceHit* hit); /* what is under a place, or above */
-void func_8002D400(FaceHit* under);         /* (some faces open doors) */
-void func_8003FE58(Actor* actor);           /* ACTOR_DEFENDS: is the blow over? */
-void func_8002A814(Body* b, Body* target);
+void updateActorGroundLighting(SVec* at, FaceHit* under, u32 light); /* (hand-written) the color where it is, more and more */
+void findGroundFaceAtPoint(SVec* at, FaceHit* hit); /* what is under a place, or above */
+void triggerMoversFromGroundFace(FaceHit* under);         /* (some faces open doors) */
+void finishActorDefenseIfReady(Actor* actor);           /* ACTOR_DEFENDS: is the blow over? */
+void setBodyTarget(Body* b, Body* target);
 #define PUSH_LEFT 2730 /* of 4096, for a weight up to 256 */
 /* a bone that was turned goes back, in each frame */
 static inline s32 turnsBack(s32 angle, s32 most) {
@@ -1416,7 +1416,7 @@ static inline s32 turnsBack(s32 angle, s32 most) {
     return angle * 2048 >> 12;
 }
 /* before an actor does anything: what it stands on, and how fast it still is */
-void func_8003409C(Actor* actor) {
+void prepareActorFrame(Actor* actor) {
     SVec was, d;
     s32 i;
     D_8007A1B8 = -1;
@@ -1440,7 +1440,7 @@ void func_8003409C(Actor* actor) {
             }
         }
     }
-    func_800578F0(&actor->at, &actor->under, D_800792FC[D_800B6AD4].light);
+    updateActorGroundLighting(&actor->at, &actor->under, D_800792FC[D_800B6AD4].light);
     if ((actor->moves < 2 || !(actor->moves & 1)) &&
         ((actor->under.face != 0 && (FACE_FLAGS(actor->under.face) & FACE_MOVES)) ||
          (actor->v.x | actor->v.y | actor->v.z) != 0 || D_800B6AE8 != 0 || !(actor->flags & ACTOR_STANDS))) {
@@ -1448,7 +1448,7 @@ void func_8003409C(Actor* actor) {
         was.x = actor->under.corner.x;
         was.y = actor->under.corner.y;
         was.z = actor->under.corner.z;
-        func_8002D58C(&actor->at, &actor->under);
+        findGroundFaceAtPoint(&actor->at, &actor->under);
         if (actor->under.thing != 0 && actor->under.thing == thing) {
             /* it goes with what it stands on */
             d.x = actor->under.corner.x - was.x;
@@ -1462,11 +1462,11 @@ void func_8003409C(Actor* actor) {
         actor->flags |= ACTOR_STANDS;
     }
     if (actor->flags & ACTOR_OPENS) {
-        func_8002D400(&actor->under);
+        triggerMoversFromGroundFace(&actor->under);
         actor->flags &= ~ACTOR_STANDS;
     }
     if (actor->flags & ACTOR_DEFENDS) {
-        func_8003FE58(actor);
+        finishActorDefenseIfReady(actor);
     }
     if (actor->flags & (ACTOR_PUSHED | ACTOR_SLIDES)) {
         s32 left = PUSH_LEFT;
@@ -1492,27 +1492,27 @@ void func_8003409C(Actor* actor) {
     }
     actor->walks = 0;
     actor->body->unk3C = 0;
-    func_8002A814(actor->body, NULL);
+    setBodyTarget(actor->body, NULL);
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/actor1", func_8003462C);
+INCLUDE_ASM("asm/us/nonmatchings/actor1", applyActorMovementAndAnimation);
 #else
-s32 func_8002BF64(Body* b, SVec* to);            /* does it walk into others (`bumps` then: 0: it cannot go there) */
-s32 func_800390B4(Actor* actor, SVec* to);       /* or into walls? (the same) */
-s32 func_80038FD4(Actor* actor, SVec* to);       /* is there ground? */
-void func_800392CC(Actor* actor, SVec* to, SVec* goal); /* how high one that flies is */
-void func_80039534(void);
-void func_8003953C(Actor* actor, SVec* at);      /* it is on the ground, or falls */
-s32 func_80039C9C(Actor* actor, s32 to);         /* its angle on the way to another */
+s32 resolveBodyMovementCollisions(Body* b, SVec* to);            /* does it walk into others (`bumps` then: 0: it cannot go there) */
+s32 resolveActorWallCollision(Actor* actor, SVec* to);       /* or into walls? (the same) */
+s32 canActorTraverseGround(Actor* actor, SVec* to);       /* is there ground? */
+void adjustActorAltitudeAndLean(Actor* actor, SVec* to, SVec* goal); /* how high one that flies is */
+void handleDeadActorMovementStub(void);
+void groundActorOrStartFall(Actor* actor, SVec* at);      /* it is on the ground, or falls */
+s32 stepActorTurn(Actor* actor, s32 to);         /* its angle on the way to another */
 #define ROUND_TRIES 9
 /* It cannot go on: it tries other directions, each `roundStep` further. (to: where it is to be, its height) */
 static inline void goRound(Actor* actor, SVec* to, s32 touches) {
     Body* body = actor->body;
     s32 angle = actor->roundAngle;
     if (touches || !body->bumps) {
-        s32 turn = func_80028858(angle, actor->angle);
+        s32 turn = computeShortestAngleDelta(angle, actor->angle);
         if (ABS(turn) < 113) {
             s32 vx, vy, i;
             if (angle > 8192) {
@@ -1523,14 +1523,14 @@ static inline void goRound(Actor* actor, SVec* to, s32 touches) {
             for (i = 0; i < ROUND_TRIES; i++) {
                 s32 x, y, z, sine, cosine;
                 angle += actor->roundStep;
-                sine = func_80084ADC(angle);
-                cosine = func_80084AD8(angle);
+                sine = lookupFixedSine(angle);
+                cosine = lookupFixedCosine(angle);
                 vx = actor->speed * -sine >> 12;
                 vy = actor->speed * cosine >> 12;
                 to->x = actor->at.x + (vx * D_800B7780 >> 12);
                 to->y = actor->at.y + (vy * D_800B7780 >> 12);
                 if (body->bumps && !(actor->flags & ACTOR_THROUGH)) {
-                    func_8002BF64(body, to);
+                    resolveBodyMovementCollisions(body, to);
                 }
                 if (body->bumps) {
                     if (actor->unkE4 < 11) {
@@ -1546,8 +1546,8 @@ static inline void goRound(Actor* actor, SVec* to, s32 touches) {
                 x = actor->at.x;
                 y = actor->at.y;
                 z = actor->at.z;
-                func_800390B4(actor, to);
-                if (!body->bumps || !func_80038FD4(actor, to)) {
+                resolveActorWallCollision(actor, to);
+                if (!body->bumps || !canActorTraverseGround(actor, to)) {
                     actor->at.x = x;
                     actor->at.y = y;
                     actor->at.z = z;
@@ -1567,7 +1567,7 @@ static inline void moveActor(Actor* actor) {
     s32 touches = 0;
     SVec to, push;
     if (actor->state == ACTOR_DEAD) {
-        func_80039534();
+        handleDeadActorMovementStub();
     }
     to.z = actor->at.z; /* (the original leaves it unset if there is no speed; but then nothing is in its way) */
     if ((actor->v.x | actor->v.y | actor->v.z) != 0) {
@@ -1588,7 +1588,7 @@ static inline void moveActor(Actor* actor) {
             s32 x, y, z;
             if (body->bumps) {
                 if (!(actor->flags & (ACTOR_FALLING | ACTOR_JUMPING | ACTOR_THROUGH))) {
-                    touches = func_8002BF64(body, &to);
+                    touches = resolveBodyMovementCollisions(body, &to);
                 }
                 if (actor->unkE4 >= 8) {
                     body->bumps = 0;
@@ -1597,9 +1597,9 @@ static inline void moveActor(Actor* actor) {
             x = actor->at.x;
             y = actor->at.y;
             z = actor->at.z;
-            touches |= func_800390B4(actor, &to);
+            touches |= resolveActorWallCollision(actor, &to);
             if (body->bumps && actor->moves < 2 && !(actor->flags & ACTOR_JUMPING) &&
-                func_80038FD4(actor, &to) == 0) {
+                canActorTraverseGround(actor, &to) == 0) {
                 body->bumps = 0;
             }
             if (!body->bumps) {
@@ -1609,7 +1609,7 @@ static inline void moveActor(Actor* actor) {
             }
         }
         if (actor->moves >= 2) {
-            func_800392CC(actor, &to, &actor->to);
+            adjustActorAltitudeAndLean(actor, &to, &actor->to);
         }
         if ((actor->flags & ACTOR_FLIES) && (touches || !body->bumps)) {
             /* thrown against something: it bounces, and that hurts */
@@ -1653,10 +1653,10 @@ static inline void moveActor(Actor* actor) {
         goRound(actor, &to, touches);
     }
     if (!(actor->flags & (ACTOR_FALLING | ACTOR_JUMPING))) {
-        func_8003953C(actor, &actor->at);
+        groundActorOrStartFall(actor, &actor->at);
     }
 }
-void func_8003462C(Actor* actor) {
+void applyActorMovementAndAnimation(Actor* actor) {
     if (!(actor->flags & ACTOR_PICTURE)) {
 #ifdef TPM_PORT
         extern void steerSquad(Actor*);
@@ -1666,19 +1666,19 @@ void func_8003462C(Actor* actor) {
     }
     if (actor->anim != actor->animNext) {
         if (actor->body->kind->animCount < actor->animNext) {
-            func_80038B38(actor);
+            selectActorForDebug(actor);
             actor->animNext = 0;
         }
-        func_80029FC4(actor->body, actor->animNext, ANIM_BLENDS);
+        playBodyAnimation(actor->body, actor->animNext, ANIM_BLENDS);
         actor->anim = actor->animNext;
     }
     if (actor->angle != actor->angleTo) {
-        actor->angle = func_80039C9C(actor, actor->angleTo);
+        actor->angle = stepActorTurn(actor, actor->angleTo);
         if (actor->animTurns != 0 && actor->body->anim == 0) {
-            func_80029FC4(actor->body, actor->animTurns, ANIM_BLENDS);
+            playBodyAnimation(actor->body, actor->animTurns, ANIM_BLENDS);
         }
     } else if (actor->animTurns != 0 && actor->body->anim == actor->animTurns) {
-        func_80029FC4(actor->body, 0, ANIM_BLENDS);
+        playBodyAnimation(actor->body, 0, ANIM_BLENDS);
     }
     actor->lean.y = actor->angle;
     turnBody(actor->body, actor);
@@ -1687,14 +1687,14 @@ void func_8003462C(Actor* actor) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/actor1", func_8003500C);
+INCLUDE_ASM("asm/us/nonmatchings/actor1", playActorBoneEffect);
 #else
-s32 func_8002B5F0(Body* b, s32 bone, SVec* at); /* where a bone is */
-void func_8004ED1C(SVec* at, s32 what);         /* an effect there */
+s32 getBoneBoundingSphere(Body* b, s32 bone, SVec* at); /* where a bone is */
+void spawnTriggeredEffect(SVec* at, s32 what);         /* an effect there */
 /* something is seen (or heard) where a bone is */
-void func_8003500C(Actor* actor, s32 what, s32 unused, s32 bone) {
-    KEPT SVec at; /* (a sound follows it: func_8004ED1C's 20) */
-    func_8002B5F0(actor->body, bone, &at);
-    func_8004ED1C(&at, what);
+void playActorBoneEffect(Actor* actor, s32 what, s32 unused, s32 bone) {
+    KEPT SVec at; /* (a sound follows it: spawnTriggeredEffect's 20) */
+    getBoneBoundingSphere(actor->body, bone, &at);
+    spawnTriggeredEffect(&at, what);
 }
 #endif

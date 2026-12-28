@@ -8,7 +8,7 @@
 #include "gte.h"
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/level", func_8004E5C4);
+INCLUDE_ASM("asm/us/nonmatchings/level", handleSkillsMessage);
 #else
 /* What was counted since the game began, and how hard it is: the part "Skills" */
 #define LEVELS 11
@@ -34,41 +34,41 @@ extern Skills D_800B88A0;
 extern s32 D_800B8898; /* how often it got easier in this level, */
 extern s32 D_800B889C; /* because of this (nothing counts it: always 0) */
 extern s32 D_800B6AE0; /* (nothing sets it) */
-void func_8004E67C(void);
-s32 func_8004E6C8(Task* task);
-s32 func_8004E6F4(s32 version);
-void func_8004E7F0(void);
-void func_8004E7F8(void);
-void func_8004E8B4(void);
-s32 func_8004E5C4(s32 message, s32 a, s32 b) {
+void resetSkillStats(void);
+s32 saveSkillStats(Task* task);
+s32 loadSkillStats(s32 version);
+void drawSkillStats(void);
+void updateLevelSkillStats(void);
+void recordLevelWinAndAdjustDifficulty(void);
+s32 handleSkillsMessage(s32 message, s32 a, s32 b) {
     s32 answer = TASK_IGNORES;
     switch (message) {
     case MSG_BOOT:
     case MSG_NEW_GAME:
-        func_8004E67C();
+        resetSkillStats();
         answer = TASK_DONE;
         break;
     case MSG_QUIT:
         answer = TASK_DONE;
         break;
     case MSG_LEVEL_END:
-        func_8004E8B4();
+        recordLevelWinAndAdjustDifficulty();
         answer = TASK_DONE;
         break;
     case MSG_SAVE:
-        answer = func_8004E6C8((Task*)a);
+        answer = saveSkillStats((Task*)a);
         break;
     case MSG_LOAD:
-        answer = func_8004E6F4(a);
+        answer = loadSkillStats(a);
         break;
     case MSG_DRAW:
         answer = TASK_DONE;
         if (D_800B6AE0 != 0) {
-            func_8004E7F0();
+            drawSkillStats();
         }
         break;
     case MSG_FRAME:
-        func_8004E7F8();
+        updateLevelSkillStats();
         answer = TASK_DONE;
         break;
     }
@@ -77,10 +77,10 @@ s32 func_8004E5C4(s32 message, s32 a, s32 b) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/level", func_8004E67C);
+INCLUDE_ASM("asm/us/nonmatchings/level", resetSkillStats);
 #else
-void func_8004E67C(void) {
-    func_8008470C(&D_800B88A0, 0, sizeof(D_800B88A0));
+void resetSkillStats(void) {
+    fillMemoryBytes(&D_800B88A0, 0, sizeof(D_800B88A0));
     D_800B88A0.skill = SKILL_MIDDLE;
     D_800B8898 = 0;
     D_800B889C = 0;
@@ -88,32 +88,32 @@ void func_8004E67C(void) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/level", func_8004E6C8);
+INCLUDE_ASM("asm/us/nonmatchings/level", saveSkillStats);
 #else
 #define SKILLS_VERSION 1
-s32 func_80051E2C(Task* task, void* data, s32 size, s32 version); /* a part's data into the saved game; 1: no room */
-s32 func_80051E84(void* to, s32 size);                            /* and from there: how much there was */
-s32 func_8004E6C8(Task* task) {
-    return func_80051E2C(task, &D_800B88A0, sizeof(D_800B88A0), SKILLS_VERSION) != 0;
+s32 writeTaskSaveRecord(Task* task, void* data, s32 size, s32 version); /* a part's data into the saved game; 1: no room */
+s32 readTaskSaveData(void* to, s32 size);                            /* and from there: how much there was */
+s32 saveSkillStats(Task* task) {
+    return writeTaskSaveRecord(task, &D_800B88A0, sizeof(D_800B88A0), SKILLS_VERSION) != 0;
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/level", func_8004E6F4);
+INCLUDE_ASM("asm/us/nonmatchings/level", loadSkillStats);
 #else
-s32 func_8004E6F4(s32 version) {
+s32 loadSkillStats(s32 version) {
     if (version != SKILLS_VERSION) {
         return TASK_FAILED;
     }
-    return func_80051E84(&D_800B88A0, sizeof(D_800B88A0)) == 0;
+    return readTaskSaveData(&D_800B88A0, sizeof(D_800B88A0)) == 0;
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/level", func_8004E728);
+INCLUDE_ASM("asm/us/nonmatchings/level", decreaseDifficulty);
 #else
 /* easier */
-void func_8004E728(void) {
+void decreaseDifficulty(void) {
     if (D_800B88A0.skill > 0) {
         D_800B88A0.skill--;
     }
@@ -121,10 +121,10 @@ void func_8004E728(void) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/level", func_8004E74C);
+INCLUDE_ASM("asm/us/nonmatchings/level", increaseDifficulty);
 #else
 /* harder */
-void func_8004E74C(void) {
+void increaseDifficulty(void) {
     if (D_800B88A0.skill < SKILL_MOST) {
         D_800B88A0.skill++;
     }
@@ -132,10 +132,10 @@ void func_8004E74C(void) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/level", func_8004E774);
+INCLUDE_ASM("asm/us/nonmatchings/level", calculateFinalSkillRating);
 #else
 /* the rating at the game's end: how hard it was, less for many saved games loaded */
-s32 func_8004E774(void) {
+s32 calculateFinalSkillRating(void) {
     s32 loads = D_800B88A0.loads;
     s32 rating = D_800B88A0.skill;
     s32 less;
@@ -158,17 +158,17 @@ s32 func_8004E774(void) {
 }
 #endif
 
-void func_8004E7F0(void) {
+void drawSkillStats(void) {
 }
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/level", func_8004E7F8);
+INCLUDE_ASM("asm/us/nonmatchings/level", updateLevelSkillStats);
 #else
-Body* func_80042E0C(void); /* the player; NULL: he is not there */
-void func_8004E7F8(void) {
+Body* getTargetablePlayerBody(void); /* the player; NULL: he is not there */
+void updateLevelSkillStats(void) {
     s32 level;
     D_800B88A0.time = D_8009A9A0->time >> 12;
-    if (func_80042E0C() == NULL) {
+    if (getTargetablePlayerBody() == NULL) {
         return;
     }
     level = D_800B6AD4;
@@ -177,26 +177,26 @@ void func_8004E7F8(void) {
     }
     D_800B88A0.level = level;
     if ((D_800B889C >= 3 && D_800B8898 <= 0) || (D_800B889C >= 7 && D_800B8898 < 2)) {
-        func_8004E728();
+        decreaseDifficulty();
         D_800B8898++;
     }
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/level", func_8004E8B4);
+INCLUDE_ASM("asm/us/nonmatchings/level", recordLevelWinAndAdjustDifficulty);
 #else
 extern s32 D_800B6AD8; /* how the level is: */
 #define OVER_WON 3
 /* a level is over: if it was won without many deaths, the next one is harder */
-void func_8004E8B4(void) {
+void recordLevelWinAndAdjustDifficulty(void) {
     if (D_800B6AD8 != OVER_WON) {
         return;
     }
     D_800B88A0.times[D_800B88A0.level] = D_800B88A0.time;
     D_800B88A0.skills[D_800B88A0.level] = D_800B88A0.skill;
     if ((D_800B88A0.deaths < 3 && D_800B88A0.skill < SKILL_MIDDLE) || D_800B88A0.deaths == 0) {
-        func_8004E74C();
+        increaseDifficulty();
     }
     D_800B8898 = 0;
     D_800B889C = 0;
@@ -205,9 +205,9 @@ void func_8004E8B4(void) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/level", func_8004E968);
+INCLUDE_ASM("asm/us/nonmatchings/level", linkPacketListToOrderingTable);
 #else
-void func_8004E968(PacketList* list) {
+void linkPacketListToOrderingTable(PacketList* list) {
     if (list->first != NULL && (u32)list->depth < 1024) {
         *list->last |= D_80088A14[list->depth];
         D_80088A14[list->depth] = TAG(0, list->first);
@@ -216,66 +216,66 @@ void func_8004E968(PacketList* list) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/level", func_8004E9D4);
+INCLUDE_ASM("asm/us/nonmatchings/level", handleEffectsMessage);
 #else
 extern Matrix D_800B7740; /* the camera's */
-void func_8002EFC0(void);
-void func_80020768(void);
-void func_8001FA84(void);
-void func_8001FF90(void);
-void func_800221B4(void);
-void func_80021378(void);
-void func_800206EC(void);
-void func_8001FF0C(void);
-void func_8002331C(s32 time); /* pictures that fly, */
-void func_800219AC(void);     /* lightning, */
-void func_80022280(void);     /* rings, */
-void func_80020B40(void);     /* particles, */
-void* func_8001FAB0(void* packets, Matrix* camera, PacketList** lists, s32* count); /* sparks, */
-void* func_80020350(s32 time, void* packets, Matrix* camera, PacketList** lists, s32* count); /* and explosions */
-s32 func_8004F280(Task* task);
-s32 func_8004F35C(s32 version);
-void func_8004F428(void);
+void clearLightsaberTrails(void);
+void resetParticleLists(void);
+void resetSparkBursts(void);
+void initExplosionEffects(void);
+void initBodyHalos(void);
+void resetLightningEffects(void);
+void freeAllParticles(void);
+void freeAllSparkBursts(void);
+void updateAndDrawFlyers(s32 time); /* pictures that fly, */
+void updateAndDrawLightningBolts(void);     /* lightning, */
+void updateAndDrawRippleRings(void);     /* rings, */
+void emitAndUpdateParticles(void);     /* particles, */
+void* updateAndDrawSparkBursts(void* packets, Matrix* camera, PacketList** lists, s32* count); /* sparks, */
+void* updateAndDrawExplosions(s32 time, void* packets, Matrix* camera, PacketList** lists, s32* count); /* and explosions */
+s32 saveEffectTriggers(Task* task);
+s32 loadEffectTriggers(s32 version);
+void updateEffectTriggers(void);
 /* the part "Emitter": the effects, and the level's triggers */
-s32 func_8004E9D4(s32 message, s32 a, s32 b) {
+s32 handleEffectsMessage(s32 message, s32 a, s32 b) {
     s32 answer = TASK_IGNORES;
     PacketList* lists;
     s32 count;
     switch (message) {
     case MSG_LEVEL:
-        func_8002EFC0();
-        func_80020768();
-        func_8001FA84();
-        func_8001FF90();
-        func_800221B4();
-        func_80021378();
+        clearLightsaberTrails();
+        resetParticleLists();
+        resetSparkBursts();
+        initExplosionEffects();
+        initBodyHalos();
+        resetLightningEffects();
     case MSG_INIT:
         answer = TASK_DONE;
         break;
     case MSG_SAVE:
-        answer = func_8004F280((Task*)a);
+        answer = saveEffectTriggers((Task*)a);
         break;
     case MSG_LOAD:
-        answer = func_8004F35C(a);
+        answer = loadEffectTriggers(a);
         break;
     case MSG_DRAW:
-        func_8004F428();
-        func_8002331C(b);
-        func_800219AC();
-        func_80022280();
-        func_80020B40();
-        D_80088A08 = func_8001FAB0(D_80088A08, &D_800B7740, &lists, &count);
+        updateEffectTriggers();
+        updateAndDrawFlyers(b);
+        updateAndDrawLightningBolts();
+        updateAndDrawRippleRings();
+        emitAndUpdateParticles();
+        D_80088A08 = updateAndDrawSparkBursts(D_80088A08, &D_800B7740, &lists, &count);
         while (--count >= 0) {
-            func_8004E968(&lists[count]);
+            linkPacketListToOrderingTable(&lists[count]);
         }
-        D_80088A08 = func_80020350(b, D_80088A08, &D_800B7740, &lists, &count);
+        D_80088A08 = updateAndDrawExplosions(b, D_80088A08, &D_800B7740, &lists, &count);
         while (--count >= 0) {
-            func_8004E968(&lists[count]);
+            linkPacketListToOrderingTable(&lists[count]);
         }
         break;
     case MSG_LEVEL_END:
-        func_800206EC();
-        func_8001FF0C();
+        freeAllParticles();
+        freeAllSparkBursts();
         break;
     }
     return answer;
@@ -283,190 +283,190 @@ s32 func_8004E9D4(s32 message, s32 a, s32 b) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/level", func_8004EB80);
+INCLUDE_ASM("asm/us/nonmatchings/level", spawnImpactEffectAtCoords);
 #else
 struct ParticleKind;
-SVec* func_80021188(SVec* at, SVec* v, struct ParticleKind* kind, s32 how); /* particles: */
+SVec* startParticleSource(SVec* at, SVec* v, struct ParticleKind* kind, s32 how); /* particles: */
 #define SOURCE_GOES_WITH 0
 #define SOURCE_ONCE 1
-void func_800201C4(SVec* at, s32 size, s32 speed, s32 delay, s32 kind); /* an explosion */
-void* func_8001FD00(s32 lists, SVec* at, s32 gravity, s32 narrow, s32 aging, s32 blend, s32 streak, u32 color,
+void spawnOrQueueExplosion(SVec* at, s32 size, s32 speed, s32 delay, s32 kind); /* an explosion */
+void* spawnSparkBurst(s32 lists, SVec* at, s32 gravity, s32 narrow, s32 aging, s32 blend, s32 streak, u32 color,
                     u32 streakColor, s32 drag);                         /* sparks */
-s32 func_800230B0(s32 kind, SVec* at, u32 to, u32 from, s32 size, s32 sizeEnd, s32 angle, s32 angleEnd, SVec* v, SVec* a,
+s32 spawnFlyer(s32 kind, SVec* at, u32 to, u32 from, s32 size, s32 sizeEnd, s32 angle, s32 angleEnd, SVec* v, SVec* a,
                   void* step);                                          /* a picture that flies */
-void func_800221F4(SVec* at, s32 life, u32 color);                      /* a ring that grows */
+void spawnRippleRing(SVec* at, s32 life, u32 color);                      /* a ring that grows */
 extern struct ParticleKind D_800789B4, D_80078A0C, D_80078B6C, D_80078BC4, D_80078C1C, D_80078C74, D_80078CCC;
 extern struct ParticleKind D_80078D24, D_80078DD4, D_80078E2C, D_80078E84, D_80078EDC, D_80078F34, D_80078F8C;
 /* what is seen where something was hit */
-void func_8004EB80(s32 unused, s32 x, s32 y, s32 z, s32 what) {
+void spawnImpactEffectAtCoords(s32 unused, s32 x, s32 y, s32 z, s32 what) {
     SVec at;
     at.x = x;
     at.y = y;
     at.z = z;
     switch (what) {
     case 0:
-        func_8001FD00(2, &at, 32, 3, 255, 1, 1, 0x8FCFCF, 0xEF8F8F, 2000);
+        spawnSparkBurst(2, &at, 32, 3, 255, 1, 1, 0x8FCFCF, 0xEF8F8F, 2000);
         break;
     case 1:
-        func_8001FD00(1, &at, 32, 3, 192, 1, 1, 0x0060FF, 0xC08000, 2000);
+        spawnSparkBurst(1, &at, 32, 3, 192, 1, 1, 0x0060FF, 0xC08000, 2000);
         break;
     case 5:
-        func_80021188(&at, NULL, &D_80078E84, SOURCE_ONCE);
+        startParticleSource(&at, NULL, &D_80078E84, SOURCE_ONCE);
         break;
     case 8:
-        func_800201C4(&at, 128, 2800, 0, 1);
+        spawnOrQueueExplosion(&at, 128, 2800, 0, 1);
         break;
     case 11:
-        func_800201C4(&at, 192, 3200, 0, 0);
+        spawnOrQueueExplosion(&at, 192, 3200, 0, 0);
         break;
     case 13:
-        func_800201C4(&at, 12, 5000, 0, 0);
+        spawnOrQueueExplosion(&at, 12, 5000, 0, 0);
         break;
     case 14:
-        func_80021188(&at, NULL, &D_80078B6C, SOURCE_ONCE);
+        startParticleSource(&at, NULL, &D_80078B6C, SOURCE_ONCE);
         break;
     case 15:
-        func_80021188(&at, NULL, &D_80078BC4, SOURCE_ONCE);
+        startParticleSource(&at, NULL, &D_80078BC4, SOURCE_ONCE);
         break;
     }
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/level", func_8004ECE8);
+INCLUDE_ASM("asm/us/nonmatchings/level", spawnImpactEffectAtPoint);
 #else
-s32 func_8004ECE8(s32 unused, SVec* at, s32 what) {
-    func_8004EB80(unused, at->x, at->y, at->z, what);
+s32 spawnImpactEffectAtPoint(s32 unused, SVec* at, s32 what) {
+    spawnImpactEffectAtCoords(unused, at->x, at->y, at->z, what);
     return 0;
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/level", func_8004ED1C);
+INCLUDE_ASM("asm/us/nonmatchings/level", spawnTriggeredEffect);
 #else
-void func_8002E49C(s32 what, s32 value);
+void setCustomSoundParameter(s32 what, s32 value);
 extern SVec D_80079298;
 /* what is seen at a place of the level's, or of somebody's (that has x, y, z and flags) */
-void func_8004ED1C(SVec* at, u32 what) {
+void spawnTriggeredEffect(SVec* at, u32 what) {
     SVec* near = SCRATCH(0);
     switch (what) {
     case 0:
     case 24:
-        func_8001FD00(1, at, 32, 3, 192, 1, 1, 0xC08080, 0xC08020, 2000);
+        spawnSparkBurst(1, at, 32, 3, 192, 1, 1, 0xC08080, 0xC08020, 2000);
         break;
     case 5:
-        func_80021188(at, NULL, &D_80078D24, SOURCE_ONCE);
+        startParticleSource(at, NULL, &D_80078D24, SOURCE_ONCE);
         break;
     case 6:
         /* two of the first level's are others */
         if (D_800B6AD4 == 0 && ((at->x == -1907 && at->y == 8077 && at->z == -22004) ||
                                 (at->x == -896 && at->y == 8089 && at->z == -22016))) {
-            func_80021188(at, NULL, &D_800789B4, SOURCE_GOES_WITH);
+            startParticleSource(at, NULL, &D_800789B4, SOURCE_GOES_WITH);
         } else {
-            func_80021188(at, NULL, &D_80078A0C, SOURCE_GOES_WITH);
+            startParticleSource(at, NULL, &D_80078A0C, SOURCE_GOES_WITH);
         }
         break;
     case 11:
-        func_80021188(at, NULL, &D_80078C74, SOURCE_GOES_WITH);
+        startParticleSource(at, NULL, &D_80078C74, SOURCE_GOES_WITH);
         break;
     case 12:
     case 21:
-        func_80021188(at, NULL, &D_80078CCC, SOURCE_ONCE);
+        startParticleSource(at, NULL, &D_80078CCC, SOURCE_ONCE);
         break;
     case 13:
-        func_80021188(at, NULL, &D_80078E2C, SOURCE_ONCE);
-        func_8001FD00(1, at, 32, 3, 192, 1, 1, 0xFF7F3F, 0x007F00, 2000);
+        startParticleSource(at, NULL, &D_80078E2C, SOURCE_ONCE);
+        spawnSparkBurst(1, at, 32, 3, 192, 1, 1, 0xFF7F3F, 0x007F00, 2000);
         break;
     case 14:
-        func_80021188(at, NULL, &D_80078EDC, SOURCE_ONCE);
-        func_8001FD00(1, at, 32, 3, 192, 1, 1, 0xFF7F3F, 0x007F00, 2000);
+        startParticleSource(at, NULL, &D_80078EDC, SOURCE_ONCE);
+        spawnSparkBurst(1, at, 32, 3, 192, 1, 1, 0xFF7F3F, 0x007F00, 2000);
         break;
     case 15:
-        func_800201C4(at, 1600, 440, 15, 1);
-        func_8001FD00(6, at, 32, 0, 32, 1, 1, 0x7FFFFF, 0xFF007F, 1400);
+        spawnOrQueueExplosion(at, 1600, 440, 15, 1);
+        spawnSparkBurst(6, at, 32, 0, 32, 1, 1, 0x7FFFFF, 0xFF007F, 1400);
         break;
     case 19:
-        func_80021188(at, NULL, &D_80078F8C, SOURCE_ONCE);
+        startParticleSource(at, NULL, &D_80078F8C, SOURCE_ONCE);
     case 7:
     case 34:
-        func_8001FD00(1, at, 32, 1, 192, 1, 1, 0xFFFFFF, 0xFFFFFF, 2000);
+        spawnSparkBurst(1, at, 32, 1, 192, 1, 1, 0xFFFFFF, 0xFFFFFF, 2000);
         break;
     case 20:
-        func_80021188(at, NULL, &D_80078F34, SOURCE_ONCE);
-        func_8001FD00(4, at, 32, 1, 192, 1, 1, 0x3F7F7F, 0xFFFFFF, 1500);
-        func_800201C4(at, 384, 2048, 15, rand() & 1);
-        func_8002E49C(0, 255);
-        func_8002E49C(3, 999 << 12);
-        func_8002E4F0(0, 0x8116, NULL, &at->x, SND_OWN_VOLUME);
+        startParticleSource(at, NULL, &D_80078F34, SOURCE_ONCE);
+        spawnSparkBurst(4, at, 32, 1, 192, 1, 1, 0x3F7F7F, 0xFFFFFF, 1500);
+        spawnOrQueueExplosion(at, 384, 2048, 15, rand() & 1);
+        setCustomSoundParameter(0, 255);
+        setCustomSoundParameter(3, 999 << 12);
+        playCustomSoundEffect(0, 0x8116, NULL, &at->x, SND_OWN_VOLUME);
         break;
     case 22:
-        func_80021188(at, NULL, &D_80078DD4, SOURCE_ONCE);
+        startParticleSource(at, NULL, &D_80078DD4, SOURCE_ONCE);
         break;
     case 23:
-        func_80021188(at, NULL, &D_80078E2C, SOURCE_GOES_WITH);
+        startParticleSource(at, NULL, &D_80078E2C, SOURCE_GOES_WITH);
         break;
     case 25:
-        func_80021188(at, NULL, &D_80078F34, SOURCE_GOES_WITH);
+        startParticleSource(at, NULL, &D_80078F34, SOURCE_GOES_WITH);
         break;
     case 29:
-        func_80021188(at, NULL, &D_80078C1C, SOURCE_ONCE);
+        startParticleSource(at, NULL, &D_80078C1C, SOURCE_ONCE);
         break;
     case 32:
         near->x = at->x + ((rand() - 0x4000) >> 9);
         near->y = at->y + ((rand() - 0x4000) >> 9);
         near->z = at->z;
-        func_800230B0(8, near, 0, 0x7F7F7F, 5, 7, 0, 0, NULL, &D_80079298, NULL);
+        spawnFlyer(8, near, 0, 0x7F7F7F, 5, 7, 0, 0, NULL, &D_80079298, NULL);
         break;
     case 33:
         near->x = at->x + ((rand() - 0x4000) >> 9);
         near->y = at->y + ((rand() - 0x4000) >> 9);
         near->z = at->z;
-        func_800230B0(8, near, 0, 0xFFFFFF, 8, 8, 0, 0, NULL, &D_80079298, NULL);
+        spawnFlyer(8, near, 0, 0xFFFFFF, 8, 8, 0, 0, NULL, &D_80079298, NULL);
         break;
     }
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/level", func_8004F280);
+INCLUDE_ASM("asm/us/nonmatchings/level", saveEffectTriggers);
 #else
 #define TRIGGERS_VERSION 0x100
-s32 func_80051DA4(Task* task, s32 size, s32 version); /* the head of a part's data into the saved game, */
-s32 func_80051E0C(void* data, s32 size);              /* and data: how much there was room for */
+s32 writeTaskSaveHeader(Task* task, s32 size, s32 version); /* the head of a part's data into the saved game, */
+s32 writeTaskSaveData(void* data, s32 size);              /* and data: how much there was room for */
 /* of a trigger, in a saved game */
 typedef struct {
     s16 what, state;
 } SavedTrigger;
-s32 func_8004F280(Task* task) {
+s32 saveEffectTriggers(Task* task) {
     SavedTrigger saved;
     s32 count, i;
-    func_80051DA4(task, D_8009A9A0->triggerCount * sizeof(saved) + sizeof(count), TRIGGERS_VERSION);
+    writeTaskSaveHeader(task, D_8009A9A0->triggerCount * sizeof(saved) + sizeof(count), TRIGGERS_VERSION);
     count = D_8009A9A0->triggerCount;
-    func_80051E0C(&count, sizeof(count));
+    writeTaskSaveData(&count, sizeof(count));
     for (i = 0; i < D_8009A9A0->triggerCount; i++) {
         saved.what = D_8009A9A0->triggers[i].what;
         saved.state = D_8009A9A0->triggers[i].state;
-        func_80051E0C(&saved, sizeof(saved));
+        writeTaskSaveData(&saved, sizeof(saved));
     }
     return TASK_DONE;
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/level", func_8004F35C);
+INCLUDE_ASM("asm/us/nonmatchings/level", loadEffectTriggers);
 #else
-s32 func_8004F35C(s32 version) {
+s32 loadEffectTriggers(s32 version) {
     SavedTrigger saved;
     s32 count, i;
     if (version != TRIGGERS_VERSION) {
         return TASK_FAILED;
     }
-    func_80051E84(&count, sizeof(count));
+    readTaskSaveData(&count, sizeof(count));
     if (count != D_8009A9A0->triggerCount) {
         return TASK_FAILED;
     }
     for (i = 0; i < D_8009A9A0->triggerCount; i++) {
-        if (func_80051E84(&saved, sizeof(saved)) == 0) {
+        if (readTaskSaveData(&saved, sizeof(saved)) == 0) {
             return TASK_FAILED;
         }
         D_8009A9A0->triggers[i].what = saved.what;
@@ -477,10 +477,10 @@ s32 func_8004F35C(s32 version) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/level", func_8004F428);
+INCLUDE_ASM("asm/us/nonmatchings/level", updateEffectTriggers);
 #else
 #define NEAR_TRIGGER(T, DX, DY, DZ) ((T)->radius * (T)->radius >= (DX) * (DX) + (DY) * (DY) + (DZ) * (DZ))
-void func_8004F428(void) {
+void updateEffectTriggers(void) {
     s32 i;
     for (i = 0; i < D_8009A9A0->triggerCount; i++) {
         Trigger* t = &D_8009A9A0->triggers[i];
@@ -500,30 +500,30 @@ void func_8004F428(void) {
                         (t->z - D_8007A08C->z) * (t->z - D_8007A08C->z) >= t->radius * t->radius) {
                 continue;
             }
-            func_8004ED1C((SVec*)t, what); /* (its `state` is the place's flags: 0 when particles go with it) */
+            spawnTriggeredEffect((SVec*)t, what); /* (its `state` is the place's flags: 0 when particles go with it) */
         }
     }
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/level", func_8004F5E4);
+INCLUDE_ASM("asm/us/nonmatchings/level", updateBodyHaloTransform);
 #else
-void func_80021D10(s32 i, s32 at0, s32 at1, s32 at2, s32 at3, s32 at4, s32 at5, s32 at6, s32 at7);
+void drawBodyHalo(s32 i, s32 at0, s32 at1, s32 at2, s32 at3, s32 at4, s32 at5, s32 at6, s32 at7);
 /* who has a halo (at0 to at7: his matrix) */
-void func_8004F5E4(Body* body, s32 at0, s32 at1, s32 at2, s32 at3, s32 at4, s32 at5, s32 at6, s32 at7, s32 unused,
+void updateBodyHaloTransform(Body* body, s32 at0, s32 at1, s32 at2, s32 at3, s32 at4, s32 at5, s32 at6, s32 at7, s32 unused,
                    s32 light) {
     s32 halo = body->halo;
     if (halo >= 0) {
-        func_80021D10(halo, at0, at1, at2, at3, at4, at5, at6, at7);
+        drawBodyHalo(halo, at0, at1, at2, at3, at4, at5, at6, at7);
     }
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/level", func_8004F64C);
+INCLUDE_ASM("asm/us/nonmatchings/level", spawnWadingRipple);
 #else
-/* What is heard and seen of the player's moves, by the time of his animation: func_8004FCE8, in each frame */
+/* What is heard and seen of the player's moves, by the time of his animation: updatePlayerMovementEffects, in each frame */
 enum {
     MOVE_WALK = 1,
     MOVE_RUN,
@@ -552,17 +552,17 @@ extern s32 D_800B8974;     /* how high the water is where it has just splashed *
 extern s32 D_800BBCC4[4];  /* frames: every fourth has a ring */
 extern s32 D_800BBCD8, D_800BBCDC, D_800BBCE0; /* sounds chosen before */
 #define NO_KEY 0x7FFF
-void func_8002ECE8(s32 id, s32 flags);             /* a sound, */
-s32 func_8002ED40(s32 id, s32 volume, s32 flags);  /* so loud */
-void func_8004F64C(void) {
+void playNonPositionalSound(s32 id, s32 flags);             /* a sound, */
+s32 playNonPositionalSoundAtVolume(s32 id, s32 volume, s32 flags);  /* so loud */
+void spawnWadingRipple(void) {
     if (D_800B896C == GROUND_WATER || D_800B896C == GROUND_WATER_2) {
-        func_800221F4(D_800B8964, 4096, 0x282828);
+        spawnRippleRing(D_800B8964, 4096, 0x282828);
     }
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/level", func_8004F6A8);
+INCLUDE_ASM("asm/us/nonmatchings/level", updateSplashDrop);
 #else
 /* a picture that flies (effects.c) */
 typedef struct {
@@ -571,9 +571,9 @@ typedef struct {
     /* 0x28 */ SVec v;
 } Drop;
 /* does a drop fly on? Where it falls into the water there is a ring */
-s32 func_8004F6A8(Drop* drop) {
+s32 updateSplashDrop(Drop* drop) {
     if (drop->at.z < D_800B8974 && drop->v.z < 0) {
-        func_800221F4(&drop->at, 3000, 0x202020);
+        spawnRippleRing(&drop->at, 3000, 0x202020);
         return 0;
     }
     return 1;
@@ -581,7 +581,7 @@ s32 func_8004F6A8(Drop* drop) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/level", func_8004F708);
+INCLUDE_ASM("asm/us/nonmatchings/level", spawnLandingDustOrSplash);
 #else
 extern s32 D_800B6AC8; /* how high the water is at the player */
 extern struct { u32 color, water; } D_800792FC[]; /* by level */
@@ -593,25 +593,25 @@ static void drops(SVec* at, s32 count, s32 up, u32 color) {
         v.x = (rand() - 0x4000) >> 7;
         v.y = (rand() - 0x4000) >> 7;
         v.z = (rand() & up) + 1000;
-        if (func_800230B0(7, at, color, D_800792FC[D_800B6AD4].water, 16, 16, 0, 0, &v, &D_80079280,
-                          FN(8004F6A8)) == -1) {
+        if (spawnFlyer(7, at, color, D_800792FC[D_800B6AD4].water, 16, 16, 0, 0, &v, &D_80079280,
+                          FN(updateSplashDrop)) == -1) {
             break;
         }
     }
 }
 /* he comes down on something: dust, or water splashes */
-void func_8004F708(void) {
+void spawnLandingDustOrSplash(void) {
     SVec* at = SCRATCH(0);
     switch (D_800B896C) {
     case 8:
-        func_8004ECE8(0, D_800B8964, 15);
+        spawnImpactEffectAtPoint(0, D_800B8964, 15);
         break;
     case GROUND_WATER:
         at->x = D_800B8964->x;
         at->y = D_800B8964->y;
         at->z = D_800B6AC8;
-        func_800221F4(at, (rand() & 511) + 6000, 0x202020);
-        func_800221F4(at, (rand() & 511) + 5000, 0x181818);
+        spawnRippleRing(at, (rand() & 511) + 6000, 0x202020);
+        spawnRippleRing(at, (rand() & 511) + 5000, 0x181818);
         D_800B8974 = at->z;
         drops(at, 8, 127, 0x0F0F0F);
         break;
@@ -619,9 +619,9 @@ void func_8004F708(void) {
         at->x = D_800B8964->x;
         at->y = D_800B8964->y;
         at->z = D_800B6AC8;
-        func_800221F4(at, (rand() & 511) + 8000, 0x202020);
-        func_800221F4(at, (rand() & 511) + 7000, 0x181818);
-        func_800221F4(at, (rand() & 511) + 5000, 0x181818);
+        spawnRippleRing(at, (rand() & 511) + 8000, 0x202020);
+        spawnRippleRing(at, (rand() & 511) + 7000, 0x181818);
+        spawnRippleRing(at, (rand() & 511) + 5000, 0x181818);
         D_800B8974 = at->z;
         drops(at, 32, 511, 0x080808);
         break;
@@ -630,18 +630,18 @@ void func_8004F708(void) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/level", func_8004FA24);
+INCLUDE_ASM("asm/us/nonmatchings/level", spawnSwimmingRipples);
 #else
-s32 func_8002ABD8(Body* b, s32 kind);          /* the bone of a kind */
-s32 func_8002B5F0(Body* b, s32 bone, SVec* at); /* where it is */
+s32 findBodyBoneByKind(Body* b, s32 kind);          /* the bone of a kind */
+s32 getBoneBoundingSphere(Body* b, s32 bone, SVec* at); /* where it is */
 /* two rings where the player's bone of a kind is; random: a mask, to make them different */
 static void two_rings(s32 kind, s32 random, s32 life, u32 color, s32 life2, u32 color2) {
     SVec at;
-    func_8002B5F0(D_800B8958, func_8002ABD8(D_800B8958, kind), &at);
-    func_800221F4(&at, (rand() & random) + life, color);
-    func_800221F4(&at, (rand() & random) + life2, color2);
+    getBoneBoundingSphere(D_800B8958, findBodyBoneByKind(D_800B8958, kind), &at);
+    spawnRippleRing(&at, (rand() & random) + life, color);
+    spawnRippleRing(&at, (rand() & random) + life2, color2);
 }
-void func_8004FA24(void) {
+void spawnSwimmingRipples(void) {
     two_rings(3, 255, 4096, 0x101010, 3000, 0x101010);
     two_rings(4, 255, 4096, 0x101010, 3200, 0x101010);
     two_rings(5, 255, 5000, 0x101010, 4500, 0x101010);
@@ -650,9 +650,9 @@ void func_8004FA24(void) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/level", func_8004FBB4);
+INCLUDE_ASM("asm/us/nonmatchings/level", spawnFloatingRipples);
 #else
-void func_8004FBB4(void) {
+void spawnFloatingRipples(void) {
     two_rings(3, 255, 4096, 0x080808, 3500, 0x101010);
     two_rings(4, 255, 4096, 0x080808, 3500, 0x101010);
     two_rings(1, 512, 5000, 0x202020, 5000, 0x242424);
@@ -660,55 +660,55 @@ void func_8004FBB4(void) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/level", func_8004FCE8);
+INCLUDE_ASM("asm/us/nonmatchings/level", updatePlayerMovementEffects);
 #else
-AnimTrack* func_8002A510(Body* b, s32 upper);
-void func_8004FEB4(void);
-void func_8004FF14(void);
-void func_8004FF78(void);
-void func_8005001C(void);
-void func_8005004C(void);
-void func_8005011C(void);
-void func_800501EC(void);
-void func_80050254(void);
-void func_8005025C(void);
-void func_8004FCE8(s32 move, s32 b, Body* body) {
-    FaceHit* under = &func_8004C144()->under;
+AnimTrack* getBodyAnimationTrack(Body* b, s32 upper);
+void updateWalkingEffects(void);
+void updateBackwardWalkingEffects(void);
+void updateRunningEffects(void);
+void playLandingEffects(void);
+void playSlidingSound(void);
+void playPushingSound(void);
+void updateSwimmingEffects(void);
+void updateBackwardSwimmingEffects(void);
+void updateFloatingEffects(void);
+void updatePlayerMovementEffects(s32 move, s32 b, Body* body) {
+    FaceHit* under = &getPlayerHero()->under;
     D_800B8958 = body;
     D_800B896C = under->face != 0 ? FACE_GROUND(FACE_FLAGS(under->face)) : GROUND_NONE;
     D_800B8970 = under->face != 0 ? (FACE_FLAGS(under->face) >> 30) & 1 : 0;
     D_800B8964 = (SVec*)&body->x;
     D_800B895C = b;
     D_800B8960 = move;
-    D_800B8968 = (func_8002A510(body, 0)->time / 2) >> 12;
+    D_800B8968 = (getBodyAnimationTrack(body, 0)->time / 2) >> 12;
     switch (move) {
     case MOVE_WALK:
-        func_8004FEB4();
+        updateWalkingEffects();
         break;
     case MOVE_BACK:
-        func_8004FF14();
+        updateBackwardWalkingEffects();
         break;
     case MOVE_RUN:
-        func_8004FF78();
+        updateRunningEffects();
         break;
     case MOVE_LAND:
-        func_8005001C();
+        playLandingEffects();
         break;
     case MOVE_SWIM:
-        func_800501EC();
+        updateSwimmingEffects();
         break;
     case MOVE_SLIDE:
-        func_8005004C();
+        playSlidingSound();
         break;
     case MOVE_PUSH:
-        func_8005011C();
+        playPushingSound();
         break;
     case MOVE_FLOAT:
     case MOVE_FLOAT_TURN:
-        func_8005025C();
+        updateFloatingEffects();
         break;
     case MOVE_SWIM_BACK:
-        func_80050254();
+        updateBackwardSwimmingEffects();
         break;
     }
     D_800B8958 = NULL;
@@ -717,71 +717,71 @@ void func_8004FCE8(s32 move, s32 b, Body* body) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/level", func_8004FEB4);
+INCLUDE_ASM("asm/us/nonmatchings/level", updateWalkingEffects);
 #else
-s32 func_80050298(s32 key0, s32 key1, s32 key2, s32 key3);
-void func_80050350(s32 move, s32 volume);
-void func_8004FEB4(void) {
+s32 hasMovementAnimationPassedKey(s32 key0, s32 key1, s32 key2, s32 key3);
+void playSurfaceMovementSound(s32 move, s32 volume);
+void updateWalkingEffects(void) {
     D_800BBCC4[0] = (D_800BBCC4[0] + 1) & 3;
     if (D_800BBCC4[0] == 0) {
-        func_8004F64C();
+        spawnWadingRipple();
     }
-    if (func_80050298(6, 18, NO_KEY, NO_KEY)) {
-        func_80050350(D_800B8960, 204);
+    if (hasMovementAnimationPassedKey(6, 18, NO_KEY, NO_KEY)) {
+        playSurfaceMovementSound(D_800B8960, 204);
     }
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/level", func_8004FF14);
+INCLUDE_ASM("asm/us/nonmatchings/level", updateBackwardWalkingEffects);
 #else
-void func_8004FF14(void) {
+void updateBackwardWalkingEffects(void) {
     D_800BBCC4[1] = (D_800BBCC4[1] + 1) & 3;
     if (D_800BBCC4[1] == 0) {
-        func_8004F64C();
+        spawnWadingRipple();
     }
-    if (func_80050298(6, 17, NO_KEY, NO_KEY)) {
-        func_80050350(MOVE_WALK, 102);
+    if (hasMovementAnimationPassedKey(6, 17, NO_KEY, NO_KEY)) {
+        playSurfaceMovementSound(MOVE_WALK, 102);
     }
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/level", func_8004FF78);
+INCLUDE_ASM("asm/us/nonmatchings/level", updateRunningEffects);
 #else
 extern s32 D_800B8894; /* who is played: 0 to 3 */
-void func_8004FF78(void) {
+void updateRunningEffects(void) {
     s32 who;
     s32 step = 0;
     D_800BBCC4[2] = (D_800BBCC4[2] + 1) & 3;
     who = D_800B8894;
     if (D_800BBCC4[2] == 0) {
-        func_8004F64C();
+        spawnWadingRipple();
     }
     if (who >= 0) {
         if (who < 2) {
-            step = func_80050298(9, 27, NO_KEY, NO_KEY);
+            step = hasMovementAnimationPassedKey(9, 27, NO_KEY, NO_KEY);
         } else if (who < 4) {
-            step = func_80050298(5, 19, NO_KEY, NO_KEY);
+            step = hasMovementAnimationPassedKey(5, 19, NO_KEY, NO_KEY);
         }
     }
     if (step == 1) {
-        func_80050350(D_800B8960, 204);
+        playSurfaceMovementSound(D_800B8960, 204);
     }
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/level", func_8005001C);
+INCLUDE_ASM("asm/us/nonmatchings/level", playLandingEffects);
 #else
-void func_8005001C(void) {
-    func_80050350(D_800B8960, 204);
-    func_8004F708();
+void playLandingEffects(void) {
+    playSurfaceMovementSound(D_800B8960, 204);
+    spawnLandingDustOrSplash();
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/level", func_8005004C);
+INCLUDE_ASM("asm/us/nonmatchings/level", playSlidingSound);
 #else
 /* one of four, but not the last one again */
 static s32 another(s32* last) {
@@ -792,24 +792,24 @@ static s32 another(s32* last) {
     *last = n;
     return n;
 }
-void func_8005004C(void) {
-    if (!func_80050298(3, 19, NO_KEY, NO_KEY)) {
+void playSlidingSound(void) {
+    if (!hasMovementAnimationPassedKey(3, 19, NO_KEY, NO_KEY)) {
         return;
     }
     if (D_800B896C > 0 && D_800B896C < 5) {
-        func_8002ECE8(0x814C + another(&D_800BBCD8), 0);
+        playNonPositionalSound(0x814C + another(&D_800BBCD8), 0);
     } else if (D_800B896C >= 6 && D_800B896C < 12) {
-        func_8002ECE8(0x8150 + another(&D_800BBCDC), 0);
+        playNonPositionalSound(0x8150 + another(&D_800BBCDC), 0);
     }
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/level", func_8005011C);
+INCLUDE_ASM("asm/us/nonmatchings/level", playPushingSound);
 #else
-void func_8005011C(void) {
-    s32 which = func_80050298(2, NO_KEY, NO_KEY, NO_KEY) != 0;
-    if (func_80050298(26, NO_KEY, NO_KEY, NO_KEY)) {
+void playPushingSound(void) {
+    s32 which = hasMovementAnimationPassedKey(2, NO_KEY, NO_KEY, NO_KEY) != 0;
+    if (hasMovementAnimationPassedKey(26, NO_KEY, NO_KEY, NO_KEY)) {
         which = 2;
     }
     if (which == 0) {
@@ -818,11 +818,11 @@ void func_8005011C(void) {
     switch (D_800B896C) {
     case 1:
     case 4:
-        func_8002ECE8(which == 1 ? 0x8140 : 0x8141, 0);
+        playNonPositionalSound(which == 1 ? 0x8140 : 0x8141, 0);
         break;
     case 2:
     case 3:
-        func_8002ECE8(which == 1 ? 0x8142 : 0x8143, 0);
+        playNonPositionalSound(which == 1 ? 0x8142 : 0x8143, 0);
         break;
     case 6:
     case 7:
@@ -830,56 +830,56 @@ void func_8005011C(void) {
     case 9:
     case 10:
     case 11:
-        func_8002ECE8(which == 1 ? 0x8144 : 0x8145, 0);
+        playNonPositionalSound(which == 1 ? 0x8144 : 0x8145, 0);
         break;
     }
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/level", func_800501EC);
+INCLUDE_ASM("asm/us/nonmatchings/level", updateSwimmingEffects);
 #else
-void func_800501EC(void) {
+void updateSwimmingEffects(void) {
     D_800BBCC4[3] = (D_800BBCC4[3] + 1) & 3;
     if (D_800BBCC4[3] == 0) {
-        func_8004FA24();
+        spawnSwimmingRipples();
     }
-    if (func_80050298(7, 17, NO_KEY, NO_KEY)) {
-        func_80050350(D_800B8960, 204);
+    if (hasMovementAnimationPassedKey(7, 17, NO_KEY, NO_KEY)) {
+        playSurfaceMovementSound(D_800B8960, 204);
     }
 }
 #endif
 
-void func_80050254(void) {
+void updateBackwardSwimmingEffects(void) {
 }
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/level", func_8005025C);
+INCLUDE_ASM("asm/us/nonmatchings/level", updateFloatingEffects);
 #else
-void func_8005025C(void) {
-    if (func_80050298(8, 32, NO_KEY, NO_KEY)) {
-        func_8004FBB4();
+void updateFloatingEffects(void) {
+    if (hasMovementAnimationPassedKey(8, 32, NO_KEY, NO_KEY)) {
+        spawnFloatingRipples();
     }
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/level", func_80050298);
+INCLUDE_ASM("asm/us/nonmatchings/level", hasMovementAnimationPassedKey);
 #else
 /* has the animation passed one of these since the last frame? */
 #define PASSED(KEY) ((KEY) < D_800B8968 && (KEY) >= D_800BBCD4)
-s32 func_80050298(s32 key0, s32 key1, s32 key2, s32 key3) {
+s32 hasMovementAnimationPassedKey(s32 key0, s32 key1, s32 key2, s32 key3) {
     return PASSED(key0) || PASSED(key1) || PASSED(key2) || PASSED(key3);
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/level", func_80050350);
+INCLUDE_ASM("asm/us/nonmatchings/level", playSurfaceMovementSound);
 #else
 extern s32 D_8007AB5C[]; /* by the ground: which are its sounds */
 /* A step. The bank has nine sounds for each kind of ground: one for coming down, four for each of two other moves; for the
  * kinds 1 to 5 all of that four times. */
-void func_80050350(s32 move, s32 volume) {
+void playSurfaceMovementSound(s32 move, s32 volume) {
     s32 sound = 0;
     if (D_800B896C == GROUND_NONE || D_800B896C == GROUND_SILENT) {
         return;
@@ -920,16 +920,16 @@ void func_80050350(s32 move, s32 volume) {
         sound += another(&D_800BBCE0);
     }
     if ((u32)sound <= 256) {
-        func_8002ED40(sound | 0x8000, volume, 0);
+        playNonPositionalSoundAtVolume(sound | 0x8000, volume, 0);
     }
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/level", func_800504DC);
+INCLUDE_ASM("asm/us/nonmatchings/level", handleCratesMessage);
 #else
 /* Crates, that can be pushed: the part "Bappush". Each is an enemy with a body, a place and angles only (Actor); its faces are
- * among the level's for whoever looks for them (func_8005F880). */
+ * among the level's for whoever looks for them (findNextMatchingFace). */
 typedef struct {
     /* 0x00 */ u32 face;      /* its FACE_ flags */
     /* 0x04 */ s32 crate;
@@ -955,7 +955,7 @@ typedef struct {
     /* 0x038 */ s32 unk38;
     /* 0x03C */ s32 carries;  /* the one on it */
     /* 0x040 */ s32 floor;    /* it falls to this height, */
-    /* 0x044 */ s32 lands[3]; /* and that is what func_80050DF0 is told then */
+    /* 0x044 */ s32 lands[3]; /* and that is what setSupportingCrate is told then */
     /* 0x050 */ s32 radius;
     /* 0x054 */ Actor* actor;
     /* 0x058 */ s32 faceCount;
@@ -975,20 +975,20 @@ SIZE(Crate, 0x134);
 #define CRATES 16
 extern Crate D_800B897C[]; /* CRATES */
 extern s32 D_8007AC48; /* up to here they may be used */
-s32 func_8005055C(void);
-s32 func_80050590(void);
-s32 func_80050BA4(void);
-s32 func_800504DC(s32 message, s32 a, s32 b) {
+s32 initializeCratePool(void);
+s32 clearLevelCrates(void);
+s32 updateCratePhysics(void);
+s32 handleCratesMessage(s32 message, s32 a, s32 b) {
     s32 answer = TASK_IGNORES;
     switch (message) {
     case MSG_BOOT:
-        answer = func_8005055C();
+        answer = initializeCratePool();
         break;
     case MSG_LEVEL_END:
-        answer = func_80050590();
+        answer = clearLevelCrates();
         break;
     case MSG_FRAME:
-        answer = func_80050BA4();
+        answer = updateCratePhysics();
         break;
     }
     return answer;
@@ -996,29 +996,29 @@ s32 func_800504DC(s32 message, s32 a, s32 b) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/level", func_8005055C);
+INCLUDE_ASM("asm/us/nonmatchings/level", initializeCratePool);
 #else
-s32 func_8005055C(void) {
-    func_8008470C(D_800B897C, 0, CRATES * sizeof(Crate));
+s32 initializeCratePool(void) {
+    fillMemoryBytes(D_800B897C, 0, CRATES * sizeof(Crate));
     D_8007AC48 = 0;
     return TASK_DONE;
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/level", func_80050590);
+INCLUDE_ASM("asm/us/nonmatchings/level", clearLevelCrates);
 #else
-s32 func_80050590(void) {
-    func_8008470C(D_800B897C, 0, CRATES * sizeof(Crate));
+s32 clearLevelCrates(void) {
+    fillMemoryBytes(D_800B897C, 0, CRATES * sizeof(Crate));
     return TASK_DONE;
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/level", func_800505BC);
+INCLUDE_ASM("asm/us/nonmatchings/level", releaseCrateSlot);
 #else
 /* it is gone */
-void func_800505BC(Crate* c) {
+void releaseCrateSlot(Crate* c) {
     c->used = 0;
     if ((u32)c->number + 1 >= (u32)D_8007AC48) {
         do {
@@ -1029,12 +1029,12 @@ void func_800505BC(Crate* c) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/level", func_80050644);
+INCLUDE_ASM("asm/us/nonmatchings/level", registerActorCrate);
 #else
 extern SVec D_8007ABA4[8]; /* its corners */
 extern CrateShape D_8007ABE4[5];
 /* a new one */
-void func_80050644(Actor* actor) {
+void registerActorCrate(Actor* actor) {
     Crate* c;
     u32 n, i, k;
     for (n = 0; n < (u32)D_8007AC48; n++) {
@@ -1052,7 +1052,7 @@ void func_80050644(Actor* actor) {
         D_8007AC48 = n + 1;
     }
     c = &D_800B897C[n];
-    func_8008470C(c, 0, sizeof(*c));
+    fillMemoryBytes(c, 0, sizeof(*c));
     c->used = 1;
     c->number = n;
     c->unk8 = n;
@@ -1080,10 +1080,10 @@ void func_80050644(Actor* actor) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/level", func_80050814);
+INCLUDE_ASM("asm/us/nonmatchings/level", unregisterActorCrate);
 #else
 /* somebody's is gone */
-void func_80050814(Actor* actor) {
+void unregisterActorCrate(Actor* actor) {
     s32 i;
     for (i = 0; i < D_8007AC48; i++) {
         Crate* c = &D_800B897C[i];
@@ -1100,10 +1100,10 @@ void func_80050814(Actor* actor) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/level", func_800508A0);
+INCLUDE_ASM("asm/us/nonmatchings/level", syncCratePositionToActor);
 #else
 /* its place is its actor's, too */
-void func_800508A0(Crate* c) {
+void syncCratePositionToActor(Crate* c) {
     Actor* actor = c->actor;
     Body* body = actor->body;
     actor->at.x = c->at.x;
@@ -1122,7 +1122,7 @@ void func_800508A0(Crate* c) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/level", func_8005099C);
+INCLUDE_ASM("asm/us/nonmatchings/level", collectNearbyCrateFaces);
 #else
 /* a face as the hand-written code gets it */
 typedef struct {
@@ -1134,7 +1134,7 @@ typedef struct {
 SIZE(FaceAt, 0x2C);
 #define NEAR(A, B, FAR) ((A) - (B) >= 0 ? (A) - (B) <= (FAR) : (B) - (A) <= (FAR))
 /* the faces of the crates near a place */
-void func_8005099C(FaceAt* to, SVec* at) {
+void collectNearbyCrateFaces(FaceAt* to, SVec* at) {
     s32 i, n, k;
     if (D_8007AC48 == 0) {
         return;
@@ -1162,15 +1162,15 @@ void func_8005099C(FaceAt* to, SVec* at) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/level", func_80050BA4);
+INCLUDE_ASM("asm/us/nonmatchings/level", updateCratePhysics);
 #else
 extern s32 D_800B6AE8; /* the level has just begun */
-void func_8002D58C(SVec* at, FaceHit* hit); /* what is under a place, or above */
-void func_80030FD4(Actor* actor);           /* he is dead */
-void func_80050DF0(Crate* c, s32 on, s32 unused, s32 unused2);
-s32 func_8005139C(Body* who, s32 n, s32 unused, SVec* move);
+void findGroundFaceAtPoint(SVec* at, FaceHit* hit); /* what is under a place, or above */
+void markActorDead(Actor* actor);           /* he is dead */
+void setSupportingCrate(Crate* c, s32 on, s32 unused, s32 unused2);
+s32 tryPushCrate(Body* who, s32 n, s32 unused, SVec* move);
 /* in each frame: what stands on something that moves goes with it, and what falls does */
-s32 func_80050BA4(void) {
+s32 updateCratePhysics(void) {
     s32 i;
     for (i = 0; i < D_8007AC48; i++) {
         Crate* c = &D_800B897C[i];
@@ -1181,7 +1181,7 @@ s32 func_80050BA4(void) {
         actor = c->actor;
         if ((actor->under.face != 0 && (FACE_FLAGS(actor->under.face) & FACE_MOVES)) || D_800B6AE8 != 0) {
             s32 thing;
-            func_8002D58C(&c->at, &actor->under);
+            findGroundFaceAtPoint(&c->at, &actor->under);
             thing = actor->under.thing;
             if (thing != 0) {
                 SVec was, move;
@@ -1196,7 +1196,7 @@ s32 func_80050BA4(void) {
                     move.y = c->corner.y - was.y;
                     move.z = c->corner.z - was.z;
                     if (move.x != 0 || move.y != 0 || move.z != 0) {
-                        func_8005139C(actor->body, i, 0, &move);
+                        tryPushCrate(actor->body, i, 0, &move);
                     }
                 }
             }
@@ -1214,14 +1214,14 @@ s32 func_80050BA4(void) {
             if (c->at.z <= c->floor) {
                 c->flags &= ~CRATE_FALLS;
                 c->at.z = c->floor;
-                func_80050DF0(c, c->lands[0], c->lands[1], c->lands[2]);
+                setSupportingCrate(c, c->lands[0], c->lands[1], c->lands[2]);
                 c->actor->lean.x = c->actor->lean.y = c->actor->lean.z = 0;
                 if (c->flags & CRATE_BREAKS) {
-                    func_80030FD4(c->actor);
-                    func_800505BC(c);
+                    markActorDead(c->actor);
+                    releaseCrateSlot(c);
                 }
             }
-            func_800508A0(c);
+            syncCratePositionToActor(c);
         }
     }
     return TASK_DONE;
@@ -1229,10 +1229,10 @@ s32 func_80050BA4(void) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/level", func_80050DF0);
+INCLUDE_ASM("asm/us/nonmatchings/level", setSupportingCrate);
 #else
 /* it stands on another one; -1: on none */
-void func_80050DF0(Crate* c, s32 on, s32 unused, s32 unused2) {
+void setSupportingCrate(Crate* c, s32 on, s32 unused, s32 unused2) {
     if (c->flags & (CRATE_ON_CRATE | CRATE_ON_1)) {
         if (!(c->flags & CRATE_ON_1)) {
             D_800B897C[c->on].flags &= ~CRATE_CARRIES;
@@ -1253,11 +1253,11 @@ void func_80050DF0(Crate* c, s32 on, s32 unused, s32 unused2) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/level", func_80050EF8);
+INCLUDE_ASM("asm/us/nonmatchings/level", resolveCrateLedgePush);
 #else
-s32 func_80057418(SVec* from, SVec* to, s32 radius, s32 radius2, s32 e, s32 f, s32 g); /* the face that is hit; 0 */
-s32 func_800573FC(void);                          /* whose that was: the crate's number */
-s32 func_8006031C(s32 x, s32 y, s32 z, SVec* to); /* the same direction, 4096 long; how long it was */
+s32 findSphereSweepHitFace(SVec* from, SVec* to, s32 radius, s32 radius2, s32 e, s32 f, s32 g); /* the face that is hit; 0 */
+s32 getLastHitCrateIndex(void);                          /* whose that was: the crate's number */
+s32 normalizeVectorAndGetLength(s32 x, s32 y, s32 z, SVec* to); /* the same direction, 4096 long; how long it was */
 /* what is nearest is above: is there nothing below either? */
 static s32 is_bottomless(FaceHit* hit) {
     if (hit->distance <= 0) {
@@ -1268,14 +1268,14 @@ static s32 is_bottomless(FaceHit* hit) {
 }
 /* there is no floor under the place it is pushed to (or it is far down). 0: it cannot go there; 1: it falls; 2: it does
  * not, the floor is as high as it was */
-s32 func_80050EF8(Crate* c, SVec* to, SVec* move) {
+s32 resolveCrateLedgePush(Crate* c, SVec* to, SVec* move) {
     SVec d, at, low;
     FaceHit hit;
     s32 r, wall;
     d.x = move->x;
     d.y = move->y;
     d.z = move->z;
-    func_8006031C(d.x, d.y, 0, &d);
+    normalizeVectorAndGetLength(d.x, d.y, 0, &d);
     r = c->radius * 0x1800 >> 12;
     at.x = to->x + (d.x * r >> 12);
     at.y = to->y + (d.y * r >> 12);
@@ -1283,7 +1283,7 @@ s32 func_80050EF8(Crate* c, SVec* to, SVec* move) {
     c->lands[1] = -1;
     c->lands[2] = -1;
     c->lands[0] = -1;
-    func_8002D58C(&at, &hit);
+    findGroundFaceAtPoint(&at, &hit);
     if (is_bottomless(&hit) || hit.thing != 0) {
         return 0;
     }
@@ -1291,11 +1291,11 @@ s32 func_80050EF8(Crate* c, SVec* to, SVec* move) {
     low.x = at.x;
     low.y = at.y;
     low.z = at.z;
-    wall = func_80057418(&at, &low, c->radius, c->radius, 1, 2, 1);
+    wall = findSphereSweepHitFace(&at, &low, c->radius, c->radius, 1, 2, 1);
     if (wall != 0 && !(c->kind & 3)) {
         /* not so far, or farther, if that is a crate */
         if (FACE_FLAGS(wall) & FACE_CRATE) {
-            Crate* other = &D_800B897C[func_800573FC()];
+            Crate* other = &D_800B897C[getLastHitCrateIndex()];
             at.x = other->at.x + (d.x * 51 >> 12);
             at.y = other->at.y + (d.y * 51 >> 12);
         } else {
@@ -1303,7 +1303,7 @@ s32 func_80050EF8(Crate* c, SVec* to, SVec* move) {
             at.y = to->y + (d.y * c->radius >> 12);
         }
         at.z = to->z;
-        func_8002D58C(&at, &hit);
+        findGroundFaceAtPoint(&at, &hit);
         if (is_bottomless(&hit)) {
             return 0;
         }
@@ -1311,7 +1311,7 @@ s32 func_80050EF8(Crate* c, SVec* to, SVec* move) {
         low.x = at.x;
         low.y = at.y;
         low.z = at.z;
-        wall = func_80057418(&at, &low, c->radius, c->radius, 1, 2, 1);
+        wall = findSphereSweepHitFace(&at, &low, c->radius, c->radius, 1, 2, 1);
     }
     if (ABS(hit.distance) < 26) {
         return 2;
@@ -1322,7 +1322,7 @@ s32 func_80050EF8(Crate* c, SVec* to, SVec* move) {
         }
         c->flags |= CRATE_BREAKS;
     }
-    func_80050DF0(c, -1, -1, -1);
+    setSupportingCrate(c, -1, -1, -1);
     c->flags |= CRATE_FALLS;
     if (c->kind & 1) {
         c->flags |= CRATE_BREAKS;
@@ -1332,12 +1332,12 @@ s32 func_80050EF8(Crate* c, SVec* to, SVec* move) {
     c->to.z = hit.distance;
     c->floor = to->z + hit.distance;
     /* Here the original stores three registers it has not set (it may have been meant to be what `hit` says). The first
-     * has always the 2 of func_8005139C's calls: whatever falls stands on the third crate then, if anybody asks. Nobody
+     * has always the 2 of tryPushCrate's calls: whatever falls stands on the third crate then, if anybody asks. Nobody
      * reads the others. */
     c->lands[0] = 2;
     at.x -= to->x;
     at.y -= to->y;
-    func_8006031C(at.x, at.y, 0, &at);
+    normalizeVectorAndGetLength(at.x, at.y, 0, &at);
     c->actor->lean.x = at.y * 341 >> 12;
     c->actor->lean.y = 0;
     c->actor->lean.z = at.x * 341 >> 12;
@@ -1346,12 +1346,12 @@ s32 func_80050EF8(Crate* c, SVec* to, SVec* move) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/level", func_8005139C);
+INCLUDE_ASM("asm/us/nonmatchings/level", tryPushCrate);
 #else
-s32 func_8002C548(s32 height, s32 unused, SVec* from, SVec* to, Body* who); /* is somebody in the way? */
-s32 func_80057A48(SVec* from, SVec* to, s32 unused, s32 unused2); /* along the face hit last; 0: not possible */
+s32 doesMoveApproachNearbyBody(s32 height, s32 unused, SVec* from, SVec* to, Body* who); /* is somebody in the way? */
+s32 slideAlongWall(SVec* from, SVec* to, s32 unused, s32 unused2); /* along the face hit last; 0: not possible */
 /* a crate is pushed (by itself, if it goes with what it stands on): 1: it is there, 0: it is not, or falls */
-s32 func_8005139C(Body* who, s32 n, s32 unused, SVec* move) {
+s32 tryPushCrate(Body* who, s32 n, s32 unused, SVec* move) {
     Crate* c = &D_800B897C[n];
     Actor* actor = c->actor;
     SVec from, to, at;
@@ -1368,12 +1368,12 @@ s32 func_8005139C(Body* who, s32 n, s32 unused, SVec* move) {
     to.x = from.x + move->x;
     to.y = from.y + move->y;
     to.z = from.z + move->z;
-    if (func_8002C548(c->radius, c->radius, &from, &to, who)) {
+    if (doesMoveApproachNearbyBody(c->radius, c->radius, &from, &to, who)) {
         return 0;
     }
     c->hidden = 1;
-    if (func_80057418(&from, &to, c->radius, c->radius - 6, 3, 2, 0) && func_80057A48(&from, &to, 0, 0)) {
-        if (func_80057418(&from, &to, c->radius, c->radius, 3, 2, 0)) {
+    if (findSphereSweepHitFace(&from, &to, c->radius, c->radius - 6, 3, 2, 0) && slideAlongWall(&from, &to, 0, 0)) {
+        if (findSphereSweepHitFace(&from, &to, c->radius, c->radius, 3, 2, 0)) {
             c->hidden = 0;
             return 0;
         }
@@ -1384,7 +1384,7 @@ s32 func_8005139C(Body* who, s32 n, s32 unused, SVec* move) {
     at.x = to.x;
     at.y = to.y;
     at.z = to.z;
-    func_8002D58C(&at, &actor->under);
+    findGroundFaceAtPoint(&at, &actor->under);
     if (actor->under.distance != FAR_AWAY && actor->under.face != 0 &&
         (FACE_FLAGS(actor->under.face) & FACE_CRATE)) {
         on = actor->under.crate;
@@ -1396,7 +1396,7 @@ s32 func_8005139C(Body* who, s32 n, s32 unused, SVec* move) {
                 return 0;
             }
             to.z += actor->under.distance;
-        } else if (actor->under.below >= 0 || func_80050EF8(c, &to, move) == 0) {
+        } else if (actor->under.below >= 0 || resolveCrateLedgePush(c, &to, move) == 0) {
             c->hidden = 0;
             return 0;
         }
@@ -1406,15 +1406,15 @@ s32 func_8005139C(Body* who, s32 n, s32 unused, SVec* move) {
     c->at.y = to.y;
     c->at.z = to.z;
     if (!(c->flags & CRATE_FALLS)) {
-        func_80050DF0(c, on, -1, -1);
+        setSupportingCrate(c, on, -1, -1);
     }
-    func_800508A0(c);
+    syncCratePositionToActor(c);
     return !(c->flags & CRATE_FALLS);
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/level", func_800516D8);
+INCLUDE_ASM("asm/us/nonmatchings/level", acquireSaveScratchBuffer);
 #else
 /* Saved games: the parts' data, one after the other, each with a head; all of it packed. It is put together in the
  * buffer for packets that is not in use. */
@@ -1455,45 +1455,45 @@ s32 strncmp(const char* a, const char* b, u32 n);
 void* memcpy(void* to, const void* from, u32 n);
 extern u8* D_80088A1C[3];  /* the packets' two buffers, and the end */
 extern s32 D_80077928;     /* which one is in use */
-u8* func_800516D8(s32 size) {
+u8* acquireSaveScratchBuffer(s32 size) {
     return D_80088A1C[D_80077928 ^ 1];
 }
 #endif
 
-/* (the memory of func_800516D8 is not needed any more) */
-void func_80051700(void* buffer) {
+/* (the memory of acquireSaveScratchBuffer is not needed any more) */
+void releaseSaveScratchBuffer(void* buffer) {
 }
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/level", func_80051708);
+INCLUDE_ASM("asm/us/nonmatchings/level", serializeSavedGame);
 #else
-void func_800517C8(void);
-s32 func_800518A0(s16* to, s32 room, u8* from, u8* end);
+void writeSavedLevelState(void);
+s32 compressSaveData(s16* to, s32 room, u8* from, u8* end);
 /* the game as it is, packed; 1: it has no room */
-s32 func_80051708(void* to, s32 room) {
-    D_800B9CC4 = func_800516D8(SAVED_MOST);
+s32 serializeSavedGame(void* to, s32 room) {
+    D_800B9CC4 = acquireSaveScratchBuffer(SAVED_MOST);
     D_800B9CC0 = D_800B9CC4;
     D_800B9D24 = D_800B9CC4 + SAVED_MOST;
-    func_800517C8();
+    writeSavedLevelState();
     D_800B88A0.saves++;
-    func_800307C4(NULL);
-    if (func_800518A0(to, room, D_800B9CC4, D_800B9CC0) != 0) {
-        func_80051700(D_800B9CC4);
+    dispatchTaskSave(NULL);
+    if (compressSaveData(to, room, D_800B9CC4, D_800B9CC0) != 0) {
+        releaseSaveScratchBuffer(D_800B9CC4);
         return 0;
     }
-    func_80051700(D_800B9CC4);
+    releaseSaveScratchBuffer(D_800B9CC4);
     return 1;
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/level", func_800517C8);
+INCLUDE_ASM("asm/us/nonmatchings/level", writeSavedLevelState);
 #else
-s32 func_80051F10(void* data, s32 size); /* it is written, */
-s32 func_80051EA4(void* to, s32 size);   /* and read: how much of it */
+s32 writeSaveBufferBytes(void* data, s32 size); /* it is written, */
+s32 readSaveBufferBytes(void* to, s32 size);   /* and read: how much of it */
 extern s32 D_800B6ADC;                   /* the game is over */
 extern s32 D_800B6AE4;                   /* the player cannot die */
-void func_800517C8(void) {
+void writeSavedLevelState(void) {
     SavedHead head;
     Body* player;
     strncpy(head.name, D_80080A90, sizeof(head.name));
@@ -1504,25 +1504,25 @@ void func_800517C8(void) {
     head.unkD = 0;
     head.unk10[0] = 0;
     head.unk10[1] = 0;
-    func_80051F10(&head, sizeof(head));
+    writeSaveBufferBytes(&head, sizeof(head));
     D_800B9CCC.level = D_800B6AD4;
     D_800B9CCC.over = D_800B6AD8;
     D_800B9CCC.gameOver = D_800B6ADC;
     D_800B9CCC.unk38 = D_800B6AE0;
     D_800B9CCC.cannotDie = D_800B6AE4;
     D_800B9CCC.unk0[10] = 0;
-    player = OR_RAM(func_80042E0C());
+    player = OR_RAM(getTargetablePlayerBody());
     D_800B9CCC.at.x = player->x;
     D_800B9CCC.at.y = player->y;
     D_800B9CCC.at.z = player->z;
     D_800B9CCC.angle = player->angles.y;
     D_800B9CCC.time = D_800B88A0.time;
-    func_80051F10(&D_800B9CCC, sizeof(D_800B9CCC));
+    writeSaveBufferBytes(&D_800B9CCC, sizeof(D_800B9CCC));
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/level", func_800518A0);
+INCLUDE_ASM("asm/us/nonmatchings/level", compressSaveData);
 #else
 /* Packed data: 1 to 127: so many zeros; 0x80 + n: the next byte n times; 0xC0 + n: n bytes; 0: the end */
 #define PACK_ZEROS 127
@@ -1530,7 +1530,7 @@ INCLUDE_ASM("asm/us/nonmatchings/level", func_800518A0);
 #define PACK_SAME 0x80
 #define PACK_DIFFERENT 0xC0
 /* `from` up to `end`; its length first. The length of all of it, 0: it has no room */
-s32 func_800518A0(s16* to, s32 room, u8* from, u8* end) {
+s32 compressSaveData(s16* to, s32 room, u8* from, u8* end) {
     u8* p = (u8*)(to + 1);
     s32 left = (s16)(end - from);
     s32 zeros = 0;
@@ -1620,10 +1620,10 @@ s32 func_800518A0(s16* to, s32 room, u8* from, u8* end) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/level", func_80051AE0);
+INCLUDE_ASM("asm/us/nonmatchings/level", decompressSaveData);
 #else
 /* and back: how long it is, 0: that was no packed data */
-s32 func_80051AE0(u8* to, u8* from, s32 size) {
+s32 decompressSaveData(u8* to, u8* from, s32 size) {
     s32 length = 0;
     while (size > 0) {
         s32 byte = *from++;
@@ -1659,100 +1659,100 @@ s32 func_80051AE0(u8* to, u8* from, s32 size) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/level", func_80051BD8);
+INCLUDE_ASM("asm/us/nonmatchings/level", restoreSavedGame);
 #else
-void func_8004BECC(SVec* at, s32 angle); /* the player's place */
+void setPlayerPositionAndHeading(SVec* at, s32 angle); /* the player's place */
 /* A saved game: each part gets its data (the level is there already). 1: that is none, or not of this game's */
-s32 func_80051BD8(s16* from) {
+s32 restoreSavedGame(s16* from) {
     s32 size = *from;
     s32 failed;
     s32 length;
     SavedHead head, part;
-    D_800B9CC4 = func_800516D8(SAVED_MOST);
+    D_800B9CC4 = acquireSaveScratchBuffer(SAVED_MOST);
     if (D_800B9CC4 == NULL) {
         return 1;
     }
     D_800B9CC8 = D_800B9CC4;
-    length = func_80051AE0(D_800B9CC4, (u8*)(from + 1), size);
+    length = decompressSaveData(D_800B9CC4, (u8*)(from + 1), size);
     D_800B9D24 = D_800B9CC8 + length;
     failed = 1;
-    if (length != 0 && func_80051EA4(&head, sizeof(head)) != 0 &&
+    if (length != 0 && readSaveBufferBytes(&head, sizeof(head)) != 0 &&
         strncmp(head.name, D_80080A90, sizeof(head.name)) == 0 && head.unkC == SAVED_2 &&
         head.version == SAVED_VERSION && head.size == sizeof(D_800B9CCC) &&
-        func_80051EA4(&D_800B9CCC, sizeof(D_800B9CCC)) != 0) {
+        readSaveBufferBytes(&D_800B9CCC, sizeof(D_800B9CCC)) != 0) {
         failed = 0;
-        func_8004BECC(&D_800B9CCC.at, D_800B9CCC.angle);
+        setPlayerPositionAndHeading(&D_800B9CCC.at, D_800B9CCC.angle);
         while (D_800B9CC8 < D_800B9D24) {
-            if (func_80051EA4(&part, sizeof(part)) != 0) {
-                Task* task = func_80030AC0(part.name, sizeof(part.name));
-                if (task == NULL || func_80030870(task, part.version) != TASK_DONE) {
+            if (readSaveBufferBytes(&part, sizeof(part)) != 0) {
+                Task* task = findTaskIdByNamePrefix(part.name, sizeof(part.name));
+                if (task == NULL || dispatchTaskLoad(task, part.version) != TASK_DONE) {
                     failed = 1;
                     break;
                 }
             }
         }
         if (!failed) {
-            func_8004BECC(&D_800B9CCC.at, D_800B9CCC.angle);
+            setPlayerPositionAndHeading(&D_800B9CCC.at, D_800B9CCC.angle);
             D_800B88A0.loads++;
         }
     }
-    func_80051700(D_800B9CC4);
+    releaseSaveScratchBuffer(D_800B9CC4);
     D_800B9D20 = 0;
     return failed;
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/level", func_80051DA4);
+INCLUDE_ASM("asm/us/nonmatchings/level", writeTaskSaveHeader);
 #else
 /* The parts write with these four: the head of their data, */
-s32 func_80051DA4(Task* task, s32 size, s32 version) {
+s32 writeTaskSaveHeader(Task* task, s32 size, s32 version) {
     SavedHead head;
-    func_80030A70(task, head.name, sizeof(head.name));
+    copyTaskName(task, head.name, sizeof(head.name));
     head.size = size;
     head.unkC = SAVED_2;
     head.unkD = 0;
     head.version = version;
     head.unk10[0] = 0;
     head.unk10[1] = 0;
-    return func_80051F10(&head, sizeof(head)) != sizeof(head);
+    return writeSaveBufferBytes(&head, sizeof(head)) != sizeof(head);
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/level", func_80051E0C);
+INCLUDE_ASM("asm/us/nonmatchings/level", writeTaskSaveData);
 #else
 /* the data, */
-s32 func_80051E0C(void* data, s32 size) {
-    return func_80051F10(data, size);
+s32 writeTaskSaveData(void* data, s32 size) {
+    return writeSaveBufferBytes(data, size);
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/level", func_80051E2C);
+INCLUDE_ASM("asm/us/nonmatchings/level", writeTaskSaveRecord);
 #else
 /* or both; */
-s32 func_80051E2C(Task* task, void* data, s32 size, s32 version) {
-    if (func_80051DA4(task, size, (u16)version) == 1) {
+s32 writeTaskSaveRecord(Task* task, void* data, s32 size, s32 version) {
+    if (writeTaskSaveHeader(task, size, (u16)version) == 1) {
         return 1;
     }
-    return func_80051E0C(data, size) == 0;
+    return writeTaskSaveData(data, size) == 0;
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/level", func_80051E84);
+INCLUDE_ASM("asm/us/nonmatchings/level", readTaskSaveData);
 #else
 /* and read with this */
-s32 func_80051E84(void* to, s32 size) {
-    return func_80051EA4(to, size);
+s32 readTaskSaveData(void* to, s32 size) {
+    return readSaveBufferBytes(to, size);
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/level", func_80051EA4);
+INCLUDE_ASM("asm/us/nonmatchings/level", readSaveBufferBytes);
 #else
-s32 func_80051EA4(void* to, s32 size) {
+s32 readSaveBufferBytes(void* to, s32 size) {
     if (D_800B9CC8 + size > D_800B9D24) {
         size = D_800B9D24 - D_800B9CC8;
     }
@@ -1765,9 +1765,9 @@ s32 func_80051EA4(void* to, s32 size) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/level", func_80051F10);
+INCLUDE_ASM("asm/us/nonmatchings/level", writeSaveBufferBytes);
 #else
-s32 func_80051F10(void* data, s32 size) {
+s32 writeSaveBufferBytes(void* data, s32 size) {
     if (D_800B9CC0 + size >= D_800B9D24) {
         size = D_800B9D24 - D_800B9CC0;
     }
@@ -1780,7 +1780,7 @@ s32 func_80051F10(void* data, s32 size) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/level", func_80051F80);
+INCLUDE_ASM("asm/us/nonmatchings/level", lookupHitDamageAndFlags);
 #else
 /* how much a hit of a kind takes, and more about it */
 typedef struct {
@@ -1793,7 +1793,7 @@ SIZE(HitKind, 0x30);
 #define HITS 21
 extern HitKind D_8007AC4C[HITS];
 /* (bySkill 1: as hard as the game is; else as if it were 4. NULL: not asked for.) 0: there is no such kind */
-s32 func_80051F80(s32 kind, s32 bySkill, s32* damage, s32* flag0, s32* flag1, s32* unk28) {
+s32 lookupHitDamageAndFlags(s32 kind, s32 bySkill, s32* damage, s32* flag0, s32* flag1, s32* unk28) {
     s32 skill = D_800B88A0.skill;
     HitKind* hit = &D_8007AC4C[kind - HITS_FROM];
     if ((u32)(kind - HITS_FROM) >= HITS) {
@@ -1819,10 +1819,10 @@ s32 func_80051F80(s32 kind, s32 bySkill, s32* damage, s32* flag0, s32* flag1, s3
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/level", func_80052070);
+INCLUDE_ASM("asm/us/nonmatchings/level", computeIntegerSquareRoot);
 #else
-/* a square root (rounded down). Hand-written, as all from here on: only func_800521C0 calls it */
-u32 func_80052070(u32 n) {
+/* a square root (rounded down). Hand-written, as all from here on: only setWorldCameraAndFrustum calls it */
+u32 computeIntegerSquareRoot(u32 n) {
     u32 root = 0;
     u32 bit = 0x40000000;
     GTE_SET(GTE_LZCS, n);

@@ -1,7 +1,7 @@
 // Only live bodies own a skeleton. Poses are also used for collision.
-#define func_8008470C memset
+#define fillMemoryBytes memset
 #include "build/animation.inc"
-#undef func_8008470C
+#undef fillMemoryBytes
 SinCos D_800828E4[1024];
 
 typedef struct {Vertex vertex;u32 tint;} ModelVertex;
@@ -217,23 +217,23 @@ static void addPart(Model *model,int index,Matrix *matrix,u32 tint,int armour){
     }
 }
 static void poses(int elapsed){
-    if(elapsed>0)func_80054C04(elapsed);
+    if(elapsed>0)advanceWorldGlows(elapsed);
     for(ListNode *n=bodies.first;n;n=n->next){
         Body *b=(Body*)(n+1);
         Skeleton *s=b->skeleton;
         if(!s)continue;
         Matrix root;
         s16 scale[]={b->scaleX,b->scaleY,b->scaleZ};
-        func_80059AC8(&root,&b->angles);
-        func_80059D6C(&root,scale);
+        buildEulerRotationMatrix(&root,&b->angles);
+        scaleMatrixAxes(&root,scale);
         root.t[0]=b->x+b->offsetX;
         root.t[1]=b->y+b->offsetY;
         root.t[2]=b->z+b->offsetZ;
         for(int track=0;track<4;track++){
-            int step=func_80030228(s->anim,elapsed,track,0);
-            if(step)func_8002A37C(b,track,step);
+            int step=updateAnimationTrackAndBlend(s->anim,elapsed,track,0);
+            if(step)playBodyAnimationKeySounds(b,track,step);
         }
-        func_80059084(s,&root);
+        updateSkeletonPose(s,&root);
         s->drawn=~(s->hidden|s->flags);
         Model *model=&b->kind->model;
         for(int j=0;j<model->boneCount && j<32;j++){
@@ -311,11 +311,11 @@ static void drawModels(void){
     if(battlefield==4)drawWalkers();
 }
 static void freeModels(void){
-    while(actors.first)func_8004E53C(&actors,actors.first+1);
+    while(actors.first)removeListItem(&actors,actors.first+1);
     while(bodies.first){
         Body *b=(Body*)(bodies.first+1);
-        func_8003054C(b->skeleton);
-        func_8004E53C(&bodies,b);
+        destroySkeleton(b->skeleton);
+        removeListItem(&bodies,b);
     }
     while(D_800B6DDC){
         Shot *s=D_800B6DDC;

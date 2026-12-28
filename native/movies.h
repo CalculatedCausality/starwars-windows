@@ -3,7 +3,7 @@
 #ifndef NATIVE_MOVIES_H
 #define NATIVE_MOVIES_H
 
-// menu1.c: func_800162D8 uses one signed byte per level (-1 = none).
+// menu1.c: playLevelIntroMovie uses one signed byte per level (-1 = none).
 static int levelMovie(unsigned level){
     if(level>=11)return -1;
     FILE *exe=fopen("disc/SLES_020.34","rb");

@@ -11,7 +11,7 @@ typedef struct {
     /* 0x8 */ s32 cue; /* (the GTE's, by its depth; explosions: how far they are; nobody reads it) */
     /* 0xC */ s32 depth;
 } PacketList; /* size = 0x10 */
-void func_8004E968(PacketList* list);
+void linkPacketListToOrderingTable(PacketList* list);
 /* pictures the billboards are of, each some frames in rows and columns */
 typedef struct {
     /* 0x00 */ u16 u, v, width, height;

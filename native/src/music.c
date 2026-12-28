@@ -5,11 +5,11 @@
 #include "game.h"
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/music", func_80013218);
+INCLUDE_ASM("asm/us/nonmatchings/music", applyMusicStreamVolume);
 #else
 /* a stream's volume to its two voices, the left and the right one */
 extern u8 D_80077B41; /* stereo: a voice for each side; 0: both on both (options) */
-void func_80013218(s32 stream) {
+void applyMusicStreamVolume(s32 stream) {
     SpuVoiceAttr attr;
     s32 volume = D_8009A9C0[stream].volume;
     attr.voice = 1 << (stream * 2);
@@ -31,38 +31,38 @@ void func_80013218(s32 stream) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/music", func_80013314);
+INCLUDE_ASM("asm/us/nonmatchings/music", resumeMusicPlayback);
 #else
-void func_8001337C(s32 id);
-void func_80013408(s32 id);
-/* music may start again (func_800131C8) */
-void func_80013314(void) {
+void setPriorityMusicTrack(s32 id);
+void setFallbackMusicTrack(s32 id);
+/* music may start again (fadeOutCurrentMusic) */
+void resumeMusicPlayback(void) {
     D_80077AE4 = 0;
     if (D_80077AE8 == 0) {
         if (D_8009AE88 >= 0) {
-            func_8001337C(D_8009AE88);
+            setPriorityMusicTrack(D_8009AE88);
         } else if (D_800A2E94 >= 0) {
-            func_80013408(D_800A2E94);
+            setFallbackMusicTrack(D_800A2E94);
         }
     }
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/music", func_8001337C);
+INCLUDE_ASM("asm/us/nonmatchings/music", setPriorityMusicTrack);
 #else
-void func_80013490(s32 id);
+void startOrQueueMusicTrack(s32 id);
 /* the music of the two fades out, and there is nothing behind it */
 static void music_ends(void) {
     D_80077B14 &= ~DISC_MUSIC;
     D_8009A9C0[D_80077AF8].state |= MUSIC_FADES_OUT;
 }
 /* a piece of music, once; -1: back to the one that plays when there is no other */
-void func_8001337C(s32 id) {
+void setPriorityMusicTrack(s32 id) {
     if (id >= 0) {
-        func_80013490(id);
+        startOrQueueMusicTrack(id);
     } else if (D_800A2E94 >= 0) {
-        func_80013490(D_800A2E94);
+        startOrQueueMusicTrack(D_800A2E94);
     } else {
         music_ends();
     }
@@ -71,13 +71,13 @@ void func_8001337C(s32 id) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/music", func_80013408);
+INCLUDE_ASM("asm/us/nonmatchings/music", setFallbackMusicTrack);
 #else
 /* the piece that plays when there is no other (-1: none) */
-void func_80013408(s32 id) {
+void setFallbackMusicTrack(s32 id) {
     if (D_8009AE88 < 0) {
         if (id >= 0) {
-            func_80013490(id);
+            startOrQueueMusicTrack(id);
         } else {
             music_ends();
         }
@@ -87,11 +87,11 @@ void func_80013408(s32 id) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/music", func_80013490);
+INCLUDE_ASM("asm/us/nonmatchings/music", startOrQueueMusicTrack);
 #else
 #define PIECE_TAIL 0x5000 /* a piece's file is longer than the piece by its first sector and what it fades out with */
 /* a piece starts now, or, if there is one already, as soon as it can be read behind it */
-void func_80013490(s32 id) {
+void startOrQueueMusicTrack(s32 id) {
     if (D_80077AE4 == 0) {
         if (D_80077B14 & DISC_MUSIC) {
             D_800A2E98 = id;
@@ -111,19 +111,19 @@ void func_80013490(s32 id) {
             D_800B2EB0 = e->size - PIECE_TAIL;
             LOC_ADD(D_800B2ED4[0].at, -1);
             D_80077B14 |= DISC_MUSIC;
-            func_80013218(D_80077AF8);
+            applyMusicStreamVolume(D_80077AF8);
         }
     }
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/music", func_8001359C);
+INCLUDE_ASM("asm/us/nonmatchings/music", updateMasterFadeAndMusicVolume);
 #else
 extern u16 D_80077B3A; /* the music's volume (options) */
 #define VOLUME_MOST 14592
 /* the volumes, each frame: all of it fades in or out, the music's is the options' */
-void func_8001359C(void) {
+void updateMasterFadeAndMusicVolume(void) {
     SpuCommonAttr attr;
     s32 i;
     D_80077AF0 = (D_80077B3A * VOLUME_MOST >> 8) + 1;
@@ -148,7 +148,7 @@ void func_8001359C(void) {
         for (i = 0; i < 2; i++) {
             if (D_8009A9C0[i].volume != 0 && D_8009A9C0[i].volume != D_80077AF0) {
                 D_8009A9C0[i].volume = D_80077AF0;
-                func_80013218(i);
+                applyMusicStreamVolume(i);
             }
         }
     }
@@ -156,27 +156,27 @@ void func_8001359C(void) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/music", func_800136C8);
+INCLUDE_ASM("asm/us/nonmatchings/music", updateAudioStreams);
 #else
 extern s32* D_80077AE0;   /* told when speech is over: -1 */
 extern s32 D_800A2EA4[3]; /* how many halves of silence in a row a stream has had: 2, it is not heard any more */
 /* the streams, each frame */
-void func_800136C8(void) {
+void updateAudioStreams(void) {
     if (D_80077AE0 != NULL && *D_80077AE0 >= 0 && D_8009A9B0 != 0 && D_800A2EA4[SPEECH] == 2) {
         *D_80077AE0 = -1;
         D_80077AE0 = NULL;
     }
-    func_80014AD0();
-    func_8001359C();
+    updateDiscAudioReader();
+    updateMasterFadeAndMusicVolume();
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/music", func_80013734);
+INCLUDE_ASM("asm/us/nonmatchings/music", handleAudioStreamReadEnd);
 #else
 /* The last sector has been read. Speech: that is all. Music: the piece again, if it is one that starts again, or the
  * one that plays when there is no other */
-void func_80013734(s32 which) {
+void handleAudioStreamReadEnd(s32 which) {
     if (which != 0) {
         D_8009A9B0 = 1;
         D_80077B14 &= ~DISC_SPEECH;
@@ -184,9 +184,9 @@ void func_80013734(s32 which) {
         if (D_800A2E94 >= 0) {
             D_8009AE88 = -1;
             D_800A2E98 = D_800A2E94;
-            func_8001389C();
+            prepareQueuedMusicTrack();
         } else {
-            func_800131C8();
+            fadeOutCurrentMusic();
         }
     } else {
         MusicStream* m = &D_8009A9C0[D_80077AF8];
@@ -205,9 +205,9 @@ void func_80013734(s32 which) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/music", func_8001389C);
+INCLUDE_ASM("asm/us/nonmatchings/music", prepareQueuedMusicTrack);
 #else
-void func_8001389C(void) {
+void prepareQueuedMusicTrack(void) {
     StreamEntry* e = &g_StreamTable002[D_800A2E98];
     D_800B2ED4[0].at = e->pos;
     D_800B2ED4[0].again = e->pos;
@@ -224,7 +224,7 @@ void func_8001389C(void) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/music", func_8001398C);
+INCLUDE_ASM("asm/us/nonmatchings/music", handleSpuStreamInterrupt);
 #else
 #define HALF 512         /* bytes: 32 of the SPU's blocks of 16. A block's second byte: */
 #define BLOCK_ENDS 3     /* after it the voice goes on where it started */
@@ -233,8 +233,8 @@ extern s32 D_80077AFC;    /* how fast the music fades, of 4096 */
 extern s32 D_80077AEC;    /* speech's volume */
 extern s32 D_8009AA14;    /* which half is written next */
 extern u8 D_8009AA30[2][HALF]; /* silence, for each half */
-void func_80014054(u32 to, u8* from, s32 bytes, s32* at);
-void func_80014094(void);
+void queueSpuStreamTransfer(u32 to, u8* from, s32 bytes, s32* at);
+void advanceSpuStreamTransferQueue(void);
 void SpuSetIRQAddr(u32 at);
 /* a half's blocks, before they are sent: none ends, but the second half's last one */
 static void set_block_flags(u8* p) {
@@ -247,8 +247,8 @@ static void set_block_flags(u8* p) {
     }
 }
 /* The SPU's interrupt: a half has been played. The music's fading; then what to send, which goes one after the other
- * (func_80014094) */
-void func_8001398C(void) {
+ * (advanceSpuStreamTransferQueue) */
+void handleSpuStreamInterrupt(void) {
     MusicStream* m;
     s32 i, n;
     SpuSetIRQAddr(D_80077B00[D_8009AA14]);
@@ -273,7 +273,7 @@ void func_8001398C(void) {
                     D_80077B14 &= ~DISC_FOLLOWS;
                 }
             }
-            func_80013218(i);
+            applyMusicStreamVolume(i);
         }
     }
     for (i = 0, n = D_80077AF8; i < 2; i++, n ^= 1) {
@@ -290,12 +290,12 @@ void func_8001398C(void) {
             }
             set_block_flags(&D_800A2EB0[m->at & 0xFFFF]);
             set_block_flags(&D_800A2EB0[(m->at + 2048) & 0xFFFF]);
-            func_80014054(m->left[D_8009AA14], &D_800A2EB0[m->at & 0xFFFF], HALF, NULL);
-            func_80014054(m->right[D_8009AA14], &D_800A2EB0[(m->at + 2048) & 0xFFFF], HALF, &m->at);
+            queueSpuStreamTransfer(m->left[D_8009AA14], &D_800A2EB0[m->at & 0xFFFF], HALF, NULL);
+            queueSpuStreamTransfer(m->right[D_8009AA14], &D_800A2EB0[(m->at + 2048) & 0xFFFF], HALF, &m->at);
         } else if (D_800A2EA4[n] < 2) {
             D_800A2EA4[n]++;
-            func_80014054(m->left[D_8009AA14], D_8009AA30[D_8009AA14 != 0], HALF, NULL);
-            func_80014054(m->right[D_8009AA14], D_8009AA30[D_8009AA14 != 0], HALF, NULL);
+            queueSpuStreamTransfer(m->left[D_8009AA14], D_8009AA30[D_8009AA14 != 0], HALF, NULL);
+            queueSpuStreamTransfer(m->right[D_8009AA14], D_8009AA30[D_8009AA14 != 0], HALF, NULL);
         }
     }
     m = &D_8009A9C0[SPEECH];
@@ -303,7 +303,7 @@ void func_8001398C(void) {
     if (D_800A2EA0 != 0 && D_8009AA1C - m->at >= HALF && (D_8009AA14 == 0 || (m->state & MUSIC_PLAYS))) {
         D_800A2EA4[SPEECH] = 0;
         set_block_flags(&D_8009AE94[m->at & 0x7FFF]);
-        func_80014054(m->left[D_8009AA14], &D_8009AE94[m->at & 0x7FFF], HALF, &m->at);
+        queueSpuStreamTransfer(m->left[D_8009AA14], &D_8009AE94[m->at & 0x7FFF], HALF, &m->at);
         if (D_8009AE8C != 4 && D_8009AA14 != 0) {
             SpuVoiceAttr attr;
             s32 volume;
@@ -324,18 +324,18 @@ void func_8001398C(void) {
             m->state &= ~MUSIC_PLAYS;
             m->at = (m->at + 1023) & ~1023;
         }
-        func_80014054(m->left[D_8009AA14], D_8009AA30[D_8009AA14 != 0], HALF, NULL);
+        queueSpuStreamTransfer(m->left[D_8009AA14], D_8009AA30[D_8009AA14 != 0], HALF, NULL);
     }
-    func_80014094();
+    advanceSpuStreamTransferQueue();
     D_8009AA14 ^= 1;
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/music", func_80014000);
+INCLUDE_ASM("asm/us/nonmatchings/music", startSpuDmaTransfer);
 #else
 /* into the SPU's memory */
-void func_80014000(u32 to, void* from, s32 bytes) {
+void startSpuDmaTransfer(u32 to, void* from, s32 bytes) {
     SpuSetTransferMode(0);
     SpuSetTransferStartAddr(to);
     SpuRead(from, bytes);
@@ -343,7 +343,7 @@ void func_80014000(u32 to, void* from, s32 bytes) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/music", func_80014054);
+INCLUDE_ASM("asm/us/nonmatchings/music", queueSpuStreamTransfer);
 #else
 typedef struct {
     /* 0x0 */ u8* from;
@@ -355,7 +355,7 @@ extern Transfer D_8009AE30[5];
 extern s32 D_8009AE84; /* so many of them, */
 extern s32 D_8009AE80; /* and so many have been started */
 /* one more to send */
-void func_80014054(u32 to, u8* from, s32 bytes, s32* at) {
+void queueSpuStreamTransfer(u32 to, u8* from, s32 bytes, s32* at) {
     s32 n = D_8009AE84;
     D_8009AE30[n].from = from;
     D_8009AE30[n].to = to;
@@ -366,12 +366,12 @@ void func_80014054(u32 to, u8* from, s32 bytes, s32* at) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/music", func_80014094);
+INCLUDE_ASM("asm/us/nonmatchings/music", advanceSpuStreamTransferQueue);
 #else
 #define SPU_RESET 3
 void SpuSetIRQ(s32 on);
 /* (also the callback of a transfer that is done) the next one; after the last the SPU may interrupt again */
-void func_80014094(void) {
+void advanceSpuStreamTransferQueue(void) {
     if (D_8009AE80 != 0) {
         Transfer* t = &D_8009AE30[D_8009AE80 - 1];
         if (t->at != NULL) {
@@ -396,19 +396,19 @@ void func_80014094(void) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/music", func_800141A4);
+INCLUDE_ASM("asm/us/nonmatchings/music", initAudioStreaming);
 #else
 #define BUFFERS_AT 0x1010 /* in the SPU's memory, up to 0x2410 (BANKS_AT) */
 #define SPU_WAIT 1
 extern u16 D_80077AF4; /* the streams' pitch: 22050 Hz */
-void func_80014000(u32 to, void* from, s32 bytes);
+void startSpuDmaTransfer(u32 to, void* from, s32 bytes);
 s32 SpuIsTransferCompleted(s32 wait);
 void SpuSetTransferCallback(void* f);
 void SpuSetIRQCallback(void* f);
 static void silence(u32* halves) {
     s32 i;
     for (i = 0; i < 2; i++) {
-        func_80014000(halves[i], D_8009AA30[i], HALF);
+        startSpuDmaTransfer(halves[i], D_8009AA30[i], HALF);
         SpuIsTransferCompleted(SPU_WAIT);
     }
 }
@@ -423,12 +423,12 @@ static void voice_plays_buffer(SpuVoiceAttr* attr, s32 voice, u32* halves) {
     SpuSetVoiceAttr(attr);
 }
 /* The streams, to begin with: nothing to read, silence in the SPU's buffers, and the five voices start all at once:
- * from here on they play all the time, and at each half's end func_8001398C is called */
-void func_800141A4(void) {
+ * from here on they play all the time, and at each half's end handleSpuStreamInterrupt is called */
+void initAudioStreaming(void) {
     SpuVoiceAttr attr;
     s32 i;
     D_8009A9B0 = 0;
-    func_80014A54(0);
+    initDiscAudioReader(0);
     D_800A2EA0 = 1;
     D_80077AE8 = 0;
     D_80077AF8 = 0;
@@ -462,8 +462,8 @@ void func_800141A4(void) {
     silence(D_8009A9C0[1].left);
     silence(D_8009A9C0[1].right);
     silence(D_8009A9C0[SPEECH].left);
-    SpuSetTransferCallback(FN(80014094));
-    SpuSetIRQCallback(FN(8001398C));
+    SpuSetTransferCallback(FN(advanceSpuStreamTransferQueue));
+    SpuSetIRQCallback(FN(handleSpuStreamInterrupt));
     SpuSetIRQAddr(BUFFERS_AT);
     voice_plays_buffer(&attr, 0, D_8009A9C0[0].left);
     voice_plays_buffer(&attr, 1, D_8009A9C0[0].right);
@@ -476,11 +476,11 @@ void func_800141A4(void) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/music", func_800144E0);
+INCLUDE_ASM("asm/us/nonmatchings/music", startSpeechStream);
 #else
 #define VOLUME_MODE_FALLS 7 /* (by itself; the volume says how fast) */
 /* speech begins; *over: 0, and -1 when it is over */
-void func_800144E0(s32 id, s32* over) {
+void startSpeechStream(s32 id, s32* over) {
     SpuVoiceAttr attr;
     attr.voice = 1 << SPEECH_VOICE; /* (what is still in the SPU's buffer fades) */
     attr.mask = SPU_VOICE_ALL;
@@ -495,7 +495,7 @@ void func_800144E0(s32 id, s32* over) {
     LOC_ADD(D_800B2ED4[1].at, -1);
     CdIntToPos(CdPosToInt(&D_800B2ED4[1].at) + (s32)g_StreamTable[id].size / 2048, &D_800B2ED4[1].end);
     if (D_8009AA1C != D_8009A9C0[SPEECH].at || (D_80077B14 & DISC_SPEECH)) {
-        func_80014D34();
+        switchDiscReaderToMusic();
     }
     D_8009AE8C = 0;
     D_8009A9B0 = 0;
@@ -508,9 +508,9 @@ void func_800144E0(s32 id, s32* over) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/music", func_80014640);
+INCLUDE_ASM("asm/us/nonmatchings/music", resetSpeechStreamCursors);
 #else
-void func_80014640(void) {
+void resetSpeechStreamCursors(void) {
     D_8009A9C0[SPEECH].state = 0;
     D_8009A9C0[SPEECH].at = 0;
     D_8009AA1C = 0;
@@ -520,17 +520,17 @@ void func_80014640(void) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/music", func_80014678);
+INCLUDE_ASM("asm/us/nonmatchings/music", stopAndResetAudioStreams);
 #else
-void func_80014750(void);
-s32 func_8001480C(void);
+void toggleAudioStreamPause(void);
+s32 stepFadeAndCheckStreamSilence(void);
 /* it all stops, and there is no music any more */
-void func_80014678(void) {
+void stopAndResetAudioStreams(void) {
     s32 i;
     if (D_80077AE8 == 0) {
-        func_80014750();
+        toggleAudioStreamPause();
     }
-    while (func_8001480C() == 0) {
+    while (stepFadeAndCheckStreamSilence() == 0) {
         WAITS();
     }
     D_80077AE4 = 0;
@@ -551,20 +551,20 @@ void func_80014678(void) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/music", func_80014750);
+INCLUDE_ASM("asm/us/nonmatchings/music", toggleAudioStreamPause);
 #else
 /* the streams stand still (fading out first), or go on */
-void func_80014750(void) {
+void toggleAudioStreamPause(void) {
     if (D_80077AE8 != 0) {
-        while (func_8001480C() == 0) {
+        while (stepFadeAndCheckStreamSilence() == 0) {
             WAITS();
         }
         D_80077AE8 = 0;
         if (D_80077AE4 == 0 && !(D_80077B14 & DISC_MUSIC)) {
             if (D_8009AE88 >= 0) {
-                func_80013490(D_8009AE88);
+                startOrQueueMusicTrack(D_8009AE88);
             } else if (D_800A2E94 >= 0) {
-                func_80013408(D_800A2E94);
+                setFallbackMusicTrack(D_800A2E94);
             }
         }
     } else {
@@ -575,11 +575,11 @@ void func_80014750(void) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/music", func_8001480C);
+INCLUDE_ASM("asm/us/nonmatchings/music", stepFadeAndCheckStreamSilence);
 #else
 /* a frame for one who waits: is it all silent? */
-s32 func_8001480C(void) {
-    func_8001359C();
+s32 stepFadeAndCheckStreamSilence(void) {
+    updateMasterFadeAndMusicVolume();
     return D_800A2EA4[0] == 2 && D_800A2EA4[1] == 2 && D_800A2EA4[2] == 2;
 }
 #endif

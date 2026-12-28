@@ -8,39 +8,39 @@
 #include "task.h"
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/object1", func_80024D1C);
+INCLUDE_ASM("asm/us/nonmatchings/object1", fireShot);
 #else
 /* effects.c: a place where particles come from (0: there are too many), its end; */
 struct ParticleKind;
-#define PLACE_STAYS 2 /* until func_8002135C */
-SVec* func_80021188(SVec* at, SVec* v, struct ParticleKind* kind, s32 how);
-s32 func_8002135C(void* source);
+#define PLACE_STAYS 2 /* until stopParticleSource */
+SVec* startParticleSource(SVec* at, SVec* v, struct ParticleKind* kind, s32 how);
+s32 stopParticleSource(void* source);
 /* sparks; an explosion; */
-void func_8001FD00(s32 lists, SVec* at, s32 gravity, s32 narrow, s32 aging, s32 blend, s32 streak, u32 color,
+void spawnSparkBurst(s32 lists, SVec* at, s32 gravity, s32 narrow, s32 aging, s32 blend, s32 streak, u32 color,
                    u32 streakColor, s32 drag);
-void func_800201C4(SVec* at, s32 size, s32 speed, s32 delay, s32 kind);
+void spawnOrQueueExplosion(SVec* at, s32 size, s32 speed, s32 delay, s32 kind);
 /* lightning all over somebody, and from one to another; what shines around a line; */
-void func_800213E8(Body* b, u32 color, s32 life, s32 every, s32 value);
-s32 func_800217C4(Body* from, Body* to, u32 color, u32 colorEnd, u32 color2, u32 colorEnd2, s32 life);
-void func_80022704(SVec* from, SVec* to, s32 size, u32 color);
+void startBodyShock(Body* b, u32 color, s32 life, s32 every, s32 value);
+s32 startLightningBolt(Body* from, Body* to, u32 color, u32 colorEnd, u32 color2, u32 colorEnd2, s32 life);
+void drawLineGlow(SVec* from, SVec* to, s32 size, u32 color);
 /* a picture that flies: its number (-1: there are too many), and its place */
-s32 func_800230B0(s32 kind, SVec* at, u32 to, u32 from, s32 size, s32 sizeEnd, s32 angle, s32 angleEnd, SVec* v,
+s32 spawnFlyer(s32 kind, SVec* at, u32 to, u32 from, s32 size, s32 sizeEnd, s32 angle, s32 angleEnd, SVec* v,
                   SVec* a, void* step);
-SVec* func_80023070(s32 i);
+SVec* getActiveFlyer(s32 i);
 /* body.c: a new body (with a skeleton?), its end; all that are so near are told that it touches them */
-Body* func_80029F10(s32 skeleton);
-void func_8002ADF0(Body* b);
-void func_8002B950(Body* by, s32 radius);
-void func_80059AD4(Matrix* m, SVec* angles, SVec* t);
-void func_80058E78(SVec* to, SVec* v, Matrix* m); /* turned */
-s32 func_8004C150(void); /* how strong the player's push is */
-void func_80028238(s32 color, SVec* at);
+Body* createBody(s32 skeleton);
+void destroyBody(Body* b);
+void notifyBodiesOfExplosion(Body* by, s32 radius);
+void buildEulerTransformMatrix(Matrix* m, SVec* angles, SVec* t);
+void rotateVectorByTranspose(SVec* to, SVec* v, Matrix* m); /* turned */
+s32 getPlayerForcePushStrength(void); /* how strong the player's push is */
+void spawnShotLight(s32 color, SVec* at);
 extern Process* D_800B6AF0; /* what moves them */
 extern s32 D_800BBCC0;      /* whose turn it is of these places: */
 extern SVec D_80079EDC[6];
 /* a sound at `at`, heard so far away */
-#define SOUND_AT(SOUND, AT, RANGE) (func_8002E49C(3, RANGE), func_8002E4F0(0, SOUND, NULL, &(AT)->x, 0x822))
-Shot* func_80024D1C(s32 kind, SVec* at, s32 up, s32 around, s32 side) {
+#define SOUND_AT(SOUND, AT, RANGE) (setCustomSoundParameter(3, RANGE), playCustomSoundEffect(0, SOUND, NULL, &(AT)->x, 0x822))
+Shot* fireShot(s32 kind, SVec* at, s32 up, s32 around, s32 side) {
     ShotKind* k;
     Body* b;
     Shot* s;
@@ -91,7 +91,7 @@ Shot* func_80024D1C(s32 kind, SVec* at, s32 up, s32 around, s32 side) {
         kind = SHOT_MISSILE_2;
     }
     if (kind == SHOT_EXPLOSION || (kind >= SHOT_EXPLOSION_SMALL && kind <= SHOT_EXPLOSION_LARGE)) {
-        b = func_80029F10(0);
+        b = createBody(0);
         if (b != NULL) {
             b->lastX = b->x;
             b->lastY = b->y;
@@ -100,20 +100,20 @@ Shot* func_80024D1C(s32 kind, SVec* at, s32 up, s32 around, s32 side) {
             b->y = at->y;
             b->z = at->z;
             b->weapon = 53;
-            func_8002B950(b, up);
-            func_8002ADF0(b);
-            func_80028238(3, at);
+            notifyBodiesOfExplosion(b, up);
+            destroyBody(b);
+            spawnShotLight(3, at);
         }
         sound = D_80079354[kind].sound;
         switch (kind) {
         case SHOT_EXPLOSION_SMALL:
-            func_800201C4(at, 128, 2800, 0, rand() & 1);
+            spawnOrQueueExplosion(at, 128, 2800, 0, rand() & 1);
             break;
         case SHOT_EXPLOSION_MIDDLE:
-            func_800201C4(at, 192, 3200, 0, rand() & 1);
+            spawnOrQueueExplosion(at, 192, 3200, 0, rand() & 1);
             break;
         case SHOT_EXPLOSION_LARGE:
-            func_800201C4(at, 244, 4200, 0, rand() & 1);
+            spawnOrQueueExplosion(at, 244, 4200, 0, rand() & 1);
             break;
         default:
             sound = -1;
@@ -125,17 +125,17 @@ Shot* func_80024D1C(s32 kind, SVec* at, s32 up, s32 around, s32 side) {
         return NULL;
     }
     k = &D_80079354[kind];
-    s = func_800247D0(kind);
+    s = allocateShot(kind);
     if (s == NULL) {
         return NULL;
     }
-    s->body = func_80029F10(0);
+    s->body = createBody(0);
     if (s->body == NULL) {
         D_800B6DDC = s->next;
-        func_80011DC4(s);
+        freeGameMemory(s);
         return NULL;
     }
-    func_8008470C(s->body, 0, sizeof(Body));
+    fillMemoryBytes(s->body, 0, sizeof(Body));
     s->body->what = k->what;
     s->body->weapon = k->how;
     s->body->radius = k->radius;
@@ -153,12 +153,12 @@ Shot* func_80024D1C(s32 kind, SVec* at, s32 up, s32 around, s32 side) {
     angles.x = up;
     angles.y = around;
     angles.z = 0;
-    func_80059AD4(&s->matrix, &angles, at);
+    buildEulerTransformMatrix(&s->matrix, &angles, at);
     s->speed.x = s->matrix.m[1][0] * k->speed >> 12;
     s->speed.y = s->matrix.m[1][1] * k->speed >> 12;
     s->speed.z = s->matrix.m[1][2] * k->speed >> 12;
     if ((s->flags & SHOT_IN_TURN) && side == 1) {
-        func_80058E78(&offset, &D_80079EDC[D_800BBCC0], &s->matrix);
+        rotateVectorByTranspose(&offset, &D_80079EDC[D_800BBCC0], &s->matrix);
         if (++D_800BBCC0 >= 6) {
             D_800BBCC0 = 0;
         }
@@ -168,7 +168,7 @@ Shot* func_80024D1C(s32 kind, SVec* at, s32 up, s32 around, s32 side) {
     if (kind == SHOT_MISSILE || kind == SHOT_MISSILE_2) { /* in front of who fires it */
         SVec front = {0, 128, 0, 0};
         SVec turned;
-        func_80058E78(&turned, &front, &s->matrix);
+        rotateVectorByTranspose(&turned, &front, &s->matrix);
         offset.x += turned.x;
         offset.y += turned.y;
         offset.z += turned.z;
@@ -192,14 +192,14 @@ Shot* func_80024D1C(s32 kind, SVec* at, s32 up, s32 around, s32 side) {
     s->age = 0;
     s->bounces = 0;
     if (s->flags & SHOT_LIGHT) {
-        func_80028238(0, &s->at);
+        spawnShotLight(0, &s->at);
     }
     if (s->flags & SHOT_FLASH) {
-        func_80024D1C(SHOT_FLARE, &flash, up, around, 0);
+        fireShot(SHOT_FLARE, &flash, up, around, 0);
     }
     s->unk51 = 255;
     if (kind == SHOT_FORCE) {
-        sound = func_8004C150() > 0x800 ? 0x8118 : 0x8119;
+        sound = getPlayerForcePushStrength() > 0x800 ? 0x8118 : 0x8119;
     } else {
         sound = k->sound;
         if (sound >= 0 && (s->flags & SHOT_OTHER_SOUND)) {
@@ -217,10 +217,10 @@ Shot* func_80024D1C(s32 kind, SVec* at, s32 up, s32 around, s32 side) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/object1", func_800253D4);
+INCLUDE_ASM("asm/us/nonmatchings/object1", computeSignedDoubleTriangleArea);
 #else
 /* twice the area of a triangle on the screen; less than 0: it is seen from its front (NormalClip) */
-s32 func_800253D4(u32 xy0, u32 xy1, u32 xy2) {
+s32 computeSignedDoubleTriangleArea(u32 xy0, u32 xy1, u32 xy2) {
     GTE_SET(GTE_SXY0, xy0);
     GTE_SET(GTE_SXY1, xy1);
     GTE_SET(GTE_SXY2, xy2);
@@ -230,7 +230,7 @@ s32 func_800253D4(u32 xy0, u32 xy1, u32 xy2) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/object1", func_800253F8);
+INCLUDE_ASM("asm/us/nonmatchings/object1", drawShotModel);
 #else
 /* A thing of colored triangles. */
 typedef struct {
@@ -242,7 +242,7 @@ typedef struct {
 } SmallModel; /* size = 0x14 */
 SIZE(SmallModel, 0x14);
 /* points of something at m, to the screen (three at a time); how far away the last three are */
-s32 func_800844BC(void* to, SVec* points, s32 n, Matrix* m);
+s32 projectModelPointsAndGetDepth(void* to, SVec* points, s32 n, Matrix* m);
 /* the next packet, linked to what comes after it; */
 #define PACKET(P, WORDS) ((P) = (u32*)D_80088A08, D_80088A08 += 4 + (WORDS) * 4, (P)[0] = TAG(WORDS, D_80088A08))
 /* what it draws is added to what is there; */
@@ -267,7 +267,7 @@ static inline u32 pointColor(u32 color) {
 /* its matrix is there where it is */
 #define TO_PLACE(S) \
     ((S)->matrix.t[0] = (S)->at.x, (S)->matrix.t[1] = (S)->at.y, (S)->matrix.t[2] = (S)->at.z)
-void func_800253F8(SmallModel* model, Shot* s) {
+void drawShotModel(SmallModel* model, Shot* s) {
     SVec* const points = SCRATCH(0);
     u32* const xy = SCRATCH(0);
     u32* first = (u32*)D_80088A08;
@@ -276,7 +276,7 @@ void func_800253F8(SmallModel* model, Shot* s) {
     if ((u32)(D_80088A2C - D_80088A08) <= (u32)(model->faceCount * 28)) {
         return;
     }
-    depth = func_800848A4(&s->at) - 8;
+    depth = getPointSortDepth(&s->at) - 8;
     if (depth <= 0 || depth >= 1038) {
         return;
     }
@@ -290,13 +290,13 @@ void func_800253F8(SmallModel* model, Shot* s) {
         points[i].z = model->points[i][2];
     }
     TO_PLACE(s);
-    func_800844BC(xy, points, model->pointCount, &s->matrix);
+    projectModelPointsAndGetDepth(xy, points, model->pointCount, &s->matrix);
     for (i = 0; i < model->faceCount; i++) {
         s32 face = model->faces[i];
         s32 a = face & 0xFF;
         s32 b = face >> 8 & 0xFF;
         s32 c = face >> 16 & 0xFF;
-        if (face < 0 || func_800253D4(xy[a], xy[b], xy[c]) < 0) {
+        if (face < 0 || computeSignedDoubleTriangleArea(xy[a], xy[b], xy[c]) < 0) {
             PACKET(p, 6);
             p[1] = pointColor(model->colors[a]) | 0x30000000;
             p[2] = xy[a];
@@ -313,16 +313,16 @@ void func_800253F8(SmallModel* model, Shot* s) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/object1", func_800256A4);
+INCLUDE_ASM("asm/us/nonmatchings/object1", drawStakeShot);
 #else
 extern SmallModel D_80079F6C;
 /* SHOT_STAKE */
-s32 func_800256A4(Shot* s, s32 what) {
+s32 drawStakeShot(Shot* s, s32 what) {
     switch (what) {
     case ACT_START:
         break;
     case ACT_FRAME:
-        func_800253F8(&D_80079F6C, s);
+        drawShotModel(&D_80079F6C, s);
         break;
     }
     return 0;
@@ -330,31 +330,31 @@ s32 func_800256A4(Shot* s, s32 what) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/object1", func_800256DC);
+INCLUDE_ASM("asm/us/nonmatchings/object1", aimAndDrawHomingLightningShot);
 #else
-void* func_8005DA94(void* packets, PacketList* list, SVec* from, SVec* to, u32 color, u32 color2); /* lightning */
-void* func_8005DEE4(void* packets, PacketList* list, SVec* from, SVec* to, u32 color);             /* a thin one */
-s32 func_8006031C(s32 x, s32 y, s32 z, void* to); /* the same direction, 4096 long; how long it was */
-Body* func_80042E0C(void);                    /* the player's body */
+void* drawTripleLightningBolt(void* packets, PacketList* list, SVec* from, SVec* to, u32 color, u32 color2); /* lightning */
+void* drawThinLightningBolt(void* packets, PacketList* list, SVec* from, SVec* to, u32 color);             /* a thin one */
+s32 normalizeVectorAndGetLength(s32 x, s32 y, s32 z, void* to); /* the same direction, 4096 long; how long it was */
+Body* getTargetablePlayerBody(void);                    /* the player's body */
 #define PACKETS_INTO_LIST(LIST, DEPTH) \
     (*(u32*)ADDR24((LIST).last) |= D_80088A14[DEPTH], D_80088A14[DEPTH] = TAG(0, (LIST).first))
 /* 24: lightning that goes after the player */
-s32 func_800256DC(Shot* s, s32 what) {
+s32 aimAndDrawHomingLightningShot(Shot* s, s32 what) {
     if (what == ACT_FRAME) {
-        Body* player = func_80042E0C();
+        Body* player = getTargetablePlayerBody();
         PacketList list;
         if (player != NULL) {
             SVec d;
             d.x = player->x - s->from.x;
             d.y = player->y - s->from.y;
             d.z = player->z + player->height - 8 - s->from.z;
-            func_8006031C(d.x, d.y, d.z, &s->speed);
+            normalizeVectorAndGetLength(d.x, d.y, d.z, &s->speed);
         }
-        func_80084368();
-        D_80088A08 = func_8005DA94(D_80088A08, &list, &s->from, &s->at, 0x1F2F7F, 0x081030);
-        func_80022704(&s->at, &s->from, 24, 0x101040);
+        loadCachedWorldViewMatrix();
+        D_80088A08 = drawTripleLightningBolt(D_80088A08, &list, &s->from, &s->at, 0x1F2F7F, 0x081030);
+        drawLineGlow(&s->at, &s->from, 24, 0x101040);
         if (list.first != NULL) {
-            s32 depth = func_800848A4(&s->at) - 32;
+            s32 depth = getPointSortDepth(&s->at) - 32;
             depth = IN_LIST(depth);
             PACKETS_INTO_LIST(list, depth);
         }
@@ -364,15 +364,15 @@ s32 func_800256DC(Shot* s, s32 what) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/object1", func_8002585C);
+INCLUDE_ASM("asm/us/nonmatchings/object1", handleGrenadeShot);
 #else
 #define PICTURE_BALL 13 /* (4 frames) */
 #define PICTURE_THERMAL 14
 #define PICTURE_GRENADE 15
-void func_80084B80(u32 xy, u32 zSize, u32 picture, u32 color); /* one: a Billboard's words */
+void drawPackedBillboard(u32 xy, u32 zSize, u32 picture, u32 color); /* one: a Billboard's words */
 /* how a shot looks that is only a picture, turning while it flies */
 #define DRAW_PICTURE(S, SIZE, FRAME) \
-    (func_80084368(), func_80084B80(*(u32*)&(S)->at.x, (u16)(S)->at.z | (SIZE) << 16, \
+    (loadCachedWorldViewMatrix(), drawPackedBillboard(*(u32*)&(S)->at.x, (u16)(S)->at.z | (SIZE) << 16, \
                                     (FRAME) << 12 | ((S)->age >> 1 & 0xFFF), 0x7F7F7F))
 extern SVec D_800B6B7C; /* where what it has hit is turned to */
 #define IS_FLOOR (D_800B6B7C.z >= 0xC00)
@@ -383,7 +383,7 @@ extern SVec D_800B6B7C; /* where what it has hit is turned to */
 extern struct ParticleKind D_80078A64, D_80078ABC, D_80078B14;
 extern SVec D_80079288;
 /* 5: a grenade: it bounces from walls, and goes off where it falls on a floor, or on somebody */
-s32 func_8002585C(Shot* s, s32 what) {
+s32 handleGrenadeShot(Shot* s, s32 what) {
     SVec* const v = SCRATCH(0);
     s32 i;
     switch (what) {
@@ -401,12 +401,12 @@ s32 func_8002585C(Shot* s, s32 what) {
             v->x = (rand() - 0x4000) >> 5;
             v->y = (rand() - 0x4000) >> 5;
             v->z = (rand() >> 7) + 422;
-            n = func_800230B0(9, &s->at, 0x7F7F7F, 0x7F7F7F, size, 8, angle, angle + 2048, v, &D_80079288, NULL);
+            n = spawnFlyer(9, &s->at, 0x7F7F7F, 0x7F7F7F, size, 8, angle, angle + 2048, v, &D_80079288, NULL);
             if (n != -1 && (i & 1)) {
-                func_80021188(func_80023070(n), NULL, &D_80078B14, 0);
+                startParticleSource(getActiveFlyer(n), NULL, &D_80078B14, 0);
             }
         }
-        func_8001FD00(4, &s->at, 128, 1, 256, 1, 1, 0xFFFFFF, 0x007FFF, 2048);
+        spawnSparkBurst(4, &s->at, 128, 1, 256, 1, 1, 0xFFFFFF, 0x007FFF, 2048);
         return 0;
     case ACT_FRAME:
         DRAW_PICTURE(s, 0x4000, D_80078FEC[PICTURE_GRENADE].first);
@@ -417,10 +417,10 @@ s32 func_8002585C(Shot* s, s32 what) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/object1", func_80025AF8);
+INCLUDE_ASM("asm/us/nonmatchings/object1", recordSpinShotTrailPoint);
 #else
 /* SHOT_SPIN: it is here, one of eight places of its trail */
-void func_80025AF8(Shot* s, s32 i) {
+void recordSpinShotTrailPoint(Shot* s, s32 i) {
     s->own.trail.at[i].x = s->at.x;
     s->own.trail.at[i].y = s->at.y;
     s->own.trail.at[i].z = s->at.z;
@@ -429,12 +429,12 @@ void func_80025AF8(Shot* s, s32 i) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/object1", func_80025B2C);
+INCLUDE_ASM("asm/us/nonmatchings/object1", handleSpinShot);
 #else
 extern Matrix D_8007A110; /* (nothing is turned or moved) */
 #define MOVES(S) (*(s32*)&(S)->speed.x != 0 || (S)->speed.z != 0) /* (x and y) */
 /* SHOT_SPIN: it bounces eight times, and has a trail from place to place, darker the older it is */
-s32 func_80025B2C(Shot* s, s32 what) {
+s32 handleSpinShot(Shot* s, s32 what) {
     SVec* const points = SCRATCH(0);
     u32* const xy = SCRATCH(0);
     u32* const colors = SCRATCH(0x320);
@@ -450,11 +450,11 @@ s32 func_80025B2C(Shot* s, s32 what) {
             s32 angle;
             count = s->own.trail.count;
             angle = (rand() & 3) << 7;
-            func_80025AF8(s, count & 7);
+            recordSpinShotTrailPoint(s, count & 7);
             s->own.trail.timer = 256;
             s->own.trail.count = count + 1;
             /* (after the eighth place that is behind the end of the trail, somewhere in the heap) */
-            func_800230B0(6, &s->own.trail.at[count], 0, 0x7F7F7F, 32, 4, angle, angle + 2048, NULL, NULL, NULL);
+            spawnFlyer(6, &s->own.trail.at[count], 0, 0x7F7F7F, 32, 4, angle, angle + 2048, NULL, NULL, NULL);
             return 1;
         }
         s->speed.x = s->speed.y = s->speed.z = 0;
@@ -462,7 +462,7 @@ s32 func_80025B2C(Shot* s, s32 what) {
     case ACT_START:
         s->own.trail.count = 1;
         s->own.trail.timer = 256;
-        func_80025AF8(s, 0);
+        recordSpinShotTrailPoint(s, 0);
         return 0;
     case ACT_FRAME:
         count = s->own.trail.count;
@@ -472,7 +472,7 @@ s32 func_80025B2C(Shot* s, s32 what) {
             return 0;
         }
         if (MOVES(s)) {
-            func_80025AF8(s, count & 7);
+            recordSpinShotTrailPoint(s, count & 7);
         }
         for (i = 0; i <= lines; i++) {
             SVec* at = &s->own.trail.at[k];
@@ -486,10 +486,10 @@ s32 func_80025B2C(Shot* s, s32 what) {
             points[i].y = at->y;
             points[i].z = at->z;
             k = (k + 1) & 7;
-            func_8005D970(0, 0x3FAF00, fade);
-            colors[i] = func_8005DA3C();
+            interpolateGteColor(0, 0x3FAF00, fade);
+            colors[i] = readGteColor();
         }
-        func_800844BC(xy, points, lines + 1, &D_8007A110);
+        projectModelPointsAndGetDepth(xy, points, lines + 1, &D_8007A110);
         for (i = 0; i < lines; i++) {
             if (colors[i] != 0 || colors[i + 1] != 0) {
                 u32* first;
@@ -518,7 +518,7 @@ s32 func_80025B2C(Shot* s, s32 what) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/object1", func_80026074);
+INCLUDE_ASM("asm/us/nonmatchings/object1", handleLightningBallShot);
 #else
 typedef struct BodyNode {
     struct BodyNode* next;
@@ -529,9 +529,9 @@ typedef struct {
     /* 0x4 */ BodyNode* first;
 } BodyList;
 extern BodyList* D_8007A094;             /* all bodies */
-s32 func_800847F8(void* a, void* b);     /* how far they are from each other, squared, / 4096 */
+s32 getScaledSquaredDistance(void* a, void* b);     /* how far they are from each other, squared, / 4096 */
 /* SHOT_BALL: where it hits, lightning goes to all that are near */
-s32 func_80026074(Shot* s, s32 what) {
+s32 handleLightningBallShot(Shot* s, s32 what) {
     BodyNode* n;
     s32 side, sound;
     s32 hits = 0;
@@ -542,16 +542,16 @@ s32 func_80026074(Shot* s, s32 what) {
         }
         /* fall through */
     case ACT_HIT:
-        func_8001FD00(6, &s->at, 32, 1, 192, 1, 1, 0x7F7F7F, 0x3F3F3F, 2048);
+        spawnSparkBurst(6, &s->at, 32, 1, 192, 1, 1, 0x7F7F7F, 0x3F3F3F, 2048);
         s->speed.x = s->speed.y = s->speed.z = 0;
         side = s->body->side;
         for (n = D_8007A094->first; n != NULL; n = n->next) {
             Body* b = &n->body;
             if (b->what != 16 && b->what != side && b->what != 0 && b->skeleton != NULL && b->what < 4 &&
-                b->what > 0 && func_800847F8(&b->x, &s->at) <= 64) {
-                func_80028238(6, (SVec*)&s->body->x);
-                func_800213E8(b, 0x6F2F1F, 0x5000, 0x800, 42);
-                func_800217C4(s->body, b, 0xFF7F3F, 0, 0x7F3F1F, 0, 0xC00);
+                b->what > 0 && getScaledSquaredDistance(&b->x, &s->at) <= 64) {
+                spawnShotLight(6, (SVec*)&s->body->x);
+                startBodyShock(b, 0x6F2F1F, 0x5000, 0x800, 42);
+                startLightningBolt(s->body, b, 0xFF7F3F, 0, 0x7F3F1F, 0, 0xC00);
                 hits = 1;
             }
         }
@@ -570,9 +570,9 @@ s32 func_80026074(Shot* s, s32 what) {
             s->lives = 204;
             sound = 0x811B;
         }
-        func_8002E49C(3, 0x1400);
-        func_8002E49C(0, 255);
-        func_8002E4F0(0, sound, NULL, &s->at.x, 0x1826);
+        setCustomSoundParameter(3, 0x1400);
+        setCustomSoundParameter(0, 255);
+        playCustomSoundEffect(0, sound, NULL, &s->at.x, 0x1826);
         s->flags = (s->flags & ~(SHOT_FALLS | SHOT_BOUNCES)) | SHOT_NO_WALLS;
         return 1;
     case ACT_FRAME:
@@ -584,10 +584,10 @@ s32 func_80026074(Shot* s, s32 what) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/object1", func_80026358);
+INCLUDE_ASM("asm/us/nonmatchings/object1", handleThermalDetonatorShot);
 #else
 /* SHOT_THERMAL: it bounces from walls, and goes off where it falls on a floor */
-s32 func_80026358(Shot* s, s32 what) {
+s32 handleThermalDetonatorShot(Shot* s, s32 what) {
     switch (what) {
     case ACT_BOUNCE:
         if (IS_FLOOR || s->bounces >= 8) {
@@ -604,21 +604,21 @@ s32 func_80026358(Shot* s, s32 what) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/object1", func_80026498);
+INCLUDE_ASM("asm/us/nonmatchings/object1", drawLightningShot);
 #else
 /* lightning, from where it was fired to where it is */
-s32 func_80026498(Shot* s, s32 what) {
+s32 drawLightningShot(Shot* s, s32 what) {
     if (what == ACT_FRAME) {
         PacketList list;
-        s32 depth = func_800848A4(&s->at) - 32;
+        s32 depth = getPointSortDepth(&s->at) - 32;
         depth = IN_LIST(depth);
-        func_80084368();
+        loadCachedWorldViewMatrix();
         if (s->kind == SHOT_THIN_LIGHTNING) {
-            D_80088A08 = func_8005DEE4(D_80088A08, &list, &s->from, &s->at, 0xFF7F00);
+            D_80088A08 = drawThinLightningBolt(D_80088A08, &list, &s->from, &s->at, 0xFF7F00);
         } else {
-            D_80088A08 = func_8005DA94(D_80088A08, &list, &s->at, &s->from, 0xCF6F28, 0x2F180A);
+            D_80088A08 = drawTripleLightningBolt(D_80088A08, &list, &s->at, &s->from, 0xCF6F28, 0x2F180A);
         }
-        func_80022704(&s->at, &s->from, 24, 0x2F0F1F);
+        drawLineGlow(&s->at, &s->from, 24, 0x2F0F1F);
         if (list.first != NULL) {
             PACKETS_INTO_LIST(list, depth);
         }
@@ -628,15 +628,15 @@ s32 func_80026498(Shot* s, s32 what) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/object1", func_800265E0);
+INCLUDE_ASM("asm/us/nonmatchings/object1", handleMissileShot);
 #else
 extern SmallModel D_8007A044;
 /* missiles: after a while they get faster, and smoke */
-s32 func_800265E0(Shot* s, s32 what) {
+s32 handleMissileShot(Shot* s, s32 what) {
     SVec* smoke;
     switch (what) {
     case ACT_TIME:
-        s->own.smoke = func_80021188(&s->at, NULL, s->kind == SHOT_TANK ? &D_80078ABC : &D_80078A64, PLACE_STAYS);
+        s->own.smoke = startParticleSource(&s->at, NULL, s->kind == SHOT_TANK ? &D_80078ABC : &D_80078A64, PLACE_STAYS);
         s->flags &= ~SHOT_ACTS;
         s->time = 0;
         s->from.x = s->at.x;
@@ -645,7 +645,7 @@ s32 func_800265E0(Shot* s, s32 what) {
         break;
     case ACT_END:
         if (s->own.smoke != NULL) {
-            func_8002135C(s->own.smoke);
+            stopParticleSource(s->own.smoke);
         }
         break;
     case ACT_FRAME:
@@ -653,7 +653,7 @@ s32 func_800265E0(Shot* s, s32 what) {
         smoke->x = s->at.x;
         smoke->y = s->at.y;
         smoke->z = s->at.z;
-        func_800253F8(&D_8007A044, s);
+        drawShotModel(&D_8007A044, s);
         break;
     }
     return 0;
@@ -661,17 +661,17 @@ s32 func_800265E0(Shot* s, s32 what) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/object1", func_800266F0);
+INCLUDE_ASM("asm/us/nonmatchings/object1", handleExplosionSphereShot);
 #else
-void func_800843B8(void* points, void* to, s32 scale, s32 n); /* (4096: as they are) */
+void scalePointArray(void* points, void* to, s32 scale, s32 n); /* (4096: as they are) */
 #define GREY(B) ((B) | (B) << 8 | (B) << 16)
 /* a corner so far from the middle */
 #define CORNER(X, Y) (((Y) + center[1]) << 16 | (((X) + center[0]) & 0xFFFF))
 /* SHOT_SPHERE: an explosion: a dome of light that gets bright, and dark again (its lower half is as flat as the camera
  * sees the ground) */
-s32 func_800266F0(Shot* s, s32 what) {
+s32 handleExplosionSphereShot(Shot* s, s32 what) {
     if (what == ACT_START) {
-        func_8001FD00(32, &s->at, 0, 3, 128, 1, 1, 0xFFFFFF, 0xFF7F00, 2350);
+        spawnSparkBurst(32, &s->at, 0, 3, 128, 1, 1, 0xFFFFFF, 0xFF7F00, 2350);
     } else if (what == ACT_FRAME) {
         s16* const center = SCRATCH(0);
         SVec points[3];
@@ -679,8 +679,8 @@ s32 func_800266F0(Shot* s, s32 what) {
         s32 bright, half, size, flat, z, time, x, y, i;
         u32* first;
         u32* p;
-        func_8008470C(points, 0, sizeof(points));
-        player = func_80042E0C();
+        fillMemoryBytes(points, 0, sizeof(points));
+        player = getTargetablePlayerBody();
         if ((u32)(D_80088A2C - D_80088A08) < 2057) {
             return 0;
         }
@@ -702,7 +702,7 @@ s32 func_800266F0(Shot* s, s32 what) {
         } else {
             s->matrix.t[2] = s->at.z;
         }
-        z = func_800844BC(SCRATCH(0), points, 3, &s->matrix);
+        z = projectModelPointsAndGetDepth(SCRATCH(0), points, 3, &s->matrix);
         if (z < 17) {
             return 0;
         }
@@ -716,12 +716,12 @@ s32 func_800266F0(Shot* s, s32 what) {
         }
         flat = size * (4096 - D_8007A08C->unk1C[0]) >> 10;
         PACKET_ADDS(first);
-        x = func_80084ADC(0xF80) * size >> 16;
-        y = func_80084AD8(0xF80) * flat >> 16;
+        x = lookupFixedSine(0xF80) * size >> 16;
+        y = lookupFixedCosine(0xF80) * flat >> 16;
         for (i = 0; i < 32; i++) {
             s32 height = i >= 8 && i < 24 ? size : flat;
-            s32 x1 = func_80084ADC(i * 128) * size >> 16;
-            s32 y1 = func_80084AD8(i * 128) * height >> 16;
+            s32 x1 = lookupFixedSine(i * 128) * size >> 16;
+            s32 y1 = lookupFixedCosine(i * 128) * height >> 16;
             PACKET(p, 6); /* the inner half, */
             p[1] = bright | 0x32000000;
             p[2] = *(u32*)center;
@@ -748,10 +748,10 @@ s32 func_800266F0(Shot* s, s32 what) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/object1", func_80026B38);
+INCLUDE_ASM("asm/us/nonmatchings/object1", drawExplosionRingShot);
 #else
 /* SHOT_RING: an explosion: a ring that grows, and gets darker; it is over everything */
-s32 func_80026B38(Shot* s, s32 what) {
+s32 drawExplosionRingShot(Shot* s, s32 what) {
     if (what == ACT_FRAME) {
         SVec* const points = SCRATCH(0); /* 32 outside, 32 inside */
         u32* const xy = SCRATCH(0x200);
@@ -761,8 +761,8 @@ s32 func_80026B38(Shot* s, s32 what) {
             return 0;
         }
         for (i = 0; i < 32; i++) {
-            s32 x = func_80084ADC(i * 128);
-            s32 y = func_80084AD8(i * 128);
+            s32 x = lookupFixedSine(i * 128);
+            s32 y = lookupFixedCosine(i * 128);
             points[i].x = x >> 4;
             points[i].y = y >> 4;
             points[i].z = 0;
@@ -770,8 +770,8 @@ s32 func_80026B38(Shot* s, s32 what) {
             points[i + 32].y = (y - (y >> 2)) >> 4;
             points[i + 32].z = 0;
         }
-        func_800843B8(points, points, s->time * 8 + 512, 64);
-        func_800844BC(xy, points, 64, &s->matrix);
+        scalePointArray(points, points, s->time * 8 + 512, 64);
+        projectModelPointsAndGetDepth(xy, points, 64, &s->matrix);
         bright = (4000 - s->time) >> 6;
         if (bright <= 0) {
             return 0;
@@ -802,21 +802,21 @@ s32 func_80026B38(Shot* s, s32 what) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/object1", func_80026D84);
+INCLUDE_ASM("asm/us/nonmatchings/object1", drawMuzzleFlashShot);
 #else
 /* the flash where a shot is fired: seven lines from one place */
-s32 func_80026D84(Shot* s, s32 what) {
+s32 drawMuzzleFlashShot(Shot* s, s32 what) {
     if (what == ACT_FRAME) {
         u32* const xy = SCRATCH(0);
         SVec points[9] = {{0, 64, 0, 0},    {20, 84, 20, 0},   {10, 84, 20, 0}, {-20, 84, 20, 0}, {-10, 84, 20, 0},
                           {20, 84, -13, 0}, {-20, 84, -13, 0}, {0, 84, 0, 0},   {0, 0, 0, 0}};
-        s32 depth = func_800848A4(&s->at);
+        s32 depth = getPointSortDepth(&s->at);
         s32 i;
         u32* first;
         u32* p;
         depth = IN_LIST(depth);
         TO_PLACE(s);
-        func_800844BC(xy, points, 9, &s->matrix);
+        projectModelPointsAndGetDepth(xy, points, 9, &s->matrix);
         if ((u32)(D_80088A2C - D_80088A08) < 169) {
             return 0;
         }
@@ -831,16 +831,16 @@ s32 func_80026D84(Shot* s, s32 what) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/object1", func_80026F9C);
+INCLUDE_ASM("asm/us/nonmatchings/object1", setForceWaveSize);
 #else
-void func_80026F9C(Shot* s, s32 size) {
+void setForceWaveSize(Shot* s, s32 size) {
     s = OR_RAM(s); /* (0: there was no room for it) */
     s->own.size = size;
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/object1", func_80026FA4);
+INCLUDE_ASM("asm/us/nonmatchings/object1", handleForceWaveShot);
 #else
 #define WAVE_POINTS 9
 #define WAVE_ROWS 4
@@ -848,9 +848,9 @@ extern s32 D_8007A07C; /* these are not made yet: */
 extern SVec D_800B6B9C[WAVE_ROWS][WAVE_POINTS];
 extern u32 D_800B6CBC[2][WAVE_ROWS * WAVE_POINTS]; /* the colors of the player's, and of the others' */
 extern s32 D_8007A058[WAVE_POINTS];
-void func_8005D9AC(u32* colors, void* to, s32 fade, s32 n); /* on their way to black (4096); three at a time */
+void fadeColorsToBlack(u32* colors, void* to, s32 fade, s32 n); /* on their way to black (4096); three at a time */
 /* SHOT_FORCE, SHOT_EVIL_FORCE: a wave, that grows and gets darker */
-s32 func_80026FA4(Shot* s, s32 what) {
+s32 handleForceWaveShot(Shot* s, s32 what) {
     u32* const xy = SCRATCH(0);
     u32* const colors = SCRATCH(0x200);
     s32 i, k;
@@ -864,7 +864,7 @@ s32 func_80026FA4(Shot* s, s32 what) {
             }
         }
         /* dark at the edges, brighter in its second half */
-        func_8008470C(D_800B6CBC[0], 0, sizeof(D_800B6CBC[0]));
+        fillMemoryBytes(D_800B6CBC[0], 0, sizeof(D_800B6CBC[0]));
         for (i = 10; i < 17; i++) {
             D_800B6CBC[0][i] = 0x403020;
         }
@@ -894,7 +894,7 @@ s32 func_80026FA4(Shot* s, s32 what) {
             s->own.size = 0x1000;
         }
     } else if (what == ACT_FRAME) {
-        s32 depth = func_800848A4(&s->at) - 32;
+        s32 depth = getPointSortDepth(&s->at) - 32;
         s32 size = s->own.size * (s->age + 128);
         s32 left = 0;
         s32 fade;
@@ -905,13 +905,13 @@ s32 func_80026FA4(Shot* s, s32 what) {
             return 0;
         }
         fade = 4095 - s->own.size / 2;
-        func_8005D9AC(D_800B6CBC[s->kind != SHOT_FORCE], colors, fade <= 3700 ? fade : 3700, WAVE_ROWS * WAVE_POINTS);
+        fadeColorsToBlack(D_800B6CBC[s->kind != SHOT_FORCE], colors, fade <= 3700 ? fade : 3700, WAVE_ROWS * WAVE_POINTS);
         s->width = size >> 14;
         s->body->radius = s->width / 2;
         s->body->height = s->width / 2;
-        func_800843B8(D_800B6B9C, SCRATCH(0), size >> 10, WAVE_ROWS * WAVE_POINTS);
+        scalePointArray(D_800B6B9C, SCRATCH(0), size >> 10, WAVE_ROWS * WAVE_POINTS);
         TO_PLACE(s);
-        func_800844BC(xy, SCRATCH(0), WAVE_ROWS * WAVE_POINTS, &s->matrix);
+        projectModelPointsAndGetDepth(xy, SCRATCH(0), WAVE_ROWS * WAVE_POINTS, &s->matrix);
         PACKET_ADDS(first);
         for (i = 0; i < (WAVE_ROWS - 1) * WAVE_POINTS; i += WAVE_POINTS) {
             for (k = 0; k < WAVE_POINTS - 1; k++) {
@@ -938,11 +938,11 @@ s32 func_80026FA4(Shot* s, s32 what) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/object1", func_80027480);
+INCLUDE_ASM("asm/us/nonmatchings/object1", drawProjectedBoltLines);
 #else
 /* A bolt: a line from the first point to the second (`color` in the middle), and one from there to the third, that ends
- * dark. func_8005D9AC has put the colors into the scratchpad (the first is not used), func_800844BC the points. */
-void func_80027480(Shot* s, s32 depth, u32 color) {
+ * dark. fadeColorsToBlack has put the colors into the scratchpad (the first is not used), projectModelPointsAndGetDepth the points. */
+void drawProjectedBoltLines(Shot* s, s32 depth, u32 color) {
     u32* const xy = SCRATCH(0);
     u32* const colors = SCRATCH(0x320);
     u32* first;
@@ -971,7 +971,7 @@ void func_80027480(Shot* s, s32 depth, u32 color) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/object1", func_8002788C);
+INCLUDE_ASM("asm/us/nonmatchings/object1", drawTwinBoltShot);
 #else
 /* a bolt reaches half as far behind the shot as that has flown, but no further than that */
 #define BOLT_LENGTH(S, POINT, MOST) \
@@ -982,19 +982,19 @@ INCLUDE_ASM("asm/us/nonmatchings/object1", func_8002788C);
 /* smaller in its first moment (16 of 4096 parts of a second) */
 #define YOUNG_IS_SMALL(S, POINTS) \
     if ((S)->age * 256 < 4096) { \
-        func_800843B8(POINTS, POINTS, (S)->age * 256, 3); \
+        scalePointArray(POINTS, POINTS, (S)->age * 256, 3); \
     }
 #define TOO_NEAR(Z) ((u32)(((Z) >> 2) - 16) >= 0xFFF0)
 /* 13, 25: two bolts side by side */
-s32 func_8002788C(Shot* s, s32 what) {
+s32 drawTwinBoltShot(Shot* s, s32 what) {
     if (what == ACT_FRAME) {
         SVec points[3];
         u32 colors[4];
         s32 depth, grey, i, side;
-        func_8008470C(points, 0, sizeof(points));
+        fillMemoryBytes(points, 0, sizeof(points));
         points[1].y = -70;
         points[2].y = -56;
-        depth = func_800848A4(&s->at);
+        depth = getPointSortDepth(&s->at);
         if ((u32)(D_80088A2C - D_80088A08) < 377 || depth <= 0 || depth >= 1023) {
             return 0;
         }
@@ -1011,15 +1011,15 @@ s32 func_8002788C(Shot* s, s32 what) {
         BOLT_LENGTH(s, points[2], -260);
         YOUNG_IS_SMALL(s, points);
         TO_PLACE(s);
-        func_8005D9AC(colors, SCRATCH(0x320), depth * 8, 3);
+        fadeColorsToBlack(colors, SCRATCH(0x320), depth * 8, 3);
         for (side = 16; side >= -16; side -= 32) {
             for (i = 0; i < 3; i++) {
                 points[i].x = side;
             }
-            if (TOO_NEAR(func_800844BC(SCRATCH(0), points, 3, &s->matrix))) {
+            if (TOO_NEAR(projectModelPointsAndGetDepth(SCRATCH(0), points, 3, &s->matrix))) {
                 return 0;
             }
-            func_80027480(s, depth, grey);
+            drawProjectedBoltLines(s, depth, grey);
         }
     }
     return 0;
@@ -1027,24 +1027,24 @@ s32 func_8002788C(Shot* s, s32 what) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/object1", func_80027AC0);
+INCLUDE_ASM("asm/us/nonmatchings/object1", drawSingleBoltShot);
 #else
 /* a bolt */
-s32 func_80027AC0(Shot* s, s32 what) {
+s32 drawSingleBoltShot(Shot* s, s32 what) {
     if (what == ACT_FRAME) {
         SVec points[3];
         u32 colors[4];
         s32 depth, grey, longest;
-        func_8008470C(points, 0, sizeof(points));
+        fillMemoryBytes(points, 0, sizeof(points));
         points[1].y = -70;
         points[2].y = -56;
-        depth = func_800848A4(&s->at);
+        depth = getPointSortDepth(&s->at);
         if ((u32)(D_80088A2C - D_80088A08) < 189 || depth < 8 || depth >= 1023) {
             return 0;
         }
         grey = (1023 - depth) >> 3;
         grey = GREY(grey);
-        colors[0] = 0; /* (the original leaves it as it is: func_80027480 does not use it) */
+        colors[0] = 0; /* (the original leaves it as it is: drawProjectedBoltLines does not use it) */
         colors[3] = 0;
         longest = -260;
         switch (s->kind) {
@@ -1078,23 +1078,23 @@ s32 func_80027AC0(Shot* s, s32 what) {
         BOLT_LENGTH(s, points[2], longest);
         YOUNG_IS_SMALL(s, points);
         TO_PLACE(s);
-        if (TOO_NEAR(func_800844BC(SCRATCH(0), points, 3, &s->matrix))) {
+        if (TOO_NEAR(projectModelPointsAndGetDepth(SCRATCH(0), points, 3, &s->matrix))) {
             return 0;
         }
-        func_8005D9AC(colors, SCRATCH(0x320), depth * 8, 3);
-        func_80027480(s, depth, grey);
+        fadeColorsToBlack(colors, SCRATCH(0x320), depth * 8, 3);
+        drawProjectedBoltLines(s, depth, grey);
         if (s->kind == SHOT_SMALL_2) { /* it shines */
             s32 length = s->time + 16;
             SVec end;
             if (length > 256) {
                 length = 256;
             }
-            func_8006031C(-s->speed.x, -s->speed.y, -s->speed.z, &end);
+            normalizeVectorAndGetLength(-s->speed.x, -s->speed.y, -s->speed.z, &end);
             end.x = (end.x * length >> 12) + s->at.x;
             end.y = (end.y * length >> 12) + s->at.y;
             end.z = (end.z * length >> 12) + s->at.z;
-            func_80084368();
-            func_80022704(&s->at, &end, 12, 0x182860);
+            loadCachedWorldViewMatrix();
+            drawLineGlow(&s->at, &end, 12, 0x182860);
         }
     }
     return 0;
@@ -1102,13 +1102,13 @@ s32 func_80027AC0(Shot* s, s32 what) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/object1", func_80027DE8);
+INCLUDE_ASM("asm/us/nonmatchings/object1", triggerShotImpactEffects);
 #else
 extern s32 D_800B6B74; /* it was the player */
-void func_8004EB80(s32 unused, s32 x, s32 y, s32 z, s32 what); /* what is to be seen at a place, */
-void func_8004ECE8(s32 unused, SVec* at, s32 what);            /* the same */
+void spawnImpactEffectAtCoords(s32 unused, s32 x, s32 y, s32 z, s32 what); /* what is to be seen at a place, */
+void spawnImpactEffectAtPoint(s32 unused, SVec* at, s32 what);            /* the same */
 /* it is over: it has hit somebody, or (0) the level; what is to be seen and heard */
-void func_80027DE8(Shot* s, Body* by) {
+void triggerShotImpactEffects(Shot* s, Body* by) {
     SVec at;
     s32 sound = -1;
     s32 effect;
@@ -1116,15 +1116,15 @@ void func_80027DE8(Shot* s, Body* by) {
         return;
     }
     if (s->flags & SHOT_LIGHT_END) {
-        func_80028238(3, &s->at);
+        spawnShotLight(3, &s->at);
     }
     at.x = s->at.x;
     at.y = s->at.y;
     at.z = s->at.z;
     if (s->flags & SHOT_SPARKS) {
-        func_8004EB80(0, at.x, at.y, at.z, 1);
+        spawnImpactEffectAtCoords(0, at.x, at.y, at.z, 1);
         if (by != NULL) {
-            func_8004ECE8(0, &at, 5);
+            spawnImpactEffectAtPoint(0, &at, 5);
         }
         return;
     }
@@ -1140,60 +1140,60 @@ void func_80027DE8(Shot* s, Body* by) {
     if (s->kind == SHOT_THERMAL) {
         sound = 0x8115;
     }
-    func_8004ECE8(0, &at, effect);
+    spawnImpactEffectAtPoint(0, &at, effect);
     if (by == NULL && effect == 13) {
-        func_8004ECE8(0, &at, 5);
+        spawnImpactEffectAtPoint(0, &at, 5);
     }
     if (s->flags & SHOT_BLAST_BIG) {
-        func_8004ECE8(0, &at, 0);
+        spawnImpactEffectAtPoint(0, &at, 0);
         if (s->flags & SHOT_BLAST_ROUND) {
-            func_80024D1C(SHOT_SPHERE, &at, 0, 0, 0);
-            func_80024D1C(SHOT_EXPLOSION, &at, 0x400, 0, 0);
+            fireShot(SHOT_SPHERE, &at, 0, 0, 0);
+            fireShot(SHOT_EXPLOSION, &at, 0x400, 0, 0);
         } else {
-            func_80024D1C(SHOT_RING, &at, 0, 0, 0);
-            func_80024D1C(SHOT_EXPLOSION, &at, 0x300, 0, 0);
+            fireShot(SHOT_RING, &at, 0, 0, 0);
+            fireShot(SHOT_EXPLOSION, &at, 0x300, 0, 0);
         }
     } else if (s->flags & SHOT_BLAST) {
-        func_80024D1C(SHOT_EXPLOSION, &at, 0x200, 0, 0);
+        fireShot(SHOT_EXPLOSION, &at, 0x200, 0, 0);
     }
     if (by != NULL && !D_800B6B74) {
-        func_8004ECE8(0, &at, 0);
-        func_8004ECE8(0, &s->at, 12);
+        spawnImpactEffectAtPoint(0, &at, 0);
+        spawnImpactEffectAtPoint(0, &s->at, 12);
     }
     if (sound >= 0) {
         KEPT SVec heard; /* (the channel keeps the address; an explosion may have come back to here, so not `at`) */
         heard = at;
-        func_8002E49C(3, 0x1400);
-        func_8002E49C(0, 255);
-        func_8002E4F0(0, sound, NULL, &heard.x, 0x1826);
+        setCustomSoundParameter(3, 0x1400);
+        setCustomSoundParameter(0, 255);
+        playCustomSoundEffect(0, sound, NULL, &heard.x, 0x1826);
     }
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/object1", func_80028050);
+INCLUDE_ASM("asm/us/nonmatchings/object1", resolveShotImpact);
 #else
 extern SVec D_800B6B8C; /* where a shot gets to */
-s32 func_80023DE8(SVec* normal, Shot* s, SVec* at); /* it bounces; what ACT_BOUNCE says */
+s32 bounceShotOffSurface(SVec* normal, Shot* s, SVec* at); /* it bounces; what ACT_BOUNCE says */
 /* it has hit somebody (1: `by`), or the level (2). 0: it goes on, 1: it is over, 2: it stays there */
-s32 func_80028050(Shot* s, s32 what, Body* by) {
+s32 resolveShotImpact(Shot* s, s32 what, Body* by) {
     switch (what) {
     case 1:
         if ((s->flags & SHOT_SHOCKS) && by->halo < 0 && by->what != 16 && by->what != 0) {
-            func_800213E8(by, 0x6F2F1F, 0x5000, 0x800, 42);
+            startBodyShock(by, 0x6F2F1F, 0x5000, 0x800, 42);
         }
         if (D_80079354[s->kind].act != NULL && D_80079354[s->kind].act(s, ACT_HIT) != 0) {
             return 0;
         }
-        func_80027DE8(s, by);
+        triggerShotImpactEffects(s, by);
         return 1;
     case 2:
         if (s->flags & SHOT_SHOCKS) {
-            func_8004EB80(0, s->at.x, s->at.y, s->at.z, 1);
+            spawnImpactEffectAtCoords(0, s->at.x, s->at.y, s->at.z, 1);
             s->flags |= SHOT_GONE;
             return 2;
         }
-        if ((s->flags & SHOT_BOUNCES) && func_80023DE8(&D_800B6B7C, s, &D_800B6B8C) != 0) {
+        if ((s->flags & SHOT_BOUNCES) && bounceShotOffSurface(&D_800B6B7C, s, &D_800B6B8C) != 0) {
             return 0;
         }
         if (s->flags & SHOT_STAYS) {
@@ -1202,9 +1202,9 @@ s32 func_80028050(Shot* s, s32 what, Body* by) {
             }
             return 2;
         }
-        func_80027DE8(s, NULL);
+        triggerShotImpactEffects(s, NULL);
         if (s->flags & SHOT_GLOWS) {
-            func_80028238(1, &s->at);
+            spawnShotLight(1, &s->at);
         }
         return 1;
     }
@@ -1213,40 +1213,40 @@ s32 func_80028050(Shot* s, s32 what, Body* by) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/object1", func_80028238);
+INCLUDE_ASM("asm/us/nonmatchings/object1", spawnShotLight);
 #else
-void func_8002D1D8(SVec* at, u32 color, s32 bright, s32 fades); /* one that fades; 0: it is there in this frame only */
+void addWorldLight(SVec* at, u32 color, s32 bright, s32 fades); /* one that fades; 0: it is there in this frame only */
 /* a light */
-void func_80028238(s32 color, SVec* at) {
+void spawnShotLight(s32 color, SVec* at) {
     switch (color) {
     case 0:
-        func_8002D1D8(at, 0x322A3F, 4096, 500);
+        addWorldLight(at, 0x322A3F, 4096, 500);
         break;
     case 1:
     case 3:
-        func_8002D1D8(at, 0x3F1000, 4096, 1500);
+        addWorldLight(at, 0x3F1000, 4096, 1500);
         break;
     case 5:
-        func_8002D1D8(at, 0x33333F, 4096, 1000);
+        addWorldLight(at, 0x33333F, 4096, 1000);
         break;
     case 2:
-        func_8002D1D8(at, 0x103F06, 4096, 1000);
+        addWorldLight(at, 0x103F06, 4096, 1000);
         break;
     case 4:
-        func_8002D1D8(at, 0x32190C, 4096, 0);
+        addWorldLight(at, 0x32190C, 4096, 0);
         break;
     case 6:
-        func_8002D1D8(at, 0x100820, 4096, 0);
+        addWorldLight(at, 0x100820, 4096, 0);
         break;
     case 7:
-        func_8002D1D8(at, 0x2040C0, 4096, 0);
+        addWorldLight(at, 0x2040C0, 4096, 0);
         break;
     }
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/object1", func_80028314);
+INCLUDE_ASM("asm/us/nonmatchings/object1", saveActiveShots);
 #else
 /* what is in a saved game of each: */
 typedef struct {
@@ -1258,11 +1258,11 @@ typedef struct {
 #define SAVED_SHOT 42       /* (without what the compiler adds) */
 #define SAVED_KINDS 27      /* those from here on (flashes, explosions) are not */
 #define SAVED_SHOTS 0x100
-s32 func_80051DA4(Task* task, s32 size, s32 what); /* a block of the saved game begins, */
-s32 func_80051E0C(void* from, s32 size);           /* and this is in it; */
-s32 func_80051E84(void* to, s32 size);             /* this comes from there: how much; 0: that was all */
+s32 writeTaskSaveHeader(Task* task, s32 size, s32 what); /* a block of the saved game begins, */
+s32 writeTaskSaveData(void* from, s32 size);           /* and this is in it; */
+s32 readTaskSaveData(void* to, s32 size);             /* this comes from there: how much; 0: that was all */
 /* the shots into a saved game */
-s32 func_80028314(Task* task) {
+s32 saveActiveShots(Task* task) {
     SavedShot saved;
     Shot* s;
     s32 size = 1;
@@ -1273,8 +1273,8 @@ s32 func_80028314(Task* task) {
             n++;
         }
     }
-    func_80051DA4(task, size, SAVED_SHOTS);
-    func_80051E0C(&n, 1);
+    writeTaskSaveHeader(task, size, SAVED_SHOTS);
+    writeTaskSaveData(&n, 1);
     for (s = D_800B6DDC; s != NULL; s = s->next) {
         if (s->kind < SAVED_KINDS) {
             saved.what = s->what;
@@ -1287,7 +1287,7 @@ s32 func_80028314(Task* task) {
             saved.lives = s->lives;
             saved.kind = s->kind;
             saved.bounces = s->bounces;
-            func_80051E0C(&saved, SAVED_SHOT);
+            writeTaskSaveData(&saved, SAVED_SHOT);
         }
     }
     return 0;
@@ -1295,12 +1295,12 @@ s32 func_80028314(Task* task) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/object1", func_8002846C);
+INCLUDE_ASM("asm/us/nonmatchings/object1", loadActiveShots);
 #else
-void func_800849AC(SVec* direction, Matrix* to);
-void func_80024108(Shot* s, SVec* v); /* how much faster it gets */
+void buildDirectionMatrixRows(SVec* direction, Matrix* to);
+void computeShotAcceleration(Shot* s, SVec* v); /* how much faster it gets */
 /* and from there; 1: that went wrong */
-s32 func_8002846C(s32 what) {
+s32 loadActiveShots(s32 what) {
     SavedShot saved;
     u8 n;
     s32 i;
@@ -1308,9 +1308,9 @@ s32 func_8002846C(s32 what) {
         return 1;
     }
     while (D_800B6DDC != NULL) {
-        func_80024850(D_800B6DDC);
+        destroyShot(D_800B6DDC);
     }
-    if (func_80051E84(&n, 1) == 0) {
+    if (readTaskSaveData(&n, 1) == 0) {
         return 1;
     }
     for (i = 0; i < n; i++) {
@@ -1318,10 +1318,10 @@ s32 func_8002846C(s32 what) {
         ShotKind* k;
         SVec more;
         s32 t, tt;
-        if (func_80051E84(&saved, SAVED_SHOT) == 0) {
+        if (readTaskSaveData(&saved, SAVED_SHOT) == 0) {
             return 1;
         }
-        s = func_800247D0(saved.kind);
+        s = allocateShot(saved.kind);
         if (s == NULL) {
             return 1;
         }
@@ -1335,12 +1335,12 @@ s32 func_8002846C(s32 what) {
         s->kind = saved.kind;
         s->bounces = saved.bounces;
         k = &D_80079354[saved.kind];
-        s->body = func_80029F10(0);
+        s->body = createBody(0);
         if (s->body == NULL) {
-            func_80024850(s);
+            destroyShot(s);
             return 1;
         }
-        func_8008470C(s->body, 0, sizeof(Body));
+        fillMemoryBytes(s->body, 0, sizeof(Body));
         s->body->what = k->what;
         s->body->weapon = k->how;
         s->body->radius = k->radius;
@@ -1349,11 +1349,11 @@ s32 func_8002846C(s32 what) {
         s->body->process = D_800B6AF0;
         s->body->actor = (Actor*)s;
         s->body->flags |= 1;
-        func_800849AC(&s->speed, &s->matrix);
+        buildDirectionMatrixRows(&s->speed, &s->matrix);
         s->body->kind = BODY_BALL;
         t = s->time;
         tt = t * t >> 12;
-        func_80024108(s, &more);
+        computeShotAcceleration(s, &more);
         s->at.x = s->from.x + (s->speed.x * t >> 12) + (more.x * tt >> 13);
         s->at.y = s->from.y + (s->speed.y * t >> 12) + (more.y * tt >> 13);
         s->at.z = s->from.z + (s->speed.z * t >> 12) + (more.z * tt >> 13);

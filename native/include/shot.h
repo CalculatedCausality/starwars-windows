@@ -48,7 +48,7 @@ typedef struct Shot {
     /* 0x4E */ s16 width; /* a wave's */
     /* 0x50 */ u8 kind, unk51;
     /* 0x52 */ u8 bounces, unk53;
-    /* 0x54 */ union { /* (a smaller block of the heap for most: func_800247D0) */
+    /* 0x54 */ union { /* (a smaller block of the heap for most: allocateShot) */
         s32 size;    /* SHOT_FORCE, SHOT_EVIL_FORCE: of 4096 */
         SVec* smoke; /* missiles: where it comes from, from ACT_TIME on */
         struct {
@@ -112,10 +112,10 @@ enum {
 extern ShotKind D_80079354[];
 extern Shot* D_800B6DDC; /* all of them */
 extern s32 D_800B6B94;   /* the frame's time */
-Shot* func_800247D0(s32 kind);
-void func_80024850(Shot* s);
+Shot* allocateShot(s32 kind);
+void destroyShot(Shot* s);
 /* one is fired: its kind, from where, its angles, whose it is (1: the player's). 0: none, or an explosion (`up` is how
  * far it reaches) */
-Shot* func_80024D1C(s32 kind, SVec* at, s32 up, s32 around, s32 side);
+Shot* fireShot(s32 kind, SVec* at, s32 up, s32 around, s32 side);
 
 #endif

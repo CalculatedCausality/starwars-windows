@@ -4,7 +4,7 @@
 #include "gte.h"
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/game_5B67C", func_8005B67C);
+INCLUDE_ASM("asm/us/nonmatchings/game_5B67C", advanceSparksAndBuildPackets);
 #else
 /* (effects.c has these types, too) */
 typedef struct {
@@ -37,7 +37,7 @@ typedef struct {
 } SparkList;
 /* The sparks fly on, and are drawn: the lists in `used` (a bit for each), with packets from `packets` on, linked to one
  * list for each burst. A list whose sparks are all gone is taken out of `used`. Where the packets end. */
-void* func_8005B67C(u32* used, SparkList* lists, u32* packets) {
+void* advanceSparksAndBuildPackets(u32* used, SparkList* lists, u32* packets) {
     u32 left = *used;
     u32 bit;
     GTE_CSET(GTE_RFC, 0);
@@ -132,11 +132,11 @@ void* func_8005B67C(u32* used, SparkList* lists, u32* packets) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/game_5B67C", func_8005B958);
+INCLUDE_ASM("asm/us/nonmatchings/game_5B67C", initSparkBurst);
 #else
 extern s16 D_8007B03C[]; /* sines, 512 to the turn */
 /* sixteen sparks, that fly away in random directions; `narrow`: slowly */
-void func_8005B958(SparkList* list, s32 narrow, s32 aging, s32 less) {
+void initSparkBurst(SparkList* list, s32 narrow, s32 aging, s32 less) {
     Spark* s = list->sparks;
     Spark* end = s + SPARKS;
     u32 r;
@@ -161,10 +161,10 @@ void func_8005B958(SparkList* list, s32 narrow, s32 aging, s32 less) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/game_5B67C", func_8005BA50);
+INCLUDE_ASM("asm/us/nonmatchings/game_5B67C", computeGteDotProduct);
 #else
 /* (nobody calls it) the product of two directions, 4096: 1 */
-s32 func_8005BA50(SVec* a, SVec* b) {
+s32 computeGteDotProduct(SVec* a, SVec* b) {
     GTE_SET(GTE_VXY0, *(u32*)&b->x);
     GTE_SET(GTE_VZ0, b->z);
     GTE_CSET(GTE_R13R21, 0);
@@ -178,12 +178,12 @@ s32 func_8005BA50(SVec* a, SVec* b) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/game_5B67C", func_8005BAAC);
+INCLUDE_ASM("asm/us/nonmatchings/game_5B67C", interpolateExplosionCellColors);
 #else
 extern u32 D_8005C168[256]; /* the colors of the explosions' cells */
 /* The colors of an explosion's cells, to the scratchpad: between those of two of its pictures (0: the first, 4096: the
  * next); next NULL: it gets dark. */
-void func_8005BAAC(u8* cells, u8* next, s32 size, s32 part) {
+void interpolateExplosionCellColors(u8* cells, u8* next, s32 size, s32 part) {
     u32* to = SCRATCH(0);
     u32* end = to + (size & ~3);
     u32 a;
@@ -215,7 +215,7 @@ void func_8005BAAC(u8* cells, u8* next, s32 size, s32 part) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/game_5B67C", func_8005BCE0);
+INCLUDE_ASM("asm/us/nonmatchings/game_5B67C", drawExplosionGrid);
 #else
 #define CELLS 16 /* in a row of the explosion's picture */
 #define THREE 0x32000000 /* packets with a color for each corner, blended: three corners (6 words), */
@@ -257,9 +257,9 @@ static inline u32* cell(u32* p, u32 c0, u32 c1, u32 c2, u32 c3, u32 at0, u32 at1
     }
     return p;
 }
-/* An explosion: the colors that func_8005BAAC has left in the scratchpad (half: every second one) are the corners of
+/* An explosion: the colors that interpolateExplosionCellColors has left in the scratchpad (half: every second one) are the corners of
  * colored cells; around them it is black. x, y, width and height (a cell's) are << 16. Where the packets end. */
-void* func_8005BCE0(s32 x, s32 y, s32 width, s32 height, u32* packets, s32 unused, s32 half, PacketList* list) {
+void* drawExplosionGrid(s32 x, s32 y, s32 width, s32 height, u32* packets, s32 unused, s32 half, PacketList* list) {
     static const u32 black[CELLS + 1];
     u32* colors = SCRATCH(0);
     const u32* above = black;
@@ -329,7 +329,7 @@ void* func_8005BCE0(s32 x, s32 y, s32 width, s32 height, u32* packets, s32 unuse
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/game_5B67C", func_8005BFFC);
+INCLUDE_ASM("asm/us/nonmatchings/game_5B67C", emitExplosionCell);
 #else
-/* (a cell of an explosion: `cell` over func_8005BCE0) */
+/* (a cell of an explosion: `cell` over drawExplosionGrid) */
 #endif

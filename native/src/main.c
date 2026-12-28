@@ -7,91 +7,91 @@
 
 
 /* not yet named */
-void func_80060F58(void);
-void func_8001ED34(void);
-void func_80010204(void);
+void ResetCallback(void);
+void initMemoryCardLibrary(void);
+void initControllers(void);
 void EnterCriticalSection(void);
 void ExitCriticalSection(void);
-void func_800616CC(int);
-void func_80061840(int);
+void ResetGraph(int);
+void SetGraphDebug(int);
 void InitGeom(void);
-void func_80067F14(void);
-void func_80067174(void);
-void func_80011ED4(void);
-void func_8001109C(void);
-void func_80011CA4(void);
-void func_800141A4(void);
-void func_80023CB0(void);
-void func_800237BC(void);
+void SpuInit(void);
+void DsInit(void);
+void initSpuSoundEffects(void);
+void initFrameTiming(void);
+void initGameHeap(void);
+void initAudioStreaming(void);
+void registerGameTasks(void);
+void runCampaignLoop(void);
 extern u8* D_80088A1C[3];
 extern u8 D_800BBCE4[];
-void func_8001164C(int, int, int, int);
+void initFrameBuffers(int, int, int, int);
 
-void func_80023680(void) {
+void heldShotTimerHook(void) {
 }
 
-void func_80023688(void) {
+void shotOwnerLinkHook(void) {
 }
 
-void func_80023690(void) {
+void heldShotAimHook(void) {
 }
 
-void func_80023698(void) {
+void bodyRemovalHook(void) {
 }
 
-void func_800236A0(void) {
+void playerTeleportHook(void) {
 }
 
-void func_800236A8(void) {
+void actorHitHook(void) {
 }
 
-void func_800236B0(void) {
+void bladeShapeUpdateHook(void) {
 }
 
-void func_800236B8(void) {
+void bladeShapeInitHook(void) {
 }
 
-void func_800236C0(void) {
+void bladeTrailResetHook(void) {
 }
 
-void func_800236C8(void) {
+void meleeTrailStartHook(void) {
 }
 
-void func_800236D0(void) {
+void cameraSmoothingHook(void) {
 }
 
 #ifndef NON_MATCHING
 INCLUDE_ASM("asm/us/nonmatchings/main", main);
 #else
 /* NON_MATCHING: one instruction: the original loads the 4th argument of
- * func_8001164C as a fresh constant (li $a3, 1) where GCC 2.8.1 copies $a2. */
+ * initFrameBuffers as a fresh constant (li $a3, 1) where GCC 2.8.1 copies $a2. */
 void main(void) {
-    func_80060F58();
-    func_8001ED34();
-    func_80010204();
+    ResetCallback();
+    initMemoryCardLibrary();
+    initControllers();
     EnterCriticalSection();
-    func_800616CC(0);
-    func_80061840(0);
+    ResetGraph(0);
+    SetGraphDebug(0);
     InitGeom();
-    func_80067F14();
-    func_80067174();
+    SpuInit();
+    DsInit();
     ExitCriticalSection();
     File_Init();
-    func_80011ED4();
-    func_8001109C();
-    func_8001164C(320, 240, 1, 1);
-    func_80011CA4();
-    func_800141A4();
+    initSpuSoundEffects();
+    initFrameTiming();
+    initFrameBuffers(320, 240, 1, 1);
+    initGameHeap();
+    initAudioStreaming();
     D_80088A1C[0] = D_800BBCE4;
     D_80088A1C[1] = D_80088A1C[0] + 0x1B800;
     D_80088A1C[2] = D_80088A1C[1] + 0x1B800;
-    func_80023CB0();
-    func_800237BC();
+    registerGameTasks();
+    runCampaignLoop();
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/main", func_800237BC);
+INCLUDE_ASM("asm/us/nonmatchings/main", runCampaignLoop);
 #else
 #define LEVELS 11
 extern struct {
@@ -109,58 +109,58 @@ extern s16 D_8008897C;                              /* the picture gets brighter
 extern s16 D_80088A10, D_80088A0C;                  /* the frames since a fade was over (to 3); 0: black, 32: as it is */
 extern s32 D_800792A0;                              /* (nothing reads it) */
 extern s32 D_800B88C0;                              /* how often a level was started again */
-void func_8001CE14(char* name);           /* loads a menu's pictures */
-void func_80030BB0(void);                 /* the title's menu -> the level, or a saved game */
-s32 func_80030BFC(void);                  /* one is dead: 0: a saved game is loaded, 1: again, 2: to the title */
-void func_80030C24(void);                 /* "Load Game failed" */
-void func_80030C84(void);                 /* the credits */
-void func_80015F5C(s32 movie);
-void func_800162D8(s32 level);            /* the movie before it */
-void func_80011050(void);
-void func_8001185C(s32 bars);
-void func_8004C55C(s32 a);
-s32 func_8001F1F4(void);                  /* what the saved game has of the level; 0: well done */
-s32 func_80061934(s32 how);               /* DrawSync */
+void loadMenuGraphicsFile(char* name);           /* loads a menu's pictures */
+void runTitleMenu(void);                 /* the title's menu -> the level, or a saved game */
+s32 runDeathMenu(void);                  /* one is dead: 0: a saved game is loaded, 1: again, 2: to the title */
+void showLoadGameFailure(void);                 /* "Load Game failed" */
+void showEndCredits(void);                 /* the credits */
+void runMoviePlayerOverlay(s32 movie);
+void playLevelIntroMovie(s32 level);            /* the movie before it */
+void clearFrameCounters(void);
+void setCinematicLetterbox(s32 bars);
+void endDialog(s32 a);
+s32 restoreSavedLevelStateAndTime(void);                  /* what the saved game has of the level; 0: well done */
+s32 DrawSync(s32 how);               /* DrawSync */
 s32 VSync(s32 mode);
-void func_80014678(void);                 /* the music ends */
-void func_80023B30(void);
-void func_80023C7C(char* name);
+void stopAndResetAudioStreams(void);                 /* the music ends */
+void runLevelFrame(void);
+void loadLevelWithProgress(char* name);
 extern char D_8007FB78[]; /* "FRONT" */
 static void darken(void) {
     D_8008897C = -1;
     D_80088A10 = 0;
     D_80088A0C = 32;
     do {
-        func_80023B30();
+        runLevelFrame();
     } while (D_8008897C != 0);
 }
 /* the game: the title, then level after level */
-void func_800237BC(void) {
+void runCampaignLoop(void) {
     D_800B6AD8 = OVER_NO;
     for (;;) {
         D_800B6ADC = 0;
-        func_8001CE14(D_8007FB78);
+        loadMenuGraphicsFile(D_8007FB78);
         D_800B6AD4 = 0;
-        func_80030BB0();
-        func_800308C8(NULL, MSG_NEW_GAME);
+        runTitleMenu();
+        sendTaskMessage(NULL, MSG_NEW_GAME);
         do {
             if (D_800B6AD8 != OVER_LOADED) {
-                func_800162D8(D_800B6AD4);
+                playLevelIntroMovie(D_800B6AD4);
             }
-            func_80011050();
-            func_80023C7C(D_800792A4[D_800B6AD4].file);
-            func_800308C8(NULL, MSG_LEVEL);
+            clearFrameCounters();
+            loadLevelWithProgress(D_800792A4[D_800B6AD4].file);
+            sendTaskMessage(NULL, MSG_LEVEL);
             D_80077918 = 0;
-            func_8001164C(320, 240, 1, 1);
+            initFrameBuffers(320, 240, 1, 1);
             D_800B6AE8 = 3;
             if (D_800B6AD8 == OVER_LOADED) {
-                if (func_8001F1F4() != 0) {
-                    func_800308C8(NULL, MSG_LEVEL_END);
-                    func_80030C24();
+                if (restoreSavedLevelStateAndTime() != 0) {
+                    sendTaskMessage(NULL, MSG_LEVEL_END);
+                    showLoadGameFailure();
                     D_800B6AD8 = OVER_NO;
                     break;
                 }
-                func_800308C8(NULL, MSG_LOADED);
+                sendTaskMessage(NULL, MSG_LOADED);
             }
             D_8008897C = 1;
             D_80088A10 = 0;
@@ -168,25 +168,25 @@ void func_800237BC(void) {
             D_800B6AD8 = OVER_PLAYS;
             VSync(0);
             while (D_800B6AD8 == OVER_PLAYS) {
-                func_80023B30();
+                runLevelFrame();
                 if (D_800B6AE8 != 0) {
                     D_800B6AE8--;
                 }
             }
-            func_80061934(0);
-            func_8001185C(0);
-            func_8004C55C(0);
+            DrawSync(0);
+            setCinematicLetterbox(0);
+            endDialog(0);
             if (D_800B6AD8 == OVER_WON) {
                 darken();
-                func_800308C8(NULL, MSG_LEVEL_END);
+                sendTaskMessage(NULL, MSG_LEVEL_END);
                 D_800B6AD4++;
             } else if (D_800B6AD8 == OVER_LOADED) {
-                func_800308C8(NULL, MSG_LEVEL_END);
+                sendTaskMessage(NULL, MSG_LEVEL_END);
             } else {
                 s32 darkens = 1;
                 s32 answer = 2;
                 if (D_800B6ADC == 0) {
-                    answer = func_80030BFC();
+                    answer = runDeathMenu();
                     if (answer == 0) {
                         darkens = 0;
                     }
@@ -198,28 +198,28 @@ void func_800237BC(void) {
                 }
                 switch (answer) {
                 case 0:
-                    func_80014678();
-                    func_800308C8(NULL, MSG_LEVEL_END);
+                    stopAndResetAudioStreams();
+                    sendTaskMessage(NULL, MSG_LEVEL_END);
                     D_800B6AD8 = OVER_LOADED;
                     break;
                 case 1:
-                    func_80014678();
-                    func_800308C8(NULL, MSG_LEVEL_END);
-                    func_800308C8(NULL, MSG_AGAIN);
+                    stopAndResetAudioStreams();
+                    sendTaskMessage(NULL, MSG_LEVEL_END);
+                    sendTaskMessage(NULL, MSG_AGAIN);
                     D_800792A0 = 1;
                     D_800B88C0++;
                     break;
                 case 2:
-                    func_800308C8(NULL, MSG_LEVEL_END);
+                    sendTaskMessage(NULL, MSG_LEVEL_END);
                     D_800792A0 = 1;
                     D_800B6ADC = 1;
-                    func_80014678();
+                    stopAndResetAudioStreams();
                     break;
                 }
             }
             if (D_800B6ADC == 0 && D_800B6AD4 >= LEVELS) {
-                func_80015F5C(10);
-                func_80030C84();
+                runMoviePlayerOverlay(10);
+                showEndCredits();
                 break;
             }
         } while (D_800B6ADC == 0);
@@ -228,32 +228,32 @@ void func_800237BC(void) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/main", func_80023B30);
+INCLUDE_ASM("asm/us/nonmatchings/main", runLevelFrame);
 #else
 extern s32 D_80086818; /* the buttons that are down */
 extern s32 D_8008640C; /* those that do not count until they are let go */
 #define BUTTON_SELECT 0x100
 #define BUTTON_START 0x800
 extern void *D_800B6F8C, *D_800B6F84;
-s32 func_80030C64(void); /* a level's menu: 0: to the title, 1: a saved game is loaded, 2: go on */
-void func_800110F8(void);
-void func_800102A4(void);
-void func_80023DE0(void);
-void func_800136C8(void);
-void func_800305F8(void);
-void func_80028EE0(void);
-void func_80028C74(void);
-void func_8002CB74(void);
-void func_80030E60(void);
-void func_80054B78(void* a, void* b);
-void func_8002EFE8(void);
-void func_80011614(void);
+s32 runPauseMenu(void); /* a level's menu: 0: to the title, 1: a saved game is loaded, 2: go on */
+void presentFrameAndSwapBuffers(void);
+void pollControllerInput(void);
+void postInputFrameHook(void);
+void updateAudioStreams(void);
+void updateFrameDeltaAndGameTime(void);
+void updateCameraTracking(void);
+void updateCameraTransform(void);
+void drawWorldFrame(void);
+void runTaskFrame(void);
+void restoreWorldCellColors(void* a, void* b);
+void updateAndDrawLightsaberTrails(void);
+void updateDisplayEnableDelay(void);
 /* a frame of a level; START: its menu */
-void func_80023B30(void) {
+void runLevelFrame(void) {
     if (D_800B6AE8 == 0 && D_800B6AD8 == OVER_PLAYS && (D_80086818 & (BUTTON_START | BUTTON_SELECT)) == BUTTON_START) {
         s32 answer;
         D_8008640C = 0xFFFF;
-        answer = func_80030C64();
+        answer = runPauseMenu();
         if (answer == 1) {
             D_800B6AD8 = OVER_LOADED;
             return;
@@ -265,45 +265,45 @@ void func_80023B30(void) {
         }
         D_8008640C = 0xFFFF;
     }
-    func_800110F8();
-    func_800102A4();
-    func_80023DE0();
-    func_800136C8();
-    func_800305F8();
+    presentFrameAndSwapBuffers();
+    pollControllerInput();
+    postInputFrameHook();
+    updateAudioStreams();
+    updateFrameDeltaAndGameTime();
     if (D_800B6AE8 == 0) {
-        func_80028EE0();
+        updateCameraTracking();
     }
-    func_80028C74();
-    func_8002CB74();
-    func_80030E60();
-    func_80054B78(D_800B6F8C, D_800B6F84);
-    func_80030974(NULL, MSG_DRAW, D_800B7780);
-    func_8002EFE8();
-    func_80011614();
+    updateCameraTransform();
+    drawWorldFrame();
+    runTaskFrame();
+    restoreWorldCellColors(D_800B6F8C, D_800B6F84);
+    sendTaskMessageWithValue(NULL, MSG_DRAW, D_800B7780);
+    updateAndDrawLightsaberTrails();
+    updateDisplayEnableDelay();
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/main", func_80023C7C);
+INCLUDE_ASM("asm/us/nonmatchings/main", loadLevelWithProgress);
 #else
-void func_8001DF38(void);
-void func_800129F4(char* name);
-void func_8001E208(void);
+void showLevelLoadingScreen(void);
+void loadLevelAssets(char* name);
+void restoreDisplayAfterLevelLoad(void);
 /* a level is loaded, with a bar that shows how far it is */
-void func_80023C7C(char* name) {
-    func_8001DF38();
-    func_800129F4(name);
-    func_8001E208();
+void loadLevelWithProgress(char* name) {
+    showLevelLoadingScreen();
+    loadLevelAssets(name);
+    restoreDisplayAfterLevelLoad();
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/main", func_80023CB0);
+INCLUDE_ASM("asm/us/nonmatchings/main", registerGameTasks);
 #else
 typedef s32 PartFunction(s32 what, s32 a, s32 b);
-PartFunction func_80030CA4, func_8002D9D8, func_80042848, func_80030E80, func_8004E5C4, func_8004E9D4, func_8002401C;
-PartFunction func_80029E64, func_8004C168, func_8004D4C4, func_800504DC, func_8002CA5C, func_80028898;
-void func_8003067C(void);
+PartFunction handleTaskManagerMessage, handleSoundSystemEvent, handlePlayerTaskMessage, handleEnemyTaskMessage, handleSkillsMessage, handleEffectsMessage, handleShotTaskMessage;
+PartFunction handleBodyTaskMessage, handleDialogMessage, handlePlayerStatusMessage, handleCratesMessage, handleWorldTaskMessage, handleCameraTaskMessage;
+void initializeTaskSystemOnce(void);
 extern char D_8007FB80[]; /* "Taskman" */
 extern char D_8007FB88[]; /* "Bapsound" */
 extern char D_8007FB94[]; /* "Player" */
@@ -318,47 +318,47 @@ extern char D_8007FBDC[]; /* "Bappush" */
 extern char D_8007FBE4[]; /* "Bapworld" */
 extern char D_8007FBF0[]; /* "Bapview" */
 /* The game's parts: a function each, that is told what happens (MSG_). */
-void func_80023CB0(void) {
-    func_8003067C();
-    func_800306A0(FN(80030CA4), D_8007FB80);
-    func_800306A0(FN(8002D9D8), D_8007FB88);
-    func_800306A0(FN(80042848), D_8007FB94);
-    func_800306A0(FN(80030E80), D_8007FB9C);
-    func_800306A0(FN(8004E5C4), D_8007FBA4);
-    func_800306A0(FN(8004E9D4), D_8007FBAC);
-    func_800306A0(FN(8002401C), D_8007FBB4);
-    func_800306A0(FN(80029E64), D_8007FBBC);
-    func_800306A0(FN(8004C168), D_8007FBC4);
-    func_800306A0(FN(8004D4C4), D_8007FBCC);
-    func_800306A0(FN(800504DC), D_8007FBDC);
-    func_800306A0(FN(8002CA5C), D_8007FBE4);
-    func_800306A0(FN(80028898), D_8007FBF0);
-    func_800308C8(NULL, MSG_BOOT);
+void registerGameTasks(void) {
+    initializeTaskSystemOnce();
+    createTask(FN(handleTaskManagerMessage), D_8007FB80);
+    createTask(FN(handleSoundSystemEvent), D_8007FB88);
+    createTask(FN(handlePlayerTaskMessage), D_8007FB94);
+    createTask(FN(handleEnemyTaskMessage), D_8007FB9C);
+    createTask(FN(handleSkillsMessage), D_8007FBA4);
+    createTask(FN(handleEffectsMessage), D_8007FBAC);
+    createTask(FN(handleShotTaskMessage), D_8007FBB4);
+    createTask(FN(handleBodyTaskMessage), D_8007FBBC);
+    createTask(FN(handleDialogMessage), D_8007FBC4);
+    createTask(FN(handlePlayerStatusMessage), D_8007FBCC);
+    createTask(FN(handleCratesMessage), D_8007FBDC);
+    createTask(FN(handleWorldTaskMessage), D_8007FBE4);
+    createTask(FN(handleCameraTaskMessage), D_8007FBF0);
+    sendTaskMessage(NULL, MSG_BOOT);
 }
 #endif
 
-void func_80023DE0(void) {
+void postInputFrameHook(void) {
 }
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/main", func_80023DE8);
+INCLUDE_ASM("asm/us/nonmatchings/main", bounceShotOffSurface);
 #else
-s32 func_8006031C(s32 x, s32 y, s32 z, void* to); /* the same direction, 4096 long; how long it was */
-void func_800849AC(SVec* direction, Matrix* to);
+s32 normalizeVectorAndGetLength(s32 x, s32 y, s32 z, void* to); /* the same direction, 4096 long; how long it was */
+void buildDirectionMatrixRows(SVec* direction, Matrix* to);
 /* it bounces at a place of the level, where that is turned to `normal` */
-s32 func_80023DE8(SVec* normal, Shot* s, SVec* at) {
+s32 bounceShotOffSurface(SVec* normal, Shot* s, SVec* at) {
     SVec d;
-    s32 speed = func_8006031C(s->speed.x, s->speed.y, s->speed.z, &d);
+    s32 speed = normalizeVectorAndGetLength(s->speed.x, s->speed.y, s->speed.z, &d);
     s32 dot;
     d.x = at->x - s->at.x;
     d.y = at->y - s->at.y;
     d.z = at->z - s->at.z;
-    func_8006031C(d.x, d.y, d.z, &d);
+    normalizeVectorAndGetLength(d.x, d.y, d.z, &d);
     dot = (d.x * normal->x + d.y * normal->y + d.z * normal->z) >> 11; /* (twice) */
     d.x -= normal->x * dot >> 12;
     d.y -= normal->y * dot >> 12;
     d.z -= normal->z * dot >> 12;
-    func_800849AC(&d, &s->matrix);
+    buildDirectionMatrixRows(&d, &s->matrix);
     s->speed.x = d.x * speed >> 12;
     s->speed.y = d.y * speed >> 12;
     s->speed.z = d.z * speed >> 12;
@@ -382,34 +382,34 @@ s32 func_80023DE8(SVec* normal, Shot* s, SVec* at) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/main", func_8002401C);
+INCLUDE_ASM("asm/us/nonmatchings/main", handleShotTaskMessage);
 #else
-extern void* D_800B6AF0; /* what they are to func_80030D04 */
-extern s32 D_800BBCC0;   /* (func_80024D1C) */
-s32 func_80028314(s32 a); /* packs them for a saved game, */
-s32 func_8002846C(s32 a); /* and takes them from there */
-void func_8002155C(s32 time);
-s32 func_800241D0(void);
-s32 func_80024734(void);
+extern void* D_800B6AF0; /* what they are to registerProcess */
+extern s32 D_800BBCC0;   /* (fireShot) */
+s32 saveActiveShots(s32 a); /* packs them for a saved game, */
+s32 loadActiveShots(s32 a); /* and takes them from there */
+void updateAndDrawBodyShocks(s32 time);
+s32 updateShotFlight(void);
+s32 dispatchShotFrameEvents(void);
 /* the part "Shot" */
-s32 func_8002401C(s32 what, s32 a, s32 time) {
+s32 handleShotTaskMessage(s32 what, s32 a, s32 time) {
     D_800B6B94 = time;
     switch (what) {
     case 1:
-        D_800B6AF0 = func_80030D04(FN(800241D0));
+        D_800B6AF0 = registerProcess(FN(updateShotFlight));
         return 0;
     case MSG_DRAW:
-        func_80024734();
-        func_8002155C(time);
+        dispatchShotFrameEvents();
+        updateAndDrawBodyShocks(time);
         return 0;
     case MSG_SAVE:
-        return func_80028314(a);
+        return saveActiveShots(a);
     case MSG_LOAD:
-        return func_8002846C(a);
+        return loadActiveShots(a);
     case MSG_LEVEL:
     case MSG_LEVEL_END:
         while (D_800B6DDC != NULL) {
-            func_80024850(D_800B6DDC);
+            destroyShot(D_800B6DDC);
         }
         D_800BBCC0 = 0;
         return 0;
@@ -419,10 +419,10 @@ s32 func_8002401C(s32 what, s32 a, s32 time) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/main", func_80024108);
+INCLUDE_ASM("asm/us/nonmatchings/main", computeShotAcceleration);
 #else
 /* how much faster it gets in a second */
-void func_80024108(Shot* s, SVec* v) {
+void computeShotAcceleration(Shot* s, SVec* v) {
     if (s->flags & SHOT_FALLS) {
         v->x = 0;
         v->y = 0;
@@ -446,22 +446,22 @@ void func_80024108(Shot* s, SVec* v) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/main", func_800241D0);
+INCLUDE_ASM("asm/us/nonmatchings/main", updateShotFlight);
 #else
 extern SVec D_800B6B8C;    /* where a shot gets to, */
 extern SVec D_800B6B7C;    /* and what it hits there: where that is turned to, */
 extern SVec D_800B6B84;    /* and the place */
-s32 func_80057418(SVec* from, SVec* to, s32 c, s32 d, s32 e, s32 f, s32 g); /* does it hit the level? */
-s32 func_80028050(Shot* s, s32 what, void* whom); /* it has hit somebody (1), the level (2); 1: it is over */
-void func_80028238(s32 color, SVec* at); /* light */
-s32 func_80024918(void);
+s32 findSphereSweepHitFace(SVec* from, SVec* to, s32 c, s32 d, s32 e, s32 f, s32 g); /* does it hit the level? */
+s32 resolveShotImpact(Shot* s, s32 what, void* whom); /* it has hit somebody (1), the level (2); 1: it is over */
+void spawnShotLight(s32 color, SVec* at); /* light */
+s32 handleShotTouch(void);
 #define IN_RANGE(V) ((V) >= -0x8000 && (V) <= 0x7FFF)
 /* they fly */
-s32 func_800241D0(void) {
+s32 updateShotFlight(void) {
     Shot *s, *next;
     SVec more;
     if (!D_800B7790->started) {
-        D_800B7790->touched = FN(80024918);
+        D_800B7790->touched = FN(handleShotTouch);
         D_800B7790->started = 1;
     }
     for (s = D_800B6DDC; s != NULL; s = next) {
@@ -478,10 +478,10 @@ s32 func_800241D0(void) {
             }
         }
         if ((s->flags & SHOT_GONE) || (!(s->flags & SHOT_HELD) && s->age >= s->lives)) {
-            func_80024850(s);
+            destroyShot(s);
             continue;
         }
-        func_80024108(s, &more);
+        computeShotAcceleration(s, &more);
         do {
             s32 t = s->time;
             s32 tt = t * t >> 12;
@@ -492,7 +492,7 @@ s32 func_800241D0(void) {
                 s32 y = s->from.y + (s->speed.y * t >> 12) + (more.y * tt >> 13);
                 s32 z = s->from.z + (s->speed.z * t >> 12) + (more.z * tt >> 13);
                 if (!IN_RANGE(x) || !IN_RANGE(y) || !IN_RANGE(z)) {
-                    func_80024850(s); /* (and it is still used below) */
+                    destroyShot(s); /* (and it is still used below) */
                     break;
                 }
                 D_800B6B8C.x = x;
@@ -506,7 +506,7 @@ s32 func_800241D0(void) {
             moves = D_800B6B8C.x != s->at.x || D_800B6B8C.y != s->at.y || D_800B6B8C.z != s->at.z;
             if (!(s->flags & SHOT_NO_WALLS) && moves) {
                 s32 r;
-                again = func_80057418(&s->at, &D_800B6B8C, 0, 0, 0, 3, 1);
+                again = findSphereSweepHitFace(&s->at, &D_800B6B8C, 0, 0, 0, 3, 1);
                 if (!again) {
                     break;
                 }
@@ -517,10 +517,10 @@ s32 func_800241D0(void) {
                 D_800B6B84.x = ((SVec*)SCRATCH(0x138))->x;
                 D_800B6B84.y = ((SVec*)SCRATCH(0x138))->y;
                 D_800B6B84.z = ((SVec*)SCRATCH(0x138))->z;
-                r = func_80028050(s, 2, NULL);
+                r = resolveShotImpact(s, 2, NULL);
                 if (r == 1) {
                     if (!(s->flags & SHOT_STAYS)) {
-                        func_80024850(s);
+                        destroyShot(s);
                         s = NULL;
                         again = 0;
                     }
@@ -550,9 +550,9 @@ s32 func_800241D0(void) {
         s->body->y = s->at.y;
         s->body->z = s->at.z;
         if (s->flags & SHOT_GLOWS) {
-            func_80028238(4, &s->at);
+            spawnShotLight(4, &s->at);
         } else if (s->flags & SHOT_GLOWS_2) {
-            func_80028238(7, &s->at);
+            spawnShotLight(7, &s->at);
         }
         if (s->flags & SHOT_ACTS) {
             ShotKind* kind = &D_80079354[s->kind];
@@ -566,10 +566,10 @@ s32 func_800241D0(void) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/main", func_80024734);
+INCLUDE_ASM("asm/us/nonmatchings/main", dispatchShotFrameEvents);
 #else
 /* what they do each frame besides (not when the game stands still) */
-s32 func_80024734(void) {
+s32 dispatchShotFrameEvents(void) {
     Shot* s;
     for (s = D_800B6DDC; s != NULL; s = s->next) {
         if (D_80079354[s->kind].act != NULL) {
@@ -582,10 +582,10 @@ s32 func_80024734(void) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/main", func_800247D0);
+INCLUDE_ASM("asm/us/nonmatchings/main", allocateShot);
 #else
 /* a new one, all zeros */
-Shot* func_800247D0(s32 kind) {
+Shot* allocateShot(s32 kind) {
     s32 size = 0x54;
     Shot* s;
     switch (kind) {
@@ -603,7 +603,7 @@ Shot* func_800247D0(s32 kind) {
         size = 0x58;
         break;
     }
-    s = func_80011CB4(size);
+    s = allocateZeroedGameMemory(size);
     if (s != NULL) {
         s->next = D_800B6DDC;
         D_800B6DDC = s;
@@ -613,12 +613,12 @@ Shot* func_800247D0(s32 kind) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/main", func_80024850);
+INCLUDE_ASM("asm/us/nonmatchings/main", destroyShot);
 #else
 extern void* D_8007A094;
-void func_8004E53C(void* list, Body* body); /* a body goes */
+void removeListItem(void* list, Body* body); /* a body goes */
 /* one goes */
-void func_80024850(Shot* s) {
+void destroyShot(Shot* s) {
     Shot *p, *last;
     if (D_80079354[s->kind].act != NULL) {
         D_80079354[s->kind].act(s, ACT_END);
@@ -632,9 +632,9 @@ void func_80024850(Shot* s) {
                 D_800B6DDC = p->next;
             }
             if (s->body != NULL) {
-                func_8004E53C(D_8007A094, s->body);
+                removeListItem(D_8007A094, s->body);
             }
-            func_80011DC4(s);
+            freeGameMemory(s);
             break;
         }
         last = p;
@@ -643,18 +643,18 @@ void func_80024850(Shot* s) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/main", func_80024918);
+INCLUDE_ASM("asm/us/nonmatchings/main", handleShotTouch);
 #else
 extern s32 D_800B6B74; /* it was the player */
-void* func_80042E0C(void); /* the player */
-void func_8002A814(Body* body, void* by);
-void func_8004EB80(s32 unused, s32 x, s32 y, s32 z, s32 what); /* sparks */
-s32 func_800230B0(s32 kind, SVec* at, u32 to, u32 from, s32 size, s32 sizeEnd, s32 angle, s32 angleEnd, SVec* v,
+void* getTargetablePlayerBody(void); /* the player */
+void setBodyTarget(Body* body, void* by);
+void spawnImpactEffectAtCoords(s32 unused, s32 x, s32 y, s32 z, s32 what); /* sparks */
+s32 spawnFlyer(s32 kind, SVec* at, u32 to, u32 from, s32 size, s32 sizeEnd, s32 angle, s32 angleEnd, SVec* v,
                   SVec* a, SVec* b);
 s32 SquareRoot0(s32 n);
 #define PART_SABER 28
 /* a shot was hit: by somebody it has reached, by a lightsaber, by the Force */
-s32 func_80024918(void) {
+s32 handleShotTouch(void) {
     Body* by;
     Shot* s;
     SVec d;
@@ -662,7 +662,7 @@ s32 func_80024918(void) {
         return 1;
     }
     by = D_800B77C4.by;
-    D_800B6B74 = by == func_80042E0C();
+    D_800B6B74 = by == getTargetablePlayerBody();
     s = SHOT_OF(D_800B77C4.who);
     if (s == NULL) {
         return 1;
@@ -684,19 +684,19 @@ s32 func_80024918(void) {
         s->speed.z = -s->speed.z;
         s->speed.x += ((rand() & 255) - 127) * 2;
         s->speed.y += ((rand() & 255) - 127) * 2;
-        func_8006031C(s->speed.x, s->speed.y, s->speed.z, &d);
-        func_800849AC(&d, &s->matrix);
+        normalizeVectorAndGetLength(s->speed.x, s->speed.y, s->speed.z, &d);
+        buildDirectionMatrixRows(&d, &s->matrix);
         s->speed.x = d.x * D_80079354[s->kind].speed >> 12;
         s->speed.y = d.y * D_80079354[s->kind].speed >> 12;
         s->speed.z = d.z * D_80079354[s->kind].speed >> 12;
         s->body->side = s->body->side == 1 ? 2 : 1;
-        func_8002A814(s->body, NULL);
+        setBodyTarget(s->body, NULL);
         s->from.x = s->at.x;
         s->from.y = s->at.y;
         s->from.z = s->at.z;
         s->time = 0;
-        func_8004EB80(0, s->at.x, s->at.y, s->at.z, 1);
-        func_800230B0(5, &s->at, 0x1F1F1F, 0x9F9F9F, 16, 4, 0, 0x800, NULL, NULL, NULL);
+        spawnImpactEffectAtCoords(0, s->at.x, s->at.y, s->at.z, 1);
+        spawnFlyer(5, &s->at, 0x1F1F1F, 0x9F9F9F, 16, 4, 0, 0x800, NULL, NULL, NULL);
         return 1;
     }
     if (D_800B77C4.what == BODY_FORCE) {
@@ -722,7 +722,7 @@ s32 func_80024918(void) {
         }
         s->flags |= SHOT_HIT_35;
     }
-    if (!(s->flags & SHOT_STAYS) && func_80028050(s, 1, by) != 0) {
+    if (!(s->flags & SHOT_STAYS) && resolveShotImpact(s, 1, by) != 0) {
         s->flags |= SHOT_GONE;
     }
     return 1;

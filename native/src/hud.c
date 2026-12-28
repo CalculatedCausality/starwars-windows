@@ -8,22 +8,22 @@
 #include "talk.h"
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/hud", func_8004C70C);
+INCLUDE_ASM("asm/us/nonmatchings/hud", clearDialogOverlay);
 #else
-void func_8004C4BC(s32 all); /* nothing is said */
-s32 func_8004C70C(void) {
+void resetDialogState(s32 all); /* nothing is said */
+s32 clearDialogOverlay(void) {
     D_800B84F4.on = 0;
-    func_8004C4BC(1);
+    resetDialogState(1);
     return 0;
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/hud", func_8004C734);
+INCLUDE_ASM("asm/us/nonmatchings/hud", drawDialogLine);
 #else
-void func_8001E60C(s32 font, u8* text, s32 x, s32 y, s32 color);
+void drawOverlayText(s32 font, u8* text, s32 x, s32 y, s32 color);
 /* one of them is written, so many lines from below; how many it has */
-s32 func_8004C734(s32 line, s32 how, s32 i, s32 unused, s32 unused2) {
+s32 drawDialogLine(s32 line, s32 how, s32 i, s32 unused, s32 unused2) {
     u8* text = TALK_TEXT(i);
     s32 lines, color;
     if (text == NULL) {
@@ -50,22 +50,22 @@ s32 func_8004C734(s32 line, s32 how, s32 i, s32 unused, s32 unused2) {
     if (text != NULL && *text == '@') {
         text++;
     }
-    func_8001E60C(FONT_SMALL, text, 10, 218 - line * 12, color);
+    drawOverlayText(FONT_SMALL, text, 10, 218 - line * 12, color);
     return lines;
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/hud", func_8004C834);
+INCLUDE_ASM("asm/us/nonmatchings/hud", updateDialogSelection);
 #else
 extern s32 D_80086364, D_8008635C; /* a choice's actions and buttons, new (pad.c) */
 #define ACTION_4 4
-void func_80030F9C(s32 a);
-s32 func_8004C640(s32 a);
-s32 func_8004CD80(void);
-void func_8004C3E4(s32 text, s32 answer); /* it is heard */
+void setDialogueSkippedFlag(s32 a);
+s32 hasDialogInputPriority(s32 a);
+s32 areDialogAnswersReady(void);
+void playDialogSpeechIfChanged(s32 text, s32 answer); /* it is heard */
 /* the buttons choose an answer, and which color each has */
-void func_8004C834(s32 time) {
+void updateDialogSelection(s32 time) {
     Talk* t = &D_800B84F4;
     s32 lines, i;
     if (!t->on || t->wait != 0) {
@@ -85,24 +85,24 @@ void func_8004C834(s32 time) {
             t->color = ANSWER_1;
         }
     }
-    func_80030F9C(0);
+    setDialogueSkippedFlag(0);
     if ((D_80086364 & ACTION_4) | (D_8008635C & BUTTON_CROSS)) {
         if (t->chosen >= 0) {
             t->down = 0;
         } else if (!t->down) {
             t->down = 1;
             if (!t->asks) {
-                if (!func_8004C640(5)) {
+                if (!hasDialogInputPriority(5)) {
                     t->speech = -1;
-                    func_80030F9C(1);
+                    setDialogueSkippedFlag(1);
                 }
-            } else if (!func_8004CD80()) {
+            } else if (!areDialogAnswersReady()) {
                 t->answersNow = 1;
             } else {
                 t->time = 0;
                 t->color = ANSWER_2;
                 t->chosen = t->at;
-                func_8004C3E4(t->answers[t->at].text, 1);
+                playDialogSpeechIfChanged(t->answers[t->at].text, 1);
             }
         }
     } else {
@@ -140,24 +140,24 @@ void func_8004C834(s32 time) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/hud", func_8004CB54);
+INCLUDE_ASM("asm/us/nonmatchings/hud", drawDialogOverlay);
 #else
-void func_8004C5D0(s32 a);
-s32 func_8004C360(void);      /* is there still something to be heard? */
-void func_8004C55C(s32 a);    /* the talk is over */
-void func_8004D078(s32 x, s32 y, s32 width, s32 height, s32 green);
+void claimDialogInput(s32 a);
+s32 isDialogLineActive(void);      /* is there still something to be heard? */
+void endDialog(s32 a);    /* the talk is over */
+void drawDialogBackground(s32 x, s32 y, s32 width, s32 height, s32 green);
 /* the texts at the screen's foot, each on its box */
-s32 func_8004CB54(void) {
+s32 drawDialogOverlay(void) {
     Talk* t = &D_800B84F4;
     s32 answers, line, top, i;
     if (!t->on) {
         return 0;
     }
     if (t->asks) {
-        func_8004C5D0(1);
+        claimDialogInput(1);
     }
-    if (t->asks ? t->end < D_8009A9A0->time : !func_8004C360()) {
-        func_8004C55C(0);
+    if (t->asks ? t->end < D_8009A9A0->time : !isDialogLineActive()) {
+        endDialog(0);
         return 0;
     }
     if (t->chosen >= 0 && t->time >= 2868) {
@@ -168,33 +168,33 @@ s32 func_8004CB54(void) {
         t->wait--;
         return 0;
     }
-    answers = func_8004CD80();
+    answers = areDialogAnswersReady();
     if (answers) {
         t->answersNow = 1;
     }
     line = t->lines;
     if (D_80077B34.subtitles) {
-        s32 lines = func_8004C734(line, ANSWER_NONE, t->text, 1, t->count);
-        func_8004D078(8, 209 - line * 12, 304, lines * 12, 0);
+        s32 lines = drawDialogLine(line, ANSWER_NONE, t->text, 1, t->count);
+        drawDialogBackground(8, 209 - line * 12, 304, lines * 12, 0);
         line -= lines;
     }
     top = line;
     for (i = 0; i < t->count && answers; i++) {
-        line -= func_8004C734(line, t->answers[i].color, t->answers[i].text, answers, t->count - i - 1);
+        line -= drawDialogLine(line, t->answers[i].color, t->answers[i].text, answers, t->count - i - 1);
     }
     if (i != 0) {
-        func_8004D078(8, 209 - top * 12, 304, (top - line) * 12, 1);
+        drawDialogBackground(8, 209 - top * 12, 304, (top - line) * 12, 1);
     }
     return 0;
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/hud", func_8004CD80);
+INCLUDE_ASM("asm/us/nonmatchings/hud", areDialogAnswersReady);
 #else
 /* are the answers there already? (when it has been said, or by the time that takes; or sooner by the button) */
-s32 func_8004CD80(void) {
-    if (D_8009A9A0->time >= D_800B84F4.answersAt && (!D_80077B34.speechOn || !func_8004C360())) {
+s32 areDialogAnswersReady(void) {
+    if (D_8009A9A0->time >= D_800B84F4.answersAt && (!D_80077B34.speechOn || !isDialogLineActive())) {
         return 1;
     }
     return D_800B84F4.answersNow;
@@ -202,12 +202,12 @@ s32 func_8004CD80(void) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/hud", func_8004CDFC);
+INCLUDE_ASM("asm/us/nonmatchings/hud", addDialogAnswer);
 #else
 extern s32 D_8007774C; /* who has the input: */
 #define INPUT_TALK 4
 /* one more answer */
-void func_8004CDFC(s32 text) {
+void addDialogAnswer(s32 text) {
     if (D_800B84F4.on) {
         D_800B84F4.asks = 1;
         if (D_800B84F4.count < ANSWERS) {
@@ -219,19 +219,19 @@ void func_8004CDFC(s32 text) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/hud", func_8004CE50);
+INCLUDE_ASM("asm/us/nonmatchings/hud", extendDialogTimeout);
 #else
 /* it lasts another second */
-void func_8004CE50(void) {
+void extendDialogTimeout(void) {
     D_800B84F4.end = D_8009A9A0->time + 4096;
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/hud", func_8004CE70);
+INCLUDE_ASM("asm/us/nonmatchings/hud", wasDialogAnswerChosen);
 #else
 /* was that the answer? */
-s32 func_8004CE70(s32 text) {
+s32 wasDialogAnswerChosen(s32 text) {
     s32 taken = 0;
     s32 i;
     if (D_800B84F4.on) {
@@ -246,9 +246,9 @@ s32 func_8004CE70(s32 text) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/hud", func_8004CEE4);
+INCLUDE_ASM("asm/us/nonmatchings/hud", markDialogAnswerHandled);
 #else
-void func_8004CEE4(void* with) {
+void markDialogAnswerHandled(void* with) {
     if (D_800B84F4.with == with) {
         D_800B84F4.unk3C = 1;
     }
@@ -256,10 +256,10 @@ void func_8004CEE4(void* with) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/hud", func_8004CF08);
+INCLUDE_ASM("asm/us/nonmatchings/hud", saveDialogAudioState);
 #else
-s32 func_80051E2C(s32 task, void* data, s32 size, s32 what); /* to a saved game, 0: no room; */
-s32 func_80051E84(void* data, s32 size);                     /* and from there: how much there was */
+s32 writeTaskSaveRecord(s32 task, void* data, s32 size, s32 what); /* to a saved game, 0: no room; */
+s32 readTaskSaveData(void* data, s32 size);                     /* and from there: how much there was */
 extern s32 D_8007AAD0;             /* how important the talk is */
 extern s32 D_8007A0D4, D_8007A0D8; /* the last piece of music: its track, its number */
 extern s32 D_8007A0DC, D_8007A0E0; /* and of speech */
@@ -269,7 +269,7 @@ typedef struct {
     /* 0xA */ s16 unkA;
 } TalkSave; /* size = 0xC */
 #define SAVED_TALK 4
-s32 func_8004CF08(s32 task) {
+s32 saveDialogAudioState(s32 task) {
     TalkSave s;
     s.important = D_8007AAD0;
     s.musicTrack = D_8007A0D4;
@@ -277,25 +277,25 @@ s32 func_8004CF08(s32 task) {
     s.speechTrack = D_8007A0DC;
     s.speech = D_8007A0E0;
     s.unkA = 0;
-    return func_80051E2C(task, &s, sizeof(s), SAVED_TALK) != 0;
+    return writeTaskSaveRecord(task, &s, sizeof(s), SAVED_TALK) != 0;
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/hud", func_8004CF70);
+INCLUDE_ASM("asm/us/nonmatchings/hud", loadDialogAudioState);
 #else
 extern s32 D_800A2E94, D_8009AE88; /* what is to play (music.h) */
-void func_80013218(s32 stream);
-void func_80013314(void);
-void func_800131C8(void);
-s32 func_8004CF70(s32 what) {
+void applyMusicStreamVolume(s32 stream);
+void resumeMusicPlayback(void);
+void fadeOutCurrentMusic(void);
+s32 loadDialogAudioState(s32 what) {
     TalkSave s;
     s.important = D_8007AAD0;
     s.musicTrack = -1;
     s.music = -1;
     s.speechTrack = -1;
     s.speech = -1;
-    if (what != SAVED_TALK || func_80051E84(&s, sizeof(s)) == 0) {
+    if (what != SAVED_TALK || readTaskSaveData(&s, sizeof(s)) == 0) {
         return 1;
     }
     D_8007AAD0 = s.important;
@@ -311,18 +311,18 @@ s32 func_8004CF70(s32 what) {
     D_800A2E94 = s.speech;
     D_8009AE88 = s.music;
     if (D_80077B34.musicOn) {
-        func_80013314();
+        resumeMusicPlayback();
     } else {
-        func_800131C8();
+        fadeOutCurrentMusic();
     }
-    func_80013218(0);
-    func_80013218(1);
+    applyMusicStreamVolume(0);
+    applyMusicStreamVolume(1);
     return 0;
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/hud", func_8004D078);
+INCLUDE_ASM("asm/us/nonmatchings/hud", drawDialogBackground);
 #else
 typedef struct {
     u32 tag;
@@ -331,7 +331,7 @@ typedef struct {
 } PolyF4; /* size = 0x18 */
 void SetDrawTPage(void* p, s32 drawShown, s32 dither, s32 tpage);
 /* a dark box one can see through, blue or green */
-void func_8004D078(s32 x, s32 y, s32 width, s32 height, s32 green) {
+void drawDialogBackground(s32 x, s32 y, s32 width, s32 height, s32 green) {
     PolyF4* p = (PolyF4*)D_80088A08;
     void* mode;
     if ((u32)(D_80088A2C - D_80088A08) < sizeof(PolyF4) + 8) {
@@ -369,29 +369,29 @@ void func_8004D078(s32 x, s32 y, s32 width, s32 height, s32 green) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/hud", func_8004D184);
+INCLUDE_ASM("asm/us/nonmatchings/hud", applyLevelScriptEffect);
 #else
 extern s32 D_800B6AD8; /* the game is over, and why: */
 #define OVER_PLAYS 2
 #define OVER_WON 3
-s32 func_80021C70(Body* b, void* owner); /* a halo; -1: there are too many */
-void func_800220AC(s32 halo, s32 r, s32 g, s32 b, s32 unused);
-void func_80022194(s32 halo);
-void func_80022174(s32 halo, s32 a);
-void func_80022108(s32 halo, s32 size);
-Body* func_80042E0C(void); /* who is played */
-void func_8004BDB0(void);  /* his sword is off, */
-void func_8004BE24(void);  /* and on */
-s32 func_8002ABD8(Body* b, s32 kind); /* the bone of that kind */
-s32 func_8002AD18(Body* b, u32 bone); /* what hangs on a bone is not drawn, */
-s32 func_8002ADA4(Body* b, u32 bone); /* a bone is */
-s32 func_8002B5F0(Body* b, s32 bone, SVec* at);
-void func_8004E330(s32 percent);
-void func_8001ECA8(s32 item, s32 unused); /* a message (menu3.c) */
-void func_8004C040(SVec* at, s32 a);      /* sparks */
+s32 createBodyHalo(Body* b, void* owner); /* a halo; -1: there are too many */
+void setHaloColorRgb(s32 halo, s32 r, s32 g, s32 b, s32 unused);
+void removeBodyHalo(s32 halo);
+void setHaloMode(s32 halo, s32 a);
+void setHaloSize(s32 halo, s32 size);
+Body* getTargetablePlayerBody(void); /* who is played */
+void extinguishScriptedPlayerSaber(void);  /* his sword is off, */
+void igniteScriptedPlayerSaber(void);  /* and on */
+s32 findBodyBoneByKind(Body* b, s32 kind); /* the bone of that kind */
+s32 disableChildBones(Body* b, u32 bone); /* what hangs on a bone is not drawn, */
+s32 enableBodyBone(Body* b, u32 bone); /* a bone is */
+s32 getBoneBoundingSphere(Body* b, s32 bone, SVec* at);
+void setEnemyHealthBar(s32 percent);
+void showItemHudMessage(s32 item, s32 unused); /* a message (menu3.c) */
+void playPlayerSaberImpactEffects(SVec* at, s32 a);      /* sparks */
 #define HALO_NONE (-1)
 /* something the level's script asks for */
-s32 func_8004D184(Actor* actor, u32 what, s32 a, s32 b) {
+s32 applyLevelScriptEffect(Actor* actor, u32 what, s32 a, s32 b) {
     Body* body = actor->body;
     SVec at;
     switch (what) {
@@ -400,50 +400,50 @@ s32 func_8004D184(Actor* actor, u32 what, s32 a, s32 b) {
         break;
     case 2:
         if (body->halo < 0) {
-            body->halo = func_80021C70(body, actor);
+            body->halo = createBodyHalo(body, actor);
             switch (a) {
             case 1:
-                func_800220AC(body->halo, 255, 0, 0, 255);
+                setHaloColorRgb(body->halo, 255, 0, 0, 255);
                 break;
             case 2:
-                func_800220AC(body->halo, 0, 0, 255, 255);
+                setHaloColorRgb(body->halo, 0, 0, 255, 255);
                 break;
             case 3:
-                func_800220AC(body->halo, 96, 0, 96, 255);
+                setHaloColorRgb(body->halo, 96, 0, 96, 255);
                 break;
             case 4:
-                func_800220AC(body->halo, 255, 255, 0, 255);
+                setHaloColorRgb(body->halo, 255, 255, 0, 255);
                 break;
             case 5:
-                func_800220AC(body->halo, 0, 255, 255, 255);
+                setHaloColorRgb(body->halo, 0, 255, 255, 255);
                 break;
             }
         }
         break;
     case 3:
         if (body->halo != HALO_NONE) {
-            func_80022194(body->halo);
+            removeBodyHalo(body->halo);
         }
         body->halo = HALO_NONE;
         break;
     case 4:
-        func_80022174(body->halo, a);
+        setHaloMode(body->halo, a);
         break;
     case 5:
-        func_80022108(body->halo, b);
+        setHaloSize(body->halo, b);
         break;
     case 8:
-        if (func_80042E0C() == actor->body) {
-            func_8004BDB0();
+        if (getTargetablePlayerBody() == actor->body) {
+            extinguishScriptedPlayerSaber();
         } else {
-            func_8002AD18(actor->body, func_8002ABD8(actor->body, 7));
+            disableChildBones(actor->body, findBodyBoneByKind(actor->body, 7));
         }
         break;
     case 9:
-        if (func_80042E0C() == actor->body) {
-            func_8004BE24();
+        if (getTargetablePlayerBody() == actor->body) {
+            igniteScriptedPlayerSaber();
         } else {
-            func_8002ADA4(actor->body, func_8002ABD8(actor->body, 8));
+            enableBodyBone(actor->body, findBodyBoneByKind(actor->body, 8));
         }
         break;
     case 14:
@@ -452,17 +452,17 @@ s32 func_8004D184(Actor* actor, u32 what, s32 a, s32 b) {
         }
         break;
     case 15:
-        func_8004E330(actor->health * 100 / actor->spawn->unk6);
+        setEnemyHealthBar(actor->health * 100 / actor->spawn->unk6);
         break;
     case 17:
-        func_8002E3C8(actor->sound);
+        stopSoundChannel(actor->sound);
         break;
     case 18:
-        func_8001ECA8(a, 0x4000);
+        showItemHudMessage(a, 0x4000);
         break;
     case 19:
-        func_8002B5F0(actor->body, func_8002ABD8(actor->body, a == 0 ? 9 : a == 1 ? 11 : 12), &at);
-        func_8004C040(&at, b);
+        getBoneBoundingSphere(actor->body, findBodyBoneByKind(actor->body, a == 0 ? 9 : a == 1 ? 11 : 12), &at);
+        playPlayerSaberImpactEffects(&at, b);
         break;
     }
     return 0;
@@ -470,7 +470,7 @@ s32 func_8004D184(Actor* actor, u32 what, s32 a, s32 b) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/hud", func_8004D4C4);
+INCLUDE_ASM("asm/us/nonmatchings/hud", handlePlayerStatusMessage);
 #else
 /* The player's bars: how bright each is, until when it gets (or stays) bright, and what it shows, which follows the
  * truth by one in each frame. They come when something changes and go a while later. */
@@ -509,13 +509,13 @@ extern s16 D_8007AB04[];     /* the weapons' pictures (0: none) */
 #define PIECE_BAR 59
 #define PIECE_DIGIT 243
 #define BAR_WIDTH 52
-void func_8001E5AC(s32 x, s32 y, s32 wider, s32 piece, u8* color);
-void func_8001EA9C(void);
-void func_8001EB38(void);
-void func_8001EBF0(void);
-s32 func_8004DEC4(void);
-s32 func_8004E06C(s32 task);
-s32 func_8004E098(s32 what);
+void drawOverlaySprite(s32 x, s32 y, s32 wider, s32 piece, u8* color);
+void startLevelNameOverlay(void);
+void drawFadingLevelName(void);
+void drawFadingHudMessage(void);
+s32 resetPlayerHealthAndBars(void);
+s32 savePlayerStatus(s32 task);
+s32 loadPlayerStatus(s32 what);
 /* 1: it is as bright as it is to be */
 static inline s32 brighten(s32* bright, s32 until, s32 time) {
     if (until >= *bright) {
@@ -541,18 +541,18 @@ static inline void draw_bar(s32 x, s32 y, s32 part, u8* color) {
         width = 3;
     }
     if (part != 0) {
-        func_8001E5AC(x, y, width - 51, PIECE_BAR, color);
+        drawOverlaySprite(x, y, width - 51, PIECE_BAR, color);
     }
 }
 /* the task "Player Status" */
-s32 func_8004D4C4(s32 message, s32 a, s32 time) {
+s32 handlePlayerStatusMessage(s32 message, s32 a, s32 time) {
     s32 answer = TASK_IGNORES;
     s32 bright;
     u8 color[4];
     switch (message) {
     case MSG_BOOT:
     case MSG_NEW_GAME:
-        func_8008470C(&D_800B8630, 0, sizeof(D_800B8630));
+        fillMemoryBytes(&D_800B8630, 0, sizeof(D_800B8630));
         D_800B2F10 = NULL;
         D_800B8894 = -1;
         answer = TASK_DONE;
@@ -562,19 +562,19 @@ s32 func_8004D4C4(s32 message, s32 a, s32 time) {
         answer = TASK_DONE;
         break;
     case MSG_SAVE:
-        answer = func_8004E06C(a);
+        answer = savePlayerStatus(a);
         break;
     case MSG_LOAD:
-        answer = func_8004E098(a);
+        answer = loadPlayerStatus(a);
         D_80077B20 = 0;
         break;
     case MSG_LEVEL:
-        func_8001EA9C();
-        answer = func_8004DEC4();
+        startLevelNameOverlay();
+        answer = resetPlayerHealthAndBars();
         D_800B8764 = D_800B8630;
         break;
     case MSG_LEVEL_END:
-        func_8004DEC4();
+        resetPlayerHealthAndBars();
         break;
     case MSG_AGAIN:
         D_800B8630 = D_800B8764;
@@ -588,10 +588,10 @@ s32 func_8004D4C4(s32 message, s32 a, s32 time) {
     case MSG_DRAW:
         answer = TASK_DONE;
         if (D_80077B20 != 0) {
-            func_8001EB38();
+            drawFadingLevelName();
         }
         if (D_80077B24 != 0) {
-            func_8001EBF0();
+            drawFadingHudMessage();
         }
         if (D_800B2F10 == NULL) {
             break;
@@ -617,7 +617,7 @@ s32 func_8004D4C4(s32 message, s32 a, s32 time) {
             }
             if (D_800B2F10->health < 16) {
                 /* it blinks */
-                s32 sine = func_80084ADC(D_800B861C & 0xFFF);
+                s32 sine = lookupFixedSine(D_800B861C & 0xFFF);
                 color[0] = (((ABS(sine) - 1) >> 5) + 20) * bright >> 12;
                 color[1] = c[1] * bright >> 11;
                 color[2] = c[2] * bright >> 11;
@@ -626,7 +626,7 @@ s32 func_8004D4C4(s32 message, s32 a, s32 time) {
                 color[1] = c[1] * bright >> 12;
                 color[2] = c[2] * bright >> 12;
             }
-            func_8001E5AC(20, 208, 0, PIECE_FRAME, color);
+            drawOverlaySprite(20, 208, 0, PIECE_FRAME, color);
             /* green when all is well, then yellow, then red */
             part = (D_800B8620 << 12) / 100;
             if (part >= 2048) {
@@ -649,7 +649,7 @@ s32 func_8004D4C4(s32 message, s32 a, s32 time) {
             color[0] = c[0] * bright >> 12;
             color[1] = c[1] * bright >> 12;
             color[2] = c[2] * bright >> 12;
-            func_8001E5AC(20, 194, 0, PIECE_FRAME, color);
+            drawOverlaySprite(20, 194, 0, PIECE_FRAME, color);
             color[0] = 0;
             color[1] = 0;
             color[2] = bright * 255 >> 12;
@@ -661,7 +661,7 @@ s32 func_8004D4C4(s32 message, s32 a, s32 time) {
             color[0] = color[1] = color[2] = bright * 200 >> 12;
             picture = D_8007AB04[D_800B2F10->weapon];
             if (picture != 0) {
-                func_8001E5AC(260, 208, 0, picture, color);
+                drawOverlaySprite(260, 208, 0, picture, color);
             }
             if (D_800B2F10->weapon != 1 && D_800B2F10->weapon != 9) {
                 s32 ammo = D_800B2F10->ammo[D_800B2F10->weapon];
@@ -671,7 +671,7 @@ s32 func_8004D4C4(s32 message, s32 a, s32 time) {
                     color[1] = bright * 150 >> 12;
                     color[2] = bright * 20 >> 12;
                     do {
-                        func_8001E5AC(x, 212, 0, PIECE_DIGIT + ammo % 10, color);
+                        drawOverlaySprite(x, 212, 0, PIECE_DIGIT + ammo % 10, color);
                         x -= 8;
                         ammo /= 10;
                     } while (ammo != 0);
@@ -681,7 +681,7 @@ s32 func_8004D4C4(s32 message, s32 a, s32 time) {
         if (D_800B8608 != 0) {
             bright = D_800B8608 >= BRIGHT ? BRIGHT - 1 : D_800B8608;
             color[0] = color[1] = color[2] = bright >> 4;
-            func_8001E5AC(140, 20, 0, PIECE_FRAME, color);
+            drawOverlaySprite(140, 20, 0, PIECE_FRAME, color);
             color[0] = bright * 255 >> 12;
             color[1] = 0;
             color[2] = 0;
@@ -694,10 +694,10 @@ s32 func_8004D4C4(s32 message, s32 a, s32 time) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/hud", func_8004DEC4);
+INCLUDE_ASM("asm/us/nonmatchings/hud", resetPlayerHealthAndBars);
 #else
 /* all are well */
-s32 func_8004DEC4(void) {
+s32 resetPlayerHealthAndBars(void) {
     D_800B8630.of[0].health = 100;
     D_800B8630.of[1].health = 100;
     D_800B8630.of[2].health = 100;
@@ -714,11 +714,11 @@ s32 func_8004DEC4(void) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/hud", func_8004DF20);
+INCLUDE_ASM("asm/us/nonmatchings/hud", setStatusBarsVisible);
 #else
 extern s32 D_800B85E8, D_800B85EC, D_800B85F0, D_800B85F4; /* D_800B860C and so on, meanwhile */
 /* the bars go for a while (while there are black bars above and below the picture), and come back */
-void func_8004DF20(s32 on) {
+void setStatusBarsVisible(s32 on) {
     if (on) {
         D_800B860C = D_800B85E8;
         D_800B8614 = D_800B85EC;
@@ -742,11 +742,11 @@ void func_8004DF20(s32 on) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/hud", func_8004DFDC);
+INCLUDE_ASM("asm/us/nonmatchings/hud", switchPlayerInventory);
 #else
 extern Items D_800B7D12; /* what the one who is played has, in the game's flags */
 /* somebody else is played */
-void func_8004DFDC(s32 who) {
+void switchPlayerInventory(s32 who) {
     D_800B8894 = who;
     if (D_800B2F10 != NULL) {
         D_800B2F10->items = D_800B7D12;
@@ -757,49 +757,49 @@ void func_8004DFDC(s32 who) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/hud", func_8004E06C);
+INCLUDE_ASM("asm/us/nonmatchings/hud", savePlayerStatus);
 #else
 #define SAVED_STATUS 1
-s32 func_8004E06C(s32 task) {
-    return func_80051E2C(task, &D_800B8630, sizeof(D_800B8630), SAVED_STATUS) != 0;
+s32 savePlayerStatus(s32 task) {
+    return writeTaskSaveRecord(task, &D_800B8630, sizeof(D_800B8630), SAVED_STATUS) != 0;
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/hud", func_8004E098);
+INCLUDE_ASM("asm/us/nonmatchings/hud", loadPlayerStatus);
 #else
-s32 func_8004E098(s32 what) {
+s32 loadPlayerStatus(s32 what) {
     if (what != SAVED_STATUS) {
         return 1;
     }
-    return func_80051E84(&D_800B8630, sizeof(D_800B8630)) == 0;
+    return readTaskSaveData(&D_800B8630, sizeof(D_800B8630)) == 0;
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/hud", func_8004E0CC);
+INCLUDE_ASM("asm/us/nonmatchings/hud", tryCollectHealth);
 #else
 #define ITEM_HEALTH 13     /* 25, */
 #define ITEM_ALL_HEALTH 14 /* 100 */
-s32 func_8001ED1C(s32 item); /* was that the last message? */
-void func_8004E1C0(s32 health);
-void func_8004E238(s32 more);
+s32 isLastHudMessageItem(s32 item); /* was that the last message? */
+void setPlayerHealth(s32 health);
+void restorePlayerHealth(s32 more);
 /* is it picked up? Not if he is well. */
-s32 func_8004E0CC(s32 item) {
+s32 tryCollectHealth(s32 item) {
     if (D_800B2F10->health >= 100) {
-        if (!func_8001ED1C(13)) {
-            func_8001ECA8(13, 0x4000);
+        if (!isLastHudMessageItem(13)) {
+            showItemHudMessage(13, 0x4000);
         }
         return 0;
     }
     switch (item) {
     case ITEM_HEALTH:
-        func_8001ECA8(10, 0x4000);
-        func_8004E238(25);
+        showItemHudMessage(10, 0x4000);
+        restorePlayerHealth(25);
         break;
     case ITEM_ALL_HEALTH:
-        func_8001ECA8(11, 0x4000);
-        func_8004E1C0(100);
+        showItemHudMessage(11, 0x4000);
+        setPlayerHealth(100);
         break;
     }
     return 1;
@@ -807,31 +807,31 @@ s32 func_8004E0CC(s32 item) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/hud", func_8004E170);
+INCLUDE_ASM("asm/us/nonmatchings/hud", collectWeaponAmmo);
 #else
 #define ITEM_WEAPONS 17 /* the first; weapon 2 */
 extern s32 D_8007AB2C[]; /* what is in them */
-void func_8004E2AC(s32 weapon, s32 more);
-s32 func_8004E170(s32 item) {
-    func_8004E2AC(item - 15, D_8007AB2C[item - ITEM_WEAPONS]);
-    func_8001ECA8(item - 3, 0x4000);
+void addWeaponAmmo(s32 weapon, s32 more);
+s32 collectWeaponAmmo(s32 item) {
+    addWeaponAmmo(item - 15, D_8007AB2C[item - ITEM_WEAPONS]);
+    showItemHudMessage(item - 3, 0x4000);
     return 1;
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/hud", func_8004E1C0);
+INCLUDE_ASM("asm/us/nonmatchings/hud", setPlayerHealth);
 #else
-void func_8004E1C0(s32 health) {
+void setPlayerHealth(s32 health) {
     D_800B860C = BAR_BRIGHT;
     D_800B2F10->health = health;
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/hud", func_8004E1DC);
+INCLUDE_ASM("asm/us/nonmatchings/hud", setPlayerHealthAndDisplay);
 #else
-void func_8004E1DC(s32 health) {
+void setPlayerHealthAndDisplay(s32 health) {
     D_800B8620 = health;
     D_800B860C = BAR_BRIGHT;
     D_800B2F10->health = health;
@@ -839,9 +839,9 @@ void func_8004E1DC(s32 health) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/hud", func_8004E200);
+INCLUDE_ASM("asm/us/nonmatchings/hud", decreasePlayerHealth);
 #else
-void func_8004E200(s32 less) {
+void decreasePlayerHealth(s32 less) {
     D_800B2F10->health -= less;
     if (D_800B2F10->health < 0) {
         D_800B2F10->health = 0;
@@ -851,9 +851,9 @@ void func_8004E200(s32 less) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/hud", func_8004E238);
+INCLUDE_ASM("asm/us/nonmatchings/hud", restorePlayerHealth);
 #else
-void func_8004E238(s32 more) {
+void restorePlayerHealth(s32 more) {
     D_800B2F10->health += more;
     if (D_800B2F10->health > 100) {
         D_800B2F10->health = 100;
@@ -863,9 +863,9 @@ void func_8004E238(s32 more) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/hud", func_8004E280);
+INCLUDE_ASM("asm/us/nonmatchings/hud", setStatusWeapon);
 #else
-void func_8004E280(s32 weapon) {
+void setStatusWeapon(s32 weapon) {
     if (D_800B2F10->weapon != weapon) {
         D_800B8610 = BAR_BRIGHT;
     }
@@ -874,27 +874,27 @@ void func_8004E280(s32 weapon) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/hud", func_8004E2AC);
+INCLUDE_ASM("asm/us/nonmatchings/hud", addWeaponAmmo);
 #else
-void func_8004E2AC(s32 weapon, s32 more) {
+void addWeaponAmmo(s32 weapon, s32 more) {
     D_800B8610 = BAR_BRIGHT;
     D_800B2F10->ammo[weapon] += more;
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/hud", func_8004E2DC);
+INCLUDE_ASM("asm/us/nonmatchings/hud", spendWeaponAmmo);
 #else
-void func_8004E2DC(s32 weapon, s32 less) {
+void spendWeaponAmmo(s32 weapon, s32 less) {
     D_800B8610 = BAR_BRIGHT;
     D_800B2F10->ammo[weapon] -= less;
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/hud", func_8004E30C);
+INCLUDE_ASM("asm/us/nonmatchings/hud", setPlayerForceMeter);
 #else
-void func_8004E30C(s32 force) {
+void setPlayerForceMeter(s32 force) {
     D_800B8624 = force;
     D_800B8614 = BAR_BRIGHT;
     D_800B2F10->force = force;
@@ -902,10 +902,10 @@ void func_8004E30C(s32 force) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/hud", func_8004E330);
+INCLUDE_ASM("asm/us/nonmatchings/hud", setEnemyHealthBar);
 #else
 /* an enemy's health is shown (0: not any more) */
-void func_8004E330(s32 percent) {
+void setEnemyHealthBar(s32 percent) {
     if (percent < 0) {
         percent = 0;
     } else if (percent > 100) {
@@ -924,13 +924,13 @@ void func_8004E330(s32 percent) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/hud", func_8004E390);
+INCLUDE_ASM("asm/us/nonmatchings/hud", createObjectList);
 #else
 #define FREE_NODE ((ListNode*)-1)
 #define NODE_AFTER(N, SIZE) ((ListNode*)((u8*)(N) + (SIZE) + sizeof(ListNode)))
 /* a new list, with room for so many things of that size */
-List* func_8004E390(s32 size, s32 count) {
-    List* list = func_80011CFC((size + sizeof(ListNode)) * count + sizeof(List));
+List* createObjectList(s32 size, s32 count) {
+    List* list = allocateGameMemory((size + sizeof(ListNode)) * count + sizeof(List));
     ListNode* n = (ListNode*)(list + 1);
     s32 i;
     list->self = (s32)list;
@@ -948,7 +948,7 @@ List* func_8004E390(s32 size, s32 count) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/hud", func_8004E424);
+INCLUDE_ASM("asm/us/nonmatchings/hud", releaseObjectList);
 #else
 /* A list goes. A copy's `self` is less than 0, and it stays, as it is no block of the heap's. (But so is an address on the
  * PlayStation: none ever goes. The port's have bit 30 instead of the top one, and a copy's has not.) */
@@ -957,19 +957,19 @@ INCLUDE_ASM("asm/us/nonmatchings/hud", func_8004E424);
 #else
 #define LESS_THAN_0(SELF) ((SELF) < 0)
 #endif
-void func_8004E424(List* list) {
+void releaseObjectList(List* list) {
     if (!LESS_THAN_0(list->self)) {
         list->self = 0;
-        func_80011DC4(list);
+        freeGameMemory(list);
     }
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/hud", func_8004E44C);
+INCLUDE_ASM("asm/us/nonmatchings/hud", copyListCursor);
 #else
 /* to go through a list from where it is while others do, too */
-List* func_8004E44C(List* list, List* copy) {
+List* copyListCursor(List* list, List* copy) {
     list = ADDR24(list);
     *copy = *list;
     copy->self = -(s32)list;
@@ -978,10 +978,10 @@ List* func_8004E44C(List* list, List* copy) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/hud", func_8004E498);
+INCLUDE_ASM("asm/us/nonmatchings/hud", prependListItem);
 #else
 /* a new thing in a list, the first one now; NULL: there is no room */
-void* func_8004E498(List* list) {
+void* prependListItem(List* list) {
     ListNode* n = (ListNode*)(list + 1);
     s32 i = 0;
     while (n->next != FREE_NODE) {
@@ -997,17 +997,17 @@ void* func_8004E498(List* list) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/hud", func_8004E4F8);
+INCLUDE_ASM("asm/us/nonmatchings/hud", firstListItem);
 #else
 /* from the first one on (its result only makes sense if there is one) */
-void* func_8004E4F8(List* list) {
+void* firstListItem(List* list) {
     list->at = list->first;
     return list->at + 1;
 }
 #endif
 
 /* the next one of a list (what follows its link), NULL at the end; then it starts again */
-void* func_8004E50C(List* list) {
+void* nextListItem(List* list) {
     ListNode* n = list->at;
     if (n != NULL) {
         list->at = n->next;
@@ -1018,10 +1018,10 @@ void* func_8004E50C(List* list) {
 }
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/hud", func_8004E53C);
+INCLUDE_ASM("asm/us/nonmatchings/hud", removeListItem);
 #else
 /* one goes */
-void func_8004E53C(List* list, void* one) {
+void removeListItem(List* list, void* one) {
     ListNode* n = (ListNode*)one - 1;
     if (list == NULL || one == NULL) {
         return;

@@ -10,7 +10,7 @@
 #include "task.h"
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/actor6", func_8004833C);
+INCLUDE_ASM("asm/us/nonmatchings/actor6", pinPlayerCameraTarget);
 #else
 /* What who is played does: his states (Player.state), most with a function that begins it and one for each frame. */
 #define COPY_XYZ(TO, FROM) ((TO).x = (FROM).x, (TO).y = (FROM).y, (TO).z = (FROM).z)
@@ -28,7 +28,7 @@ INCLUDE_ASM("asm/us/nonmatchings/actor6", func_8004833C);
 #define MOVE_FLOAT_TURN 9
 #define MOVE_SWIM_BACK 10
 #define MOVE_PUSH 11
-void func_8004FCE8(s32 move, s32 boots, Body* body);
+void updatePlayerMovementEffects(s32 move, s32 boots, Body* body);
 extern s32 D_8007A788[4]; /* 1: the Queen, whose steps sound another way */
 /* his animations: what they are for, as the functions here have them (those by his weapon: PlayerAnims) */
 enum {
@@ -61,18 +61,18 @@ enum {
     ANIM_FLIP_BACK = 88,
     ANIM_FLIP
 };
-s32 func_80029FC4(Body* b, s32 n, s32 how);
+s32 playBodyAnimation(Body* b, s32 n, s32 how);
 #define ANIM_AT_ONCE 2
 #define ANIM_BLENDS 4
-AnimTrack* func_8002A510(Body* b, s32 second);
+AnimTrack* getBodyAnimationTrack(Body* b, s32 second);
 static void move_effects(Player* p, s32 move) {
-    func_8004FCE8(move, D_8007A788[p->who], p->body);
+    updatePlayerMovementEffects(move, D_8007A788[p->who], p->body);
 }
 static s32 anim_marks(Player* p, s32 marks) {
-    return func_8002A510(p->body, 0)->marks & marks;
+    return getBodyAnimationTrack(p->body, 0)->marks & marks;
 }
 /* the camera looks at this place from now on, not at him */
-void func_8004833C(SVec* at) {
+void pinPlayerCameraTarget(SVec* at) {
     Player* p = D_8007A7A8;
     COPY_XYZ(p->cameraAt, *at);
     p->cameraStays = 1;
@@ -80,115 +80,115 @@ void func_8004833C(SVec* at) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/actor6", func_8004837C);
+INCLUDE_ASM("asm/us/nonmatchings/actor6", enterPlayerStandState);
 #else
-void func_8004586C(s32 most, s32 mostBack); /* how fast he can go: now, */
-void func_80045AF4(s32 most, s32 mostBack, s32 step); /* or nearer to that */
+void setPlayerSpeedLimits(s32 most, s32 mostBack); /* how fast he can go: now, */
+void easePlayerSpeedLimits(s32 most, s32 mostBack, s32 step); /* or nearer to that */
 /* he stands */
-void func_8004837C(void) {
+void enterPlayerStandState(void) {
     D_8007A7A8->state = STATE_STAND;
-    func_8004586C(512, 256);
+    setPlayerSpeedLimits(512, 256);
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/actor6", func_800483B4);
+INCLUDE_ASM("asm/us/nonmatchings/actor6", updatePlayerStandWalkRun);
 #else
 /* stands, walks, runs */
-void func_800483B4(void) {
+void updatePlayerStandWalkRun(void) {
     Player* p = D_8007A7A8;
     if ((D_80086814 & ACTION_RUN) && (p->stick & STICK_FORWARD) && p->weapon != 4) {
         move_effects(p, MOVE_RUN);
         if (p->anim != p->anims->runs) {
-            func_80029FC4(p->body, p->anims->runs, ANIM_BLENDS);
+            playBodyAnimation(p->body, p->anims->runs, ANIM_BLENDS);
         }
-        func_80045AF4(896, 256, 64);
+        easePlayerSpeedLimits(896, 256, 64);
     } else if (p->speed != 0) {
         if (p->stick & STICK_FORWARD) {
             move_effects(p, MOVE_WALK);
             if (p->anim != p->anims->walks) {
-                func_80029FC4(p->body, p->anims->walks, ANIM_BLENDS);
+                playBodyAnimation(p->body, p->anims->walks, ANIM_BLENDS);
             }
         } else if (p->stick & STICK_BACK) {
             move_effects(p, MOVE_BACK);
             if (p->anim != p->anims->back) {
-                func_80029FC4(p->body, p->anims->back, ANIM_BLENDS);
+                playBodyAnimation(p->body, p->anims->back, ANIM_BLENDS);
             }
         }
-        func_80045AF4(512, 256, 64);
+        easePlayerSpeedLimits(512, 256, 64);
     } else if (p->anim < p->anims->stands[0] || p->anim > p->anims->stands[2]) {
-        func_80029FC4(p->body, p->anims->stands[0], ANIM_BLENDS);
+        playBodyAnimation(p->body, p->anims->stands[0], ANIM_BLENDS);
     } else if (anim_marks(p, MARK_ENDED)) {
         if (p->anim != p->anims->stands[0]) {
-            func_80029FC4(p->body, p->anims->stands[0], ANIM_BLENDS);
+            playBodyAnimation(p->body, p->anims->stands[0], ANIM_BLENDS);
         } else if (rand() % 15 < 3) {
-            func_80029FC4(p->body, p->anims->stands[rand() % 3], ANIM_BLENDS);
+            playBodyAnimation(p->body, p->anims->stands[rand() % 3], ANIM_BLENDS);
         } else {
-            func_8002A510(p->body, 0)->marks &= ~MARK_ENDED;
+            getBodyAnimationTrack(p->body, 0)->marks &= ~MARK_ENDED;
         }
     }
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/actor6", func_80048674);
+INCLUDE_ASM("asm/us/nonmatchings/actor6", beginPlayerSwim);
 #else
-void func_8002ECE8(s32 id, s32 flags); /* a sound */
-void func_800462E4(void);              /* nextWeapon is in his hand */
+void playNonPositionalSound(s32 id, s32 flags); /* a sound */
+void equipPendingPlayerWeapon(void);              /* nextWeapon is in his hand */
 /* he is in the water */
-void func_80048674(void) {
+void beginPlayerSwim(void) {
     Player* p = D_8007A7A8;
     if (p->state == STATE_SWIM) {
         return;
     }
     p->state = STATE_SWIM;
-    func_8004586C(384, 192);
+    setPlayerSpeedLimits(384, 192);
     /* (that is never so: the state has just changed) */
     if (p->state == STATE_FALL) {
         move_effects(p, MOVE_LAND);
-        func_80029FC4(p->body, ANIM_SWIM_FALL, ANIM_BLENDS);
+        playBodyAnimation(p->body, ANIM_SWIM_FALL, ANIM_BLENDS);
     } else {
-        func_8002ECE8(0x813C, 0);
+        playNonPositionalSound(0x813C, 0);
     }
     if (p->weapon != p->nextWeapon || p->weapon != 0) {
         p->nextWeapon = 0;
-        func_800462E4();
+        equipPendingPlayerWeapon();
     }
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/actor6", func_80048744);
+INCLUDE_ASM("asm/us/nonmatchings/actor6", updatePlayerSwim);
 #else
-s32 func_80048038(void); /* is the water so deep that he swims? */
-s32 func_800480AC(void); /* is there an edge before him that he can climb on? */
-void func_80049D00(void);
-void func_8004A4F8(s32 anim, s32 up, s32 gravity, s32 speed, s32 around);
+s32 isPlayerInDeepWater(void); /* is the water so deep that he swims? */
+s32 canPlayerClimbOutOfWater(void); /* is there an edge before him that he can climb on? */
+void beginPlayerFall(void);
+void beginPlayerFixedJump(s32 anim, s32 up, s32 gravity, s32 speed, s32 around);
 extern s32 D_800B6AC8;   /* how high the water is */
 static void anim_if_other(Player* p, s32 n) {
     if (p->body->anim != n) {
-        func_80029FC4(p->body, n, ANIM_BLENDS);
+        playBodyAnimation(p->body, n, ANIM_BLENDS);
     }
 }
-void func_80048744(void) {
+void updatePlayerSwim(void) {
     Player* p = D_8007A7A8;
     if (ON_FACE(p, FACE_WATER_END)) {
-        func_80049D00();
+        beginPlayerFall();
         p->gravity = 5120;
         p->up = 0;
         return;
     }
     p->at.z = D_800B6AC8 - 184;
-    p->hero.lit = func_80048038();
+    p->hero.lit = isPlayerInDeepWater();
     if (p->hero.lit == 0) {
-        func_8004837C();
+        enterPlayerStandState();
         return;
     }
-    if (func_800480AC()) {
+    if (canPlayerClimbOutOfWater()) {
         if (IS_JEDI(p)) {
-            func_8004A4F8(ANIM_CLIMB, 2048, 5120, 256, p->around);
+            beginPlayerFixedJump(ANIM_CLIMB, 2048, 5120, 256, p->around);
         } else {
-            func_8004A4F8(ANIM_CLIMB, 320, 256, 102, p->around);
+            beginPlayerFixedJump(ANIM_CLIMB, 320, 256, 102, p->around);
         }
         p->hero.lit = 0;
         return;
@@ -219,31 +219,31 @@ void func_80048744(void) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/actor6", func_80048A78);
+INCLUDE_ASM("asm/us/nonmatchings/actor6", beginPlayerSlopeSlide);
 #else
-void func_80048A78(void) {
+void beginPlayerSlopeSlide(void) {
     Player* p = D_8007A7A8;
     p->state = STATE_SLIDE;
-    func_8004586C(1024, 1024);
-    func_80029FC4(p->body, ANIM_SLIDE, ANIM_BLENDS);
+    setPlayerSpeedLimits(1024, 1024);
+    playBodyAnimation(p->body, ANIM_SLIDE, ANIM_BLENDS);
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/actor6", func_80048AC8);
+INCLUDE_ASM("asm/us/nonmatchings/actor6", updatePlayerSlopeSlide);
 #else
-void func_80049910(void);
-void func_80049A8C(void);
-void func_800435EC(void);                         /* nothing more in this frame */
-s32 func_8006031C(s32 x, s32 y, s32 z, SVec* to); /* the same direction, 4096 long; how long it was */
+void beginPlayerJump(void);
+void beginPlayerJediJump(void);
+void stopPlayerFrame(void);                         /* nothing more in this frame */
+s32 normalizeVectorAndGetLength(s32 x, s32 y, s32 z, SVec* to); /* the same direction, 4096 long; how long it was */
 /* down a slope, always as fast */
-void func_80048AC8(void) {
+void updatePlayerSlopeSlide(void) {
     Player* p = D_8007A7A8;
     if (D_80086814 & ACTION_JUMP) {
         if (IS_JEDI(p)) {
-            func_80049A8C();
+            beginPlayerJediJump();
         } else {
-            func_80049910();
+            beginPlayerJump();
         }
     }
     if (ON_FACE(p, FACE_SLIDES)) {
@@ -254,18 +254,18 @@ void func_80048AC8(void) {
         p->to.y = p->at.y + p->step.y;
         p->to.z = p->at.z + p->step.z;
         COPY_XYZ(p->way, p->step);
-        func_8006031C(p->way.x, p->way.y, p->way.z, &p->way);
+        normalizeVectorAndGetLength(p->way.x, p->way.y, p->way.z, &p->way);
         move_effects(p, MOVE_SLIDE);
         p->moves = 1;
     } else {
-        func_8004837C();
-        func_800435EC();
+        enterPlayerStandState();
+        stopPlayerFrame();
     }
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/actor6", func_80048CCC);
+INCLUDE_ASM("asm/us/nonmatchings/actor6", tryBeginPlayerSaberAttack);
 #else
 /* The blows; each can be followed by another one */
 typedef struct {
@@ -274,7 +274,7 @@ typedef struct {
     /* 0x08 */ s32 bone;   /* the kind of the one that hits, */
     /* 0x0C */ s32 reach;  /* how thick it is, */
     /* 0x10 */ s32 weapon; /* and what it does (Body) */
-    /* 0x14 */ s32 unk14;  /* 1 to 3: how it is blocked (func_800470C4) */
+    /* 0x14 */ s32 unk14;  /* 1 to 3: how it is blocked (tryBeginPlayerMeleeBlock) */
     /* 0x18 */ s32 speed;  /* he goes that fast */
     /* 0x1C */ s32 chain;  /* CHAIN_: how the next one is reached */
 } Strike; /* size = 0x20 */
@@ -285,48 +285,48 @@ SIZE(Strike, 0x20);
 #define CHAIN_PRESSED 3 /* or the button was let go not long before the animation's key: and the stick is not forward, */
 #define CHAIN_PRESSED_FORWARD 4 /* or it is */
 extern Strike D_8007A378[28];
-void func_800494B8(s32 n);
-s32 func_80046BCC(void); /* does he block a shot that comes, */
-s32 func_800470C4(void); /* or a blow? */
+void startPlayerMeleeStrike(s32 n);
+s32 tryBeginPlayerShotBlock(void); /* does he block a shot that comes, */
+s32 tryBeginPlayerMeleeBlock(void); /* or a blow? */
 /* a new blow with the lightsaber; 0: not now */
-s32 func_80048CCC(void) {
+s32 tryBeginPlayerSaberAttack(void) {
     Player* p = D_8007A7A8;
     if (p->action != NULL) {
         return 0;
     }
     if (p->state == STATE_FALL) {
-        func_800494B8(22);
+        startPlayerMeleeStrike(22);
     } else {
-        if ((p->stick & STICK_BACK) && func_800470C4() == 1) {
+        if ((p->stick & STICK_BACK) && tryBeginPlayerMeleeBlock() == 1) {
             return 0;
         }
-        if (func_80046BCC() == 1) {
+        if (tryBeginPlayerShotBlock() == 1) {
             return 0;
         }
         if (p->speed >= 640) {
-            func_800494B8(23);
+            startPlayerMeleeStrike(23);
         } else if (p->attackHolds != 0) {
             /* the button is held */
             if (p->attackHolds < 409) {
                 return 0;
             }
             if (p->stick & STICK_FORWARD) {
-                func_800494B8(9);
+                startPlayerMeleeStrike(9);
             } else if (p->stick & STICK_BACK) {
-                func_800494B8(18);
+                startPlayerMeleeStrike(18);
             } else {
-                func_800494B8(6);
+                startPlayerMeleeStrike(6);
             }
         } else {
             if (p->attackHeld >= 409) {
                 return 0;
             }
             if (p->stick & STICK_FORWARD) {
-                func_800494B8(15);
+                startPlayerMeleeStrike(15);
             } else if (p->stick & STICK_BACK) {
-                func_800494B8(18);
+                startPlayerMeleeStrike(18);
             } else {
-                func_800494B8(12);
+                startPlayerMeleeStrike(12);
             }
         }
     }
@@ -336,15 +336,15 @@ s32 func_80048CCC(void) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/actor6", func_80048E4C);
+INCLUDE_ASM("asm/us/nonmatchings/actor6", updatePlayerSaberAttack);
 #else
-void func_8004930C(void);
-void func_8004B63C(void);
-void func_80048E4C(void) {
+void resolvePlayerStrikeAgainstLevel(void);
+void endPlayerMeleeStrike(void);
+void updatePlayerSaberAttack(void) {
     enum { GOES_ON, NEXT, ANOTHER, ENDS } then = GOES_ON;
     Player* p = D_8007A7A8;
-    func_8004930C();
-    func_80045AF4(D_8007A378[p->strike].speed, 0, 64);
+    resolvePlayerStrikeAgainstLevel();
+    easePlayerSpeedLimits(D_8007A378[p->strike].speed, 0, 64);
     if (anim_marks(p, MARK_ENDED)) {
         then = ENDS;
         if (D_80086814 & ACTION_ATTACK) {
@@ -386,93 +386,93 @@ void func_80048E4C(void) {
         }
     }
     if (then == NEXT) {
-        if (((p->stick & STICK_BACK) && func_800470C4() == 1) || func_80046BCC() == 1) {
+        if (((p->stick & STICK_BACK) && tryBeginPlayerMeleeBlock() == 1) || tryBeginPlayerShotBlock() == 1) {
             then = ENDS;
         } else if ((p->stick & STICK_RIGHT) && p->rightTime > 2048) {
-            func_800494B8(20);
+            startPlayerMeleeStrike(20);
         } else if ((p->stick & STICK_LEFT) && p->leftTime > 2048) {
-            func_800494B8(21);
+            startPlayerMeleeStrike(21);
         } else {
-            func_800494B8(D_8007A378[p->strike].next);
+            startPlayerMeleeStrike(D_8007A378[p->strike].next);
         }
     }
-    if (then == ANOTHER && !func_80048CCC()) {
+    if (then == ANOTHER && !tryBeginPlayerSaberAttack()) {
         then = ENDS;
     }
     if (then == ENDS) {
-        func_8004B63C();
-        func_8004837C();
+        endPlayerMeleeStrike();
+        enterPlayerStandState();
     }
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/actor6", func_8004913C);
+INCLUDE_ASM("asm/us/nonmatchings/actor6", beginPanakaUnarmedAttack);
 #else
 /* Panaka's blows, with his hands */
-void func_8004913C(void) {
+void beginPanakaUnarmedAttack(void) {
     Player* p = D_8007A7A8;
     if (p->action == NULL) {
         p->state = STATE_PANAKA_ATTACK;
-        func_800494B8(p->stick & STICK_FORWARD ? 3 : 0);
+        startPlayerMeleeStrike(p->stick & STICK_FORWARD ? 3 : 0);
     }
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/actor6", func_80049198);
+INCLUDE_ASM("asm/us/nonmatchings/actor6", updatePanakaUnarmedAttack);
 #else
-void func_80049198(void) {
+void updatePanakaUnarmedAttack(void) {
     Player* p = D_8007A7A8;
     if (ON_FACE(p, FACE_SLIDES)) {
-        func_8004B63C();
-        func_8004837C();
+        endPlayerMeleeStrike();
+        enterPlayerStandState();
     }
-    func_8004930C();
-    func_80045AF4(D_8007A378[p->strike].speed, 0, 64);
+    resolvePlayerStrikeAgainstLevel();
+    easePlayerSpeedLimits(D_8007A378[p->strike].speed, 0, 64);
     if (!anim_marks(p, MARK_ENDED)) {
         return;
     }
     if (D_80086814 & ACTION_ATTACK) {
         if (D_8007A378[p->strike].chain == CHAIN_STAND) {
-            func_800494B8(p->stick & STICK_FORWARD ? 3 : D_8007A378[p->strike].next);
+            startPlayerMeleeStrike(p->stick & STICK_FORWARD ? 3 : D_8007A378[p->strike].next);
         } else {
-            func_800494B8(p->stick & STICK_FORWARD ? D_8007A378[p->strike].next : 0);
+            startPlayerMeleeStrike(p->stick & STICK_FORWARD ? D_8007A378[p->strike].next : 0);
         }
     } else {
-        func_8004B63C();
-        func_8004837C();
+        endPlayerMeleeStrike();
+        enterPlayerStandState();
     }
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/actor6", func_8004930C);
+INCLUDE_ASM("asm/us/nonmatchings/actor6", resolvePlayerStrikeAgainstLevel);
 #else
-s32 func_8002B5F0(Body* b, s32 bone, SVec* at); /* where a bone is */
-s32 func_80057418(SVec* from, SVec* to, s32 radius, s32 radius2, s32 e, s32 f, s32 g); /* the face that is hit; 0 */
-void func_8004BA4C(s32 cry);
-void func_8004BACC(SVec* at);
-void func_8004EB80(s32 unused, s32 x, s32 y, s32 z, s32 what); /* what is seen where something is hit */
-void func_80010BEC(u32 vibration);
+s32 getBoneBoundingSphere(Body* b, s32 bone, SVec* at); /* where a bone is */
+s32 findSphereSweepHitFace(SVec* from, SVec* to, s32 radius, s32 radius2, s32 e, s32 f, s32 g); /* the face that is hit; 0 */
+void playPlayerCombatSoundWithCooldown(s32 cry);
+void playerSaberImpactHookNoOp(SVec* at);
+void spawnImpactEffectAtCoords(s32 unused, s32 x, s32 y, s32 z, s32 what); /* what is seen where something is hit */
+void requestControllerVibration(u32 vibration);
 /* does what he strikes with hit the level? That throws him back */
-void func_8004930C(void) {
+void resolvePlayerStrikeAgainstLevel(void) {
     Player* p = D_8007A7A8;
     SVec at;
-    func_8002B5F0(p->body, p->strikeBone, &at);
+    getBoneBoundingSphere(p->body, p->strikeBone, &at);
     if ((p->strikeAt.x != 0 || p->strikeAt.y != 0 || p->strikeAt.z != 0) &&
-        func_80057418(&p->strikeAt, &at, 0, D_8007A378[p->strike].reach, 19, 2, 1)) {
-        s32 s = func_80084ADC((p->around + 2048) & 0xFFF);
-        s32 c = func_80084AD8((p->around + 2048) & 0xFFF);
+        findSphereSweepHitFace(&p->strikeAt, &at, 0, D_8007A378[p->strike].reach, 19, 2, 1)) {
+        s32 s = lookupFixedSine((p->around + 2048) & 0xFFF);
+        s32 c = lookupFixedCosine((p->around + 2048) & 0xFFF);
         p->pushed.x += -s * 256 >> 12;
         p->pushed.y += c * 256 >> 12;
         if (IS_JEDI(p)) {
-            func_8004BA4C(1);
-            func_8004BACC(&at);
-            func_8004EB80(0, at.x, at.y, at.z, 1);
-            func_80010BEC(5);
+            playPlayerCombatSoundWithCooldown(1);
+            playerSaberImpactHookNoOp(&at);
+            spawnImpactEffectAtCoords(0, at.x, at.y, at.z, 1);
+            requestControllerVibration(5);
         } else {
-            func_8002ECE8(0x814B, 0x200);
+            playNonPositionalSound(0x814B, 0x200);
         }
     }
     COPY_XYZ(p->strikeAt, at);
@@ -480,94 +480,94 @@ void func_8004930C(void) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/actor6", func_800494B8);
+INCLUDE_ASM("asm/us/nonmatchings/actor6", startPlayerMeleeStrike);
 #else
-s32 func_8002ABD8(Body* b, s32 kind);           /* the bone of a kind */
-s32 func_8002A1A0(Body* b, s32 n, s32 how);     /* an animation at the same time as the other one */
-void func_800236C8(Body* b);                    /* (does nothing) */
-void func_800494B8(s32 n) {
+s32 findBodyBoneByKind(Body* b, s32 kind);           /* the bone of a kind */
+s32 playBodyOverlayAnimation(Body* b, s32 n, s32 how);     /* an animation at the same time as the other one */
+void meleeTrailStartHook(Body* b);                    /* (does nothing) */
+void startPlayerMeleeStrike(s32 n) {
     Player* p = D_8007A7A8;
     Strike* s = &D_8007A378[n];
     p->strike = n;
-    p->strikeBone = func_8002ABD8(p->body, s->bone);
+    p->strikeBone = findBodyBoneByKind(p->body, s->bone);
     p->body->part = p->strikeBone;
     p->body->reach = s->reach;
     p->body->unk3C = s->unk14;
     p->body->weapon = s->weapon;
     if (IS_JEDI(p)) {
         p->body->partWhat = 37;
-        func_800236C8(p->body);
+        meleeTrailStartHook(p->body);
     } else {
         p->body->partWhat = 33;
     }
     if (s->anim == ANIM_BLOW_MIDAIR) {
-        func_8002A1A0(p->body, ANIM_BLOW_MIDAIR, ANIM_BLENDS);
+        playBodyOverlayAnimation(p->body, ANIM_BLOW_MIDAIR, ANIM_BLENDS);
     } else {
-        func_80029FC4(p->body, s->anim, ANIM_BLENDS);
+        playBodyAnimation(p->body, s->anim, ANIM_BLENDS);
     }
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/actor6", func_80049608);
+INCLUDE_ASM("asm/us/nonmatchings/actor6", beginPlayerCrateGrip);
 #else
 /* he takes hold of a crate */
-void func_80049608(void) {
+void beginPlayerCrateGrip(void) {
     Player* p = D_8007A7A8;
     if (p->stick & STICK_FORWARD) {
-        func_80029FC4(p->body, ANIM_PUSH, ANIM_BLENDS);
+        playBodyAnimation(p->body, ANIM_PUSH, ANIM_BLENDS);
     } else if (p->stick & STICK_BACK) {
-        func_80029FC4(p->body, ANIM_PULL, ANIM_BLENDS);
+        playBodyAnimation(p->body, ANIM_PULL, ANIM_BLENDS);
     }
-    func_8004586C(0, 0);
+    setPlayerSpeedLimits(0, 0);
     p->speed = 0;
     p->state = STATE_PUSH_BLOCK;
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/actor6", func_80049688);
+INCLUDE_ASM("asm/us/nonmatchings/actor6", updatePlayerCratePushPull);
 #else
-s32 func_8005139C(Body* who, s32 n, s32 unused, SVec* move); /* a crate is pushed; 0: it cannot go there, or falls */
+s32 tryPushCrate(Body* who, s32 n, s32 unused, SVec* move); /* a crate is pushed; 0: it cannot go there, or falls */
 /* pushes it, or pulls, as long as the stick is not let go */
-void func_80049688(void) {
+void updatePlayerCratePushPull(void) {
     Player* p = D_8007A7A8;
     SVec move;
     s32 radius;
-    s32 s = func_80084ADC(p->around);
-    s32 c = func_80084AD8(p->around);
+    s32 s = lookupFixedSine(p->around);
+    s32 c = lookupFixedCosine(p->around);
     move.x = p->time >> 5;
     move.y = p->time >> 5;
     move.z = 0;
     if (p->stick & STICK_FORWARD) {
         if (p->body->anim != ANIM_PUSH) {
-            func_80029FC4(p->body, ANIM_PUSH, ANIM_BLENDS);
+            playBodyAnimation(p->body, ANIM_PUSH, ANIM_BLENDS);
         }
         move.x = move.x * -s >> 12;
         move.y = move.y * c >> 12;
         radius = 25;
     } else if (p->stick & STICK_BACK) {
         if (p->body->anim != ANIM_PULL) {
-            func_80029FC4(p->body, ANIM_PULL, ANIM_BLENDS);
+            playBodyAnimation(p->body, ANIM_PULL, ANIM_BLENDS);
         }
         move.x = move.x * s >> 12;
         move.y = move.y * -c >> 12;
         radius = 65;
     } else {
-        func_8004837C();
+        enterPlayerStandState();
         return;
     }
     p->moves = 1;
     p->to.x = p->at.x + move.x;
     p->to.y = p->at.y + move.y;
     p->to.z = p->at.z + move.z;
-    if (func_80057418(&p->at, &p->to, 128, radius, 3, 2, 1)) {
+    if (findSphereSweepHitFace(&p->at, &p->to, 128, radius, 3, 2, 1)) {
         p->moves = 0;
         return;
     }
-    p->hero.under.crate = func_8005139C(p->body, p->crate, (s32)&p->at, &move);
+    p->hero.under.crate = tryPushCrate(p->body, p->crate, (s32)&p->at, &move);
     if (p->hero.under.crate == 0) {
-        func_8004837C();
+        enterPlayerStandState();
         return;
     }
     move_effects(p, MOVE_PUSH);
@@ -579,26 +579,26 @@ void func_80049688(void) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/actor6", func_80049910);
+INCLUDE_ASM("asm/us/nonmatchings/actor6", beginPlayerJump);
 #else
-s32 func_8005765C(SVec* at, s32 up); /* how much room there is above; 0: enough */
+s32 findLowCeilingClearance(SVec* at, s32 up); /* how much room there is above; 0: enough */
 extern s32 D_8007A798[4];
 /* a jump begins, as fast as there is room for, and with the foot that is in front */
 static void jump(Player* p) {
-    if (func_8005765C(&p->at, 2048)) {
+    if (findLowCeilingClearance(&p->at, 2048)) {
         p->up = 1228;
         p->lowJump = 1;
     } else {
         p->up = D_8007A798[p->who];
         p->lowJump = 0;
     }
-    if ((func_8002A510(p->body, 0)->time / 2) >> 12 < 16) {
-        func_80029FC4(p->body, ANIM_JUMP, ANIM_BLENDS);
+    if ((getBodyAnimationTrack(p->body, 0)->time / 2) >> 12 < 16) {
+        playBodyAnimation(p->body, ANIM_JUMP, ANIM_BLENDS);
     } else {
-        func_80029FC4(p->body, ANIM_JUMP_2, ANIM_BLENDS);
+        playBodyAnimation(p->body, ANIM_JUMP_2, ANIM_BLENDS);
     }
 }
-void func_80049910(void) {
+void beginPlayerJump(void) {
     Player* p = D_8007A7A8;
     if (p->jumpWait > 0) {
         return;
@@ -609,25 +609,25 @@ void func_80049910(void) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/actor6", func_80049A08);
+INCLUDE_ASM("asm/us/nonmatchings/actor6", updatePlayerJump);
 #else
 #define GRAVITY 5120
 /* up, until he falls */
-void func_80049A08(void) {
+void updatePlayerJump(void) {
     Player* p = D_8007A7A8;
     p->up -= p->time * GRAVITY >> 12;
     p->at.z += p->up * p->time >> 12;
     if (p->up < 0) {
-        func_80049D00();
+        beginPlayerFall();
     }
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/actor6", func_80049A8C);
+INCLUDE_ASM("asm/us/nonmatchings/actor6", beginPlayerJediJump);
 #else
 /* the same for a Jedi */
-void func_80049A8C(void) {
+void beginPlayerJediJump(void) {
     Player* p = D_8007A7A8;
     if (p->jumpWait > 0) {
         return;
@@ -635,42 +635,42 @@ void func_80049A8C(void) {
     p->state = STATE_JEDI_JUMP;
     p->jumpHolds += 4096; /* (this press is not the one for the flip) */
     jump(p);
-    func_8004586C(614, 256);
+    setPlayerSpeedLimits(614, 256);
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/actor6", func_80049BA4);
+INCLUDE_ASM("asm/us/nonmatchings/actor6", updatePlayerJediJump);
 #else
-s32 func_80010BAC(s32 axis); /* how far the stick is to the left (1), up (2): -4096..4096 */
+s32 readStickAxis(s32 axis); /* how far the stick is to the left (1), up (2): -4096..4096 */
 /* the button once more: a flip; the stick back right at the start: one backward */
-void func_80049BA4(void) {
+void updatePlayerJediJump(void) {
     Player* p = D_8007A7A8;
     p->up -= p->time * GRAVITY >> 12;
     if (p->anim >= ANIM_JUMP && p->anim <= ANIM_JUMP_2 && !p->lowJump) {
         if (p->up < 1280 && p->jumpHolds > 0 && p->jumpHolds < 4096) {
-            func_80029FC4(p->body, ANIM_FLIP, ANIM_BLENDS);
+            playBodyAnimation(p->body, ANIM_FLIP, ANIM_BLENDS);
             p->anim = ANIM_FLIP;
-        } else if (p->up > 1792 && func_80010BAC(2) < 0) {
-            func_80029FC4(p->body, ANIM_FLIP_BACK, ANIM_BLENDS);
+        } else if (p->up > 1792 && readStickAxis(2) < 0) {
+            playBodyAnimation(p->body, ANIM_FLIP_BACK, ANIM_BLENDS);
             p->speed = -1024;
         }
     }
     p->at.z += p->up * p->time >> 12;
     if (p->up < 0) {
-        func_80049D00();
+        beginPlayerFall();
     }
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/actor6", func_80049D00);
+INCLUDE_ASM("asm/us/nonmatchings/actor6", beginPlayerFall);
 #else
 /* he falls; slowly, as long as the flip lasts */
-void func_80049D00(void) {
+void beginPlayerFall(void) {
     Player* p = D_8007A7A8;
     if (p->state != STATE_HANG && p->anim != ANIM_FLIP) {
-        func_80029FC4(p->body, ANIM_FALL, ANIM_BLENDS);
+        playBodyAnimation(p->body, ANIM_FALL, ANIM_BLENDS);
     }
     if (p->anim != ANIM_FLIP) {
         p->gravity = GRAVITY * 2;
@@ -686,66 +686,66 @@ void func_80049D00(void) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/actor6", func_80049DA8);
+INCLUDE_ASM("asm/us/nonmatchings/actor6", updatePlayerFallAndLanding);
 #else
-void func_800573D8(SVec* unused, SVec* normal); /* the normal of the face that was hit last */
-void func_80029980(s32 number, s32 flags, SVec* offset, SVec* turn); /* one of the level's cameras gets a place, */
-void func_8002995C(s32 number);                 /* and is used from now on, */
-void func_80029974(void);                       /* until here */
+void copyLastHitNormal(SVec* unused, SVec* normal); /* the normal of the face that was hit last */
+void configureLevelCamera(s32 number, s32 flags, SVec* offset, SVec* turn); /* one of the level's cameras gets a place, */
+void overrideLevelCamera(s32 number);                 /* and is used from now on, */
+void clearLevelCameraOverride(void);                       /* until here */
 #define CAMERA_OWN 13
 extern SVec D_8007A238, D_8007A240, D_8007A248, D_8007A250;
-void func_8004ACF0(s32 death);
-void func_800435C0(PlayerFunc last);            /* this, and nothing more in this frame */
-void func_8002B884(Body* b, s32 time, s32 fades); /* the animation at the same time ends */
-void func_8004E200(s32 less);                   /* less health */
+void beginPlayerDeath(s32 death);
+void finishPlayerFrameWithAction(PlayerFunc last);            /* this, and nothing more in this frame */
+void stopBodyOverlayAnimation(Body* b, s32 time, s32 fades); /* the animation at the same time ends */
+void decreasePlayerHealth(s32 less);                   /* less health */
 /* he comes down on the ground */
 static void land(Player* p) {
     move_effects(p, MOVE_LAND);
     p->speed = 0;
     p->at.z += p->hero.under.nearest;
-    if (func_80048038()) {
-        func_80048674();
+    if (isPlayerInDeepWater()) {
+        beginPlayerSwim();
     } else if (p->fallen >= 1332) {
         p->to.z += p->hero.under.distance;
-        func_8004ACF0(DEATH_FALL);
+        beginPlayerDeath(DEATH_FALL);
     } else if (ON_FACE(p, FACE_SLIDES)) {
         p->jumpWait = 1638;
-        func_800435C0(FN(80048A78));
+        finishPlayerFrameWithAction(FN(beginPlayerSlopeSlide));
     } else if (p->airStrike == 2) {
-        func_8002B884(p->body, 0, 0);
+        stopBodyOverlayAnimation(p->body, 0, 0);
         p->action = NULL;
         p->airStrike = 0;
-        func_80048CCC();
+        tryBeginPlayerSaberAttack();
     } else if (p->up < -2816) {
-        func_8004586C(256, 128);
+        setPlayerSpeedLimits(256, 128);
         if (p->fallen > 896 && !IS_JEDI(p)) {
-            func_8004E200(10);
+            decreasePlayerHealth(10);
         }
-        func_80029FC4(p->body, ANIM_LAND_HARD, ANIM_BLENDS);
+        playBodyAnimation(p->body, ANIM_LAND_HARD, ANIM_BLENDS);
         p->falls = FALLS_DOWN_HARD;
     } else {
         p->jumpWait = 819;
-        func_8004837C();
+        enterPlayerStandState();
     }
 }
-void func_80049DA8(void) {
+void updatePlayerFallAndLanding(void) {
     Player* p = D_8007A7A8;
     if (p->anim == ANIM_FLIP && anim_marks(p, MARK_ENDED)) {
         p->gravity = GRAVITY * 2;
-        func_80029FC4(p->body, ANIM_FALL, ANIM_BLENDS);
+        playBodyAnimation(p->body, ANIM_FALL, ANIM_BLENDS);
     }
-    if (p->falls == FALLS_DOWN && !func_80048038() && p->fallen > 2048) {
+    if (p->falls == FALLS_DOWN && !isPlayerInDeepWater() && p->fallen > 2048) {
         /* too far: the camera looks after him from up here */
         p->falls = FALLS_TOO_FAR;
         p->fallTime = 4096;
-        func_80029980(CAMERA_OWN, 0, &D_8007A238, &D_8007A240);
-        func_8002995C(CAMERA_OWN);
-        func_8004833C(&p->at);
+        configureLevelCamera(CAMERA_OWN, 0, &D_8007A238, &D_8007A240);
+        overrideLevelCamera(CAMERA_OWN);
+        pinPlayerCameraTarget(&p->at);
         p->cameraAt.z += 1280;
     }
     if (p->falls == FALLS_DOWN_HARD) {
         if (anim_marks(p, MARK_ENDED)) {
-            func_8004837C();
+            enterPlayerStandState();
         }
         return;
     }
@@ -754,7 +754,7 @@ void func_80049DA8(void) {
         p->fallTime -= p->time;
         if (p->fallTime <= 0) {
             p->at.z += p->hero.under.nearest;
-            func_8004ACF0(DEATH_DEPTH);
+            beginPlayerDeath(DEATH_DEPTH);
         }
     } else {
         s32 ground = p->hero.under.nearest;
@@ -769,15 +769,15 @@ void func_80049DA8(void) {
             }
         }
         /* away from a wall he touches, */
-        hit = func_80057418(&p->at, &p->at, 0, 51, 3, 2, 0);
+        hit = findSphereSweepHitFace(&p->at, &p->at, 0, 51, 3, 2, 0);
         if (hit != 0) {
             SVec normal, to;
-            func_800573D8(&normal, &normal);
+            copyLastHitNormal(&normal, &normal);
             if (normal.z < 1228 && !(FACE_FLAGS(hit) & FACE_CRATE)) {
                 to.x = p->at.x - ((p->up * p->time >> 12) * (normal.x * 4096 / 14336) >> 12);
                 to.y = p->at.y - ((p->up * p->time >> 12) * (normal.y * 4096 / 14336) >> 12);
                 to.z = p->at.z;
-                if (func_80057418(&p->at, &to, 128, 65, 3, 2, 1) == 0) {
+                if (findSphereSweepHitFace(&p->at, &to, 128, 65, 3, 2, 1) == 0) {
                     p->at.x = to.x;
                     p->at.y = to.y;
                 }
@@ -807,10 +807,10 @@ void func_80049DA8(void) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/actor6", func_8004A4F8);
+INCLUDE_ASM("asm/us/nonmatchings/actor6", beginPlayerFixedJump);
 #else
 /* a jump that he cannot steer: up on an edge, over something */
-void func_8004A4F8(s32 anim, s32 up, s32 gravity, s32 speed, s32 around) {
+void beginPlayerFixedJump(s32 anim, s32 up, s32 gravity, s32 speed, s32 around) {
     Player* p = D_8007A7A8;
     s32 s, c;
     p->state = STATE_FIXED_JUMP;
@@ -818,80 +818,80 @@ void func_8004A4F8(s32 anim, s32 up, s32 gravity, s32 speed, s32 around) {
     p->turns = 0;
     p->gain = 0;
     around &= 0xFFF;
-    s = func_80084ADC(around);
-    c = func_80084AD8(around);
+    s = lookupFixedSine(around);
+    c = lookupFixedCosine(around);
     p->jump.x = speed * -s >> 12;
     p->jump.y = speed * c >> 12;
     p->jump.z = up;
-    func_80029FC4(p->body, anim, ANIM_BLENDS);
+    playBodyAnimation(p->body, anim, ANIM_BLENDS);
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/actor6", func_8004A5D8);
+INCLUDE_ASM("asm/us/nonmatchings/actor6", updatePlayerFixedJump);
 #else
-void func_8004A5D8(void) {
+void updatePlayerFixedJump(void) {
     Player* p = D_8007A7A8;
     p->jump.z -= p->gravity * p->time >> 12;
     p->at.x += p->jump.x * p->time >> 12;
     p->at.y += p->jump.y * p->time >> 12;
     p->at.z += p->jump.z * p->time >> 12;
     if (anim_marks(p, MARK_ENDED)) {
-        func_80049D00();
+        beginPlayerFall();
     }
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/actor6", func_8004A6B8);
+INCLUDE_ASM("asm/us/nonmatchings/actor6", beginPlayerLedgeHang);
 #else
 /* he has got hold of an edge */
-void func_8004A6B8(void) {
+void beginPlayerLedgeHang(void) {
     Player* p = D_8007A7A8;
     p->state = STATE_HANG;
     p->unk7C = 0;
-    func_80029FC4(p->body, ANIM_HANG, ANIM_BLENDS);
+    playBodyAnimation(p->body, ANIM_HANG, ANIM_BLENDS);
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/actor6", func_8004A700);
+INCLUDE_ASM("asm/us/nonmatchings/actor6", updatePlayerLedgeHang);
 #else
-void func_8004B594(SVec* to, SVec* from, s32 ahead, s32 around);
+void computePointAheadAtHeading(SVec* to, SVec* from, s32 ahead, s32 around);
 /* the first edge of the level's on the way from `at` to `to`, and where (`edge`); how it lies (an angle), or NO_EDGE.
  * (It reads $s4: config/unset_regs.us.txt) */
-s32 func_80057738(SVec* at, SVec* to, SVec* edge, s32 radius, s32 e, s32 around, s32 most);
+s32 findNearestGrabbableEdge(SVec* at, SVec* to, SVec* edge, s32 radius, s32 e, s32 around, s32 most);
 #define NO_EDGE 0x7FFFFFFF
 #define EDGE_HEIGHT 243    /* so far the edge is above him, */
 extern s32 D_8007A6F8[4];  /* and so far he is from it */
 /* hangs: along the edge, up on it, or down */
-void func_8004A700(void) {
+void updatePlayerLedgeHang(void) {
     Player* p = D_8007A7A8;
-    s32 side = func_80010BAC(1);
+    s32 side = readStickAxis(1);
     SVec from, to, edge;
     if (side != 0) {
         s32 s, c;
         if (p->body->anim != ANIM_HANG_MOVE) {
-            func_80029FC4(p->body, ANIM_HANG_MOVE, ANIM_BLENDS);
+            playBodyAnimation(p->body, ANIM_HANG_MOVE, ANIM_BLENDS);
         } else if (anim_marks(p, MARK_PASSED)) {
-            func_80029FC4(p->body, ANIM_HANG_MOVE, ANIM_AT_ONCE);
+            playBodyAnimation(p->body, ANIM_HANG_MOVE, ANIM_AT_ONCE);
         }
         COPY_XYZ(p->to, p->at);
-        s = func_80084ADC(p->around - 1024);
-        c = func_80084AD8(p->around - 1024);
+        s = lookupFixedSine(p->around - 1024);
+        c = lookupFixedCosine(p->around - 1024);
         p->to.x -= side * (-s * 5 >> 12) >> 12;
         p->to.y -= side * (c * 5 >> 12) >> 12;
-        func_8004B594(&from, &p->at, 51, p->around);
-        func_8004B594(&to, &p->to, 51, p->around);
-        if (func_80057418(&from, &to, 294, 12, 1, 2, 1) == 0) {
+        computePointAheadAtHeading(&from, &p->at, 51, p->around);
+        computePointAheadAtHeading(&to, &p->to, 51, p->around);
+        if (findSphereSweepHitFace(&from, &to, 294, 12, 1, 2, 1) == 0) {
             s32 around;
             to.z += EDGE_HEIGHT;
-            around = func_80057738(&p->to, &to, &edge, 128, 51, p->around, 910);
+            around = findNearestGrabbableEdge(&p->to, &to, &edge, 128, 51, p->around, 910);
             if (around != NO_EDGE) {
                 COPY_XYZ(p->at, edge);
                 p->around = around;
-                s = func_80084ADC(p->around);
-                c = func_80084AD8(p->around);
+                s = lookupFixedSine(p->around);
+                c = lookupFixedCosine(p->around);
                 p->at.x -= D_8007A6F8[p->who] * -s >> 12;
                 p->at.y -= D_8007A6F8[p->who] * c >> 12;
                 p->at.z -= EDGE_HEIGHT;
@@ -899,17 +899,17 @@ void func_8004A700(void) {
         }
     }
     if ((D_80086814 & ACTION_USE) || p->hurt > 0) {
-        func_80049D00();
+        beginPlayerFall();
         p->at.z -= 128;
         p->to.z -= 128;
     }
     if (D_80086814 & ACTION_JUMP) {
-        func_8004B594(&from, &p->at, IS_JEDI(p) ? 128 : 51, p->around);
-        if (func_80057418(&p->at, &from, 384, 65, 1, 2, 1) == 0) {
+        computePointAheadAtHeading(&from, &p->at, IS_JEDI(p) ? 128 : 51, p->around);
+        if (findSphereSweepHitFace(&p->at, &from, 384, 65, 1, 2, 1) == 0) {
             if (IS_JEDI(p)) {
-                func_8004A4F8(ANIM_CLIMB, 2048, 5120, 256, p->around);
+                beginPlayerFixedJump(ANIM_CLIMB, 2048, 5120, 256, p->around);
             } else {
-                func_8004A4F8(ANIM_CLIMB, 384, 256, 38, p->around);
+                beginPlayerFixedJump(ANIM_CLIMB, 384, 256, 38, p->around);
             }
         }
     }
@@ -917,10 +917,10 @@ void func_8004A700(void) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/actor6", func_8004AB14);
+INCLUDE_ASM("asm/us/nonmatchings/actor6", beginPlayerSidestepOrRoll);
 #else
 /* a leap to one side, or a roll */
-void func_8004AB14(s32 anim) {
+void beginPlayerSidestepOrRoll(s32 anim) {
     Player* p = D_8007A7A8;
     s32 speed = 384;
     s32 around, s, c;
@@ -931,7 +931,7 @@ void func_8004AB14(s32 anim) {
     p->gain = 0;
     p->state = STATE_SIDLE;
     if (anim == ANIM_ROLL) {
-        func_80029FC4(p->body, ANIM_ROLL, ANIM_BLENDS);
+        playBodyAnimation(p->body, ANIM_ROLL, ANIM_BLENDS);
         around = p->around;
         if (p->stick & STICK_BACK) {
             around += 2048;
@@ -945,48 +945,48 @@ void func_8004AB14(s32 anim) {
         around = p->around - 1024;
     }
     around &= 0xFFF;
-    s = func_80084ADC(around);
-    c = func_80084AD8(around);
+    s = lookupFixedSine(around);
+    c = lookupFixedCosine(around);
     p->jump.x = speed * -s >> 12;
     p->jump.y = speed * c >> 12;
-    func_80029FC4(p->body, anim, ANIM_BLENDS);
-    func_800435EC();
+    playBodyAnimation(p->body, anim, ANIM_BLENDS);
+    stopPlayerFrame();
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/actor6", func_8004AC80);
+INCLUDE_ASM("asm/us/nonmatchings/actor6", updatePlayerSidestepOrRoll);
 #else
-void func_8004AC80(void) {
+void updatePlayerSidestepOrRoll(void) {
     Player* p = D_8007A7A8;
     if (anim_marks(p, MARK_ENDED)) {
-        func_80029FC4(p->body, p->anims->stands[0], ANIM_AT_ONCE);
+        playBodyAnimation(p->body, p->anims->stands[0], ANIM_AT_ONCE);
         p->jumpWait = 204;
-        func_8004837C();
+        enterPlayerStandState();
     }
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/actor6", func_8004ACF0);
+INCLUDE_ASM("asm/us/nonmatchings/actor6", beginPlayerDeath);
 #else
-void func_8004E1DC(s32 health);
-void func_80013408(s32 id); /* the music ends (func_8001337C begins some) */
-void func_8001337C(s32 id);
+void setPlayerHealthAndDisplay(s32 health);
+void setFallbackMusicTrack(s32 id); /* the music ends (setPriorityMusicTrack begins some) */
+void setPriorityMusicTrack(s32 id);
 #define MUSIC_DEATH 131
-void func_8002F340(Skeleton* s); /* it comes apart */
+void toggleSkeletonBreakup(Skeleton* s); /* it comes apart */
 extern s32 D_800B88C4; /* how often he has died (level.c) */
 extern s32 D_8007A718[4], D_8007A728[4]; /* the sounds of that; of his pieces */
 /* he dies */
-void func_8004ACF0(s32 death) {
+void beginPlayerDeath(s32 death) {
     Player* p = D_8007A7A8;
     SVec at;
     D_800B7790->touched = NULL;
     p->dead = 1;
-    func_8004E1DC(0);
+    setPlayerHealthAndDisplay(0);
     D_800B88C4++;
-    func_80013408(-1);
-    func_8001337C(MUSIC_DEATH);
+    setFallbackMusicTrack(-1);
+    setPriorityMusicTrack(MUSIC_DEATH);
     p->moves = 0;
     p->state = STATE_DEATH;
     p->death = death;
@@ -994,41 +994,41 @@ void func_8004ACF0(s32 death) {
     switch (p->death) {
     case DEATH_HEALTH:
     case DEATH_FALL:
-        func_8002E4F0(0, D_8007A718[p->who], NULL, NULL, SND_FIXED | 4);
+        playCustomSoundEffect(0, D_8007A718[p->who], NULL, NULL, SND_FIXED | 4);
         if (ON_FACE(p, FACE_WATER)) {
-            func_80029FC4(p->body, ANIM_DIE_WATER, ANIM_BLENDS);
+            playBodyAnimation(p->body, ANIM_DIE_WATER, ANIM_BLENDS);
         } else {
-            func_8004B594(&at, &p->at, 256, p->around);
-            if (func_80057418(&p->at, &at, 128, 65, 19, 2, 1)) {
-                func_80029FC4(p->body, ANIM_DIE_WALL, ANIM_BLENDS);
+            computePointAheadAtHeading(&at, &p->at, 256, p->around);
+            if (findSphereSweepHitFace(&p->at, &at, 128, 65, 19, 2, 1)) {
+                playBodyAnimation(p->body, ANIM_DIE_WALL, ANIM_BLENDS);
             } else {
-                func_80029FC4(p->body, ANIM_DIE, ANIM_BLENDS);
+                playBodyAnimation(p->body, ANIM_DIE, ANIM_BLENDS);
             }
         }
         break;
     case DEATH_PIECES:
-        func_8002E4F0(0, D_8007A718[p->who], NULL, NULL, SND_FIXED | 4);
-        func_8002F340(p->body->skeleton);
+        playCustomSoundEffect(0, D_8007A718[p->who], NULL, NULL, SND_FIXED | 4);
+        toggleSkeletonBreakup(p->body->skeleton);
         p->deathTime = 8192;
-        func_8002E4F0(0, D_8007A728[p->who], NULL, &p->at.x, SND_FIXED | 4);
+        playCustomSoundEffect(0, D_8007A728[p->who], NULL, &p->at.x, SND_FIXED | 4);
         break;
     case DEATH_DEPTH:
-        func_8002E4F0(0, D_8007A718[p->who], NULL, NULL, SND_FIXED | 4);
+        playCustomSoundEffect(0, D_8007A718[p->who], NULL, NULL, SND_FIXED | 4);
         break;
     case DEATH_FAILED:
-        func_80029FC4(p->body, ANIM_DIE_FAILED, ANIM_BLENDS);
+        playBodyAnimation(p->body, ANIM_DIE_FAILED, ANIM_BLENDS);
         break;
     }
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/actor6", func_8004AF88);
+INCLUDE_ASM("asm/us/nonmatchings/actor6", updatePlayerDeath);
 #else
 extern s32 D_800B6AD8; /* how the level is: */
 #define OVER_LOST 5
 /* is dead: when that has been seen, the level is over */
-void func_8004AF88(void) {
+void updatePlayerDeath(void) {
     Player* p = D_8007A7A8;
     p->at.z += p->hero.under.distance;
     if (p->deathTime > 0) {
@@ -1062,19 +1062,19 @@ void func_8004AF88(void) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/actor6", func_8004B0BC);
+INCLUDE_ASM("asm/us/nonmatchings/actor6", mountPlayerTripodGun);
 #else
-void func_80030FA8(Actor* actor); /* he does nothing any more, */
-void func_80030FC4(Actor* actor); /* and is as he was before */
-Actor* func_80030FE0(s32 n);      /* who has come from the level's nth spawn */
-void func_8004B6C0(SVec* at, s32 around, s32 time);
+void suspendActor(Actor* actor); /* he does nothing any more, */
+void restorePreviousActorState(Actor* actor); /* and is as he was before */
+Actor* getActorBySpawnIndex(s32 n);      /* who has come from the level's nth spawn */
+void planPlayerMoveToPose(SVec* at, s32 around, s32 time);
 /* the bones of a gun, by their kinds: */
 #define GUN_TURNS 24
 #define GUN_SEAT 25      /* he stands there; */
 #define GUN_BARREL_1 26
 #define GUN_BARREL_2 27
 /* he takes a gun that stands in the level (an actor's body), */
-void func_8004B0BC(Body* gun) {
+void mountPlayerTripodGun(Body* gun) {
     Player* p = D_8007A7A8;
     SVec at;
     p->gun = gun;
@@ -1085,115 +1085,115 @@ void func_8004B0BC(Body* gun) {
     p->gunUp = 0;
     p->gunAround = 0;
     p->gunAngle = p->gun->angles.y;
-    p->gunBone = func_8002ABD8(p->gun, GUN_TURNS);
-    func_80029980(CAMERA_OWN, 0, &D_8007A248, &D_8007A250);
-    func_8002995C(CAMERA_OWN);
-    func_80030FA8(p->gun->actor);
+    p->gunBone = findBodyBoneByKind(p->gun, GUN_TURNS);
+    configureLevelCamera(CAMERA_OWN, 0, &D_8007A248, &D_8007A250);
+    overrideLevelCamera(CAMERA_OWN);
+    suspendActor(p->gun->actor);
     p->gunActor = p->gun->actor->number;
-    func_8002B5F0(p->gun, func_8002ABD8(p->gun, GUN_SEAT), &at);
-    func_8004B6C0(&at, p->gun->angles.y, 2048);
-    func_80029FC4(p->body, ANIM_GUN_TAKE, ANIM_BLENDS);
+    getBoneBoundingSphere(p->gun, findBodyBoneByKind(p->gun, GUN_SEAT), &at);
+    planPlayerMoveToPose(&at, p->gun->angles.y, 2048);
+    playBodyAnimation(p->body, ANIM_GUN_TAKE, ANIM_BLENDS);
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/actor6", func_8004B1F8);
+INCLUDE_ASM("asm/us/nonmatchings/actor6", updatePlayerTripodGun);
 #else
 #define SHOT_TRIPOD_GUN 22
 #define GUN_TURN_MOST 454 /* to each side, up, down */
-void func_8004B858(void);
-s32 func_8002B7B4(Body* b, u32 bone, s32 angle); /* a bone is turned: around, */
-s32 func_8002B840(Body* b, u32 bone, s32 angle); /* up */
+void advancePlayerMoveToPose(void);
+s32 setBoneRotationOffsetY(Body* b, u32 bone, s32 angle); /* a bone is turned: around, */
+s32 setBoneRotationOffsetX(Body* b, u32 bone, s32 angle); /* up */
 extern s32* D_800B2F10; /* what he has: the first is his health (hud.c) */
 /* and fires it, until he goes or is dead */
-void func_8004B1F8(void) {
+void updatePlayerTripodGun(void) {
     Player* p = D_8007A7A8;
     SVec at;
     s32 stick;
     if (p->gun == NULL) {
         /* (a saved game has only the number) */
-        p->gun = func_80030FE0(p->gunActor)->body;
+        p->gun = getActorBySpawnIndex(p->gunActor)->body;
     }
     if (p->body->anim == ANIM_GUN_TAKE) {
-        func_8004B858();
+        advancePlayerMoveToPose();
         if (anim_marks(p, MARK_ENDED)) {
-            func_80029FC4(p->body, ANIM_GUN, ANIM_BLENDS);
+            playBodyAnimation(p->body, ANIM_GUN, ANIM_BLENDS);
         }
     }
     if (p->gunShotWait > 0) {
         p->gunShotWait -= p->time;
     } else if (D_80086814 & ACTION_ATTACK) {
-        func_8002B5F0(p->gun, func_8002ABD8(p->gun, GUN_BARREL_2), &at);
-        func_80024D1C(SHOT_TRIPOD_GUN, &at, p->gunUp, p->gunAround + p->gunAngle, BODY_PLAYER);
-        func_8002B5F0(p->gun, func_8002ABD8(p->gun, GUN_BARREL_1), &at);
-        func_80024D1C(SHOT_TRIPOD_GUN, &at, p->gunUp, p->gunAround + p->gunAngle, BODY_PLAYER);
+        getBoneBoundingSphere(p->gun, findBodyBoneByKind(p->gun, GUN_BARREL_2), &at);
+        fireShot(SHOT_TRIPOD_GUN, &at, p->gunUp, p->gunAround + p->gunAngle, BODY_PLAYER);
+        getBoneBoundingSphere(p->gun, findBodyBoneByKind(p->gun, GUN_BARREL_1), &at);
+        fireShot(SHOT_TRIPOD_GUN, &at, p->gunUp, p->gunAround + p->gunAngle, BODY_PLAYER);
         p->gunShotWait = ((rand() & 0xFFF) * 614 >> 12) + 409;
     }
-    stick = func_80010BAC(1);
+    stick = readStickAxis(1);
     if (stick != 0) {
         s32 turn = (stick * p->time >> 12) * 71 >> 10;
         if ((turn < 0 && p->gunAround >= -GUN_TURN_MOST) || (turn > 0 && p->gunAround <= GUN_TURN_MOST)) {
             p->gunAround += turn;
         }
     }
-    stick = func_80010BAC(2);
+    stick = readStickAxis(2);
     if (stick != 0) {
         s32 turn = (stick * p->time >> 12) * 71 >> 10;
         if ((turn > 0 && p->gunUp >= -GUN_TURN_MOST) || (turn < 0 && p->gunUp <= GUN_TURN_MOST)) {
             p->gunUp -= turn;
         }
     }
-    func_8002B7B4(p->gun, p->gunBone, p->gunAround);
-    func_8002B840(p->gun, p->gunBone, p->gunUp);
+    setBoneRotationOffsetY(p->gun, p->gunBone, p->gunAround);
+    setBoneRotationOffsetX(p->gun, p->gunBone, p->gunUp);
     if (((D_80086814 & ACTION_USE) || *D_800B2F10 <= 0) && p->gunWait <= 0) {
-        func_80030FC4(p->gun->actor);
-        func_80029974();
+        restorePreviousActorState(p->gun->actor);
+        clearLevelCameraOverride();
         p->gunWait = 4096;
         p->pushed.z = 0;
         p->pushed.y = 0;
         p->pushed.x = 0;
-        func_8004837C();
+        enterPlayerStandState();
     }
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/actor6", func_8004B594);
+INCLUDE_ASM("asm/us/nonmatchings/actor6", computePointAheadAtHeading);
 #else
 /* a place so far ahead of another one */
-void func_8004B594(SVec* to, SVec* from, s32 ahead, s32 around) {
+void computePointAheadAtHeading(SVec* to, SVec* from, s32 ahead, s32 around) {
     s32 s, c;
     COPY_XYZ(*to, *from);
-    s = func_80084ADC(around);
-    c = func_80084AD8(around);
+    s = lookupFixedSine(around);
+    c = lookupFixedCosine(around);
     to->x += ahead * -s >> 12;
     to->y += ahead * c >> 12;
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/actor6", func_8004B63C);
+INCLUDE_ASM("asm/us/nonmatchings/actor6", endPlayerMeleeStrike);
 #else
 #define WEAPON_NONE 41
-void func_800236C0(Body* b); /* (does nothing) */
+void bladeTrailResetHook(Body* b); /* (does nothing) */
 /* his blow is over: nothing of him hits any more */
-void func_8004B63C(void) {
+void endPlayerMeleeStrike(void) {
     Body* body = D_8007A7A8->body;
     body->unk3C = 0;
     body->weapon = WEAPON_NONE;
     body->part = 0;
     body->partWhat = 0;
     body->reach = 0;
-    func_800236C0(body);
+    bladeTrailResetHook(body);
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/actor6", func_8004B6C0);
+INCLUDE_ASM("asm/us/nonmatchings/actor6", planPlayerMoveToPose);
 #else
-s32 func_80028858(s32 from, s32 to); /* how far it is from one angle to another */
+s32 computeShortestAngleDelta(s32 from, s32 to); /* how far it is from one angle to another */
 /* he is to be at a place, and look in a direction, after this time: how far that is in a frame */
-void func_8004B6C0(SVec* at, s32 around, s32 time) {
+void planPlayerMoveToPose(SVec* at, s32 around, s32 time) {
     Player* p = D_8007A7A8;
     COPY_XYZ(p->goal, *at);
     p->goalStep.x = at->x - p->at.x;
@@ -1201,15 +1201,15 @@ void func_8004B6C0(SVec* at, s32 around, s32 time) {
     p->goalStep.x = p->goalStep.x * (p->time * 4096 / time) >> 12;
     p->goalStep.y = p->goalStep.y * (p->time * 4096 / time) >> 12;
     p->goalAngle = around;
-    p->goalAngleStep = func_80028858(p->around, around) * (p->time * 4096 / time) >> 12;
+    p->goalAngleStep = computeShortestAngleDelta(p->around, around) * (p->time * 4096 / time) >> 12;
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/actor6", func_8004B858);
+INCLUDE_ASM("asm/us/nonmatchings/actor6", advancePlayerMoveToPose);
 #else
 /* a frame of that */
-void func_8004B858(void) {
+void advancePlayerMoveToPose(void) {
     Player* p = D_8007A7A8;
     s32 x = p->goal.x - p->at.x;
     s32 y = p->goal.y - p->at.y;
@@ -1234,10 +1234,10 @@ void func_8004B858(void) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/actor6", func_8004B9D8);
+INCLUDE_ASM("asm/us/nonmatchings/actor6", findPlayerCallbackIndex);
 #else
 /* where an address is in a list that ends with NULL; -1: it is not */
-s32 func_8004B9D8(void** list, void* what) {
+s32 findPlayerCallbackIndex(void** list, void* what) {
     s32 i = 0;
     if (what == NULL) {
         return -1;
@@ -1249,48 +1249,48 @@ s32 func_8004B9D8(void** list, void* what) {
 }
 #endif
 
-void func_8004BA44(void) {
+void playerTimerUpdateHookNoOp(void) {
 }
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/actor6", func_8004BA4C);
+INCLUDE_ASM("asm/us/nonmatchings/actor6", playPlayerCombatSoundWithCooldown);
 #else
 extern s32 D_8007A738[4]; /* the first of three sounds each */
 /* he cries out, but not again and again */
-void func_8004BA4C(s32 cry) {
+void playPlayerCombatSoundWithCooldown(s32 cry) {
     Player* p = D_8007A7A8;
     if (p->groans > 0) {
         return;
     }
     p->groans = 819;
-    func_8002ECE8(D_8007A738[cry] + rand() % 3, 0);
+    playNonPositionalSound(D_8007A738[cry] + rand() % 3, 0);
 }
 #endif
 
-void func_8004BACC(SVec* at) {
+void playerSaberImpactHookNoOp(SVec* at) {
 }
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/actor6", func_8004BAD4);
+INCLUDE_ASM("asm/us/nonmatchings/actor6", spawnPlayerSaberImpactSparks);
 #else
-void func_8004BAD4(SVec* at) {
-    func_8004EB80(0, at->x, at->y, at->z, 1);
+void spawnPlayerSaberImpactSparks(SVec* at) {
+    spawnImpactEffectAtCoords(0, at->x, at->y, at->z, 1);
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/actor6", func_8004BB0C);
+INCLUDE_ASM("asm/us/nonmatchings/actor6", tryGiveScriptControlOfPlayer);
 #else
-/* he is not played for now, a script has him (func_80031E2C); 0: not now: he does something else */
-s32 func_8004BB0C(void) {
+/* he is not played for now, a script has him (updateActors); 0: not now: he does something else */
+s32 tryGiveScriptControlOfPlayer(void) {
     Player* p = D_8007A7A8;
     if (p->body == NULL || p->mode == PLAYER_WAITS) {
         return 0;
     }
     if (p->state == STATE_SABRE_ATTACK || p->state == STATE_PANAKA_ATTACK) {
-        func_8004B63C();
-        func_8004837C();
-        func_80029FC4(p->body, p->anims->walks, ANIM_AT_ONCE);
+        endPlayerMeleeStrike();
+        enterPlayerStandState();
+        playBodyAnimation(p->body, p->anims->walks, ANIM_AT_ONCE);
     } else if (p->state != STATE_STAND) {
         return 0;
     }
@@ -1305,11 +1305,11 @@ s32 func_8004BB0C(void) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/actor6", func_8004BBF8);
+INCLUDE_ASM("asm/us/nonmatchings/actor6", restorePlayerControlAfterScript);
 #else
-void func_80044CB4(s32 length); /* the lightsaber's blade: 4096: all of it */
+void setPlayerSaberBladeLength(s32 length); /* the lightsaber's blade: 4096: all of it */
 /* and he is played again, from where that has left him */
-s32 func_8004BBF8(void) {
+s32 restorePlayerControlAfterScript(void) {
     Player* p = D_8007A7A8;
     if (p->body == NULL) {
         return 0;
@@ -1332,12 +1332,12 @@ s32 func_8004BBF8(void) {
         /* what has been done with his lightsaber */
         if (p->saber == 0 && p->weapon == 1) {
             p->nextWeapon = 0;
-            func_800462E4();
+            equipPendingPlayerWeapon();
         } else if (p->saber == 1) {
             p->nextWeapon = 1;
-            func_800462E4();
+            equipPendingPlayerWeapon();
             p->bladeOut = 4096;
-            func_80044CB4(4096);
+            setPlayerSaberBladeLength(4096);
         }
     }
     return 1;
@@ -1345,54 +1345,54 @@ s32 func_8004BBF8(void) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/actor6", func_8004BDB0);
+INCLUDE_ASM("asm/us/nonmatchings/actor6", extinguishScriptedPlayerSaber);
 #else
-s32 func_8002AD18(Body* b, u32 bone); /* what hangs on a bone is not drawn, */
-s32 func_8002ADA4(Body* b, u32 bone); /* a bone is */
+s32 disableChildBones(Body* b, u32 bone); /* what hangs on a bone is not drawn, */
+s32 enableBodyBone(Body* b, u32 bone); /* a bone is */
 /* a script has him put his lightsaber out, */
-void func_8004BDB0(void) {
+void extinguishScriptedPlayerSaber(void) {
     Player* p = D_8007A7A8;
     if (p->saber == 0) {
         return;
     }
-    func_8002AD18(p->body, p->handBone);
+    disableChildBones(p->body, p->handBone);
     if (p->weapon == 1) {
-        func_8002ECE8(0x8137, 0x200);
+        playNonPositionalSound(0x8137, 0x200);
     }
     p->saber = 0;
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/actor6", func_8004BE24);
+INCLUDE_ASM("asm/us/nonmatchings/actor6", igniteScriptedPlayerSaber);
 #else
 /* and light it */
-void func_8004BE24(void) {
+void igniteScriptedPlayerSaber(void) {
     Player* p = D_8007A7A8;
     if (p->saber == 1) {
         return;
     }
-    func_8002AD18(p->body, p->handBone);
-    func_8002ADA4(p->body, func_8002ABD8(p->body, 8));
+    disableChildBones(p->body, p->handBone);
+    enableBodyBone(p->body, findBodyBoneByKind(p->body, 8));
     if (p->weapon != 1) {
-        func_8002ECE8(0x8138, 0);
+        playNonPositionalSound(0x8138, 0);
     }
-    func_80044CB4(4096);
+    setPlayerSaberBladeLength(4096);
     p->saber = 1;
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/actor6", func_8004BECC);
+INCLUDE_ASM("asm/us/nonmatchings/actor6", setPlayerPositionAndHeading);
 #else
-void func_8004C0BC(SVec* at);
+void resetPlayerHeroAtPosition(SVec* at);
 /* he is here now (a script, a saved game). (His body gets `to`, which he has from before: only for this frame) */
-void func_8004BECC(SVec* at, s32 around) {
+void setPlayerPositionAndHeading(SVec* at, s32 around) {
     Player* p = D_8007A7A8;
     Body* body;
     COPY_XYZ(p->at, *at);
     p->around = around;
-    func_8004C0BC(at);
+    resetPlayerHeroAtPosition(at);
     p->angles.y = around;
     body = p->body;
     body->lastX = body->x;
@@ -1407,91 +1407,91 @@ void func_8004BECC(SVec* at, s32 around) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/actor6", func_8004C040);
+INCLUDE_ASM("asm/us/nonmatchings/actor6", playPlayerSaberImpactEffects);
 #else
 /* sparks where the lightsaber hits something, and a sound */
-void func_8004C040(SVec* at) {
-    func_8004EB80(0, at->x, at->y, at->z, 1);
-    func_8002ECE8(D_8007A738[3] + rand() % 3, 0);
+void playPlayerSaberImpactEffects(SVec* at) {
+    spawnImpactEffectAtCoords(0, at->x, at->y, at->z, 1);
+    playNonPositionalSound(D_8007A738[3] + rand() % 3, 0);
 }
 #endif
 
-void func_8004C0B4(void) {
+void playerFrameCallbackNoOp(void) {
 }
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/actor6", func_8004C0BC);
+INCLUDE_ASM("asm/us/nonmatchings/actor6", resetPlayerHeroAtPosition);
 #else
-void func_8004C0BC(SVec* at) {
+void resetPlayerHeroAtPosition(SVec* at) {
     Player* p = D_8007A7A8;
-    func_8008470C(&p->hero, 0, sizeof(p->hero));
+    fillMemoryBytes(&p->hero, 0, sizeof(p->hero));
     COPY_XYZ(p->at, *at);
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/actor6", func_8004C124);
+INCLUDE_ASM("asm/us/nonmatchings/actor6", isPlayerHangingFromLedge);
 #else
-s32 func_8004C124(void) {
+s32 isPlayerHangingFromLedge(void) {
     return D_8007A7A8->state == STATE_HANG;
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/actor6", func_8004C144);
+INCLUDE_ASM("asm/us/nonmatchings/actor6", getPlayerHero);
 #else
 extern Hero D_800B8448;
-Hero* func_8004C144(void) {
+Hero* getPlayerHero(void) {
     return &D_800B8448;
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/actor6", func_8004C150);
+INCLUDE_ASM("asm/us/nonmatchings/actor6", getPlayerForcePushStrength);
 #else
 /* how strong the Force's push is */
-s32 func_8004C150(void) {
+s32 getPlayerForcePushStrength(void) {
     return D_8007A7A8->pushForce;
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/actor6", func_8004C168);
+INCLUDE_ASM("asm/us/nonmatchings/actor6", handleDialogMessage);
 #else
 /* ---- the talks (Talk): what begins and ends them; hud.c shows them ---- */
-s32 func_8004C70C(void);
-void func_8004C834(s32 time);
-s32 func_8004CB54(void);
-s32 func_8004CF08(s32 task);
-s32 func_8004CF70(s32 what);
-void func_8004C55C(s32 speaks);
-s32 func_8004C60C(s32 important);
+s32 clearDialogOverlay(void);
+void updateDialogSelection(s32 time);
+s32 drawDialogOverlay(void);
+s32 saveDialogAudioState(s32 task);
+s32 loadDialogAudioState(s32 what);
+void endDialog(s32 speaks);
+s32 releaseDialogInput(s32 important);
 #define TALK_ANY 99
 /* the part "Dialog" */
-s32 func_8004C168(s32 message, s32 a, s32 b) {
+s32 handleDialogMessage(s32 message, s32 a, s32 b) {
     s32 answer = TASK_IGNORES;
     switch (message) {
     case MSG_BOOT:
-        answer = func_8004C70C();
+        answer = clearDialogOverlay();
         break;
     case MSG_LEVEL:
     case MSG_LEVEL_END:
-        func_8004C55C(0);
-        func_8004C60C(TALK_ANY);
+        endDialog(0);
+        releaseDialogInput(TALK_ANY);
         answer = TASK_DONE;
         break;
     case MSG_QUIT:
         answer = TASK_DONE;
         break;
     case MSG_DRAW:
-        func_8004C834(b);
-        answer = func_8004CB54();
+        updateDialogSelection(b);
+        answer = drawDialogOverlay();
         break;
     case MSG_SAVE:
-        answer = func_8004CF08(a);
+        answer = saveDialogAudioState(a);
         break;
     case MSG_LOAD:
-        answer = func_8004CF70(a);
+        answer = loadDialogAudioState(a);
         break;
     }
     return answer;
@@ -1499,23 +1499,23 @@ s32 func_8004C168(s32 message, s32 a, s32 b) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/actor6", func_8004C218);
+INCLUDE_ASM("asm/us/nonmatchings/actor6", beginOrRefreshDialogLine);
 #else
 u32 strlen(const char* s);
-void func_8004C3E4(s32 text, s32 answer);
-void func_8004C4BC(s32 all);
+void playDialogSpeechIfChanged(s32 text, s32 answer);
+void resetDialogState(s32 all);
 /* somebody says something (camera: the level's to look from; -1: none). 1: that is new */
-s32 func_8004C218(void* with, s32 camera, s32 text, s32 unused) {
+s32 beginOrRefreshDialogLine(void* with, s32 camera, s32 text, s32 unused) {
     Talk* t = &D_800B84F4;
     s32 isNew = 0;
     /* the time it takes to read it: a twentieth of a second for each letter, but the end comes after two seconds at the earliest */
     s32 time = (strlen((char*)TALK_TEXT(text)) << 12) * 204 >> 12;
     if (t->with != with || t->unk3C != 0) {
-        func_8004C4BC(0);
+        resetDialogState(0);
         t->with = with;
-        func_8004C3E4(text, 0);
+        playDialogSpeechIfChanged(text, 0);
         if (camera >= 0) {
-            func_8002995C(camera);
+            overrideLevelCamera(camera);
         }
         t->on = 1;
         t->answersAt = D_8009A9A0->time + time;
@@ -1529,10 +1529,10 @@ s32 func_8004C218(void* with, s32 camera, s32 text, s32 unused) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/actor6", func_8004C360);
+INCLUDE_ASM("asm/us/nonmatchings/actor6", isDialogLineActive);
 #else
 /* is there still something to be heard (or read) of what has been said? */
-s32 func_8004C360(void) {
+s32 isDialogLineActive(void) {
     if (!D_80077B34.speechOn) {
         return D_8009A9A0->time < D_800B84F4.end;
     }
@@ -1541,10 +1541,10 @@ s32 func_8004C360(void) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/actor6", func_8004C3A4);
+INCLUDE_ASM("asm/us/nonmatchings/actor6", isPlayerDialogAnswerActive);
 #else
 /* and of the player's answer? */
-s32 func_8004C3A4(void) {
+s32 isPlayerDialogAnswerActive(void) {
     if (!D_80077B34.speechOn) {
         return D_800B84F4.time > 0 && D_800B84F4.time < 2048;
     }
@@ -1553,12 +1553,12 @@ s32 func_8004C3A4(void) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/actor6", func_8004C3E4);
+INCLUDE_ASM("asm/us/nonmatchings/actor6", playDialogSpeechIfChanged);
 #else
-void func_80042DF0(s32 speech); /* he moves his hands as he speaks */
-void func_800144E0(s32 id, s32* over); /* speech; `over` gets -1 when it is over */
+void beginPlayerSpeech(s32 speech); /* he moves his hands as he speaks */
+void startSpeechStream(s32 id, s32* over); /* speech; `over` gets -1 when it is over */
 /* a text is spoken, if that is not the last one that was: the player's answer, or what the other one says */
-void func_8004C3E4(s32 text, s32 answer) {
+void playDialogSpeechIfChanged(s32 text, s32 answer) {
     Talk* t = &D_800B84F4;
     TalkText* said;
     if (!D_80077B34.speechOn) {
@@ -1572,29 +1572,29 @@ void func_8004C3E4(s32 text, s32 answer) {
     t->speech = -1;
     if (answer == 1) {
         t->answerSpeech = -1;
-        func_80042DF0(0);
-        func_800144E0(said->speech, &t->answerSpeech);
+        beginPlayerSpeech(0);
+        startSpeechStream(said->speech, &t->answerSpeech);
     } else {
-        func_800144E0(said->speech, &t->speech);
+        startSpeechStream(said->speech, &t->speech);
     }
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/actor6", func_8004C490);
+INCLUDE_ASM("asm/us/nonmatchings/actor6", playSpeechSampleIfEnabled);
 #else
-void func_8004C490(s32 speech) {
+void playSpeechSampleIfEnabled(s32 speech) {
     if (D_80077B34.speechOn) {
-        func_800144E0(speech, NULL);
+        startSpeechStream(speech, NULL);
     }
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/actor6", func_8004C4BC);
+INCLUDE_ASM("asm/us/nonmatchings/actor6", resetDialogState);
 #else
 /* nothing is said, and nothing answered. all: nor is anything to be heard */
-void func_8004C4BC(s32 all) {
+void resetDialogState(s32 all) {
     Talk* t = &D_800B84F4;
     s32 i;
     for (i = 0; i < t->count; i++) {
@@ -1624,27 +1624,27 @@ void func_8004C4BC(s32 all) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/actor6", func_8004C55C);
+INCLUDE_ASM("asm/us/nonmatchings/actor6", endDialog);
 #else
-void func_80029974(void);
+void clearLevelCameraOverride(void);
 /* the talk is over (speaks: what is spoken goes on) */
-void func_8004C55C(s32 speaks) {
+void endDialog(s32 speaks) {
     if (speaks) {
         D_8007774C = 0;
     }
-    if (func_8004C60C(1) && D_800B84F4.asks) {
-        func_80029974();
+    if (releaseDialogInput(1) && D_800B84F4.asks) {
+        clearLevelCameraOverride();
     }
-    func_8004C4BC(speaks == 0);
+    resetDialogState(speaks == 0);
     D_800B84F4.on = 0;
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/actor6", func_8004C5D0);
+INCLUDE_ASM("asm/us/nonmatchings/actor6", claimDialogInput);
 #else
 /* a talk takes the buttons, if none has them yet: 1 */
-s32 func_8004C5D0(s32 important) {
+s32 claimDialogInput(s32 important) {
     s32 taken = 0;
     if (D_8007AAD0 == 0) {
         D_8007774C = INPUT_TALK;
@@ -1658,10 +1658,10 @@ s32 func_8004C5D0(s32 important) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/actor6", func_8004C60C);
+INCLUDE_ASM("asm/us/nonmatchings/actor6", releaseDialogInput);
 #else
 /* and gives them back, if it is not more important than this */
-s32 func_8004C60C(s32 important) {
+s32 releaseDialogInput(s32 important) {
     if (D_8007AAD0 > 0 && important >= D_8007AAD0) {
         D_8007AAD0 = 0;
         D_8007774C = 0;
@@ -1672,23 +1672,23 @@ s32 func_8004C60C(s32 important) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/actor6", func_8004C640);
+INCLUDE_ASM("asm/us/nonmatchings/actor6", hasDialogInputPriority);
 #else
-s32 func_8004C640(s32 important) {
+s32 hasDialogInputPriority(s32 important) {
     return D_8007AAD0 >= important;
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/actor6", func_8004C658);
+INCLUDE_ASM("asm/us/nonmatchings/actor6", tryPrepareDialogForSpeaker);
 #else
 #define CAMERA_ANY 999
 /* can somebody say something now? The talk before is over then */
-s32 func_8004C658(void* with, s32 camera) {
+s32 tryPrepareDialogForSpeaker(void* with, s32 camera) {
     Talk* t = &D_800B84F4;
     s32 can = 0;
     if (D_80077B34.speechOn && !t->asks && t->speech < 0) {
-        func_8004C55C(0);
+        endDialog(0);
         can = 1;
     }
     if (!t->on || camera == CAMERA_ANY || t->with == NULL || t->with == with) {

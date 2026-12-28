@@ -8,7 +8,7 @@ static int searchX,searchY,firstX,lastX,lastY;
 static Surface *surfaces;
 static SVec corner;
 static int deltaZ,lastCrate=-1;
-int func_800573FC(void){return lastCrate;}
+int getLastHitCrateIndex(void){return lastCrate;}
 static struct {u32 face;int thing;SVec corners[4];int crate;} ledge;
 static Vec sub(Vec a,Vec b){return (Vec){a.x-b.x,a.y-b.y,a.z-b.z};}
 static Vec addScaled(Vec a,Vec b,float t){return (Vec){a.x+b.x*t,a.y+b.y*t,a.z+b.z*t};}
@@ -59,7 +59,7 @@ static void freeSurfaces(void){
     for(int y=0;y<128;y++)for(int x=0;x<128;x++)free(grid[y][x].items);
     free(surfaces);
 }
-void func_8005FE28(SVec *a,int r,int how,SVec *to,int margin){
+void beginFaceSearch(SVec *a,int r,int how,SVec *to,int margin){
     firstX=lastX=cell(a->x);
     searchY=lastY=cell(a->y);
     // A reach can cross a grid boundary even when the player cannot.
@@ -72,7 +72,7 @@ void func_8005FE28(SVec *a,int r,int how,SVec *to,int margin){
     searchX=firstX;
     bucket=&grid[searchY][searchX];cursor=0;
 }
-void *func_8005F880(int mask,int b,int c){
+void *findNextMatchingFace(int mask,int b,int c){
     for(;;){
         if(cursor>=bucket->count){
             if(searchX<lastX)searchX++;
@@ -106,7 +106,7 @@ void *func_8005F880(int mask,int b,int c){
     }
     return NULL;
 }
-int func_8005A09C(SVec *at,void *face){
+int isPointInsideFaceXY(SVec *at,void *face){
     Surface *s=face;
     float x=at->x-s->a.x,y=at->y-s->a.y,d=s->u.x*s->v.y-s->u.y*s->v.x;
     float u=(x*s->v.y-y*s->v.x)/d,v=(y*s->u.x-x*s->u.y)/d;
@@ -114,42 +114,42 @@ int func_8005A09C(SVec *at,void *face){
     deltaZ=lroundf(s->a.z+u*s->u.z+v*s->v.z)-at->z;
     return 1;
 }
-int func_8005A1B0(void){return deltaZ;}
-int func_8005F838(SVec *p){
+int getFaceHeightAboveSearchPoint(void){return deltaZ;}
+int getWaterDepthAtPoint(SVec *p){
     // game_5D970.c: search down from 512 above the player for material 14.
     D_800B6AD0=-65536;
-    func_8005FE28(p,0,0,NULL,0);
+    beginFaceSearch(p,0,0,NULL,0);
     Surface *s;
-    while((s=func_8005F880(0,0,0))){
-        if(FACE_GROUND(s->contact.kind->flags)==14 && func_8005A09C(p,s) && deltaZ<=512)
+    while((s=findNextMatchingFace(0,0,0))){
+        if(FACE_GROUND(s->contact.kind->flags)==14 && isPointInsideFaceXY(p,s) && deltaZ<=512)
             D_800B6AD0=max(D_800B6AD0,p->z+deltaZ);
     }
     return D_800B6AD0==-65536?FAR_AWAY:D_800B6AD0-p->z;
 }
-void func_80057398(void *face,FaceHit *hit){
+void copyFoundFaceToHit(void *face,FaceHit *hit){
     Surface *s=face;
     hit->face=(u32)s->contact.kind;hit->thing=s->contact.thing;hit->crate=s->contact.crate;
     hit->corner=narrow(hit->thing?s->contact.origin:s->a);
     hit->normal=narrow(addScaled((Vec){0},s->n,s->n.z<0?-4096:4096));
 }
-int func_8005765C(SVec *at,int unused){
+int findLowCeilingClearance(SVec *at,int unused){
     int low=0;
-    func_8005FE28(at,0,0,NULL,0);
+    beginFaceSearch(at,0,0,NULL,0);
     Surface *s;
     // Decorative dome triangles and hanging vines must not stop a jump.
-    while((s=func_8005F880(FACE_TWO_SIDES|0x80000000u,0,0))){
+    while((s=findNextMatchingFace(FACE_TWO_SIDES|0x80000000u,0,0))){
         // Ignore flat, one-sided no-way undersides and hanging vines.
         // Keep sloping roofs in the clearance test during an ascent.
         unsigned flags=s->contact.kind->flags;
         if((flags&8) && ((flags&FACE_HOLD) ||
            ((flags&FACE_NO_WAY) && !s->u.z && !s->v.z)))continue;
-        if(func_8005A09C(at,s) && deltaZ>128 && deltaZ<=716 && (!low || deltaZ<low))low=deltaZ;
+        if(isPointInsideFaceXY(at,s) && deltaZ>128 && deltaZ<=716 && (!low || deltaZ<low))low=deltaZ;
     }
     return low;
 }
-void func_800573D8(SVec *unused,SVec *normal){*normal=nativeNormal;}
-SVec *func_8005740C(void){return &corner;}
-int func_80057418(SVec *from,SVec *to,int up,int radius,int mask,int how,int all){
+void copyLastHitNormal(SVec *unused,SVec *normal){*normal=nativeNormal;}
+SVec *getLastHitFaceCorner(void){return &corner;}
+int findSphereSweepHitFace(SVec *from,SVec *to,int up,int radius,int mask,int how,int all){
     Vec a={from->x,from->y,from->z+up},b={to->x,to->y,to->z+up},dir=sub(b,a);
     float best=1.0001f;
     Surface *hit=NULL;
@@ -165,7 +165,7 @@ int func_80057418(SVec *from,SVec *to,int up,int radius,int mask,int how,int all
             Vec start=sub(a,s->a);
             float d=dot(start,s->n),v=dot(dir,s->n);
             // Scripted entrances cross the backs of static walls (the palace
-            // window in FINAL). The recovered sweep, func_8005A7E4, tests
+            // window in FINAL). The recovered sweep, sweepSphereAgainstFaceAndEdges, tests
             // the reverse normal only for explicitly two-sided faces.
             if(mask==3 && up==102 && radius && d<0 && v>0 &&
                g->items[i]<fixedVertices/3 && !(flags&FACE_TWO_SIDES) &&
@@ -210,7 +210,7 @@ int func_80057418(SVec *from,SVec *to,int up,int radius,int mask,int how,int all
     lastCrate=hit->contact.crate;
     return (int)hit->contact.kind;
 }
-int func_80057A48(SVec *a,SVec *b,int unused,int unused2){
+int slideAlongWall(SVec *a,SVec *b,int unused,int unused2){
     float x=nativeNormal.x/4096.f,y=nativeNormal.y/4096.f;
     float along=(b->x-a->x)*x+(b->y-a->y)*y;
     b->x-=lroundf(along*x);b->y-=lroundf(along*y);

@@ -48,7 +48,7 @@ static SVec tankAimPoint(Body *b){
 // is only 64 units in radius, much smaller than the transport.
 static float tankCarrierGap(Actor *carrier,SVec p){
     float dx=p.x-carrier->at.x,dy=p.y-carrier->at.y;
-    float x=-func_80084ADC(carrier->angle)/4096.f,y=func_80084AD8(carrier->angle)/4096.f;
+    float x=-lookupFixedSine(carrier->angle)/4096.f,y=lookupFixedCosine(carrier->angle)/4096.f;
     float along=fmaxf(-1100,fminf(2050,x*dx+y*dy));
     return hypotf(dx-x*along,dy-y*along)-490;
 }
@@ -57,7 +57,7 @@ static int tankCarrier(Actor *a){
 }
 static int tankSight(SVec from,SVec to){
     // Include terrain crests as well as solid walls and moving cover.
-    if(func_80057418(&from,&to,0,0,0,2,1))return 0;
+    if(findSphereSweepHitFace(&from,&to,0,0,0,2,1))return 0;
     for(ListNode *n=actors.first;n;n=n->next){
         Actor *c=(Actor*)(n+1);
         if(!tankCarrier(c) || !c->body || c->health<=0)continue;
@@ -181,7 +181,7 @@ static int tankClear(Actor *a,SVec to){
         SVec edge=to;
         edge.x+=lroundf((dx-side*dy)*r/len*(side?.7071f:1.f));
         edge.y+=lroundf((dy+side*dx)*r/len*(side?.7071f:1.f));
-        if(func_80057418(&a->at,&edge,145,0,3,2,1))return 0;
+        if(findSphereSweepHitFace(&a->at,&edge,145,0,3,2,1))return 0;
     }
     return 1;
 }
@@ -238,7 +238,7 @@ static void walkerFire(Actor *a,TankPilot *t,Walker *w,Body *enemy){
     if(!enemy || ticks<t->reload || tankRange(muzzle,aim)<=600 || up<-420 ||
        abs(tankWrap(bearing-a->angle-(int)w->yaw))>48 || !tankSight(muzzle,aim))return;
     int correction=(D_80079354[SHOT_TANK].flags&SHOT_UP)?96:0;
-    Shot *shot=func_80024D1C(SHOT_TANK,&muzzle,up-correction,bearing,a->what);
+    Shot *shot=fireShot(SHOT_TANK,&muzzle,up-correction,bearing,a->what);
     if(!shot)return;
     a->shot=shot;
     shot->body->unk80=a->number;
@@ -282,7 +282,7 @@ static void tankMove(Actor *a){
             // SHOT_TANK has no forward offset. Its matrix retains the
             // firing point even after ACT_TIME advances the smoke trail.
             int correction=(D_80079354[SHOT_TANK].flags&SHOT_UP)?96:0;
-            Shot *shot=func_80024D1C(SHOT_TANK,&muzzle,up-correction,bearing,a->what);
+            Shot *shot=fireShot(SHOT_TANK,&muzzle,up-correction,bearing,a->what);
             if(shot){
                 a->shot=shot;
                 shot->body->unk80=a->number;

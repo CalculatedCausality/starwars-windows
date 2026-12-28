@@ -16,9 +16,9 @@ typedef struct {
     /* 0x005 */ u8 unk5;
     /* 0x006 */ u8 firstItem; /* on the page of items */
     /* 0x007 */ u8 unk7;
-    /* 0x008 */ u8 back[4];   /* the pages one came through, the last one first (func_800151BC) */
+    /* 0x008 */ u8 back[4];   /* the pages one came through, the last one first (pushMenuHistory) */
     /* 0x00C */ u8 titleChoice;
-    /* 0x00D */ u8 messageItem; /* what the last message was about (func_8001ECA8) */
+    /* 0x00D */ u8 messageItem; /* what the last message was about (showItemHudMessage) */
     /* 0x00E */ u8 level;     /* to save, loaded, or to start with */
     /* 0x00F */ u8 seek;      /* SEEK_ */
     /* 0x010 */ u8 soundChange; /* of the volume: CHANGE_ */
@@ -34,7 +34,7 @@ typedef struct {
     /* 0x01B */ s8 slide;     /* so far the bar is still from the line chosen */
     /* 0x01C */ u8 scrolls;   /* frames until a list goes on */
     /* 0x01D */ u8 no;        /* the answer */
-    /* 0x01E */ u8 blend;     /* how all is drawn (func_80015524); 0: not see-through */
+    /* 0x01E */ u8 blend;     /* how all is drawn (drawGlyphRegion); 0: not see-through */
     /* 0x01F */ u8 dark;      /* more than 1: the screen is off for some frames */
     /* 0x020 */ u8 big;       /* twice as high */
     /* 0x021 */ u8 unk21;
@@ -49,7 +49,7 @@ typedef struct {
     /* 0x034 */ u16 unk34[4];
     /* 0x03C */ u16 frames;   /* 0..59, */
     /* 0x03E */ s16 seconds;  /* since the menus began */
-    /* 0x040 */ s16 ones, minutes, hours; /* the level's time (func_8001E848) */
+    /* 0x040 */ s16 ones, minutes, hours; /* the level's time (updateMenuLevelTime) */
     /* 0x046 */ s16 testSound;
     /* 0x048 */ s16 count;    /* the characters of the last line measured */
     /* 0x04A */ s16 unk4A;
@@ -201,12 +201,12 @@ enum {
     LINE_CONTROLS_TITLE = 34,
     LINE_CREDITS_TITLE
 };
-s32 func_80015524(s32 glyph, s32 x, s32 y, s32 width, s32 height, s32 color, s32 partX, s32 partY);
-void func_80015738(s32 glyph, s32 x, s32 y, s32 color, s32 width, s32 height);
-s32 func_8001597C(s32 font, s32 x, s32 y, u8* text, s32 color);
-s32 func_80015B10(s32 font, u8* text);
-void func_80015BE8(s32 line);
-s32 func_80015E18(s32 font, s32 x, s32 y, u8* text, s32 color, s32 unused);
+s32 drawGlyphRegion(s32 glyph, s32 x, s32 y, s32 width, s32 height, s32 color, s32 partX, s32 partY);
+void drawTintedGlyph(s32 glyph, s32 x, s32 y, s32 color, s32 width, s32 height);
+s32 drawTextLines(s32 font, s32 x, s32 y, u8* text, s32 color);
+s32 measureTextLine(s32 font, u8* text);
+void drawMenuTextLine(s32 line);
+s32 drawOutlinedText(s32 font, s32 x, s32 y, u8* text, s32 color, s32 unused);
 
 /* The options */
 typedef struct {

@@ -4,7 +4,7 @@
 #include "game.h"
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/anim", func_8002EFC0);
+INCLUDE_ASM("asm/us/nonmatchings/anim", clearLightsaberTrails);
 #else
 /* What light swords leave behind: the last places of an edge on the screen, each darker than the one before. */
 typedef struct {
@@ -15,13 +15,13 @@ typedef struct {
 } Streak; /* size = 0x50 */
 SIZE(Streak, 0x50);
 extern Streak D_800B75FC[4];
-/* the edges that were drawn (func_800838E4) */
+/* the edges that were drawn (drawModelPart) */
 typedef struct {
     u32* face;
     u32* packet;
 } StreakEdge;
 extern StreakEdge D_800B75D8[4];
-void func_8002EFC0(void) {
+void clearLightsaberTrails(void) {
     s32 i;
     for (i = 0; i < 4; i++) {
         D_800B75FC[i].face = NULL;
@@ -30,10 +30,10 @@ void func_8002EFC0(void) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/anim", func_8002EFE8);
+INCLUDE_ASM("asm/us/nonmatchings/anim", updateAndDrawLightsaberTrails);
 #else
 #define COLOR_DARKER(C) ((((C) >> 3 & 0x1F1F1F) + ((C) >> 1 & 0x7F7F7F)) | ((C) & 0xFF000000))
-void func_8002EFE8(void) {
+void updateAndDrawLightsaberTrails(void) {
     StreakEdge* e;
     s32 i, k;
     for (e = D_800B75D8; e != D_800B75D8 + 4 && e->face != NULL; e++) { /* (four: see EDGES_END in draw.c) */
@@ -99,29 +99,29 @@ void func_8002EFE8(void) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/anim", func_8002F340);
+INCLUDE_ASM("asm/us/nonmatchings/anim", toggleSkeletonBreakup);
 #else
-void func_800214FC(Body* b);
-void func_800201C4(SVec* at, s32 b, s32 c, s32 d, s32 e);
-void func_8001FD00(s32 kind, SVec* at, s32 c, s32 d, s32 e, s32 f, s32 g, u32 color, u32 color2, s32 h);
+void clearBodyShocks(Body* b);
+void spawnOrQueueExplosion(SVec* at, s32 b, s32 c, s32 d, s32 e);
+void spawnSparkBurst(s32 kind, SVec* at, s32 c, s32 d, s32 e, s32 f, s32 g, u32 color, u32 color2, s32 h);
 /* A piece's place while it falls: the matrix's translation has the place (low) and the speed (high) of each axis; the
  * word that is over in the rotation, how it turns: three times 5 bits, or 0x8000 and what is left of a last turn. */
 #define PIECE(SPEED, AT) ((SPEED) << 16 | ((AT) & 0xFFFF))
 /* it comes apart (or is whole again) */
-void func_8002F340(Skeleton* s) {
+void toggleSkeletonBreakup(Skeleton* s) {
     Model* model = ADDR24(s->model);
     KEPT SVec v; /* (the sound follows it: it goes on after this) */
     s16 i;
-    func_800214FC(s->body);
+    clearBodyShocks(s->body);
     v.x = s->bones[0].t[0];
     v.y = s->bones[0].t[1];
     v.z = s->bones[0].t[2] + 80;
     if (model->flags & 1) {
-        func_800201C4(&v, 64, 0x640, 0, rand() & 1);
-        func_8001FD00(6, &v, 18, 1, 0x100, 1, 1, 0x80FFD0, 0x40FFD0, 0x7D0);
-        func_8002E49C(3, 0x1400);
-        func_8002E49C(0, 255);
-        func_8002E4F0(0, 0x8116, NULL, &v.x, 0x822);
+        spawnOrQueueExplosion(&v, 64, 0x640, 0, rand() & 1);
+        spawnSparkBurst(6, &v, 18, 1, 0x100, 1, 1, 0x80FFD0, 0x40FFD0, 0x7D0);
+        setCustomSoundParameter(3, 0x1400);
+        setCustomSoundParameter(0, 255);
+        playCustomSoundEffect(0, 0x8116, NULL, &v.x, 0x822);
     }
     if (s->flags >= 0) {
         for (i = 1; i < model->boneCount; i++) {
@@ -157,14 +157,14 @@ void func_8002F340(Skeleton* s) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/anim", func_8002F654);
+INCLUDE_ASM("asm/us/nonmatchings/anim", updateFallingSkeletonPieces);
 #else
-void func_80059AC8(Matrix* m, SVec* angles); /* a rotation */
-void func_80059AD4(Matrix* m, SVec* angles, SVec* t);
-void func_80059C04(Matrix* to, Matrix* a, Matrix* b); /* a * b */
+void buildEulerRotationMatrix(Matrix* m, SVec* angles); /* a rotation */
+void buildEulerTransformMatrix(Matrix* m, SVec* angles, SVec* t);
+void composeBoneTransforms(Matrix* to, Matrix* a, Matrix* b); /* a * b */
 #define SLOWER(V) ((V) - ((V) > 0 ? 5 : -5))
 /* the pieces fall a frame long, on a floor at `at`'s height */
-void func_8002F654(Skeleton* s, Matrix* at) {
+void updateFallingSkeletonPieces(Skeleton* s, Matrix* at) {
     Model* model = ADDR24(s->model);
     s32 floor = at->t[2];
     s32 moves = 0;
@@ -221,7 +221,7 @@ void func_8002F654(Skeleton* s, Matrix* at) {
                     angles.x = 0x400;
                     angles.y = 0;
                     angles.z = 0;
-                    func_80059AC8(m, &angles);
+                    buildEulerRotationMatrix(m, &angles);
                     angles.x = 0;
                     m->turn = (rand() >> 9) * 16 | 0x8000;
                 }
@@ -230,8 +230,8 @@ void func_8002F654(Skeleton* s, Matrix* at) {
             none.y = 0;
             none.z = 0;
             turning = m->turn;
-            func_80059AD4(&turn, &angles, &none);
-            func_80059C04(m, &turn, m);
+            buildEulerTransformMatrix(&turn, &angles, &none);
+            composeBoneTransforms(m, &turn, m);
             m->turn = turning;
             m->t[0] = PIECE(v.x, x);
             m->t[1] = PIECE(v.y, y);
@@ -246,10 +246,10 @@ void func_8002F654(Skeleton* s, Matrix* at) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/anim", func_8002FA44);
+INCLUDE_ASM("asm/us/nonmatchings/anim", transposeRotationInPlace);
 #else
 /* the rotation the other way round */
-void func_8002FA44(Matrix* m) {
+void transposeRotationInPlace(Matrix* m) {
     Matrix n;
     n.m[0][0] = m->m[0][0];
     n.m[0][1] = m->m[1][0];
@@ -269,10 +269,10 @@ void func_8002FA44(Matrix* m) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/anim", func_8002FB08);
+INCLUDE_ASM("asm/us/nonmatchings/anim", invertRigidTransform);
 #else
 /* the inverse of a rotation and a move */
-void func_8002FB08(Matrix* to, Matrix* m) {
+void invertRigidTransform(Matrix* to, Matrix* m) {
     s32 x, y, z;
     to->m[0][1] = m->m[1][0];
     to->m[0][2] = m->m[2][0];
@@ -293,9 +293,9 @@ void func_8002FB08(Matrix* to, Matrix* m) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/anim", func_8002FC50);
+INCLUDE_ASM("asm/us/nonmatchings/anim", createAnimationState);
 #else
-void func_8002FE68(AnimState* anim, s32 n);
+void clearAnimationTrack(AnimState* anim, s32 n);
 static void anim_init(AnimState* anim, Skeleton* s) {
     u32 i;
     anim->paused = 0;
@@ -303,11 +303,11 @@ static void anim_init(AnimState* anim, Skeleton* s) {
     for (i = 0; i < 4; i++) {
         anim->tracks[i].time = 0;
         anim->tracks[i].last = 0;
-        func_8002FE68(anim, i);
+        clearAnimationTrack(anim, i);
     }
 }
-AnimState* func_8002FC50(Skeleton* s) {
-    AnimState* anim = func_80011CB4(sizeof(AnimState));
+AnimState* createAnimationState(Skeleton* s) {
+    AnimState* anim = allocateZeroedGameMemory(sizeof(AnimState));
     if (anim == NULL) {
         return NULL;
     }
@@ -317,20 +317,20 @@ AnimState* func_8002FC50(Skeleton* s) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/anim", func_8002FCDC);
+INCLUDE_ASM("asm/us/nonmatchings/anim", initializeAnimationState);
 #else
-s32 func_8002FCDC(AnimState* anim, Skeleton* s) {
+s32 initializeAnimationState(AnimState* anim, Skeleton* s) {
     anim_init(anim, s);
     return 1;
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/anim", func_8002FD44);
+INCLUDE_ASM("asm/us/nonmatchings/anim", startAnimationOnAvailableTrack);
 #else
-void func_8003039C(AnimState* anim, s32 n);
+void restartAnimationTrack(AnimState* anim, s32 n);
 /* an animation on a track that is free, or fades out: which one (-1: none) */
-s32 func_8002FD44(AnimState* anim, AnimSeq* seq, s32 a, s32 b) {
+s32 startAnimationOnAvailableTrack(AnimState* anim, AnimSeq* seq, s32 a, s32 b) {
     AnimTrack* track;
     u32 i;
     for (i = 0; i < 4; i++) {
@@ -341,7 +341,7 @@ s32 func_8002FD44(AnimState* anim, AnimSeq* seq, s32 a, s32 b) {
     if (i >= 4) {
         for (i = 0; i < 4; i++) {
             if ((anim->tracks[i].flags & TRACK_FADES_OUT) && !(anim->tracks[i].flags & (TRACK_KEPT | TRACK_STAYS))) {
-                func_8002FE68(anim, i);
+                clearAnimationTrack(anim, i);
                 break;
             }
         }
@@ -356,25 +356,25 @@ s32 func_8002FD44(AnimState* anim, AnimSeq* seq, s32 a, s32 b) {
     track->unk3 = b;
     track->speed = seq->speed;
     track->flags |= TRACK_PLAYS;
-    func_8003039C(anim, i);
+    restartAnimationTrack(anim, i);
     return i;
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/anim", func_8002FE68);
+INCLUDE_ASM("asm/us/nonmatchings/anim", clearAnimationTrack);
 #else
-void func_8002FE68(AnimState* anim, s32 n) {
+void clearAnimationTrack(AnimState* anim, s32 n) {
     anim->tracks[n].flags = 0;
     anim->tracks[n].anim = NULL;
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/anim", func_8002FE94);
+INCLUDE_ASM("asm/us/nonmatchings/anim", fadeInAnimationTrack);
 #else
 /* blended in, or out, in that time */
-void func_8002FE94(AnimState* anim, s32 n, s32 time) {
+void fadeInAnimationTrack(AnimState* anim, s32 n, s32 time) {
     AnimTrack* track = &anim->tracks[n];
     track->flags = (track->flags & ~TRACK_FADES_OUT) | TRACK_SHOWS | TRACK_FADES_IN;
     track->blendSpeed = time > 0 ? 0x100000 / time : 0x1000;
@@ -382,9 +382,9 @@ void func_8002FE94(AnimState* anim, s32 n, s32 time) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/anim", func_8002FF10);
+INCLUDE_ASM("asm/us/nonmatchings/anim", fadeOutAnimationTrack);
 #else
-void func_8002FF10(AnimState* anim, s32 n, s32 time) {
+void fadeOutAnimationTrack(AnimState* anim, s32 n, s32 time) {
     AnimTrack* track = &anim->tracks[n];
     track->flags &= ~TRACK_FADES_IN;
     if (track->anim != NULL) {
@@ -395,18 +395,18 @@ void func_8002FF10(AnimState* anim, s32 n, s32 time) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/anim", func_8002FF9C);
+INCLUDE_ASM("asm/us/nonmatchings/anim", addAnimationTrackFlags);
 #else
-s32 func_8002FF9C(AnimState* anim, s32 n, s32 flags) {
+s32 addAnimationTrackFlags(AnimState* anim, s32 n, s32 flags) {
     anim->tracks[n].flags |= flags;
     return 1;
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/anim", func_8002FFC8);
+INCLUDE_ASM("asm/us/nonmatchings/anim", resumeAnimationTrackAtFullBlend);
 #else
-void func_8002FFC8(AnimState* anim, s32 n) {
+void resumeAnimationTrackAtFullBlend(AnimState* anim, s32 n) {
     AnimTrack* track = &anim->tracks[n];
     track->blend = 0x1000;
     track->flags = (track->flags | TRACK_SHOWS) & ~TRACK_STOPS;
@@ -414,11 +414,11 @@ void func_8002FFC8(AnimState* anim, s32 n) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/anim", func_80030004);
+INCLUDE_ASM("asm/us/nonmatchings/anim", advanceAnimationTrackTime);
 #else
-void func_8002FF10(AnimState* anim, s32 n, s32 time);
+void fadeOutAnimationTrack(AnimState* anim, s32 n, s32 time);
 /* a track's time goes on; at the animation's end it stops, starts again or is over */
-void func_80030004(AnimState* anim, s32 n, s32 step) {
+void advanceAnimationTrackTime(AnimState* anim, s32 n, s32 step) {
     AnimTrack* track = &anim->tracks[n];
     AnimSeq* seq;
     s32 over = 0;
@@ -447,7 +447,7 @@ void func_80030004(AnimState* anim, s32 n, s32 step) {
             track->flags |= TRACK_STOPS;
         } else if (track->flags & TRACK_FADES_AT_END) {
             track->time = seq->length << 12;
-            func_8002FF10(anim, n, 0x400);
+            fadeOutAnimationTrack(anim, n, 0x400);
             track->flags |= TRACK_STOPS;
         } else if (!(track->flags & TRACK_HOLDS)) {
             again = track->time - seq->length * (track->time / seq->length & ~0xFFF);
@@ -457,12 +457,12 @@ void func_80030004(AnimState* anim, s32 n, s32 step) {
         } else {
             track->time = again;
             if (anim->skeleton != NULL) {
-                func_8008470C(track->state, 0, sizeof(track->state));
+                fillMemoryBytes(track->state, 0, sizeof(track->state));
             }
         }
     }
     if (over) {
-        func_8002FE68(anim, n);
+        clearAnimationTrack(anim, n);
     } else {
         track->last = track->time;
     }
@@ -470,12 +470,12 @@ void func_80030004(AnimState* anim, s32 n, s32 step) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/anim", func_80030228);
+INCLUDE_ASM("asm/us/nonmatchings/anim", updateAnimationTrackAndBlend);
 #else
-void func_80030004(AnimState* anim, s32 n, s32 step);
-void func_8002FE68(AnimState* anim, s32 n);
+void advanceAnimationTrackTime(AnimState* anim, s32 n, s32 step);
+void clearAnimationTrack(AnimState* anim, s32 n);
 /* one of an animation's tracks goes on by a frame's time, and blends in or out; the step it made */
-s32 func_80030228(AnimState* anim, s32 time, s32 n, s32 step) {
+s32 updateAnimationTrackAndBlend(AnimState* anim, s32 time, s32 n, s32 step) {
     AnimTrack* track = &anim->tracks[n];
     if (anim->paused || track->flags == 0) {
         return 0;
@@ -484,7 +484,7 @@ s32 func_80030228(AnimState* anim, s32 time, s32 n, s32 step) {
         if (step == 0) {
             step = time * track->speed * 2;
         }
-        func_80030004(anim, n, step);
+        advanceAnimationTrackTime(anim, n, step);
     }
     if (track->flags & 4) {
         track->blend += (time * track->blendSpeed) >> 8;
@@ -498,7 +498,7 @@ s32 func_80030228(AnimState* anim, s32 time, s32 n, s32 step) {
             if (track->flags & 0x100) {
                 track->flags = (track->flags & ~8) | 0x10;
             } else {
-                func_8002FE68(anim, n);
+                clearAnimationTrack(anim, n);
             }
         }
     }
@@ -507,11 +507,11 @@ s32 func_80030228(AnimState* anim, s32 time, s32 n, s32 step) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/anim", func_8003039C);
+INCLUDE_ASM("asm/us/nonmatchings/anim", restartAnimationTrack);
 #else
-void func_8003039C(AnimState* anim, s32 n) {
+void restartAnimationTrack(AnimState* anim, s32 n) {
     AnimTrack* track = &anim->tracks[n];
-    func_8008470C(track->state, 0, sizeof(track->state));
+    fillMemoryBytes(track->state, 0, sizeof(track->state));
     track->marks &= ~(MARK_ENDED | MARK_PASSED);
     track->time = 0;
     track->last = 0;
@@ -520,18 +520,18 @@ void func_8003039C(AnimState* anim, s32 n) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/anim", func_80030400);
+INCLUDE_ASM("asm/us/nonmatchings/anim", createBodySkeleton);
 #else
-AnimState* func_8002FC50(Skeleton* s);
+AnimState* createAnimationState(Skeleton* s);
 #define SKEL_HAS_BONES(S) (((u8*)&(S)->model)[3])
-Skeleton* func_80030400(Body* body) {
-    Skeleton* s = func_80011CB4(sizeof(Skeleton));
+Skeleton* createBodySkeleton(Body* body) {
+    Skeleton* s = allocateZeroedGameMemory(sizeof(Skeleton));
     if (s == NULL) {
         return NULL;
     }
-    s->anim = func_8002FC50(s);
+    s->anim = createAnimationState(s);
     if (s->anim == NULL) {
-        func_80011DC4(s);
+        freeGameMemory(s);
         return NULL;
     }
     SKEL_HAS_BONES(s) = 0;
@@ -542,13 +542,13 @@ Skeleton* func_80030400(Body* body) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/anim", func_80030474);
+INCLUDE_ASM("asm/us/nonmatchings/anim", allocateSkeletonBonesForModel);
 #else
-s32 func_80030474(Skeleton* s, Model* model) {
+s32 allocateSkeletonBonesForModel(Skeleton* s, Model* model) {
     SKEL_HAS_BONES(s) = 1;
     s->model = (s->model & 0xFF000000) | ((u32)model & 0xFFFFFF);
-    s->bones = func_80011CFC(model->boneCount * sizeof(Matrix));
-    s->unkC = func_80011CB4(model->boneCount * 8);
+    s->bones = allocateGameMemory(model->boneCount * sizeof(Matrix));
+    s->unkC = allocateZeroedGameMemory(model->boneCount * 8);
     if (s->bones == NULL || s->unkC == NULL) {
         return 0;
     }
@@ -559,55 +559,55 @@ s32 func_80030474(Skeleton* s, Model* model) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/anim", func_80030514);
+INCLUDE_ASM("asm/us/nonmatchings/anim", setModelViewMatrix);
 #else
-void func_8002FA44(Matrix* m);
-void func_8002FB08(Matrix* to, Matrix* m);
+void transposeRotationInPlace(Matrix* m);
+void invertRigidTransform(Matrix* to, Matrix* m);
 extern Matrix D_800B3F44; /* the camera's, for the models */
-void func_80030514(Matrix* m) {
-    func_8002FB08(&D_800B3F44, m);
-    func_8002FA44(&D_800B3F44);
+void setModelViewMatrix(Matrix* m) {
+    invertRigidTransform(&D_800B3F44, m);
+    transposeRotationInPlace(&D_800B3F44);
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/anim", func_8003054C);
+INCLUDE_ASM("asm/us/nonmatchings/anim", destroySkeleton);
 #else
-void func_80030580(Skeleton* s);
-void func_8003054C(Skeleton* s) {
+void freeSkeletonResources(Skeleton* s);
+void destroySkeleton(Skeleton* s) {
     if (s != NULL) {
-        func_80030580(s);
-        func_80011DC4(s);
+        freeSkeletonResources(s);
+        freeGameMemory(s);
     }
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/anim", func_80030580);
+INCLUDE_ASM("asm/us/nonmatchings/anim", freeSkeletonResources);
 #else
-void func_80030580(Skeleton* s) {
+void freeSkeletonResources(Skeleton* s) {
     if (SKEL_HAS_BONES(s) == 1) {
         if (s->bones != NULL) {
-            func_80011DC4(s->bones);
+            freeGameMemory(s->bones);
         }
         if (s->unkC != NULL) {
-            func_80011DC4(s->unkC);
+            freeGameMemory(s->unkC);
         }
     }
     if (s->anim != NULL) {
-        func_80011DC4(s->anim);
+        freeGameMemory(s->anim);
     }
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/anim", func_800305F8);
+INCLUDE_ASM("asm/us/nonmatchings/anim", updateFrameDeltaAndGameTime);
 #else
 extern s32 D_8007788C, D_80077890;
 extern s32 D_800B7788; /* vertical blanks since the last frame, */
 extern s32 D_80077914; /* and if that is not to be counted */
 /* the time a frame stands for */
-void func_800305F8(void) {
+void updateFrameDeltaAndGameTime(void) {
     s32 blanks;
     if (D_8007788C == 0 && D_80077890 == 0) {
         blanks = D_80077914;

@@ -4,12 +4,12 @@
 #include "gte.h"
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/draw", func_800838E4);
+INCLUDE_ASM("asm/us/nonmatchings/draw", drawModelPart);
 #else
 /* The second piece of the game's own assembly, behind its data: models and pictures that face the camera become packets,
  * points become places on the screen; and what that needs (how far something is, sines), and memset.
  * The original has the GTE do it. Here it is plain arithmetic with the same results (a third to a half of the instructions),
- * and what the original leaves in the GTE's registers is not there: only the matrix of func_80084368 is read by others. */
+ * and what the original leaves in the GTE's registers is not there: only the matrix of loadCachedWorldViewMatrix is read by others. */
 extern Matrix D_800B7740; /* the camera: its axes are the rows; */
 extern Matrix D_800B3F44; /* and the world as it is seen from there (anim.c): z is up, y away from it */
 extern u32 D_80099130[][2]; /* textures: the palette and the page, and a window in it (load.c) */
@@ -104,7 +104,7 @@ typedef struct {
 } StreakEdge;
 extern StreakEdge D_800B75D8[]; /* those of this frame (there is room for four), */
 extern StreakEdge* D_800B75F8;  /* and the next one's place */
-/* The original takes up to eight: the fifth goes over D_800B75F8, the others over the first Streak. func_8002EFE8 then
+/* The original takes up to eight: the fifth goes over D_800B75F8, the others over the first Streak. updateAndDrawLightsaberTrails then
  * reads on after the fourth, and can stop with an address error. Here there are never more than four. */
 #define EDGES_END (D_800B75D8 + 4)
 /* twice the area of a face on the screen: less than 0, it is seen from the front */
@@ -247,7 +247,7 @@ static __attribute__((noinline)) FacePacket* draw_shiny(const ModelPart* part, F
 
 /* A part of a model (and those that go on from it) at m: its faces that are seen, as packets in the list. In the scratchpad are
  * their color (0), what is added to their depth (4) and 0 (8). Where the next packet goes. */
-void* func_800838E4(ModelPart* part, void* packets, u32* ot, Matrix* m) {
+void* drawModelPart(ModelPart* part, void* packets, u32* ot, Matrix* m) {
     ScreenPoint* const points = SCREEN_POINTS;
     ModelPart** const next = SCRATCH(8);
     const u32 color = *(u32*)SCRATCH(0) & 0xFFFFFF;
@@ -357,7 +357,7 @@ void* func_800838E4(ModelPart* part, void* packets, u32* ot, Matrix* m) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/draw", func_80083F00);
+INCLUDE_ASM("asm/us/nonmatchings/draw", runMoviePlayerProgram);
 #else
 /* what the GTE has, and the other way round */
 static inline void view_to_gte(const View* v) {
@@ -387,12 +387,12 @@ static inline void view_of_gte(View* v) {
 #ifndef TPM_PORT /* (there the runtime has it: recomp/hle.us.txt) */
 /* A program of its own runs (the movies' player, menu1.c). It has another $gp: the original keeps the game's, and where it
  * goes back to, at 0 and 4 of the scratchpad. */
-void func_80083F00(void (*program)(void)) {
+void runMoviePlayerProgram(void (*program)(void)) {
     program();
 }
 #endif
 /* the GTE sees what stands at m (nobody calls it) */
-void func_80083F2C(Matrix* m) {
+void loadGteModelView(Matrix* m) {
     View v;
     look_at(&v, m);
     view_to_gte(&v);
@@ -400,10 +400,10 @@ void func_80083F2C(Matrix* m) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/draw", func_800840FC);
+INCLUDE_ASM("asm/us/nonmatchings/draw", loadGteModelViewAndProjectOrigin);
 #else
 /* the same; and where that place is on the screen, and how far */
-void func_800840FC(Matrix* m, u32* place) {
+void loadGteModelViewAndProjectOrigin(Matrix* m, u32* place) {
     View v;
     look_at(&v, m);
     view_to_gte(&v);
@@ -412,13 +412,13 @@ void func_800840FC(Matrix* m, u32* place) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/draw", func_800842F8);
+INCLUDE_ASM("asm/us/nonmatchings/draw", cacheWorldViewMatrix);
 #else
 extern Matrix D_8007A110; /* (nothing is turned or moved) */
 extern s32 D_800B7760[8]; /* what the GTE has for things that have places in the world */
 /* the camera stands somewhere else: that is made */
-void func_800842F8(void) {
-    func_800840FC(&D_8007A110, SCRATCH(0));
+void cacheWorldViewMatrix(void) {
+    loadGteModelViewAndProjectOrigin(&D_8007A110, SCRATCH(0));
     D_800B7760[0] = GTE_CGET(GTE_R11R12);
     D_800B7760[1] = GTE_CGET(GTE_R13R21);
     D_800B7760[2] = GTE_CGET(GTE_R22R23);
@@ -431,10 +431,10 @@ void func_800842F8(void) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/draw", func_80084368);
+INCLUDE_ASM("asm/us/nonmatchings/draw", loadCachedWorldViewMatrix);
 #else
 /* and the GTE gets it */
-void func_80084368(void) {
+void loadCachedWorldViewMatrix(void) {
     GTE_CSET(GTE_R11R12, D_800B7760[0]);
     GTE_CSET(GTE_R13R21, D_800B7760[1]);
     GTE_CSET(GTE_R22R23, D_800B7760[2]);
@@ -447,10 +447,10 @@ void func_80084368(void) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/draw", func_800843B8);
+INCLUDE_ASM("asm/us/nonmatchings/draw", scalePointArray);
 #else
 /* points nearer to 0, or farther away from it (scale: 4096, as they are) */
-void func_800843B8(SVec* points, SVec* to, s32 scale, s32 n) {
+void scalePointArray(SVec* points, SVec* to, s32 scale, s32 n) {
     scale = (s16)scale;
     do {
         to->x = limited(points->x * scale >> 12);
@@ -463,10 +463,10 @@ void func_800843B8(SVec* points, SVec* to, s32 scale, s32 n) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/draw", func_80084448);
+INCLUDE_ASM("asm/us/nonmatchings/draw", projectPointsWithGte);
 #else
 /* points to the screen, as the GTE sees them (xy can be where they are) */
-void func_80084448(SVec* in, u32* xy, s32 n) {
+void projectPointsWithGte(SVec* in, u32* xy, s32 n) {
     s32 far;
     View v;
     view_of_gte(&v);
@@ -479,10 +479,10 @@ void func_80084448(SVec* in, u32* xy, s32 n) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/draw", func_800844BC);
+INCLUDE_ASM("asm/us/nonmatchings/draw", projectModelPointsAndGetDepth);
 #else
 /* points of what stands at m to the screen; how far the last three are from the camera, 0.15 of it (ZSF3 is 204) */
-s32 func_800844BC(u32* xy, SVec* points, s32 n, Matrix* m) {
+s32 projectModelPointsAndGetDepth(u32* xy, SVec* points, s32 n, Matrix* m) {
     s32 far, all;
     View v;
     look_at(&v, m);
@@ -501,10 +501,10 @@ s32 func_800844BC(u32* xy, SVec* points, s32 n, Matrix* m) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/draw", func_8008470C);
+INCLUDE_ASM("asm/us/nonmatchings/draw", fillMemoryBytes);
 #else
 /* memset; but if words can be written and one, two or three bytes are left at the end, it is one, one or two that are */
-void func_8008470C(void* to, s32 byte, s32 n) {
+void fillMemoryBytes(void* to, s32 byte, s32 n) {
     u8* p = to;
     if (((u32)p & 3) != 0) {
         do {
@@ -525,22 +525,22 @@ void func_8008470C(void* to, s32 byte, s32 n) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/draw", func_800847F8);
+INCLUDE_ASM("asm/us/nonmatchings/draw", getScaledSquaredDistance);
 #else
-s32 func_800848A4(void* at);
+s32 getPointSortDepth(void* at);
 /* how far two places are from each other: the square, / 4096 */
-s32 func_800847F8(SVec* a, SVec* b) {
+s32 getScaledSquaredDistance(SVec* a, SVec* b) {
     const s32 x = (s16)(a->x - b->x), y = (s16)(a->y - b->y), z = (s16)(a->z - b->z);
     return (x * x >> 12) + (y * y >> 12) + (z * z >> 12);
 }
 /* a place's in the list of what is drawn (nobody calls it) */
-u32* func_8008486C(SVec* at) {
-    return &D_80088A14[func_800848A4(at)];
+u32* getOrderingTableEntryForPoint(SVec* at) {
+    return &D_80088A14[getPointSortDepth(at)];
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/draw", func_800848A4);
+INCLUDE_ASM("asm/us/nonmatchings/draw", getPointSortDepth);
 #else
 extern u16 D_800824A4[]; /* about a root / 8, by a line for each piece: its slope (6 bits), and where it begins */
 /* How far a place is from the camera, for the list of what is drawn (to 1024); 0 if it is farther away, too. */
@@ -556,31 +556,31 @@ INLINED s32 distance_of(s32 x, s32 y, s32 z) {
     root = D_800824A4[square >> 18];
     return ((root & 0x3F) * square >> 18) + (root >> 6);
 }
-s32 func_800848A4(void* at) {
+s32 getPointSortDepth(void* at) {
     const SVec* const v = at;
     return distance_of(v->x, v->y, v->z);
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/draw", func_800848BC);
+INCLUDE_ASM("asm/us/nonmatchings/draw", getCoordinateSortDepth);
 #else
-s32 func_800848BC(s32 x, s32 y, s32 z) {
+s32 getCoordinateSortDepth(s32 x, s32 y, s32 z) {
     return distance_of(x, y, z);
 }
-s32 func_8006031C(s32 x, s32 y, s32 z, SVec* to); /* the same direction, 4096 long */
+s32 normalizeVectorAndGetLength(s32 x, s32 y, s32 z, SVec* to); /* the same direction, 4096 long */
 /* Axes for something that looks along `direction` (4096 long; shots of a saved game pass their speed, as long as that is):
  * that is the second one; the third has no y and is at right angles to it, the first at right angles to both.
- * (func_80084A74) */
+ * (computePerpendicularAxes) */
 static inline void axes_along(const SVec* direction, SVec* first, SVec* third) {
     const s32 x = direction->x, y = direction->y, z = direction->z;
-    func_8006031C(-z, 0, x, third);
+    normalizeVectorAndGetLength(-z, 0, x, third);
     first->x = limited((y * third->z - z * third->y) >> 12);
     first->y = limited((z * third->x - x * third->z) >> 12);
     first->z = limited((x * third->y - y * third->x) >> 12);
 }
 /* they are the GTE's rotation (nobody calls it) */
-void func_80084948(SVec* direction) {
+void setGteRotationFromDirection(SVec* direction) {
     SVec first, third;
     const SVec second = *direction;
     axes_along(&second, &first, &third);
@@ -593,10 +593,10 @@ void func_80084948(SVec* direction) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/draw", func_800849AC);
+INCLUDE_ASM("asm/us/nonmatchings/draw", buildDirectionMatrixRows);
 #else
 /* they are a matrix's rows; */
-void func_800849AC(SVec* direction, Matrix* to) {
+void buildDirectionMatrixRows(SVec* direction, Matrix* to) {
     SVec first, third;
     const SVec second = *direction;
     axes_along(&second, &first, &third);
@@ -611,7 +611,7 @@ void func_800849AC(SVec* direction, Matrix* to) {
     to->m[2][2] = third.z;
 }
 /* they are its columns (nobody calls it) */
-void func_80084A10(SVec* direction, Matrix* to) {
+void buildDirectionMatrixColumns(SVec* direction, Matrix* to) {
     SVec first, third;
     const SVec second = *direction;
     axes_along(&second, &first, &third);
@@ -628,30 +628,30 @@ void func_80084A10(SVec* direction, Matrix* to) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/draw", func_80084A74);
+INCLUDE_ASM("asm/us/nonmatchings/draw", computePerpendicularAxes);
 #else
 /* (axes_along) */
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/draw", func_80084AD8);
+INCLUDE_ASM("asm/us/nonmatchings/draw", lookupFixedCosine);
 #else
-s32 func_80084AD8(s32 angle) {
-    return func_80084ADC(angle + 1024);
+s32 lookupFixedCosine(s32 angle) {
+    return lookupFixedSine(angle + 1024);
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/draw", func_80084ADC);
+INCLUDE_ASM("asm/us/nonmatchings/draw", lookupFixedSine);
 #else
 extern s16 D_800828E4[1024][2]; /* sine and cosine */
-s32 func_80084ADC(s32 angle) {
+s32 lookupFixedSine(s32 angle) {
     return D_800828E4[((angle + 2) & 0xFFF) >> 2][0];
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/draw", func_80084AF8);
+INCLUDE_ASM("asm/us/nonmatchings/draw", drawBillboardBatch);
 #else
 extern u32 D_800B62C0[][4]; /* the pictures' frames: u, v of the corners, with the palette and the page */
 #define SCREEN_X 160 /* from the middle to the sides, */
@@ -667,7 +667,7 @@ typedef struct {
 } PicturePacket; /* size = 0x2C */
 #define PICTURE_NEAREST 16 /* a picture that is not farther away is not drawn; the others are taken to be so much nearer */
 /* A picture that faces the camera, where it stands in the world (a Billboard's words; the GTE has the camera's matrix).
- * picture: 0..11 its angle, 12..30 which frame; less than 0: what is behind it does not show through. (func_80084BD8) */
+ * picture: 0..11 its angle, 12..30 which frame; less than 0: what is behind it does not show through. (emitBillboardPacket) */
 INLINED void draw_picture(const View* v, u32 xy, u32 zSize, u32 picture, u32 color) {
     const s32 x = LOW(xy), y = HIGH(xy), z = LOW(zSize);
     PicturePacket* const p = (PicturePacket*)D_80088A08;
@@ -714,7 +714,7 @@ INLINED void draw_picture(const View* v, u32 xy, u32 zSize, u32 picture, u32 col
     *ot = TAG(0, p);
     D_80088A08 = (u8*)(p + 1);
 }
-void func_80084AF8(Billboard* b, s32 n) {
+void drawBillboardBatch(Billboard* b, s32 n) {
     View v;
     view_of_gte(&v);
     do {
@@ -726,9 +726,9 @@ void func_80084AF8(Billboard* b, s32 n) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/draw", func_80084B80);
+INCLUDE_ASM("asm/us/nonmatchings/draw", drawPackedBillboard);
 #else
-void func_80084B80(u32 xy, u32 zSize, u32 picture, u32 color) {
+void drawPackedBillboard(u32 xy, u32 zSize, u32 picture, u32 color) {
     View v;
     view_of_gte(&v);
     draw_picture(&v, xy, zSize, picture, color);
@@ -736,11 +736,11 @@ void func_80084B80(u32 xy, u32 zSize, u32 picture, u32 color) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/draw", func_80084BD8);
+INCLUDE_ASM("asm/us/nonmatchings/draw", emitBillboardPacket);
 #else
 /* (draw_picture; and from 0x80084F10 on, draw_shiny) */
 /* what is at right angles to both (nobody calls it) */
-void func_80084E78(SVec* a, SVec* b, SVec* to) {
+void computeFixedCrossProduct(SVec* a, SVec* b, SVec* to) {
     const s32 ax = a->x, ay = a->y, az = a->z;
     const s32 bx = b->x, by = b->y, bz = b->z;
     to->x = limited((ay * bz - az * by) >> 12);

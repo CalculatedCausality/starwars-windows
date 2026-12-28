@@ -16,7 +16,7 @@ static const struct {const char *option,*level;SVec at;} starts[]={
 };
 static int doorBlocked(void){
     SVec a={-1536,8150,-22016},b={-1536,8650,-22016};
-    return !!func_80057418(&a,&b,124,8,3,2,0);
+    return !!findSphereSweepHitFace(&a,&b,124,8,3,2,0);
 }
 static int pushed,swam,ride,chain,guarded;
 static void prepareCheck(void){
@@ -25,8 +25,8 @@ static void prepareCheck(void){
         audioProof=1;
     }
     if(scenario==DOOR)CHECK(doorBlocked());
-    if(scenario==LIFT)func_8002D470(21);
-    if(scenario==PLATFORM)func_8002D470(4);
+    if(scenario==LIFT)triggerPackedMoverList(21);
+    if(scenario==PLATFORM)triggerPackedMoverList(4);
     if(scenario==PICKUP)D_800B2F10->health=40;
 }
 static void checkStep(int frame){
@@ -47,9 +47,9 @@ static void checkStep(int frame){
         puts("Door open, passage clear");
     }
     if(scenario==FINISH && frame==5){
-        extern int func_8004D184(Actor*,u32,int,int);
+        extern int applyLevelScriptEffect(Actor*,u32,int,int);
         Actor a={0};a.body=p->body;
-        func_8004D184(&a,1,0,0);
+        applyLevelScriptEffect(&a,1,0,0);
         CHECK(D_800B6AD8==3);
     }
     if(scenario==CRATE && p->state==STATE_PUSH_BLOCK){

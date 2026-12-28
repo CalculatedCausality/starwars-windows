@@ -4,7 +4,7 @@
 #include "common.h"
 #include "game.h"
 
-/* What an actor does: a list of steps (func_8003289C goes through it, in each frame). A step does something, or asks: if
+/* What an actor does: a list of steps (runActorScript goes through it, in each frame). A step does something, or asks: if
  * the answer is yes it goes on with the next one, if no with `other`. An actor is at a label: how far it has come. */
 typedef struct {
     /* 0x0 */ u8 other; /* so many steps further; STEP_NONE, 0: that is all for this frame */
@@ -31,7 +31,7 @@ typedef struct Actor {
     /* 0x004 */ Spawn* spawn;
     /* 0x008 */ s32 flags;       /* (the spawn's at the start) */
     /* 0x00C */ s16 number;      /* (the spawn's) */
-    /* 0x00E */ s16 stateBefore; /* (func_80030FA8); not 0: it goes, after this frame; 7: and its body stays */
+    /* 0x00E */ s16 stateBefore; /* (suspendActor); not 0: it goes, after this frame; 7: and its body stays */
     /* 0x010 */ Script* script;
     /* 0x014 */ ScriptStep* step;
     /* 0x018 */ BodyKind* kind;
@@ -44,7 +44,7 @@ typedef struct Actor {
                                 * most between two shots) */
     /* 0x02C */ s16 health; /* (spawn->unk6: at the start) */
     /* 0x02E */ s16 stepNumber; /* the last one it came to by a jump */
-    /* 0x030 */ s16 place;      /* the one of its spawn's places that it goes to (func_80041C2C) */
+    /* 0x030 */ s16 place;      /* the one of its spawn's places that it goes to (setActorWaypoint) */
     /* 0x032 */ s16 frames;     /* since it has got another label */
     /* 0x034 */ s16 vars[5];    /* the script's */
     /* 0x03E */ s16 unk3E;
@@ -67,7 +67,7 @@ typedef struct Actor {
     /* 0x080 */ SVec at;
     /* 0x088 */ SVec v;    /* its speed (in a second) */
     /* 0x090 */ FaceHit under;
-    /* 0x0BC */ u32 colorFrom; /* the light where it stands (func_800578F0): it comes from that one, */
+    /* 0x0BC */ u32 colorFrom; /* the light where it stands (updateActorGroundLighting): it comes from that one, */
     /* 0x0C0 */ u32 color;
     /* 0x0C4 */ u32 colorTo;   /* and becomes this, */
     /* 0x0C8 */ s16 colorAt[4]; /* which is that of this place */
@@ -77,14 +77,14 @@ typedef struct Actor {
     /* 0x0D4 */ s32 roundAngle; /* to there, */
     /* 0x0D8 */ s32 roundStep;  /* and if that is no way, so much further */
     /* 0x0DC */ s32 unkDC[2];
-    /* 0x0E4 */ s16 unkE4;      /* so many frames it has met a wall (func_800390B4) */
-    /* 0x0E6 */ s16 detours;    /* how many it takes to get round something (func_800423B0; nobody reads it) */
+    /* 0x0E4 */ s16 unkE4;      /* so many frames it has met a wall (resolveActorWallCollision) */
+    /* 0x0E6 */ s16 detours;    /* how many it takes to get round something (tryActorDetourPoint; nobody reads it) */
     /* 0x0E8 */ s32 unkE8[6];
     /* 0x100 */ s16 anim;       /* the body's, */
     /* 0x102 */ s16 animNext;   /* and the one it gets */
     /* 0x104 */ s32 time;       /* in this state; or since its last shot or blow */
     /* 0x108 */ s16 animTurns;  /* when it turns where it stands */
-    /* 0x10A */ s16 bones[4];   /* some of the body's, by their kinds (func_800383F0): 0: it turns to whom it looks at, 1: its
+    /* 0x10A */ s16 bones[4];   /* some of the body's, by their kinds (initializeActorBody): 0: it turns to whom it looks at, 1: its
                                  * head (or a tank's gun), 2: with this one it shoots or strikes, 3: or with this one; 0: none */
     /* 0x112 */ s16 unk112;
     /* 0x114 */ s32 unk114;
@@ -115,7 +115,7 @@ SIZE(Actor, 0x12C);
 /* (state) */
 enum {
     ACTOR_ACTS = 1,  /* as its script says */
-    ACTOR_HALTED = 3, /* (func_80030FA8) */
+    ACTOR_HALTED = 3, /* (suspendActor) */
     ACTOR_HIT,       /* an animation, */
     ACTOR_DAZED,     /* or for a time (until), if it has none */
     ACTOR_THROWN,    /* it flies as it was pushed (its body's push), */
@@ -133,7 +133,7 @@ enum {
 };
 /* (flags) */
 #define ACTOR_HURT_TWICE 4        /* the heaviest weapons (level.c's HitKind: flags & 1) do twice as much to it */
-#define ACTOR_BENDS 8             /* it is seen to bend when it is hit (func_80035048) */
+#define ACTOR_BENDS 8             /* it is seen to bend when it is hit (handleActorTouch) */
 #define ACTOR_GIVES_WAY 0x10      /* who walks into it moves it */
 #define ACTOR_FIRM 0x20           /* nothing pushes it away */
 #define ACTOR_STIFF 2             /* only all of it turns to somebody, no bone; nor does it lean when it turns in the air */
@@ -150,7 +150,7 @@ enum {
 #define ACTOR_JUMPING 0x80000
 #define ACTOR_DEFENDS 0x100000    /* it holds its lightsaber against shots or blows: its second animation (STEP_DEFEND) */
 #define ACTOR_KNOWS_FORCE 0x200000  /* and pushed by the Force */
-#define ACTOR_WAY_ROUND 0x400000  /* `to` is a place on the way (func_80038BB4), */
+#define ACTOR_WAY_ROUND 0x400000  /* `to` is a place on the way (moveActorTowardGoal), */
 #define ACTOR_WAY_FREE 0x800000   /* or where it goes, and nothing is between: it is not looked up again */
 #define ACTOR_SHOCK 0x1000000
 #define ACTOR_PUSHED 0x2000000    /* somebody has pushed it, in this frame */
@@ -159,7 +159,7 @@ enum {
 #define ACTOR_PICTURE 0x10000000  /* it is only seen: nothing moves it, and nobody touches it */
 #define ACTOR_STANDS 0x20000000   /* what it stands on (under) is known */
 
-/* who is played (func_8004C144, D_800B8448) */
+/* who is played (getPlayerHero, D_800B8448) */
 typedef struct {
     /* 0x00 */ FaceHit under;
     /* 0x2C */ s32 unk2C;
@@ -169,6 +169,6 @@ typedef struct {
 } Hero;
 AT(Hero, color, 0x30);
 AT(Hero, lit, 0x3E);
-Hero* func_8004C144(void);
+Hero* getPlayerHero(void);
 
 #endif

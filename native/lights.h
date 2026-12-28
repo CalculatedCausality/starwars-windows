@@ -3,7 +3,7 @@
 static u8 glowCurve[128];
 static unsigned glowCount;
 
-static void func_80054C04(u32 elapsed){
+static void advanceWorldGlows(u32 elapsed){
     u32 base=word(D_8009A99C);
     for(unsigned i=0;i<glowCount;i++){
         u8 *g=D_8009A99C+516+8*i;
@@ -44,10 +44,10 @@ static void loadLights(void){
     u32 bytes=word(D_8009A99C+512);
     CHECK(!(bytes&7) && bytes<=127*8 && bytes<=end-start-516);
     glowCount=bytes/8;
-    func_80054C04(0xc000);
+    advanceWorldGlows(0xc000);
 }
 
-void func_80054CF4(int number,int on){
+void setWorldGlowEnabled(int number,int on){
     for(unsigned i=0;i<glowCount;i++){
         u8 *g=D_8009A99C+516+8*i;
         u32 what=word(g);
@@ -55,10 +55,10 @@ void func_80054CF4(int number,int on){
         what=(what&0x7fffffff)|((u32)(on!=0)<<31);
         memcpy(g,&what,4);
     }
-    func_80054C04(0);
+    advanceWorldGlows(0);
 }
 
-static int func_8005688C(const SVec *at){
+static int sampleWorldColor(const SVec *at){
     int x=(at->x+32768)>>8,y=(at->y+32768)>>8,z=at->z+32768;
     if(D_800B6AD4==8){
         if(z>=0x4000){z-=0xa00;y+=70;}
@@ -95,10 +95,10 @@ static int func_8005688C(const SVec *at){
 
 // game_57738.c: Actor and Hero share these fields after FaceHit. Leave
 // the fourth short (Hero.lit) untouched.
-void func_800578F0(SVec *at,FaceHit *under,u32 light){
+void updateActorGroundLighting(SVec *at,FaceHit *under,u32 light){
     struct {u32 from,color,ground; s16 x,y,z,pad;} state;
     memcpy(&state,under+1,sizeof state);
-    int ground=func_8005688C(at);
+    int ground=sampleWorldColor(at);
     if(ground>=0)state.ground=ground;
     unsigned step=min(256u,(state.color>>24)+45);
     if(at->x!=state.x || at->y!=state.y || at->z!=state.z){

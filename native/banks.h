@@ -2,7 +2,7 @@
 #define NATIVE_BANKS_H
 
 /* EU SLES_020.34: FILE.000 directory (modding/tools/extract.py) and
-   the SPU pitch table used by func_80012974. All on-disc words are LE. */
+   the SPU pitch table used by setSpuPitchFromNote. All on-disc words are LE. */
 typedef struct {
     u8 *data;
     unsigned tones, samples, offset[257];
@@ -90,7 +90,7 @@ static const u8 *bankTone(const PcvBank *bank,unsigned id,int *bytes,int *rate){
     return bank->data+bank->offset[sample];
 }
 
-/* func_8002D99C, then func_80012418 with fixed=0: both direct and
+/* resolveLevelSoundId, then playSpuBankSound with fixed=0: both direct and
    remapped gameplay IDs are relative to the level bank. Menu calls
    with fixed=1 use bankTone(&staticBank,...) directly. */
 static const u8 *bankSample(int id,int *bytes,int *rate){

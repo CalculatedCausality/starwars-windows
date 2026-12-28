@@ -15,10 +15,10 @@ static NativeCrateFace *crateResults;
 void nativeCrateStorage(void *slots,u32 count);
 // Cached triangles still need this check at query time during a push.
 s32 crateVisible(s32 index);
-s32 func_8005055C(void),func_80050BA4(void);
-void func_8005099C(NativeCrateFace *out,SVec *at);
-s32 func_8005139C(Body *who,s32 index,s32 unused,SVec *move);
-void func_80043B70(s32 what,Body *item);
+s32 initializeCratePool(void),updateCratePhysics(void);
+void collectNearbyCrateFaces(NativeCrateFace *out,SVec *at);
+s32 tryPushCrate(Body *who,s32 index,s32 unused,SVec *move);
+void handlePlayerItemPickup(s32 what,Body *item);
 
 static void freeCrates(void){
     nativeCrateStorage(NULL,0);
@@ -35,7 +35,7 @@ static void initCrates(Level *level){
     crateResults=calloc(5*capacity+1,sizeof *crateResults);
     CHECK(crateSlots && crateResults);
     nativeCrateStorage(crateSlots,capacity);
-    func_8005055C();
+    initializeCratePool();
 
     // EU data is 44 bytes later. Only the flags word of each pointed-to
     // material is needed. Never expose disc addresses to native FACE_FLAGS.
@@ -61,7 +61,7 @@ static void initCrates(Level *level){
 static const NativeCrateFace *crateFaces(SVec *at){
     static const NativeCrateFace empty={0};
     if(!D_8007AC48)return &empty;
-    func_8005099C(crateResults,at);
+    collectNearbyCrateFaces(crateResults,at);
     return crateResults;
 }
 
@@ -70,7 +70,7 @@ static const NativeCrateFace *crateFaces(SVec *at){
 static inline int pickupTouch(Body *item){
     if(!item || item->what<BODY_WALKS_END || item->what>=28 ||
        item->what==BODY_CRATE || (item->flags&BODY_TAKEN))return 0;
-    func_80043B70(item->what,item);
+    handlePlayerItemPickup(item->what,item);
     return !!(item->flags&BODY_TAKEN);
 }
 #endif

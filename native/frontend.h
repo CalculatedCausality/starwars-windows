@@ -28,11 +28,11 @@ static void menuShow(int page){
 static void menuInit(int title,int original,int battle,int enabled){
     menuEnabled=enabled;menuOriginal=original;menuBattle=battle;titleScreen=title;
     if(restoring)menuShow(LOADING);
-    else if(title){menuShow(ROOT_MENU);func_8001337C(145);}
+    else if(title){menuShow(ROOT_MENU);setPriorityMusicTrack(145);}
 }
 static void resumeGame(void){
     if(titleScreen){
-        func_8001337C(-1);
+        setPriorityMusicTrack(-1);
         if(device)waveOutReset(device);
         titleScreen=0;
     }else if(device)waveOutRestart(device);

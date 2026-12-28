@@ -84,7 +84,7 @@ on FEDSHIP (150 ticks) and enemy and player death on GARDEN (330 ticks).
 Each test overwrites `native/build/level.bmp`. These are encounter checks;
 they do not establish that either mission can be completed.
 
-`recovered.sh` compiles the complete actor units including `func_8003289C`,
+`recovered.sh` compiles the complete actor units including `runActorScript`,
 links the player state callbacks and removes unreachable code. `runtime.h`
 maps EU records onto native objects and functions. `play.h` advances those
 processes at 30 Hz. `models.h` renders live skeletons and advances all four

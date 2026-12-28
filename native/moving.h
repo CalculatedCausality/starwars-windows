@@ -29,11 +29,11 @@ static u8 *pieceMesh(u8 *head,Frame parent,Mover *m,int frame){
     if(flags&PIECE_SOUNDS){
         s16 *sound=(s16*)(head+4);
         if(event&KEY_SOUND){
-            if(!(flags&PIECE_SOUND) && sound[5]<0)func_8002DE24(sound[4],sound+5,sound,16);
+            if(!(flags&PIECE_SOUND) && sound[5]<0)playLevelSoundWithMode(sound[4],sound+5,sound,16);
             flags|=PIECE_SOUND;
         }else{
             flags&=~PIECE_SOUND;
-            if((event&KEY_SILENCE) && sound[5]>=0)func_8002E3C8(sound[5]);
+            if((event&KEY_SILENCE) && sound[5]>=0)stopSoundChannel(sound[5]);
         }
     }
     if((event&KEY_SHOWS) && !(flags&PIECE_SHOWN)){

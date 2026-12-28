@@ -4,7 +4,7 @@
 #include "gte.h"
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/game_57738", func_80057738);
+INCLUDE_ASM("asm/us/nonmatchings/game_57738", findNearestGrabbableEdge);
 #else
 /* Numbers as the original has them: 4096 is 1, and a product is cut to that again (always down). What it does with the
  * GTE is plain arithmetic here: nobody looks at what is left in the GTE's registers (tools/gte_live.py). */
@@ -43,14 +43,14 @@ static s32 crosses(SVec* at, SVec* to, SVec* from, SVec* end, s32 around, s32 of
 }
 /* The first edge on the way from one place to another that somebody can hold on to: where, and its angle (FAR_AWAY:
  * there is none). Its face is not more than `up` higher or lower than `to`. */
-s32 func_80057738(SVec* at, SVec* to, SVec* edge, s32 radius, s32 up, s32 around, s32 off) {
+s32 findNearestGrabbableEdge(SVec* at, SVec* to, SVec* edge, s32 radius, s32 up, s32 around, s32 off) {
     s32 nearest = FAR_AWAY;
     s32 angle = FAR_AWAY;
     s32 part = 0;
     FoundFace* f;
     SVec from, end;
-    func_8005FE28(at, radius, FACES_NEAR, to, 4);
-    while ((f = func_8005F880(FACE_HOLD, 1, 0)) != NULL) {
+    beginFaceSearch(at, radius, FACES_NEAR, to, 4);
+    while ((f = findNextMatchingFace(FACE_HOLD, 1, 0)) != NULL) {
         s32 high = f->corners[0].z - to->z;
         SVec* last = &f->corners[3];
         s32 i;
@@ -86,7 +86,7 @@ s32 func_80057738(SVec* at, SVec* to, SVec* edge, s32 radius, s32 up, s32 around
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/game_57738", func_800578F0);
+INCLUDE_ASM("asm/us/nonmatchings/game_57738", updateActorGroundLighting);
 #else
 /* the light at a place: FaceHit and what is behind it */
 typedef struct {
@@ -101,10 +101,10 @@ AT(Lit, to, 0x34);
 #define RED(C) ((C) << 4 & 0xFF0) /* a color's parts, as the GTE wants them */
 #define GREEN(C) ((C) >> 4 & 0xFF0)
 #define BLUE(C) ((C) >> 12 & 0xFF0)
-s32 func_8005688C(SVec* at); /* the color of the ground there; -1: none, it stays as it was */
+s32 sampleWorldColor(SVec* at); /* the color of the ground there; -1: none, it stays as it was */
 /* The color of who stands somewhere: 9/16 of the ground's and `light`; it changes a little in each frame. */
-void func_800578F0(SVec* at, Lit* lit, u32 light) {
-    s32 ground = func_8005688C(at);
+void updateActorGroundLighting(SVec* at, Lit* lit, u32 light) {
+    s32 ground = sampleWorldColor(at);
     u32 now = lit->color;
     u32 from = lit->from;
     s32 step = (now >> 24) + LIGHT_STEP;
@@ -146,24 +146,24 @@ void func_800578F0(SVec* at, Lit* lit, u32 light) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/game_57738", func_80057A24);
+INCLUDE_ASM("asm/us/nonmatchings/game_57738", modulateRgb555);
 #else
 /* a color in some light: 0 to 31 for each of its parts, 5 bits each */
 #define LIT_5(COLOR, LIGHT) ((COLOR) * ((LIGHT) & 31) >> 5)
-u32 func_80057A24(u32 color, u32 light) {
-    GTE_SET(GTE_RGBC, color); /* (func_800578F0 still finds it there) */
+u32 modulateRgb555(u32 color, u32 light) {
+    GTE_SET(GTE_RGBC, color); /* (updateActorGroundLighting still finds it there) */
     return LIT_5(color & 0xFF, light) | LIT_5(color >> 8 & 0xFF, light >> 5) << 8 |
            LIT_5(color >> 16 & 0xFF, light >> 10) << 16 | (color & 0xFF000000);
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/game_57738", func_80057A48);
+INCLUDE_ASM("asm/us/nonmatchings/game_57738", slideAlongWall);
 #else
 #define SIGN(V) ((V) > 0 ? 1 : (V) < 0 ? -1 : 0)
-/* Where somebody goes on who has met a wall (func_80057418): along it, as far as the whole way goes in that direction
+/* Where somebody goes on who has met a wall (findSphereSweepHitFace): along it, as far as the whole way goes in that direction
  * (not only what is left of it), and a little off it. `from` becomes the place where he touches the wall. 0: there is no such way (that never is) */
-s32 func_80057A48(SVec* from, SVec* to, s32 unused, s32 unused2) {
+s32 slideAlongWall(SVec* from, SVec* to, s32 unused, s32 unused2) {
     Search* s = SEARCH;
     s32 outX = s->bestHit[0], outY = s->bestHit[1];
     s32 x = outY, y = -outX; /* along the wall, one way or the other */
@@ -187,10 +187,10 @@ s32 func_80057A48(SVec* from, SVec* to, s32 unused, s32 unused2) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/game_57738", func_80057BA4);
+INCLUDE_ASM("asm/us/nonmatchings/game_57738", snapEndpointsToFaceHit);
 #else
 /* (nobody calls it) the same, not on the ground only: `from` and `to` become the place where it touched the face; */
-void func_80057BA4(SVec* from, SVec* to, s32 unused, s32 up) {
+void snapEndpointsToFaceHit(SVec* from, SVec* to, s32 unused, s32 up) {
     Search* s = SEARCH;
     from->x = to->x = s->bestAt[0];
     from->y = to->y = s->bestAt[1];
@@ -199,11 +199,11 @@ void func_80057BA4(SVec* from, SVec* to, s32 unused, s32 up) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/game_57738", func_80057BD8);
+INCLUDE_ASM("asm/us/nonmatchings/game_57738", projectDisplacementAlongFace);
 #else
-/* and (nobody calls it, either; `from` was in registers, as func_80057BA4 leaves it) the way from there to `to` is
+/* and (nobody calls it, either; `from` was in registers, as snapEndpointsToFaceHit leaves it) the way from there to `to` is
  * laid along the face, 1 off it */
-void func_80057BD8(SVec* from, SVec* to) {
+void projectDisplacementAlongFace(SVec* from, SVec* to) {
     Search* s = SEARCH;
     s32 x = (s16)(to->x - from->x), y = (s16)(to->y - from->y), z = (s16)(to->z - from->z);
     s32 off = 1 - cut((s->bestHit[0] * x + s->bestHit[1] * y + s->bestHit[2] * z) >> 12);
@@ -214,14 +214,14 @@ void func_80057BD8(SVec* from, SVec* to) {
 #endif
 
 /* tables between the functions (body.c, hand1.c, game_5D970.c use them by their names) */
-INCLUDE_ASM("asm/us/nonmatchings/game_57738", func_80057C80);
+INCLUDE_ASM("asm/us/nonmatchings/game_57738", levelGeometryTables);
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/game_57738", func_80058D28);
+INCLUDE_ASM("asm/us/nonmatchings/game_57738", isSphereOutsideViewFrustum);
 #else
 /* is a ball (a place from the camera's, and its radius) out of sight? The renderer has the picture's four sides in the
  * GTE, where matrices for lights are else */
-s32 func_80058D28(s32 x, s32 y, s32 z, s32 radius) {
+s32 isSphereOutsideViewFrustum(s32 x, s32 y, s32 z, s32 radius) {
     s32 one, two, three;
     GTE_SET(GTE_IR1, x);
     GTE_SET(GTE_IR2, y);
@@ -242,13 +242,13 @@ s32 func_80058D28(s32 x, s32 y, s32 z, s32 radius) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/game_57738", func_80058D98);
+INCLUDE_ASM("asm/us/nonmatchings/game_57738", setBodySortDepth);
 #else
 extern Matrix D_800B7740;  /* the camera's */
 extern s32 D_80059AC4;     /* so much higher it is taken (body.c); a word between the functions */
 extern u16 D_800824A4[];   /* about a root / 8, by a line for each piece: its slope (6 bits), and where it begins */
 /* Where in the list of what is drawn a place belongs: so far it is from the camera, nearer what is lower than that. */
-void func_80058D98(s32* at) {
+void setBodySortDepth(s32* at) {
     s32 x = (s16)(at[0] - D_800B7740.t[0]);
     s32 y = (s16)(at[1] - D_800B7740.t[1]);
     s32 z = (s16)(at[2] + D_80059AC4 - D_800B7740.t[2]);
@@ -265,11 +265,11 @@ void func_80058D98(s32* at) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/game_57738", func_80058E78);
+INCLUDE_ASM("asm/us/nonmatchings/game_57738", rotateVectorByTranspose);
 #else
 /* a vector turned by a matrix (the other way round than the GTE does it) and moved */
 #define TURNED(M, I, V) (((M)->m[0][I] * (V)->x + (M)->m[1][I] * (V)->y + (M)->m[2][I] * (V)->z) >> 12)
-void func_80058E78(SVec* to, SVec* v, Matrix* m) {
+void rotateVectorByTranspose(SVec* to, SVec* v, Matrix* m) {
     s32 x = TURNED(m, 0, v), y = TURNED(m, 1, v), z = TURNED(m, 2, v);
     to->x = cut(x);
     to->y = cut(y);
@@ -278,9 +278,9 @@ void func_80058E78(SVec* to, SVec* v, Matrix* m) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/game_57738", func_80058E88);
+INCLUDE_ASM("asm/us/nonmatchings/game_57738", rotateByTransposeAndTranslate);
 #else
-void func_80058E88(SVec* to, SVec* v, Matrix* m) {
+void rotateByTransposeAndTranslate(SVec* to, SVec* v, Matrix* m) {
     s32 x = TURNED(m, 0, v) + (s16)m->t[0], y = TURNED(m, 1, v) + (s16)m->t[1], z = TURNED(m, 2, v) + (s16)m->t[2];
     to->x = cut(x);
     to->y = cut(y);
@@ -289,17 +289,17 @@ void func_80058E88(SVec* to, SVec* v, Matrix* m) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/game_57738", func_80058F38);
+INCLUDE_ASM("asm/us/nonmatchings/game_57738", transformBoneSubtreeToWorld);
 #else
-void func_80059AC8(Matrix* m, SVec* angles);
-void func_80059AD4(Matrix* m, SVec* angles, SVec* t);
-void func_80059C04(Matrix* to, Matrix* a, Matrix* b);
+void buildEulerRotationMatrix(Matrix* m, SVec* angles);
+void buildEulerTransformMatrix(Matrix* m, SVec* angles, SVec* t);
+void composeBoneTransforms(Matrix* to, Matrix* a, Matrix* b);
 /* A bone, and all that hangs on it, to their places in the world: each matrix is one from the bone before it (m) on.
  * Those in `loose` stay as they are, with what hangs on them. */
 static void hang(Matrix* bones, ModelBone* model, s32 loose, s32 bone, Matrix* m) {
     s32 n = model[bone].children;
     s32 child = model[bone].child;
-    func_80059C04(&bones[bone], m, &bones[bone]);
+    composeBoneTransforms(&bones[bone], m, &bones[bone]);
     for (; n != 0; n--) {
         if (!(1 << child & loose)) {
             hang(bones, model, loose, child, &bones[bone]);
@@ -310,7 +310,7 @@ static void hang(Matrix* bones, ModelBone* model, s32 loose, s32 bone, Matrix* m
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/game_57738", func_80059084);
+INCLUDE_ASM("asm/us/nonmatchings/game_57738", updateSkeletonPose);
 #else
 /* an animation that is seen */
 typedef struct {
@@ -455,7 +455,7 @@ static void pose(Shown* s, Shown* end, ModelBone* model, s32 bone, SVec* place, 
     angles->z = turnZ + model->angles.z;
 }
 /* All of a skeleton's bones as its animations have them now, on the matrix `at`. Nothing if they are paused. */
-void func_80059084(Skeleton* s, Matrix* at) {
+void updateSkeletonPose(Skeleton* s, Matrix* at) {
     Shown shown[4];
     Shown* end = shown;
     AnimState* state = s->anim;
@@ -508,12 +508,12 @@ void func_80059084(Skeleton* s, Matrix* at) {
     for (i = 0; i < model->boneCount; i++, bone++) {
         SVec place, angles;
         pose(shown, end, bone, i, &place, &angles);
-        func_80059AD4(&s->bones[i], &angles, &place);
+        buildEulerTransformMatrix(&s->bones[i], &angles, &place);
         if (turns[i].x != 0 || turns[i].y != 0) {
-            /* turned by somebody (func_8002B7B4) */
+            /* turned by somebody (setBoneRotationOffsetY) */
             Matrix turn;
-            func_80059AC8(&turn, &turns[i]);
-            func_80059C04(&s->bones[i], &s->bones[i], &turn);
+            buildEulerRotationMatrix(&turn, &turns[i]);
+            composeBoneTransforms(&s->bones[i], &s->bones[i], &turn);
         }
     }
     hang(s->bones, model->bones, s->flags, 0, at);
@@ -521,32 +521,32 @@ void func_80059084(Skeleton* s, Matrix* at) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/game_57738", func_80059AB0);
+INCLUDE_ASM("asm/us/nonmatchings/game_57738", setGteDepthScaleFactors);
 #else
-void func_80059AB0(void) {
+void setGteDepthScaleFactors(void) {
     GTE_CSET(GTE_ZSF3, 204);
     GTE_CSET(GTE_ZSF4, 153);
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/game_57738", func_80059AC4);
+INCLUDE_ASM("asm/us/nonmatchings/game_57738", bodySortHeightOffset);
 #else
-/* (a word where D_80059AC4 is kept, see func_80058D98) */
+/* (a word where D_80059AC4 is kept, see setBodySortDepth) */
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/game_57738", func_80059AC8);
+INCLUDE_ASM("asm/us/nonmatchings/game_57738", buildEulerRotationMatrix);
 #else
 /* a rotation: around x, then y, then z; and that at a place */
-void func_80059AC8(Matrix* m, SVec* angles) {
+void buildEulerRotationMatrix(Matrix* m, SVec* angles) {
     static const SVec none = {0};
-    func_80059AD4(m, angles, (SVec*)&none);
+    buildEulerTransformMatrix(m, angles, (SVec*)&none);
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/game_57738", func_80059AD4);
+INCLUDE_ASM("asm/us/nonmatchings/game_57738", buildEulerTransformMatrix);
 #else
 typedef struct {
     s16 sin, cos;
@@ -554,7 +554,7 @@ typedef struct {
 extern SinCos D_800828E4[]; /* of 1024 angles */
 #define SINCOS(ANGLE) (&D_800828E4[((ANGLE) & 0xFFF) >> 2])
 #define LAST(M) (*(s32*)&(M)->m[2][2]) /* (the last one is stored as a whole word: Matrix.turn is its sign) */
-void func_80059AD4(Matrix* m, SVec* angles, SVec* t) {
+void buildEulerTransformMatrix(Matrix* m, SVec* angles, SVec* t) {
     const SinCos* a = SINCOS(angles->x);
     const SinCos* b = SINCOS(angles->y);
     const SinCos* c = SINCOS(angles->z);
@@ -576,10 +576,10 @@ void func_80059AD4(Matrix* m, SVec* angles, SVec* t) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/game_57738", func_80059C04);
+INCLUDE_ASM("asm/us/nonmatchings/game_57738", composeBoneTransforms);
 #else
 /* What is `b` on `a`, in the world that `a` is in (`to` can be one of them). The rows are what is multiplied. */
-void func_80059C04(Matrix* to, Matrix* a, Matrix* b) {
+void composeBoneTransforms(Matrix* to, Matrix* a, Matrix* b) {
     s32 a00 = a->m[0][0], a01 = a->m[0][1], a02 = a->m[0][2];
     s32 a10 = a->m[1][0], a11 = a->m[1][1], a12 = a->m[1][2];
     s32 a20 = a->m[2][0], a21 = a->m[2][1], a22 = a->m[2][2];
@@ -608,11 +608,11 @@ void func_80059C04(Matrix* to, Matrix* a, Matrix* b) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/game_57738", func_80059D6C);
+INCLUDE_ASM("asm/us/nonmatchings/game_57738", scaleMatrixAxes);
 #else
 /* a matrix, larger or smaller in each direction (scale: 4096, and what is nearly that: as it is) */
 #define NEARLY_1(V) ((V) >= 4090 && (V) < 4102)
-void func_80059D6C(Matrix* m, s16* scale) {
+void scaleMatrixAxes(Matrix* m, s16* scale) {
     s32 x = scale[0], y = scale[1], z = scale[2];
     if (NEARLY_1(x) && NEARLY_1(y) && NEARLY_1(z)) {
         return;
@@ -630,14 +630,14 @@ void func_80059D6C(Matrix* m, s16* scale) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/game_57738", func_80059E98);
+INCLUDE_ASM("asm/us/nonmatchings/game_57738", buildCameraRotationMatrix);
 #else
-/* The camera's rotation: func_80059AC8's for x and y only, but the angles are not rounded to a multiple of 4: what is
+/* The camera's rotation: buildEulerRotationMatrix's for x and y only, but the angles are not rounded to a multiple of 4: what is
  * between two sines of the table counts, too. */
 static inline s32 finer(s32 a, s32 b, s32 angle) {
     return a + ((b - a) * ((angle & 3) << 10) >> 12);
 }
-void func_80059E98(Matrix* m, s16* angles) {
+void buildCameraRotationMatrix(Matrix* m, s16* angles) {
     const SinCos* a = SINCOS(angles[0]);
     const SinCos* a2 = SINCOS(angles[0] + 4);
     const SinCos* b = SINCOS(angles[1]);
@@ -660,33 +660,33 @@ void func_80059E98(Matrix* m, s16* angles) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/game_57738", func_8005A09C);
+INCLUDE_ASM("asm/us/nonmatchings/game_57738", isPointInsideFaceXY);
 #else
 /* is a point outside of the edge between two corners, seen from above? (Its z does not count) */
 #define OUTSIDE(A, B, P) (((B)->x - (A)->x) * ((P)->y - (A)->y) - ((B)->y - (A)->y) * ((P)->x - (A)->x) > 0)
-s32 func_8005A09C(SVec* at, void* face) {
+s32 isPointInsideFaceXY(SVec* at, void* face) {
     Search* s = SEARCH;
     SVec* c = ((FoundFace*)face)->corners;
-    XY(&s->from) = XY(at); /* (always: func_8005F880 looks for crates there) */
+    XY(&s->from) = XY(at); /* (always: findNextMatchingFace looks for crates there) */
     s->from.z = at->z;
     if (OUTSIDE(&c[0], &c[1], at) || OUTSIDE(&c[1], &c[2], at) || OUTSIDE(&c[3], &c[0], at) ||
         (XY(&c[2]) != XY(&c[3]) && OUTSIDE(&c[2], &c[3], at))) {
         return 0;
     }
-    /* what func_8005A1B0 wants to know of it: */
+    /* what getFaceHeightAboveSearchPoint wants to know of it: */
     s->corners[0].x = c->x;
     s->corners[0].y = c->y;
     s->corners[0].z = c->z;
-    func_8005A510(c);
+    computeSearchFaceNormal(c);
     return 1;
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/game_57738", func_8005A1B0);
+INCLUDE_ASM("asm/us/nonmatchings/game_57738", getFaceHeightAboveSearchPoint);
 #else
 /* and how much higher than the point the face is there (less than 0: it is under it) */
-s32 func_8005A1B0(void) {
+s32 getFaceHeightAboveSearchPoint(void) {
     Search* s = SEARCH;
     s32 up = s->normal.z;
     if (up > 16 && up < 4080) {
@@ -701,10 +701,10 @@ s32 func_8005A1B0(void) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/game_57738", func_8005A258);
+INCLUDE_ASM("asm/us/nonmatchings/game_57738", testSphereSweepInFacePlane);
 #else
 /* ---- does a ball touch a face? ---- */
-s32 func_8006031C(s32 x, s32 y, s32 z, SVec* unit); /* a vector's length, and that vector 4096 long */
+s32 normalizeVectorAndGetLength(s32 x, s32 y, s32 z, SVec* unit); /* a vector's length, and that vector 4096 long */
 #define PART(V) ((s16)(V)) /* (what the GTE takes of a number) */
 #define SET(V, X, Y, Z) ((V).x = (X), (V).y = (Y), (V).z = (Z))
 static inline Vec3 vec(s32 x, s32 y, s32 z) {
@@ -730,7 +730,7 @@ static u32 root(u32 n);
 /* (nobody calls this one) A ball goes `length` from Search.from on: does it hit the face? Where it touches the
  * face's plane a circle and the face are compared, both in that plane (circle_touches). */
 static s32 circle_touches(s32 radius, s32 x, s32 y, s32 (*c)[2]);
-s32 func_8005A258(void* face, s32 radius, s32 length) {
+s32 testSphereSweepInFacePlane(void* face, s32 radius, s32 length) {
     Search* s = SEARCH;
     SVec* c = ((FoundFace*)face)->corners;
     Vec3 way = vec(s->way[0], s->way[1], s->way[2]);
@@ -739,7 +739,7 @@ s32 func_8005A258(void* face, s32 radius, s32 length) {
     SVec one;
     s32 flat[5][2];
     s32 closer, off, distance, i;
-    func_8005A510(c);
+    computeSearchFaceNormal(c);
     n = vec_of(&s->normal);
     closer = -cut(dot(way, n) >> 12);
     off = cut(dot(from, n) >> 12);
@@ -755,7 +755,7 @@ s32 func_8005A258(void* face, s32 radius, s32 length) {
         distance = (off << 12) / closer;
     }
     up = vec(c[0].x - c[1].x, c[0].y - c[1].y, c[0].z - c[1].z);
-    func_8006031C(up.x, up.y, up.z, &one);
+    normalizeVectorAndGetLength(up.x, up.y, up.z, &one);
     up = vec_of(&one);
     right = cross(n, up);
     SET(right, right.x >> 12, right.y >> 12, right.z >> 12);
@@ -771,19 +771,19 @@ s32 func_8005A258(void* face, s32 radius, s32 length) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/game_57738", func_8005A510);
+INCLUDE_ASM("asm/us/nonmatchings/game_57738", computeSearchFaceNormal);
 #else
 /* the way out of a face, from the turn its corners go round: to Search.normal */
-void func_8005A510(SVec* c) {
+void computeSearchFaceNormal(SVec* c) {
     Vec3 n = cross(minus(&c[0], &c[1]), minus(&c[3], &c[1]));
-    func_8006031C(n.x >> 8, n.y >> 8, n.z >> 8, &SEARCH->normal);
+    normalizeVectorAndGetLength(n.x >> 8, n.y >> 8, n.z >> 8, &SEARCH->normal);
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/game_57738", func_8005A598);
+INCLUDE_ASM("asm/us/nonmatchings/game_57738", doesCircleOverlapPolygon);
 #else
-/* (only func_8005A258 calls it) does a circle touch a face with three corners (the last two are the same) or four? */
+/* (only testSphereSweepInFacePlane calls it) does a circle touch a face with three corners (the last two are the same) or four? */
 static s32 circle_touches(s32 radius, s32 x, s32 y, s32 (*c)[2]) {
     s32 i;
     s32 square = PART(radius) * PART(radius);
@@ -807,13 +807,13 @@ static s32 circle_touches(s32 radius, s32 x, s32 y, s32 (*c)[2]) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/game_57738", func_8005A680);
+INCLUDE_ASM("asm/us/nonmatchings/game_57738", intersectPathWithGrabbableEdge);
 #else
-/* (part of func_80057738: crosses) */
+/* (part of findNearestGrabbableEdge: crosses) */
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/game_57738", func_8005A7E4);
+INCLUDE_ASM("asm/us/nonmatchings/game_57738", sweepSphereAgainstFaceAndEdges);
 #else
 /* is the face all on one side of the box (Search.low, high)? */
 #define ALL(C, TEST, OF) ((C)[0].OF TEST && (C)[1].OF TEST && (C)[2].OF TEST && (C)[3].OF TEST)
@@ -981,7 +981,7 @@ static s32 is_at(Search* s, SVec* c, s32 count, s32 radius, s32 off) {
 /* Does a ball on its way hit a face, not farther than `far`? What it touches of it (`kind`, `hit`: not set for an
  * edge if `all` is 0), where it is then, and how far that is: to Search. A face with FACE_TWO_SIDES is hit from
  * behind, too. */
-s32 func_8005A7E4(void* face, s32 radius, s32 far) {
+s32 sweepSphereAgainstFaceAndEdges(void* face, s32 radius, s32 far) {
     Search* s = SEARCH;
     FoundFace* f = face;
     SVec* c = s->corners;
@@ -999,7 +999,7 @@ s32 func_8005A7E4(void* face, s32 radius, s32 far) {
     for (turned = 0;; turned++) {
         Vec3 n;
         s32 closer, off, edges;
-        func_8005A510(c);
+        computeSearchFaceNormal(c);
         n = vec_of(&s->normal);
         closer = -cut(dot(n, way) >> 12);
         off = cut(dot(n, minus(&s->from, &c[0])) >> 12);
@@ -1051,7 +1051,7 @@ s32 func_8005A7E4(void* face, s32 radius, s32 far) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/game_57738", func_8005B204);
+INCLUDE_ASM("asm/us/nonmatchings/game_57738", floorIntegerSquareRoot);
 #else
 /* the root of a number, rounded down */
 static u32 root(u32 n) {
@@ -1074,7 +1074,7 @@ static u32 root(u32 n) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/game_57738", func_8005B264);
+INCLUDE_ASM("asm/us/nonmatchings/game_57738", normalizeCollisionVector);
 #else
 extern s16 D_80080424[]; /* 1 divided by roots */
 /* a vector in the same direction, 4096 long (up if it is 0) */
@@ -1105,11 +1105,11 @@ static Vec3 unit(Vec3 v) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/game_57738", func_8005B3A0);
+INCLUDE_ASM("asm/us/nonmatchings/game_57738", testStationarySphereAgainstFace);
 #else
 /* Does a ball touch a face, that does not move? It is over the face, or not farther from an edge than its radius (4096
  * times less than that, in fact). Not looked at is how far it is from the face's plane, only the box. */
-s32 func_8005B3A0(void* face, s32 radius) {
+s32 testStationarySphereAgainstFace(void* face, s32 radius) {
     Search* s = SEARCH;
     SVec* c = ((FoundFace*)face)->corners;
     SVec* from;
@@ -1118,7 +1118,7 @@ s32 func_8005B3A0(void* face, s32 radius) {
     if (beside(s, c)) {
         return 0;
     }
-    func_8005A510(c);
+    computeSearchFaceNormal(c);
     n = vec_of(&s->normal);
     count = corner_count(c);
     from = &c[count - 1];

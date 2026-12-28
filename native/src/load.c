@@ -4,42 +4,42 @@
 #include "game.h"
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/load", func_800129B8);
+INCLUDE_ASM("asm/us/nonmatchings/load", requestMasterMute);
 #else
-void func_80011E94(s32 volume); /* (all of the sound as loud as it can be; it does not look at the volume) */
+void setSpuMasterAndCdVolumes(s32 volume); /* (all of the sound as loud as it can be; it does not look at the volume) */
 /* 0 and 1 are the same in the end: the sound is on */
-void func_800129B8(s32 off) {
+void requestMasterMute(s32 off) {
     switch (off) {
     case 0:
-        func_80011E94(14592);
+        setSpuMasterAndCdVolumes(14592);
         break;
     case 1:
-        func_80011E94(0);
+        setSpuMasterAndCdVolumes(0);
         break;
     }
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/load", func_800129F4);
+INCLUDE_ASM("asm/us/nonmatchings/load", loadLevelAssets);
 #else
 char* strcpy(char* to, const char* from);
 s32 sprintf(char* to, const char* format, ...);
-s32 func_800119B8(char* name, void* to, s32* size, s32 wait); /* reads a file */
-void func_80012CC4(char* name, u32* buffer);
-void func_800130C0(char* name, u16* buffer);
-void func_80022BA0(void* picture, s32 x, s32 y); /* to VRAM */
-void func_80012034(s32 level, char* name, void* buffer); /* the sounds */
-void func_80028DA8(Level* level);
-void func_80012DCC(void);
-void func_80012EE0(void);
-void func_80012F54(void);
-void func_8001300C(void);
-void func_80013040(void);
-void func_80013060(void);
-void func_80013080(void);
-void func_800130A0(void);
-void func_80013138(void);
+s32 readDiscFile(char* name, void* to, s32* size, s32 wait); /* reads a file */
+void loadLevelTexturePages(char* name, u32* buffer);
+void loadAnimatedTextureStrip(char* name, u16* buffer);
+void uploadEffectTexturesAndInitFrames(void* picture, s32 x, s32 y); /* to VRAM */
+void loadLevelSoundBank(s32 level, char* name, void* buffer); /* the sounds */
+void initLevelCameraView(Level* level);
+void relocateActorKinds(void);
+void relocateLevelSpawns(void);
+void relocateActorScripts(void);
+void relocateDialogueText(void);
+void relocateEffectTriggers(void);
+void relocateLevelSoundIds(void);
+void relocateLevelEmitters(void);
+void relocateLevelSounds(void);
+void relocateWorldSections(void);
 extern char D_80099118[];  /* the level's name */
 extern s32 D_80077ADC;     /* the level whose pictures are in VRAM */
 extern u8 D_80077938;      /* there is a bar that shows how far it is: */
@@ -67,7 +67,7 @@ extern LevelSetup D_80077A58[];
 #define RELOCATE(P) ((P) = (void*)((u32)(P) + (u32)D_8009A9A0))
 #define NEXT_PART(PART) (D_80077B50 += D_80077B4C, D_80077B4C = (PART))
 /* a level: its pictures, sounds, and itself; the memory after it is for the packets */
-void func_800129F4(char* name) {
+void loadLevelAssets(char* name) {
     char path[256];
     s32 size = 0;
     s32 level = D_800B6AD4;
@@ -78,34 +78,34 @@ void func_800129F4(char* name) {
     D_80077B4C = 12;
     D_80077B50 = 0;
     if (D_80077ADC != level) {
-        func_80012CC4(name, (u32*)D_800BBCE4);
+        loadLevelTexturePages(name, (u32*)D_800BBCE4);
     }
-    func_800119B8(D_8007E24C, D_800BBCE4, &size, 1);
-    func_80022BA0(D_800BBCE4, 512, 256);
+    readDiscFile(D_8007E24C, D_800BBCE4, &size, 1);
+    uploadEffectTexturesAndInitFrames(D_800BBCE4, 512, 256);
     size = 0;
     NEXT_PART(12);
     if (D_80077ADC != level) {
-        func_800130C0(name, (u16*)D_800BBCE4);
+        loadAnimatedTextureStrip(name, (u16*)D_800BBCE4);
         D_80077ADC = level;
     }
     NEXT_PART(12);
-    func_80012034(level, name, D_800BBCE4);
+    loadLevelSoundBank(level, name, D_800BBCE4);
     NEXT_PART(36);
     sprintf(path, D_8007E270, D_80099118);
     D_8009A9A0 = (Level*)D_800BBCE4;
-    func_800119B8(path, D_800BBCE4, &size, 1);
+    readDiscFile(path, D_800BBCE4, &size, 1);
     D_80077938 = 0;
     RELOCATE(D_8009A9A0->modelPoints);
     RELOCATE(D_8009A9A0->modelFaces);
-    func_80012DCC();
-    func_80012EE0();
-    func_80012F54();
-    func_8001300C();
-    func_80013060();
-    func_80013080();
-    func_800130A0();
-    func_80013040();
-    func_80013138();
+    relocateActorKinds();
+    relocateLevelSpawns();
+    relocateActorScripts();
+    relocateDialogueText();
+    relocateLevelSoundIds();
+    relocateLevelEmitters();
+    relocateLevelSounds();
+    relocateEffectTriggers();
+    relocateWorldSections();
     size = (size + 3) & ~3;
     end = (u8*)D_8009A9A0 + size;
     D_80059AC4 = D_80077A58[level].unk2;
@@ -121,19 +121,19 @@ void func_800129F4(char* name) {
     D_80088A1C[1] = end + room + 4;
     D_80088A1C[2] = D_80088A1C[1] + room;
     D_8009912C = (room * D_80077A58[level].part >> 9) * 4;
-    func_80028DA8(D_8009A9A0);
+    initLevelCameraView(D_8009A9A0);
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/load", func_80012CC4);
+INCLUDE_ASM("asm/us/nonmatchings/load", loadLevelTexturePages);
 #else
 void* memcpy(void* to, const void* from, u32 n);
-void func_80061934(s32 mode);               /* DrawSync */
-void func_80061B48(Rect* rect, void* data); /* LoadImage */
+void DrawSync(s32 mode);               /* DrawSync */
+void LoadImage(Rect* rect, void* data); /* LoadImage */
 extern u32 D_80099130[][2]; /* where pictures are in VRAM (the hand-written code knows) */
 /* a level's pictures: that table, and 64 x 256 words of VRAM at a time */
-void func_80012CC4(char* name, u32* buffer) {
+void loadLevelTexturePages(char* name, u32* buffer) {
     char path[256];
     Rect rect;
     s32 size = 0;
@@ -143,7 +143,7 @@ void func_80012CC4(char* name, u32* buffer) {
     rect.w = 64;
     rect.h = 256;
     sprintf(path, D_8007E290, name);
-    func_800119B8(path, buffer, &size, 1);
+    readDiscFile(path, buffer, &size, 1);
     size = *buffer++;
     memcpy(D_80099130, buffer, size);
     buffer += size >> 2;
@@ -151,15 +151,15 @@ void func_80012CC4(char* name, u32* buffer) {
     for (i = 0; i < count; i++) {
         rect.x = *(u16*)buffer++;
         rect.y = *(u16*)buffer++;
-        func_80061B48(&rect, buffer);
+        LoadImage(&rect, buffer);
         buffer += 64 * 256 / 2;
-        func_80061934(0);
+        DrawSync(0);
     }
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/load", func_80012DCC);
+INCLUDE_ASM("asm/us/nonmatchings/load", relocateActorKinds);
 #else
 /* what there is of an actor's kind, in the level's file */
 typedef struct {
@@ -171,7 +171,7 @@ typedef struct {
 } ActorKind;
 AT(ActorKind, anims, 0x3C);
 AT(ActorKind, model, 0x40);
-void func_80012DCC(void) {
+void relocateActorKinds(void) {
     s32 i, k;
     RELOCATE(D_8009A9A0->unk1C);
     for (i = 0; i < D_8009A9A0->unk18; i++) {
@@ -192,9 +192,9 @@ void func_80012DCC(void) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/load", func_80012EE0);
+INCLUDE_ASM("asm/us/nonmatchings/load", relocateLevelSpawns);
 #else
-void func_80012EE0(void) {
+void relocateLevelSpawns(void) {
     s32 i;
     RELOCATE(D_8009A9A0->spawns);
     for (i = 0; i < D_8009A9A0->spawnCount; i++) {
@@ -204,9 +204,9 @@ void func_80012EE0(void) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/load", func_80012F54);
+INCLUDE_ASM("asm/us/nonmatchings/load", relocateActorScripts);
 #else
-void func_80012F54(void) {
+void relocateActorScripts(void) {
     s32 i;
     RELOCATE(D_8009A9A0->unk24);
     for (i = 0; i < D_8009A9A0->unk20; i++) {
@@ -222,66 +222,66 @@ void func_80012F54(void) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/load", func_8001300C);
+INCLUDE_ASM("asm/us/nonmatchings/load", relocateDialogueText);
 #else
-void func_8001300C(void) {
+void relocateDialogueText(void) {
     RELOCATE(D_8009A9A0->unkC);
     RELOCATE(D_8009A9A0->unk10);
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/load", func_80013040);
+INCLUDE_ASM("asm/us/nonmatchings/load", relocateEffectTriggers);
 #else
-void func_80013040(void) {
+void relocateEffectTriggers(void) {
     RELOCATE(D_8009A9A0->triggers);
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/load", func_80013060);
+INCLUDE_ASM("asm/us/nonmatchings/load", relocateLevelSoundIds);
 #else
-void func_80013060(void) {
+void relocateLevelSoundIds(void) {
     RELOCATE(D_8009A9A0->soundIds);
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/load", func_80013080);
+INCLUDE_ASM("asm/us/nonmatchings/load", relocateLevelEmitters);
 #else
-void func_80013080(void) {
+void relocateLevelEmitters(void) {
     RELOCATE(D_8009A9A0->emitters);
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/load", func_800130A0);
+INCLUDE_ASM("asm/us/nonmatchings/load", relocateLevelSounds);
 #else
-void func_800130A0(void) {
+void relocateLevelSounds(void) {
     RELOCATE(D_8009A9A0->sounds);
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/load", func_800130C0);
+INCLUDE_ASM("asm/us/nonmatchings/load", loadAnimatedTextureStrip);
 #else
 /* the level's pictures that change: as high as VRAM's upper half, from its column 320 on */
-void func_800130C0(char* name, u16* buffer) {
+void loadAnimatedTextureStrip(char* name, u16* buffer) {
     char path[256];
     Rect rect;
     s32 size = 0;
     sprintf(path, D_8007E2B0, D_80099118);
-    func_800119B8(path, buffer, &size, 1);
+    readDiscFile(path, buffer, &size, 1);
     rect.x = 320;
     rect.y = 0;
     rect.w = buffer[0];
     rect.h = 256;
-    func_80061B48(&rect, buffer + 2);
+    LoadImage(&rect, buffer + 2);
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/load", func_80013138);
+INCLUDE_ASM("asm/us/nonmatchings/load", relocateWorldSections);
 #else
 /* the world, which hand-written code draws and walks on: the places of its parts, from the header's end */
 typedef struct {
@@ -292,7 +292,7 @@ typedef struct {
 SIZE(World, 0x1C);
 extern s32 D_8009A9AC;
 extern u8 *D_8009A998, *D_8009A990, *D_8009A994, *D_80099128, *D_8009A99C, *D_8009A9A4;
-void func_80013138(void) {
+void relocateWorldSections(void) {
     World* world;
     u8* parts;
     RELOCATE(D_8009A9A0->unk14);
@@ -309,7 +309,7 @@ void func_80013138(void) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/load", func_800131C8);
+INCLUDE_ASM("asm/us/nonmatchings/load", fadeOutCurrentMusic);
 #else
 extern struct {
     /* 0x00 */ s32 state; /* 4: fades out */
@@ -317,7 +317,7 @@ extern struct {
 } D_8009A9C0[2]; /* the music's two streams (music.c) */
 extern s32 D_80077AE4, D_80077AF8, D_80077B14;
 /* the music fades out, and there is no other */
-void func_800131C8(void) {
+void fadeOutCurrentMusic(void) {
     D_80077AE4 = 1;
     D_80077B14 &= ~1;
     D_8009A9C0[D_80077AF8].state |= 4;

@@ -86,7 +86,7 @@ static void statusQuad(s32 x,s32 y,s32 wider,const u8 *g){
     glEnd();
 }
 
-void func_8001E5AC(s32 x,s32 y,s32 wider,s32 piece,u8 *color){
+void drawOverlaySprite(s32 x,s32 y,s32 wider,s32 piece,u8 *color){
     unsigned index=piece&0xfff;
     CHECK(index<statusCount);
     const u8 *g=statusFile+4+index*8;

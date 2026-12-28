@@ -4,7 +4,7 @@
 #include "game.h"
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/pad", func_80010000);
+INCLUDE_ASM("asm/us/nonmatchings/pad", resetControllerVibration);
 #else
 /* the motors of a controller: how they are asked for (libpad), and what is wanted of them */
 typedef struct {
@@ -16,10 +16,10 @@ extern u8 D_80086314[6];  /* what it gets */
 extern s32 D_80077754;    /* how many */
 extern s32 D_8008634C;    /* the frames it shakes yet */
 extern s32 D_80086350;    /* why: only something as important takes its place */
-void func_80010000(s32 stops) {
+void resetControllerVibration(s32 stops) {
     s32 i;
     if (stops) {
-        func_8008470C(D_80086314, 0, sizeof(D_80086314));
+        fillMemoryBytes(D_80086314, 0, sizeof(D_80086314));
     }
     D_8008634C = 0;
     D_80086350 = -1;
@@ -30,17 +30,17 @@ void func_80010000(s32 stops) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/pad", func_80010074);
+INCLUDE_ASM("asm/us/nonmatchings/pad", updateControllerConnection);
 #else
 extern s32 D_8008681C; /* there is a controller; -1: not known yet */
 /* 1: one has just been put in */
-s32 func_80010074(s32 there) {
+s32 updateControllerConnection(s32 there) {
     s32 isNew = 0;
     if (D_8008681C != there) {
         if (there == 1) {
             isNew = D_8008681C != -1;
         } else if (there == 0) {
-            func_80010000(0);
+            resetControllerVibration(0);
             D_80077754 = 0;
         }
     }
@@ -50,25 +50,25 @@ s32 func_80010074(s32 there) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/pad", func_800100E8);
+INCLUDE_ASM("asm/us/nonmatchings/pad", detectControllerMotors);
 #else
-s32 func_80060BC8(s32 port, s32 motor, s32 what);        /* PadInfoAct */
-void func_80060CD4(s32 port, u8* data, s32 bytes);       /* PadSetAct */
+s32 PadInfoAct(s32 port, s32 motor, s32 what);        /* PadInfoAct */
+void PadSetAct(s32 port, u8* data, s32 bytes);       /* PadSetAct */
 extern u8 D_80077B3E;  /* it may shake (options) */
 extern s32 D_8008636C; /* one was put in: its motors are not known yet */
 /* which motors it has */
-void func_800100E8(void) {
+void detectControllerMotors(void) {
     s32 i;
-    D_80077754 = func_80060BC8(0, -1, 0);
+    D_80077754 = PadInfoAct(0, -1, 0);
     for (i = 0; i < D_80077754; i++) {
         D_8008631C[i].size = -1;
-        if (func_80060BC8(0, i, 1) == 1) {
-            D_8008631C[i].size = func_80060BC8(0, i, 3);
+        if (PadInfoAct(0, i, 1) == 1) {
+            D_8008631C[i].size = PadInfoAct(0, i, 3);
         }
     }
-    func_8008470C(D_80086314, 0, sizeof(D_80086314));
+    fillMemoryBytes(D_80086314, 0, sizeof(D_80086314));
     if (D_80077754 != 0) {
-        func_80060CD4(0, D_80086314, sizeof(D_80086314));
+        PadSetAct(0, D_80086314, sizeof(D_80086314));
     }
     if (D_8008636C != 0 && D_80077754 != 0) {
         D_80077B3E = 1;
@@ -78,7 +78,7 @@ void func_800100E8(void) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/pad", func_80010204);
+INCLUDE_ASM("asm/us/nonmatchings/pad", initControllers);
 #else
 /* what a controller sends */
 typedef struct {
@@ -93,40 +93,40 @@ SIZE(Pad, 0x22);
 #define PAD_STICKS 0x73
 extern Pad D_8008637C[2]; /* the library's */
 void PadInitDirect(Pad* first, Pad* second);
-void func_80060ABC(void);        /* PadStartCom */
-s32 func_80060AFC(s32 port);     /* PadGetState */
+void PadStartCom(void);        /* PadStartCom */
+s32 PadGetState(s32 port);     /* PadGetState */
 s32 VSync(s32 mode);
 #define PAD_NONE 0
 #define PAD_SIMPLE 2 /* (buttons, and no motors) */
 #define PAD_STABLE 6 /* it is known what it has */
-void func_80010204(void) {
+void initControllers(void) {
     s32 state;
     D_8008636C = 0;
-    func_80010074(-1);
+    updateControllerConnection(-1);
     PadInitDirect(&D_8008637C[0], &D_8008637C[1]);
-    func_80060ABC();
+    PadStartCom();
     VSync(2);
     VSync(20);
     do {
         WAITS();
-        state = func_80060AFC(0);
+        state = PadGetState(0);
     } while (state != PAD_SIMPLE && state != PAD_NONE && state != PAD_STABLE);
-    func_80010074(state != PAD_NONE);
-    func_800100E8();
+    updateControllerConnection(state != PAD_NONE);
+    detectControllerMotors();
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/pad", func_800102A4);
+INCLUDE_ASM("asm/us/nonmatchings/pad", pollControllerInput);
 #else
 void EnterCriticalSection(void);
 void ExitCriticalSection(void);
-void func_80010C80(void);
-void func_80010DB8(void);
-void func_80010F54(void);
-void func_80010F84(void);
-void func_8001EA2C(void); /* (a direction that is held counts again) */
-s32 func_80060C9C(s32 port, u8* order); /* PadSetActAlign: 0 if not now */
+void playDemoInputFrame(void);
+void recordDemoInputFrame(void);
+void beginDemoRecording(void);
+void beginDemoPlayback(void);
+void updateMenuDirectionRepeat(void); /* (a direction that is held counts again) */
+s32 PadSetActAlign(s32 port, u8* order); /* PadSetActAlign: 0 if not now */
 /* the buttons */
 #define BUTTON_SELECT 0x100
 #define BUTTON_START 0x800
@@ -168,7 +168,7 @@ static s32 stick(s32 v) {
     return NEAR_MIDDLE(v) ? STICK_MIDDLE : v;
 }
 /* the input of a frame */
-void func_800102A4(void) {
+void pollControllerInput(void) {
     Pad* pad = &D_800863C0[0];
     s32 actions = 0;
     s32 buttons, sticks, there, last;
@@ -180,16 +180,16 @@ void func_800102A4(void) {
     D_800B778C = 0;
     ExitCriticalSection();
     if (D_80077894 != 0) {
-        func_80010F84();
+        beginDemoPlayback();
     }
     if (D_8007788C != 0) {
-        func_80010C80();
+        playDemoInputFrame();
     }
     if (D_80077898 != 0) {
-        func_80010F54();
+        beginDemoRecording();
     }
     if (D_80077890 != 0) {
-        func_80010DB8();
+        recordDemoInputFrame();
     }
     if (D_8007788C == 0) {
         D_800863C0[0] = D_8008637C[0];
@@ -198,11 +198,11 @@ void func_800102A4(void) {
         /* the second one, then (which nobody copies) */
         if (IS_PAD(&D_800863C0[1])) {
             D_800863C0[0] = D_800863C0[1];
-            func_80010074(0);
+            updateControllerConnection(0);
             port = 1;
         }
     } else {
-        if (func_80010074(1)) {
+        if (updateControllerConnection(1)) {
             D_8008636C = 1;
         }
     }
@@ -215,9 +215,9 @@ void func_800102A4(void) {
         sticks = 0;
         buttons = 0;
     }
-    func_80010074(there);
-    if (D_8008681C != 0 && D_8008636C != 0 && func_80060AFC(port) == PAD_STABLE) {
-        func_800100E8();
+    updateControllerConnection(there);
+    if (D_8008681C != 0 && D_8008636C != 0 && PadGetState(port) == PAD_STABLE) {
+        detectControllerMotors();
     }
     if (D_800B6AE8 != 0) {
         buttons = 0;
@@ -297,7 +297,7 @@ void func_800102A4(void) {
     case INPUT_MENU:
         D_80086368 = D_80086404;
         D_80086408 = D_80086818;
-        func_8001EA2C();
+        updateMenuDirectionRepeat();
         taken = 1;
         break;
     case INPUT_TALK:
@@ -327,7 +327,7 @@ void func_800102A4(void) {
         D_80086814 &= BUTTON_START | BUTTON_SELECT;
         D_80086410 &= BUTTON_START | BUTTON_SELECT;
     }
-    if (D_80077754 > 0 && D_80077B3E != 0 && func_80060AFC(port) == PAD_STABLE) {
+    if (D_80077754 > 0 && D_80077B3E != 0 && PadGetState(port) == PAD_STABLE) {
         s32 any = 0;
         s32 k;
         for (k = 0; k < D_80077754; k++) {
@@ -336,21 +336,21 @@ void func_800102A4(void) {
                 any += D_80086314[k];
             }
         }
-        if (any != 0 && func_80060C9C(port, D_80077758) == 0) {
+        if (any != 0 && PadSetActAlign(port, D_80077758) == 0) {
             D_8008634C++;
         }
         if (--D_8008634C <= 0) {
-            func_80010000(0);
+            resetControllerVibration(0);
         }
     }
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/pad", func_80010BAC);
+INCLUDE_ASM("asm/us/nonmatchings/pad", readStickAxis);
 #else
 /* how far the stick is to the left (1), up (2): 4096 all the way, less than 0 to the other side */
-s32 func_80010BAC(s32 axis) {
+s32 readStickAxis(s32 axis) {
     switch (axis) {
     case 1:
         return 4096 - D_80086310.x * 32;
@@ -362,7 +362,7 @@ s32 func_80010BAC(s32 axis) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/pad", func_80010BEC);
+INCLUDE_ASM("asm/us/nonmatchings/pad", requestControllerVibration);
 #else
 /* the ways to shake */
 typedef struct {
@@ -374,7 +374,7 @@ typedef struct {
 SIZE(Shake, 0x14);
 #define SHAKES 14
 extern Shake D_80077760[SHAKES];
-void func_80010BEC(u32 kind) {
+void requestControllerVibration(u32 kind) {
     if (D_8007788C == 0 && D_80077890 == 0 && kind < SHAKES && D_80077760[kind].importance >= D_80086350) {
         D_80086350 = D_80077760[kind].importance;
         D_8008634C = D_80077760[kind].frames;
@@ -385,7 +385,7 @@ void func_80010BEC(u32 kind) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/pad", func_80010C80);
+INCLUDE_ASM("asm/us/nonmatchings/pad", playDemoInputFrame);
 #else
 /* What is played in a demo: how many frames after the last word (12 bits) something else is pressed, or frames take
  * another time; that follows. */
@@ -399,7 +399,7 @@ extern u16 D_80077886, D_80077884;    /* the buttons now, when it plays; when it
 extern s32 D_80077880;                /* a frame's vertical blanks */
 extern s32 D_8007790C;                /* which demo is next */
 /* a demo plays: its buttons and times for the frame */
-void func_80010C80(void) {
+void playDemoInputFrame(void) {
     u16* p = D_80086354;
     u16 what = *p;
     if ((what & DEMO_ENDS) || D_8008637C[0].buttons != 0xFFFF) {
@@ -436,10 +436,10 @@ void func_80010C80(void) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/pad", func_80010DB8);
+INCLUDE_ASM("asm/us/nonmatchings/pad", recordDemoInputFrame);
 #else
 /* one is made */
-void func_80010DB8(void) {
+void recordDemoInputFrame(void) {
     u16 buttons, status;
     s32 what = 0;
     EnterCriticalSection();
@@ -472,14 +472,14 @@ void func_80010DB8(void) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/pad", func_80010EBC);
+INCLUDE_ASM("asm/us/nonmatchings/pad", resetDemoInput);
 #else
-void func_80011050(void);
+void clearFrameCounters(void);
 void srand(s32 seed);
 extern u16 D_80086414[]; /* the demo's words */
 extern u32 D_80086378, D_80086358; /* (nothing uses them) */
 /* the start of a demo, whether it plays or is made: all that is random has to be the same */
-void func_80010EBC(void) {
+void resetDemoInput(void) {
     D_80086354 = D_80086414;
     D_80077888 = 0;
     D_80077886 = 0xFFFF;
@@ -490,7 +490,7 @@ void func_80010EBC(void) {
     D_80077898 = 0;
     D_800B778C = 0;
     D_800B7788 = 3;
-    func_80011050();
+    clearFrameCounters();
     D_80086378 = 0x80300000;
     srand(0);
     D_8005B678 = 0;
@@ -498,17 +498,17 @@ void func_80010EBC(void) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/pad", func_80010F54);
+INCLUDE_ASM("asm/us/nonmatchings/pad", beginDemoRecording);
 #else
-void func_80010F54(void) {
+void beginDemoRecording(void) {
     D_80077890 = 1;
     D_8007788C = 0;
-    func_80010EBC();
+    resetDemoInput();
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/pad", func_80010F84);
+INCLUDE_ASM("asm/us/nonmatchings/pad", beginDemoPlayback);
 #else
 /* where the demos start */
 typedef struct {
@@ -520,15 +520,15 @@ typedef struct {
 } Demo; /* size = 0x1C */
 SIZE(Demo, 0x1C);
 extern Demo D_8007789C[4];
-void func_8001337C(s32 music);
-void func_80013408(s32 music);
+void setPriorityMusicTrack(s32 music);
+void setFallbackMusicTrack(s32 music);
 extern s32 D_8009AE90;
-void func_80010F84(void) {
+void beginDemoPlayback(void) {
     D_8007788C = 1;
     D_80077890 = 0;
-    func_80010EBC();
-    func_8001337C(D_8007789C[D_8007790C].music[0]);
-    func_80013408(D_8007789C[D_8007790C].music[1]);
+    resetDemoInput();
+    setPriorityMusicTrack(D_8007789C[D_8007790C].music[0]);
+    setFallbackMusicTrack(D_8007789C[D_8007790C].music[1]);
     D_800863C0[0].status = 0;
     D_80086358 = 0x80300000;
     D_800863C0[0].id = PAD_BUTTONS;

@@ -24,21 +24,21 @@ static void cameraReset(void){
     v->offset.z=l->cameraFrom.z-l->cameraAt.z;
 }
 
-void func_80029980(int n,int flags,SVec *offset,SVec *turn){
+void configureLevelCamera(int n,int flags,SVec *offset,SVec *turn){
     if((unsigned)n>=16 || !offset || !turn)return;
     LevelCamera *c=&shotCamera.slots[n];
     c->flags=flags;c->up=turn->x;c->around=turn->y;
     c->x=offset->x;c->y=offset->y;c->z=offset->z;
 }
-void func_8002995C(int n){if((unsigned)n<16)shotCamera.fixed=n;}
-void func_80029974(void){shotCamera.fixed=-1;}
+void overrideLevelCamera(int n){if((unsigned)n<16)shotCamera.fixed=n;}
+void clearLevelCameraOverride(void){shotCamera.fixed=-1;}
 
 // Native FaceHit.face is a full pointer to the flags. Snapshot the slot
 // while the actor and its contact are live, never retain either pointer.
 static int cameraGround(u32 face){
     return face?(word((const u8*)(uintptr_t)face)>>14)&15:0;
 }
-void func_80028E78(FaceHit *under,SVec *at,int around,int turns){
+void setCameraTarget(FaceHit *under,SVec *at,int around,int turns){
     (void)turns; // 28EE0 recomputes the change from consecutive frames.
     if(!at)return;
     shotCamera.ground=cameraGround(under?under->face:0);

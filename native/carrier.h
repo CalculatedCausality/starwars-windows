@@ -1,8 +1,8 @@
 // BATTLE only. The two banks share eight physical hooks on the carriage.
 // Run after the recovered actor pass, before shots and poses.
-Actor *func_80037F94(Spawn *,int,int);
-int func_80029FC4(Body *,int,int);
-int func_80057418(SVec *,SVec *,int,int,int,int,int);
+Actor *createActorFromSpawn(Spawn *,int,int);
+int playBodyAnimation(Body *,int,int);
+int findSphereSweepHitFace(SVec *,SVec *,int,int,int,int,int);
 
 static Actor *battleCarrier(void){
     Level *l=D_8009A9A0;
@@ -95,7 +95,7 @@ static void carrierTick(void){
         if(!id)continue;
         if(!loading){a->vars[0]=1;return;}
         Spawn *s=l->spawns[id];
-        Actor *r=func_80037F94(s,id,-1);
+        Actor *r=createActorFromSpawn(s,id,-1);
         if(!r)continue;
         s->made=1;
         // Start at full weight on exactly the carriage's first frame. Until
@@ -106,7 +106,7 @@ static void carrierTick(void){
         r->flags|=ACTOR_PICTURE;
         p->what=0;
         r->anim=r->animNext=23+seat/4;
-        CHECK(func_80029FC4(p,r->anim,2));
+        CHECK(playBodyAnimation(p,r->anim,2));
         carrierTrack(p)->marks|=MARK_HOLD;
     }
     if(loading)a->vars[1]^=1;
@@ -131,7 +131,7 @@ static void testCarrierTick(void){
     CHECK(x<=carrierProof.lastX && carrierProof.lastX-x<=17);
     carrierProof.lastX=x;
     SVec front={x-1250,b->y,b->z+350},inside={x-1050,b->y,b->z+350};
-    CHECK(func_80057418(&front,&inside,0,0,3,2,1)==(int)&carrierWall);
+    CHECK(findSphereSweepHitFace(&front,&inside,0,0,3,2,1)==(int)&carrierWall);
     CHECK(nativeContact.x==x-1153 && nativeNormal.x==-4096);
     carrierProof.probes++;
     unsigned now=0,seats=0;
@@ -175,7 +175,7 @@ static void testCarrierTick(void){
         if(!r || r->health<=0 || r->label<2 || ((i+(i-1)/8+carrierProof.waves)&1))continue;
         blast.x=r->at.x+64;blast.y=r->at.y;blast.z=r->at.z;
         D_800B77C4=(Touch){.who=r->body,.by=&blast,.what=BODY_EXPLOSION};
-        func_80035048();
+        handleActorTouch();
         if(r->health<=0)carrierProof.kills++;
     }
     D_800B77C4=saved;

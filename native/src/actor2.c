@@ -4,7 +4,7 @@
 #include "game.h"
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/actor2", func_80035048);
+INCLUDE_ASM("asm/us/nonmatchings/actor2", handleActorTouch);
 #else
 #include "actor.h"
 #include "shot.h"
@@ -26,18 +26,18 @@ extern struct {
     /* 0x44 */ s32 speech; /* -1: nothing is to be heard */
 } D_800B84F4;
 extern s32 D_800B81F0;     /* counts touches, to 5; nobody reads it */
-Body* func_80042E0C(void); /* the player; NULL: he is not there */
-s32 func_8002B8FC(Body* b, s32 what); /* which of its animations is for that? 0: none */
+Body* getTargetablePlayerBody(void); /* the player; NULL: he is not there */
+s32 findBodyAnimationByKind(Body* b, s32 what); /* which of its animations is for that? 0: none */
 #define ANIM_THROWN 3
 #define ANIM_TURNS 8
-s32 func_8002B7B4(Body* b, u32 bone, s32 angle); /* a bone is turned to a side, */
-s32 func_8002B840(Body* b, u32 bone, s32 angle); /* or up and down (each until func_8003409C has turned it back) */
-s32 func_8006031C(s32 x, s32 y, s32 z, SVec* to); /* the same direction, 4096 long; how long it was */
-s32 func_80051F80(s32 kind, s32 bySkill, s32* damage, s32* flag0, s32* flag1, s32* unk28); /* what a weapon does */
-void func_8003E5EC(Actor* actor);            /* its body hits nobody */
-void func_8003FF14(Actor* actor, s32 how);   /* sparks where its weapon is, and a sound */
-void func_800417B0(Actor* actor);            /* ACTOR_SHOCKED */
-void func_8004C55C(Body* b);                 /* the talk is over */
+s32 setBoneRotationOffsetY(Body* b, u32 bone, s32 angle); /* a bone is turned to a side, */
+s32 setBoneRotationOffsetX(Body* b, u32 bone, s32 angle); /* or up and down (each until prepareActorFrame has turned it back) */
+s32 normalizeVectorAndGetLength(s32 x, s32 y, s32 z, SVec* to); /* the same direction, 4096 long; how long it was */
+s32 lookupHitDamageAndFlags(s32 kind, s32 bySkill, s32* damage, s32* flag0, s32* flag1, s32* unk28); /* what a weapon does */
+void clearActorMeleeHitbox(Actor* actor);            /* its body hits nobody */
+void playActorSaberBlockEffects(Actor* actor, s32 how);   /* sparks where its weapon is, and a sound */
+void startActorShock(Actor* actor);            /* ACTOR_SHOCKED */
+void endDialog(Body* b);                 /* the talk is over */
 #define BODY_THINGS_END 28 /* from BODY_WALKS_END to here: what can be picked up (but not BODY_CRATE) */
 /* what touches them besides bodies (body.c): parts that hit (Body.partWhat), */
 #define PART_SABER 28      /* one that is held up against a blow, */
@@ -61,7 +61,7 @@ static inline void endTalk(Body* b) {
     if (D_800B84F4.with == b) {
         D_800B84F4.speech = -1;
         if (D_800B84F4.on) {
-            func_8004C55C(b);
+            endDialog(b);
         }
     }
 }
@@ -72,27 +72,27 @@ static inline void bend(Actor* actor, Body* by, s32 force) {
     s32 up = -force * 568 >> 12;
     s32 angle = by->angles.y;
     SVec his, its, d;
-    his.x = -func_80084ADC(angle);
-    his.y = func_80084AD8(angle);
+    his.x = -lookupFixedSine(angle);
+    his.y = lookupFixedCosine(angle);
     angle = actor->angle;
-    its.x = -func_80084ADC(angle);
-    its.y = func_80084AD8(angle);
+    its.x = -lookupFixedSine(angle);
+    its.y = lookupFixedCosine(angle);
     if ((his.x * its.x >> 12) + (his.y * its.y >> 12) < 0) {
         up = -up;
         side = -side;
     }
     /* (a quarter further) */
     angle = actor->angle + 1024;
-    its.x = -func_80084ADC(angle);
-    its.y = func_80084AD8(angle);
+    its.x = -lookupFixedSine(angle);
+    its.y = lookupFixedCosine(angle);
     d.x = by->x - actor->at.x;
     d.y = by->y - actor->at.y;
     if ((its.x * d.x >> 12) + (its.y * d.y >> 12) < 0) {
         side = -side;
     }
-    func_8002B7B4(actor->body, 0, side);
+    setBoneRotationOffsetY(actor->body, 0, side);
     if (actor->bones[0] > 0) {
-        func_8002B840(actor->body, actor->bones[0], up);
+        setBoneRotationOffsetX(actor->body, actor->bones[0], up);
     }
 }
 /* It is pushed away from what has hit it: less if that is far, or it is heavy; and thrown by the Force, by an explosion and
@@ -114,7 +114,7 @@ static inline void pushAway(Actor* actor, Body* by, s32 force) {
     d.x = actor->at.x - from.x;
     d.y = actor->at.y - from.y;
     d.z = 0;
-    distance = func_8006031C(d.x, d.y, 0, &d) - nearer;
+    distance = normalizeVectorAndGetLength(d.x, d.y, 0, &d) - nearer;
     if (distance < 38) {
         distance = 38;
     }
@@ -142,7 +142,7 @@ static inline void pushAway(Actor* actor, Body* by, s32 force) {
         actor->state = ACTOR_THROWN;
         actor->flags |= ACTOR_FLIES;
         if (actor->health > 0) {
-            s32 anim = func_8002B8FC(actor->body, ANIM_THROWN);
+            s32 anim = findBodyAnimationByKind(actor->body, ANIM_THROWN);
             if (anim != 0) {
                 actor->animNext = anim;
             }
@@ -152,11 +152,11 @@ static inline void pushAway(Actor* actor, Body* by, s32 force) {
 /* a weapon hits it; 0: there is no such weapon */
 static inline s32 hurt(Actor* actor, Body* by, s32 weapon) {
     s32 damage, twice, bends, force;
-    if (!func_80051F80(weapon, actor->body->what != 2, &damage, &twice, &bends, &force)) {
+    if (!lookupHitDamageAndFlags(weapon, actor->body->what != 2, &damage, &twice, &bends, &force)) {
         return 0;
     }
-    /* (The original asks func_800236A8(actor->body, by) here, which is empty: what it finds in $v0 is the 1 of
-     * func_80051F80. From 5 on it would call func_80040D08, empty, too.) */
+    /* (The original asks actorHitHook(actor->body, by) here, which is empty: what it finds in $v0 is the 1 of
+     * lookupHitDamageAndFlags. From 5 on it would call handleActorBoneCommandStub, empty, too.) */
     if (twice && by != NULL && (actor->flags & ACTOR_HURT_TWICE)) {
         damage *= 2;
     }
@@ -210,7 +210,7 @@ static inline void touchedByPlayer(Actor* actor, Body* by, s32 weapon) {
 }
 /* its weapon and the other's meet */
 static inline void clash(Actor* actor, s32 how) {
-    func_8003FF14(actor, how);
+    playActorSaberBlockEffects(actor, how);
     actor->until = D_8009A9A0->time + SAFE_CLASH;
 }
 /* ACTOR_GIVES_WAY: who walks into it moves it */
@@ -225,14 +225,14 @@ static inline void killed(Actor* actor, Body* by) {
     if (!(actor->flags & ACTOR_KNOWS_DEATH)) {
         actor->state = ACTOR_DIES;
     }
-    if (actor->unk11C && actor->what == 2 && by != NULL && (by == func_80042E0C() || by->side == BODY_PLAYER)) {
+    if (actor->unk11C && actor->what == 2 && by != NULL && (by == getTargetablePlayerBody() || by->side == BODY_PLAYER)) {
         D_800B88A0.kills++;
     }
     endTalk(actor->body);
-    func_8003E5EC(actor);
+    clearActorMeleeHitbox(actor);
 }
 /* (Process.touched) something touches one of them: D_800B77C4 says what. 0: nothing that matters */
-s32 func_80035048(void) {
+s32 handleActorTouch(void) {
     Actor* actor = D_800B77C4.who->actor;
     Body* by = D_800B77C4.by;
     s32 what = D_800B77C4.what;
@@ -260,7 +260,7 @@ s32 func_80035048(void) {
         break;
     case PART_SABER:
         if (actor->body->part != 0) {
-            func_8003E5EC(actor);
+            clearActorMeleeHitbox(actor);
             actor->unk11E = 1;
         }
         break;
@@ -319,7 +319,7 @@ s32 func_80035048(void) {
     case BODY_SHOCK:
         hurt(actor, by, SHOCK_WEAPON);
         if (actor->health > 0 && (actor->flags & ACTOR_HELD_BY_SHOCK)) {
-            func_800417B0(actor);
+            startActorShock(actor);
             return 1;
         }
         break;
@@ -328,7 +328,7 @@ s32 func_80035048(void) {
             return 0;
         }
         if (actor->flags & ACTOR_DEFENDS) {
-            func_8003FF14(actor, 0);
+            playActorSaberBlockEffects(actor, 0);
             return 1;
         }
         if (hurt(actor, by, weapon) && actor->what == 2 && by != NULL && by->side == BODY_PLAYER) {
@@ -344,12 +344,12 @@ s32 func_80035048(void) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/actor2", func_80037E0C);
+INCLUDE_ASM("asm/us/nonmatchings/actor2", spawnNearbyActors);
 #else
-Actor* func_80037F94(Spawn* s, s32 number, s32 script);
+Actor* createActorFromSpawn(Spawn* s, s32 number, s32 script);
 /* those that are to be there when the player is near come */
-void func_80037E0C(void) {
-    Body* player = func_80042E0C();
+void spawnNearbyActors(void) {
+    Body* player = getTargetablePlayerBody();
     s32 i;
     if (player == NULL) {
         return;
@@ -367,7 +367,7 @@ void func_80037E0C(void) {
                 continue;
             }
         }
-        if (D_800B88A0.skill >= s->skill && func_80037F94(s, i, -1)) {
+        if (D_800B88A0.skill >= s->skill && createActorFromSpawn(s, i, -1)) {
             s->made = 1;
         }
     }
@@ -375,51 +375,51 @@ void func_80037E0C(void) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/actor2", func_80037F94);
+INCLUDE_ASM("asm/us/nonmatchings/actor2", createActorFromSpawn);
 #else
 extern List* D_8007A144;       /* the actors */
 extern Process* D_800B77F8;    /* theirs */
 extern s32 D_800B8234;         /* (nobody reads it) */
-void* func_8004E498(List* list);             /* a new one, NULL: there is no room, */
-List* func_8004E44C(List* list, List* copy); /* to go through a list while somebody else does, */
-void* func_8004E50C(List* list);             /* the next one, */
-void func_8004E53C(List* list, void* one);   /* and one goes */
-Body* func_80029F10(s32 hasModel);           /* a body; NULL: there is no room; */
-s32 func_8002AAC8(Body* b, BodyKind* kind);  /* it gets its kind's model; 0: no memory */
-void func_8002ADF0(Body* b);                 /* it goes */
-s32 func_80029FC4(Body* b, s32 anim, s32 how);
-void func_80050644(Actor* actor);            /* a crate is there (level.c) */
-void func_80050814(Actor* actor);            /* and gone */
-void func_800383F0(Actor* actor);
-void func_80038790(Actor* actor, s32 why);
-void func_80038A60(Actor* actor);
+void* prependListItem(List* list);             /* a new one, NULL: there is no room, */
+List* copyListCursor(List* list, List* copy); /* to go through a list while somebody else does, */
+void* nextListItem(List* list);             /* the next one, */
+void removeListItem(List* list, void* one);   /* and one goes */
+Body* createBody(s32 hasModel);           /* a body; NULL: there is no room; */
+s32 assignBodyKind(Body* b, BodyKind* kind);  /* it gets its kind's model; 0: no memory */
+void destroyBody(Body* b);                 /* it goes */
+s32 playBodyAnimation(Body* b, s32 anim, s32 how);
+void registerActorCrate(Actor* actor);            /* a crate is there (level.c) */
+void unregisterActorCrate(Actor* actor);            /* and gone */
+void initializeActorBody(Actor* actor);
+void despawnActor(Actor* actor, s32 why);
+void markActorAsCrate(Actor* actor);
 #define ANIM_AT_ONCE 2
 #define STEP(S) ((S)->what & 0x7F)
 #define STEP_CHOOSE 16 /* (actor1.c) */
 /* An actor comes from its spawn (the level's nth), with a script (-1: the spawn's). NULL: it cannot be */
-Actor* func_80037F94(Spawn* s, s32 number, s32 script) {
+Actor* createActorFromSpawn(Spawn* s, s32 number, s32 script) {
     Actor* actor;
     if (s->kind >= D_8009A9A0->unk18 || D_8009A9A0->unk1C[s->kind] == NULL) {
         return NULL;
     }
-    actor = func_8004E498(D_8007A144);
+    actor = prependListItem(D_8007A144);
     if (actor == NULL) {
         /* one that lies there dead makes room: the first after the one it is the turn of */
         List copy; /* (nobody uses it: not the copy but the list itself goes on) */
-        func_8004E44C(D_8007A144, &copy);
-        while ((actor = func_8004E50C(D_8007A144)) != NULL) {
+        copyListCursor(D_8007A144, &copy);
+        while ((actor = nextListItem(D_8007A144)) != NULL) {
             if (actor->state == ACTOR_DEAD) {
                 actor->stateBefore = 1;
-                func_80038790(actor, 1);
+                despawnActor(actor, 1);
                 break;
             }
         }
-        actor = func_8004E498(D_8007A144);
+        actor = prependListItem(D_8007A144);
         if (actor == NULL) {
             return NULL;
         }
     }
-    func_8008470C(actor, 0, sizeof(Actor));
+    fillMemoryBytes(actor, 0, sizeof(Actor));
     if (script == -1) {
         script = s->script;
     }
@@ -437,14 +437,14 @@ Actor* func_80037F94(Spawn* s, s32 number, s32 script) {
     if (actor->flags & ACTOR_PLAYER) {
         actor->state = ACTOR_NO_BODY;
     } else {
-        actor->body = func_80029F10(1);
+        actor->body = createBody(1);
         if (actor->body == NULL) {
-            func_8004E53C(D_8007A144, actor);
+            removeListItem(D_8007A144, actor);
             return NULL;
         }
-        if (!func_8002AAC8(actor->body, D_8009A9A0->unk1C[s->kind])) {
-            func_8002ADF0(actor->body);
-            func_8004E53C(D_8007A144, actor);
+        if (!assignBodyKind(actor->body, D_8009A9A0->unk1C[s->kind])) {
+            destroyBody(actor->body);
+            removeListItem(D_8007A144, actor);
             return NULL;
         }
         actor->body->what = actor->what;
@@ -454,7 +454,7 @@ Actor* func_80037F94(Spawn* s, s32 number, s32 script) {
             actor->body->flags |= BODY_THERE;
         }
         actor->body->actor = actor;
-        func_80029FC4(actor->body, 0, ANIM_AT_ONCE);
+        playBodyAnimation(actor->body, 0, ANIM_AT_ONCE);
         actor->at.x = s->x;
         actor->at.y = s->y;
         actor->at.z = s->z;
@@ -492,18 +492,18 @@ Actor* func_80037F94(Spawn* s, s32 number, s32 script) {
         }
     }
     if (actor->what == BODY_CRATE) {
-        func_80050644(actor);
-        func_80038A60(actor);
+        registerActorCrate(actor);
+        markActorAsCrate(actor);
     }
     if (actor->body != NULL) {
-        func_800383F0(actor);
+        initializeActorBody(actor);
     }
     return actor;
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/actor2", func_800383F0);
+INCLUDE_ASM("asm/us/nonmatchings/actor2", initializeActorBody);
 #else
 /* the kinds whose bones are found by what they are for (all of the player's side) */
 extern char D_800801D4[]; /* "obiwan.baf" */
@@ -513,9 +513,9 @@ extern char D_800801F8[]; /* "panaka.baf" */
 extern char D_80080204[]; /* "queen.baf" */
 extern struct { u32 unk0, light; } D_800792FC[]; /* by level */
 s32 strcmp(const char* a, const char* b);
-void func_800578F0(SVec* at, FaceHit* under, u32 light); /* (hand-written) the color where it is, more and more */
-void func_8002D58C(SVec* at, FaceHit* hit); /* what is under a place, or above */
-s32 func_8002ABD8(Body* b, s32 kind);       /* the bone of a kind */
+void updateActorGroundLighting(SVec* at, FaceHit* under, u32 light); /* (hand-written) the color where it is, more and more */
+void findGroundFaceAtPoint(SVec* at, FaceHit* hit); /* what is under a place, or above */
+s32 findBodyBoneByKind(Body* b, s32 kind);       /* the bone of a kind */
 #define BONE_WEAPON 7
 #define BONE_WEAPON_2 9
 #define NO_COLOR 0x868686
@@ -523,23 +523,23 @@ s32 func_8002ABD8(Body* b, s32 kind);       /* the bone of a kind */
 /* it has a body: the light where it stands, what is under it, and the body's bones and animations it needs */
 static inline void useBody(Actor* actor) {
     actor->colorTo = NO_COLOR;
-    func_800578F0(&actor->at, &actor->under, D_800792FC[D_800B6AD4].light);
+    updateActorGroundLighting(&actor->at, &actor->under, D_800792FC[D_800B6AD4].light);
     actor->color = actor->colorTo;
     actor->colorFrom = actor->colorTo;
-    func_8002D58C(&actor->at, &actor->under);
-    actor->animTurns = func_8002B8FC(actor->body, ANIM_TURNS);
+    findGroundFaceAtPoint(&actor->at, &actor->under);
+    actor->animTurns = findBodyAnimationByKind(actor->body, ANIM_TURNS);
     if (actor->weight != 0) {
         actor->body->weight = actor->weight;
     }
     if (IS(actor, D_800801D4) || IS(actor, D_800801E0) || IS(actor, D_800801EC) || IS(actor, D_800801F8) ||
         IS(actor, D_80080204)) {
-        actor->bones[0] = func_8002ABD8(actor->body, 0);
-        actor->bones[1] = func_8002ABD8(actor->body, 1);
-        actor->bones[2] = func_8002ABD8(actor->body, BONE_WEAPON);
+        actor->bones[0] = findBodyBoneByKind(actor->body, 0);
+        actor->bones[1] = findBodyBoneByKind(actor->body, 1);
+        actor->bones[2] = findBodyBoneByKind(actor->body, BONE_WEAPON);
         if (IS(actor, D_800801EC)) {
-            actor->bones[2] = func_8002ABD8(actor->body, BONE_WEAPON_2);
+            actor->bones[2] = findBodyBoneByKind(actor->body, BONE_WEAPON_2);
         }
-        actor->bones[3] = func_8002ABD8(actor->body, 3);
+        actor->bones[3] = findBodyBoneByKind(actor->body, 3);
     } else {
         actor->bones[0] = actor->kind->bones[0];
         actor->bones[1] = actor->kind->bones[1];
@@ -547,17 +547,17 @@ static inline void useBody(Actor* actor) {
         actor->bones[3] = actor->kind->bones[3];
     }
 }
-void func_800383F0(Actor* actor) {
+void initializeActorBody(Actor* actor) {
     useBody(actor);
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/actor2", func_800385A8);
+INCLUDE_ASM("asm/us/nonmatchings/actor2", bindActorToPlayerBody);
 #else
 /* ACTOR_PLAYER: it gets the player's body */
-void func_800385A8(Actor* actor) {
-    Body* player = func_80042E0C();
+void bindActorToPlayerBody(Actor* actor) {
+    Body* player = getTargetablePlayerBody();
     actor->body = player;
     actor->at.x = player->x;
     actor->at.y = player->y;
@@ -570,16 +570,16 @@ void func_800385A8(Actor* actor) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/actor2", func_80038790);
+INCLUDE_ASM("asm/us/nonmatchings/actor2", despawnActor);
 #else
-void func_8004BBF8(void); /* the player acts by himself again */
-void func_800214FC(Body* b);
+void restorePlayerControlAfterScript(void); /* the player acts by himself again */
+void clearBodyShocks(Body* b);
 /* An actor goes, and so does its body (why 14: it stays and lies there; 3, and ACTOR_PLAYER: the body stays). If it is dead
  * (1, 14) its spawn makes no other one, and those come that were to come then */
-void func_80038790(Actor* actor, s32 why) {
+void despawnActor(Actor* actor, s32 why) {
     s32 i;
     if (actor->flags & ACTOR_PLAYER) {
-        func_8004BBF8();
+        restorePlayerControlAfterScript();
         why = 3;
     }
     endTalk(actor->body);
@@ -598,19 +598,19 @@ void func_80038790(Actor* actor, s32 why) {
     if (why == 14) {
         return;
     }
-    func_800214FC(actor->body);
+    clearBodyShocks(actor->body);
     if (actor->what == BODY_CRATE) {
-        func_80050814(actor);
+        unregisterActorCrate(actor);
     }
     if (why != 3) {
-        func_8002ADF0(actor->body);
+        destroyBody(actor->body);
     }
-    func_8004E53C(D_8007A144, actor);
+    removeListItem(D_8007A144, actor);
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/actor2", func_80038928);
+INCLUDE_ASM("asm/us/nonmatchings/actor2", resetActorDebugSelection);
 #else
 /* Left over from looking for mistakes: the actor that is the nearest to the player, or that had something wrong with it
  * (0 away), is found in each frame, and nothing is done with it */
@@ -619,7 +619,7 @@ extern Actor* D_800B7820;
 extern Actor* D_800B781C; /* and the one a frame ago */
 extern s32 D_800B81F4;
 /* a frame begins */
-void func_80038928(void) {
+void resetActorDebugSelection(void) {
     Actor* last = D_800B7820;
     D_800B7800 = FAR_AWAY;
     D_800B81F4 = 0;
@@ -630,11 +630,11 @@ void func_80038928(void) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/actor2", func_80038960);
+INCLUDE_ASM("asm/us/nonmatchings/actor2", trackNearestActorForDebug);
 #else
 /* is it this one? */
-void func_80038960(Actor* actor) {
-    Body* player = func_80042E0C();
+void trackNearestActorForDebug(Actor* actor) {
+    Body* player = getTargetablePlayerBody();
     SVec at;
     s32 dx, dy, dz, distance;
     if (player != NULL) {
@@ -658,36 +658,36 @@ void func_80038960(Actor* actor) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/actor2", func_80038A60);
+INCLUDE_ASM("asm/us/nonmatchings/actor2", markActorAsCrate);
 #else
-void func_80038A60(Actor* actor) {
+void markActorAsCrate(Actor* actor) {
     actor->state = ACTOR_CRATE;
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/actor2", func_80038A6C);
+INCLUDE_ASM("asm/us/nonmatchings/actor2", inspectSharedActorVariablesStub);
 #else
 /* (it goes through the scripts' four numbers, too, D_800B81F8, but nothing comes of it) */
-void func_80038A6C(void) {
-    func_80042E0C();
+void inspectSharedActorVariablesStub(void) {
+    getTargetablePlayerBody();
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/actor2", func_80038B38);
+INCLUDE_ASM("asm/us/nonmatchings/actor2", selectActorForDebug);
 #else
 /* something is wrong with this one */
-void func_80038B38(Actor* actor) {
+void selectActorForDebug(Actor* actor) {
     D_800B7820 = actor;
     D_800B7800 = 0;
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/actor2", func_80038B4C);
+INCLUDE_ASM("asm/us/nonmatchings/actor2", inspectSelectedActorStub);
 #else
 /* (it asks what the one that was found does, and counts to 5 or to 25) */
-void func_80038B4C(void) {
+void inspectSelectedActorStub(void) {
 }
 #endif

@@ -115,13 +115,13 @@ static void streamClip(int bus,int id){
     startsAudio[bus]++;
     printf("%s %d: %d frames\n",stereo?"Music":"Speech",id,v->clip.frames);
 }
-void func_8001337C(int id){
+void setPriorityMusicTrack(int id){
     foregroundMusic=id;streamClip(MUSIC_BUS,id<0?backgroundMusic:id);
 }
-void func_80013408(int id){
+void setFallbackMusicTrack(int id){
     backgroundMusic=id;if(foregroundMusic<0)streamClip(MUSIC_BUS,id);
 }
-void func_800144E0(int id,int *over){
+void startSpeechStream(int id,int *over){
     // Pack squad shouts share one cooldown. Never stop a line to play a bark:
     // streamClip would also signal completion to the interrupted script.
     int bark=useBuilt && id>=2274 && id<=2276 && over==&D_800B84F4.speech;
@@ -176,19 +176,19 @@ static int effectVoice(SoundDef def,s16 *owner,const s16 *at){
     startsAudio[FX_BUS]++;
     return i;
 }
-void func_8002E3C8(int i){if(i>=FX_BUS && i<VOICE_COUNT)stopVoice(i);}
-void func_8002E49C(int what,int value){
+void stopSoundChannel(int i){if(i>=FX_BUS && i<VOICE_COUNT)stopVoice(i);}
+void setCustomSoundParameter(int what,int value){
     if(what==0)audioVolume=value;
     if(what==3)audioRange=value;
 }
-int func_8002E4F0(int unused,int id,s16 *owner,s16 *at,int flags){
+int playCustomSoundEffect(int unused,int id,s16 *owner,s16 *at,int flags){
     SoundDef def={id&65535,0,flags&SND_OWN_VOLUME?audioVolume:204,flags,audioRange};
     int i=effectVoice(def,owner,at);
     if(owner)*owner=i;
     return i;
 }
-void func_8002ECE8(int id,int flags){func_8002E4F0(0,id,NULL,NULL,flags);}
-void func_8002E5E0(void *sound,s16 *owner,s16 *at){
+void playNonPositionalSound(int id,int flags){playCustomSoundEffect(0,id,NULL,NULL,flags);}
+void playSoundFromDefinition(void *sound,s16 *owner,s16 *at){
     SoundDef def;memcpy(&def,sound,sizeof def);
     int i=effectVoice(def,owner,at);
     // Animation calls always supply &body->x. Direct effects can instead
@@ -199,12 +199,12 @@ void func_8002E5E0(void *sound,s16 *owner,s16 *at){
 SndListener D_800B7024;
 s32 D_8007A0D4=-1,D_8007A0D8=-1,D_8007A0DC=-1,D_8007A0E0=-1;
 u8 D_80077B35=1;
-void func_8002DFD0(int,s16*);
-void func_8002DE24(int n,s16 *owner,s16 *at,int what){
+void requestLevelMusicOrSpeechTrack(int,s16*);
+void playLevelSoundWithMode(int n,s16 *owner,s16 *at,int what){
     if(n<=0 || n>=D_8009A9A0->soundCount)return;
     SoundDef def=D_8009A9A0->sounds[n];
     if(def.flags&(SND_SPEECH|SND_MUSIC)){
-        s16 dummy=-1;func_8002DFD0(n,owner?owner:&dummy);
+        s16 dummy=-1;requestLevelMusicOrSpeechTrack(n,owner?owner:&dummy);
     }else{
         int i=effectVoice(def,owner,at);
         if(i>=0 && !(def.flags&SND_FIXED))voices[i].source=at;
@@ -227,7 +227,7 @@ static void mixAudio(s16 *out){
                 if(c->loop>=0)v->pos=c->loop;
                 else{
                     stopVoice(i);
-                    if(i==MUSIC_BUS && foregroundMusic>=0)func_8001337C(-1);
+                    if(i==MUSIC_BUS && foregroundMusic>=0)setPriorityMusicTrack(-1);
                     break;
                 }
             }
@@ -273,7 +273,7 @@ static void audioTick(void){
     if(barkCooldown)barkCooldown--;
     SVec p=D_8007A7A8->at;
     D_800B7024.x=p.x;D_800B7024.y=p.y;D_800B7024.z=p.z;
-    func_8002EA8C();
+    updateLevelSoundEmitters();
     for(int i=FX_BUS;i<VOICE_COUNT;i++)
         if(voices[i].clip.data && !positionSound(voices+i))stopVoice(i);
     // Exactly 1/30 second per simulation tick, also during save restoration.

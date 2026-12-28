@@ -76,17 +76,17 @@ extern SndChannel D_800B70C0[24];
 extern SndListener D_800B7024;
 extern u32 D_80098CB8; /* a bit for each voice in use */
 
-s32 func_8001289C(s32 voice);
-s32 func_8002E984(s32 voice);
-void func_8002E3C8(s32 voice);
-void func_8002E42C(SndChannel* ch);
-s32 func_8002E718(s32 voice, s32 moved);
-void func_8002E88C(s32 voice, s16* at, s16* listener);
+s32 isSpuVoiceInUse(s32 voice);
+s32 getSoundChannelPlaybackState(s32 voice);
+void stopSoundChannel(s32 voice);
+void releaseSoundChannel(SndChannel* ch);
+s32 updateSoundPositionAndRange(s32 voice, s32 moved);
+void applySoundDistanceAttenuation(s32 voice, s16* at, s16* listener);
 s32 SquareRoot0(s32 n);
-void func_800126A8(s32 voice, SpuVolume* volume);                          /* a voice's volume, */
-void func_8001271C(s32 voice, SpuVolume* volume);                          /* asked for */
-void func_8002E49C(s32 what, s32 value);                                   /* for the next one with SND_OWN_VOLUME */
-s32 func_8002E4F0(s32 unused, s32 id, s16* owner, s16* at, s32 flags);     /* a sound begins */
+void setSpuEffectVoiceVolume(s32 voice, SpuVolume* volume);                          /* a voice's volume, */
+void getSpuVoiceVolume(s32 voice, SpuVolume* volume);                          /* asked for */
+void setCustomSoundParameter(s32 what, s32 value);                                   /* for the next one with SND_OWN_VOLUME */
+s32 playCustomSoundEffect(s32 unused, s32 id, s16* owner, s16* at, s32 flags);     /* a sound begins */
 
 /* a sound of the level's, or one made up for a call */
 typedef struct {

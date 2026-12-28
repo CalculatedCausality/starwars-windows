@@ -20,7 +20,7 @@ static void saberFace(Player *p){
         if(!d || d>=best)continue;
         int angle=lroundf(atan2f(-x,y)*651.89865f);
         int diff=((angle-p->around+2048)&4095)-2048;
-        if(abs(diff)>510 || func_80057418(&p->at,&a->at,96,0,3,2,0))continue;
+        if(abs(diff)>510 || findSphereSweepHitFace(&p->at,&a->at,96,0,3,2,0))continue;
         best=d;turn=diff;
     }
     p->around=(p->around+max(-36,min(36,turn)))&4095;
@@ -91,7 +91,7 @@ void saberReturn(void *shot,void *blade){
     if(!a || !a->body || a->health<=0 || a->what!=2)return;
     int dx=a->at.x-s->at.x,dy=a->at.y-s->at.y,dz=a->at.z+a->body->height/2-s->at.z;
     if(!dx && !dy)return;
-    func_8006031C(dx,dy,dz,&s->speed);
+    normalizeVectorAndGetLength(dx,dy,dz,&s->speed);
     if(scenario==GUARD)printf("Returned bolt toward %d\n",id);
     saber.stop=1;
 }
@@ -102,8 +102,8 @@ int saberDamage(void *victim,void *source,int damage){
     if(!by || damage<=0)return damage;
     int blade=by==D_8007A7A8->body && by->partWhat==TOUCH_BLOW_2;
     if(blade){
-        func_8004EB80(0,a->at.x,a->at.y,a->at.z+a->body->height/2,1);
-        if(!saber.stop)func_8002ECE8(D_8007A738[3]+ticks%3,0);
+        spawnImpactEffectAtCoords(0,a->at.x,a->at.y,a->at.z+a->body->height/2,1);
+        if(!saber.stop)playNonPositionalSound(D_8007A738[3]+ticks%3,0);
         saber.stop=2;
     }
     // Deployed shields fade with the actor's remaining health. Let them

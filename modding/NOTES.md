@@ -68,7 +68,7 @@ Port commit 6c9283a, test build. Intro movies, title screen, new game, first lev
 - Quick saves made before 28 Dec cannot load with the bigger memory on; memory card saves are unaffected.
 
 ## Character scripts solved; first side quest (28 Dec 2026)
-- Meanings of the script commands come from github.com/esp-cpp/tpm-decomp (MIT; `src/actor1.c`, `func_8003289C`, US Rev 1). European addresses are about 0x30 higher. All 987 scripts decode (`tools/scripts.py`; full text in `script-text/`, not in Git). 2 jump targets in the originals are out of range.
+- Meanings of the script commands come from github.com/esp-cpp/tpm-decomp (MIT; `src/actor1.c`, `runActorScript`, US Rev 1). European addresses are about 0x30 higher. All 987 scripts decode (`tools/scripts.py`; full text in `script-text/`, not in Git). 2 jump targets in the originals are out of range.
 - A script runs from step 1 every frame, then from its current state. A question that fails goes to its `else` step or ends the frame.
 - `tools/script_compiler.py` compiles our own; `packs/first-pack/stranded-droid.script` is the first. build_pack appends script, texts and characters to the longer level. New lines borrow recording 223, the shortest, so they are silent.
 - A talk starts only when the player and the character face each other: give a new character the right `facing` or make it GO to the player first.

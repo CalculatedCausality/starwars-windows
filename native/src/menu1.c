@@ -8,16 +8,16 @@
 #include "card.h"
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/menu1", func_80015F5C);
+INCLUDE_ASM("asm/us/nonmatchings/menu1", runMoviePlayerOverlay);
 #else
 /* The menus. The title's and the ones in a level are pages, one at a time, each drawn and worked by a function of its own
- * (func_8001CA1C calls it each frame). */
+ * (updateActiveMenuPage calls it each frame). */
 extern s32 D_8008640C;             /* those that do not count until they are let go */
-void func_8001527C(s32 x, s32 y, s32 w, s32 h, s32 color, s32 seeThrough);
-void func_8001A5EC(s32 text, s32 x, s32 y); /* what a button does, and its picture: Cross, */
-void func_8001A550(s32 text, s32 x, s32 y); /* Triangle */
-void func_8001B2F4(s32 x, s32 y);           /* the picture behind the pages */
-void func_8001D108(s32 x, s32 y, s32 width, s32 height, s32 piece, s32 color); /* a frame */
+void queueMenuRectangle(s32 x, s32 y, s32 w, s32 h, s32 color, s32 seeThrough);
+void drawCrossButtonPrompt(s32 text, s32 x, s32 y); /* what a button does, and its picture: Cross, */
+void drawTriangleButtonPrompt(s32 text, s32 x, s32 y); /* Triangle */
+void drawGameTitleLogo(s32 x, s32 y);           /* the picture behind the pages */
+void drawNineSliceMenuFrame(s32 x, s32 y, s32 width, s32 height, s32 piece, s32 color); /* a frame */
 extern DispEnv D_800B3CF0[2]; /* kept while a movie plays */
 extern DrawEnv D_800B3C38[2];
 /* what the movie player gets */
@@ -42,18 +42,18 @@ extern u32 D_80160000[50000]; /* it is loaded here */
 extern char D_8007E2F8[];     /* fmv\obj\FMV.CPE */
 extern s32 D_80077ADC;        /* the level whose pictures are in VRAM */
 extern s32 D_80077B58;        /* the menus' are */
-void func_80016308(void);
-void func_80016388(void);
-s32 func_800119B8(char* name, void* to, s32* size, s32 wait);
-s32 func_80015EE4(u32* program, u32** what);
-void func_80083F00(s32 program); /* calls it (it may use all registers) */
-void func_8006189C(s32 on);      /* SetDispMask */
-void func_8001CFEC(void);        /* loads the menus' pictures */
-void func_80014678(void);        /* the music ends */
+void suspendGameLibrariesForMovie(void);
+void restoreGameLibrariesAfterMovie(void);
+s32 readDiscFile(char* name, void* to, s32* size, s32 wait);
+s32 locateMoviePlayerEntry(u32* program, u32** what);
+void runMoviePlayerProgram(s32 program); /* calls it (it may use all registers) */
+void SetDispMask(s32 on);      /* SetDispMask */
+void loadFrontEndGraphics(void);        /* loads the menus' pictures */
+void stopAndResetAudioStreams(void);        /* the music ends */
 s32 VSync(s32 mode);
 /* A movie plays (-1: none, only what is read from the disc ends). The player is a program of its own that takes the
  * level's place; what it is to play is where the program itself says (or in the scratchpad, if it does not: it does). */
-void func_80015F5C(s32 movie) {
+void runMoviePlayerOverlay(s32 movie) {
     MovieCall* call = SCRATCH(0);
     s32 size = 0;
     s32 program;
@@ -66,18 +66,18 @@ void func_80015F5C(s32 movie) {
     for (i = 0; i < 2; i++) {
         D_800B3CF0[i] = D_80088898[i];
     }
-    func_80014678();
+    stopAndResetAudioStreams();
     if (movie == -1) {
         return;
     }
     VSync(0);
-    func_8006189C(0);
+    SetDispMask(0);
     for (i = 0; i < 50000; i++) {
         D_80160000[i] = 0;
     }
-    func_800119B8(D_8007E2F8, D_80160000, &size, 1);
-    program = func_80015EE4(D_80160000, (u32**)&call);
-    func_80016308();
+    readDiscFile(D_8007E2F8, D_80160000, &size, 1);
+    program = locateMoviePlayerEntry(D_80160000, (u32**)&call);
+    suspendGameLibrariesForMovie();
     call->movie = movie;
     if (movie == 2) {
         call->unk0 = 3;
@@ -90,97 +90,97 @@ void func_80015F5C(s32 movie) {
     call->files = g_MovieTable;
     call->unk24[1] = 0;
     call->defs = D_8007868C;
-    func_80083F00(program);
-    func_80016388();
+    runMoviePlayerProgram(program);
+    restoreGameLibrariesAfterMovie();
     for (i = 0; i < 2; i++) {
         D_800888C0[i] = D_800B3C38[i];
     }
     for (i = 0; i < 2; i++) {
         D_80088898[i] = D_800B3CF0[i];
     }
-    func_8001CFEC();
+    loadFrontEndGraphics();
     D_8008640C = 0xFFFF;
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/menu1", func_800162D8);
+INCLUDE_ASM("asm/us/nonmatchings/menu1", playLevelIntroMovie);
 #else
 extern s8 D_80077C7C[]; /* which one; -1: none */
 /* the movie before a level */
-void func_800162D8(s32 level) {
-    func_80015F5C(D_80077C7C[level]);
+void playLevelIntroMovie(s32 level) {
+    runMoviePlayerOverlay(D_80077C7C[level]);
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/menu1", func_80016308);
+INCLUDE_ASM("asm/us/nonmatchings/menu1", suspendGameLibrariesForMovie);
 #else
 typedef struct {
     u8 leftToLeft, leftToRight, rightToRight, rightToLeft;
 } CdVolume; /* (CdlATV) */
 s32 CdMix(CdVolume* volume);
-void func_800129B8(s32 off);
-void func_80012940(void);
-void func_80060ADC(void); /* PadStopCom */
+void requestMasterMute(s32 off);
+void stopAllSpuVoices(void);
+void PadStopCom(void); /* PadStopCom */
 void EnterCriticalSection(void);
 void ExitCriticalSection(void);
-void func_8006104C(void); /* StopCallback */
+void StopCallback(void); /* StopCallback */
 void DsSyncCallback(void* f); /* (it is DsReadyCallback) */
-void func_80060FE8(void* f);  /* VSyncCallback */
-void func_800672B8(void); /* DsClose */
+void VSyncCallback(void* f);  /* VSyncCallback */
+void DsClose(void); /* DsClose */
 void SpuQuit(void);
 /* The libraries let go of all the movie player will use, */
-void func_80016308(void) {
+void suspendGameLibrariesForMovie(void) {
     CdVolume volume;
     volume.leftToLeft = 0;
     volume.leftToRight = 0;
     volume.rightToRight = 0;
     volume.rightToLeft = 0;
     CdMix(&volume);
-    func_800129B8(1);
-    func_80012940();
-    func_80060ADC();
+    requestMasterMute(1);
+    stopAllSpuVoices();
+    PadStopCom();
     EnterCriticalSection();
-    func_8006104C();
+    StopCallback();
     DsSyncCallback(NULL);
-    func_80060FE8(NULL);
-    func_800672B8();
+    VSyncCallback(NULL);
+    DsClose();
     SpuQuit();
     ExitCriticalSection();
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/menu1", func_80016388);
+INCLUDE_ASM("asm/us/nonmatchings/menu1", restoreGameLibrariesAfterMovie);
 #else
-void func_80060F58(void); /* ResetCallback */
-void func_8001ED34(void);
-void func_80010204(void);
-void func_800616CC(s32 mode);  /* ResetGraph */
-void func_80061840(s32 level); /* SetGraphDebug */
+void ResetCallback(void); /* ResetCallback */
+void initMemoryCardLibrary(void);
+void initControllers(void);
+void ResetGraph(s32 mode);  /* ResetGraph */
+void SetGraphDebug(s32 level); /* SetGraphDebug */
 void InitGeom(void);
-void func_80067F14(void); /* SpuInit */
-void func_80067174(void); /* DsInit */
-void func_8001109C(void);
-void func_8001164C(s32 width, s32 height, s32 clears, s32 unused);
-void func_800141A4(void);
+void SpuInit(void); /* SpuInit */
+void DsInit(void); /* DsInit */
+void initFrameTiming(void);
+void initFrameBuffers(s32 width, s32 height, s32 clears, s32 unused);
+void initAudioStreaming(void);
 /* and take it back */
-void func_80016388(void) {
-    func_80060F58();
-    func_8001ED34();
-    func_80010204();
+void restoreGameLibrariesAfterMovie(void) {
+    ResetCallback();
+    initMemoryCardLibrary();
+    initControllers();
     EnterCriticalSection();
-    func_800616CC(3);
-    func_80061840(0);
+    ResetGraph(3);
+    SetGraphDebug(0);
     InitGeom();
-    func_80067F14();
-    func_80067174();
-    func_80014A54(0);
-    func_8001109C();
-    func_8001164C(320, 256, 1, 1);
+    SpuInit();
+    DsInit();
+    initDiscAudioReader(0);
+    initFrameTiming();
+    initFrameBuffers(320, 256, 1, 1);
     ExitCriticalSection();
-    func_800141A4();
+    initAudioStreaming();
     D_800888C0[0].r = 0;
     D_800888C0[0].g = 0;
     D_800888C0[0].b = 0;
@@ -191,20 +191,20 @@ void func_80016388(void) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/menu1", func_80016438);
+INCLUDE_ASM("asm/us/nonmatchings/menu1", drawTitleCopyright);
 #else
 /* the copyright, at the title's foot */
-void func_80016438(void) {
+void drawTitleCopyright(void) {
     menu.blend = 2;
-    func_80015BE8(6);
-    func_80015BE8(7);
-    func_80015BE8(8);
+    drawMenuTextLine(6);
+    drawMenuTextLine(7);
+    drawMenuTextLine(8);
     menu.blend = 0;
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/menu1", func_80016480);
+INCLUDE_ASM("asm/us/nonmatchings/menu1", drawTitleMenuChoices);
 #else
 /* the title's lines (the first ones of D_800783F8), and the page each leads to */
 typedef struct {
@@ -212,9 +212,9 @@ typedef struct {
 } TitleLine;
 extern TitleLine D_8007856C[4];
 extern u16 D_80078574; /* how many */
-s32 func_800170EC(s32 x, s32 font, u8* text);
+s32 getCenteredMenuTextX(s32 x, s32 font, u8* text);
 /* the title's menu, with a bar around the line chosen */
-void func_80016480(void) {
+void drawTitleMenuChoices(void) {
     u32 count = D_80078574;
     s32 y = 0;
     u32 i;
@@ -225,96 +225,96 @@ void func_80016480(void) {
         if (i == menu.titleChoice && menu.slide == 0) {
             color = 17;
         }
-        func_80015E18(line->font, func_800170EC(160, 60, text), line->y, text, color, line->unk3);
+        drawOutlinedText(line->font, getCenteredMenuTextX(160, 60, text), line->y, text, color, line->unk3);
     }
     if (menu.state < 3) {
         y = D_800783F8[menu.titleChoice].y - 22;
     }
     if (y != 0) {
         menu.blend = 2;
-        func_80015524(7, 94, y + menu.slide + 6, 132, 18, 10, 0, 0);
+        drawGlyphRegion(7, 94, y + menu.slide + 6, 132, 18, 10, 0, 0);
         menu.blend = 0;
     }
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/menu1", func_80016638);
+INCLUDE_ASM("asm/us/nonmatchings/menu1", drawCardSpaceWarning);
 #else
-void func_8001DD08(s32 what); /* the title's picture: 0: from the disc to VRAM, 1: as background, 2: drawn */
+void manageTitleBackdrop(s32 what); /* the title's picture: 0: from the disc to VRAM, 1: as background, 2: drawn */
 /* what the title says before anything else, if there is no room on the card */
-void func_80016638(void) {
+void drawCardSpaceWarning(void) {
     s32 i;
     if (D_800B3F74.state & CARD_NOT_FORMATTED) {
-        func_8001597C(60, 40, 100, D_80078018[TEXT_UNFORMATTED_1], 28);
+        drawTextLines(60, 40, 100, D_80078018[TEXT_UNFORMATTED_1], 28);
     } else {
         for (i = 0; i < 3; i++) {
-            func_8001597C(60, 40, 100 + i * 18, D_80078018[TEXT_NO_CARD_1 + i], 28);
+            drawTextLines(60, 40, 100 + i * 18, D_80078018[TEXT_NO_CARD_1 + i], 28);
         }
     }
-    func_8001A5EC(111, 260, 168);
-    func_8001D108(30, 76, 260, 100, 0x4000, 15);
-    func_80016438();
+    drawCrossButtonPrompt(111, 260, 168);
+    drawNineSliceMenuFrame(30, 76, 260, 100, 0x4000, 15);
+    drawTitleCopyright();
     for (i = 0; i < 2; i++) {
-        func_8001527C(0, 0, 320, 240, 21, 1);
+        queueMenuRectangle(0, 0, 320, 240, 21, 1);
     }
-    func_8001DD08(1);
+    manageTitleBackdrop(1);
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/menu1", func_80016760);
+INCLUDE_ASM("asm/us/nonmatchings/menu1", updateCardWarningPage);
 #else
 extern u8 D_80077B54; /* the title: 0: the card is not known yet, 1: that is over, 2: the music plays */
-void func_800151E4(void);
+void popMenuHistory(void);
 /* PAGE_CARD */
-void func_80016760(void) {
+void updateCardWarningPage(void) {
     menu.idle = 0;
-    func_80016638();
+    drawCardSpaceWarning();
     if (D_80086368 & (BUTTON_START | BUTTON_CROSS)) {
         D_80077B54 = 1;
-        func_800151E4();
+        popMenuHistory();
     }
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/menu1", func_800167A8);
+INCLUDE_ASM("asm/us/nonmatchings/menu1", playTitleLogoMovie);
 #else
 extern u8 D_80077B5C;  /* it has been seen */
 extern u16 D_800B3D1C[256]; /* the picture's colors */
-void func_8001F228(s32 what);
-s32 func_80063F0C(u16* clut, s32 x, s32 y); /* LoadClut2 */
-void func_80061934(s32 mode);               /* DrawSync */
+void controlMemoryCardService(s32 what);
+s32 LoadClut(u16* clut, s32 x, s32 y); /* LoadClut2 */
+void DrawSync(s32 mode);               /* DrawSync */
 /* the logo's movie, once */
-void func_800167A8(s32 again) {
+void playTitleLogoMovie(s32 again) {
     if (D_80077B5C != 0 && !again) {
         return;
     }
     D_80077B5C = 1;
     VSync(0);
-    func_8001F228(0);
-    func_80015F5C(2);
-    func_8001F228(1);
-    menu.clut = func_80063F0C(D_800B3D1C, 320, 511);
-    func_80061934(0);
+    controlMemoryCardService(0);
+    runMoviePlayerOverlay(2);
+    controlMemoryCardService(1);
+    menu.clut = LoadClut(D_800B3D1C, 320, 511);
+    DrawSync(0);
     VSync(0);
-    func_8001DD08(0);
+    manageTitleBackdrop(0);
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/menu1", func_80016830);
+INCLUDE_ASM("asm/us/nonmatchings/menu1", updateTitleMenuPage);
 #else
 extern u8 D_80077B6A;
 extern u32 D_80077B8C; /* the secret buttons have been found (stream.c) */
-void func_800150E4(u32 buttons);
-void func_800151BC(s32 page);
-void func_80015214(s32 sound, s32 volume); /* a sound: 0: back, 1: moved, 2: chosen */
-void func_800175B4(s32 unused, s32 seek);
-void func_80030B38(s32 title); /* music, if it is on */
+void checkSecretMenuButtonSequence(u32 buttons);
+void pushMenuHistory(s32 page);
+void playMenuSound(s32 sound, s32 volume); /* a sound: 0: back, 1: moved, 2: chosen */
+void initLoadGameList(s32 unused, s32 seek);
+void applyMusicOption(s32 title); /* music, if it is on */
 /* PAGE_TITLE */
-void func_80016830(void) {
+void updateTitleMenuPage(void) {
     s32 buttons = D_80086368;
     s32 count;
     D_80077B6A = 0;
@@ -322,7 +322,7 @@ void func_80016830(void) {
     if (buttons != 0) {
         menu.idle = 0;
         if (D_8007856C[menu.titleChoice].page == PAGE_OPTIONS) {
-            func_800150E4(buttons);
+            checkSecretMenuButtonSequence(buttons);
         }
     }
     buttons &= BUTTON_START | BUTTON_CROSS;
@@ -334,7 +334,7 @@ void func_80016830(void) {
         s32 state;
         if (!menu.titleSeen) {
             menu.titleSeen = 1;
-            func_800167A8(0);
+            playTitleLogoMovie(0);
             D_8007868C[0].unkE = 1;
             D_8007868C[2].unkE = 1;
             D_8007868C[3].unkE = 1;
@@ -356,15 +356,15 @@ void func_80016830(void) {
                 return;
             }
         }
-        func_800151BC(PAGE_TITLE);
+        pushMenuHistory(PAGE_TITLE);
         menu.page = PAGE_CARD;
         return;
     }
     if (D_80077B54 == 1) {
-        func_80030B38(1);
+        applyMusicOption(1);
         D_80077B54 = 2;
     }
-    func_80016480();
+    drawTitleMenuChoices();
     if (menu.slide == 0) {
         if (D_80086368 & BUTTON_UP) {
             if (menu.titleChoice != 0) {
@@ -373,7 +373,7 @@ void func_80016830(void) {
             } else {
                 menu.titleChoice = count - 1;
             }
-            func_80015214(1, D_80077B3C);
+            playMenuSound(1, D_80077B3C);
         }
         if (D_80086368 & BUTTON_DOWN) {
             if (++menu.titleChoice == count) {
@@ -381,7 +381,7 @@ void func_80016830(void) {
             } else {
                 menu.slide = -18;
             }
-            func_80015214(1, D_80077B3C);
+            playMenuSound(1, D_80077B3C);
         }
     }
     if (menu.slide < 0) {
@@ -398,14 +398,14 @@ void func_80016830(void) {
             menu.leave = 1;
             break;
         case PAGE_SAVES:
-            func_800151BC(PAGE_TITLE);
-            func_800175B4(1, 0);
+            pushMenuHistory(PAGE_TITLE);
+            initLoadGameList(1, 0);
             break;
         case PAGE_OPTIONS:
-            func_800151BC(PAGE_TITLE);
+            pushMenuHistory(PAGE_TITLE);
             break;
         }
-        func_80015214(2, D_80077B3C);
+        playMenuSound(2, D_80077B3C);
     }
     if (menu.leave == 0 && D_80077B8C != 0 && (D_80086408 & BUTTON_SELECT) && (D_80086368 & BUTTON_TRIANGLE) &&
         (D_80086408 & BUTTON_L1)) {
@@ -414,13 +414,13 @@ void func_80016830(void) {
         menu.testLine = 0;
         menu.state = 0;
     }
-    func_80016438();
-    func_8001DD08(1);
+    drawTitleCopyright();
+    manageTitleBackdrop(1);
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/menu1", func_80016C04);
+INCLUDE_ASM("asm/us/nonmatchings/menu1", drawHorizontalMenuBorder);
 #else
 /* A box's edge is made of pieces of 6 x 6 pixels, four kinds for each side in turn: */
 extern u16 D_80077C88[2][2]; /* the corners: left, right: upper, lower; */
@@ -429,7 +429,7 @@ extern u16 D_80077CA0[2][4]; /* the left one, the right one */
 extern s32 D_800B3BBC, D_800B3BC4; /* the next one's kind, up and down, across, */
 extern s32 D_800B3BC0;             /* and the one's after it: so much further */
 /* the upper edge, or the lower one (inside of y) */
-void func_80016C04(s32 x, u32 y, u32 width, s32 lower, s32 color) {
+void drawHorizontalMenuBorder(s32 x, u32 y, u32 width, s32 lower, s32 color) {
     s32 side = 0;
     u32 at;
     if (lower) {
@@ -439,17 +439,17 @@ void func_80016C04(s32 x, u32 y, u32 width, s32 lower, s32 color) {
         }
     }
     for (at = 6; at < width - 6; at += 6) {
-        func_80015738(D_80077C90[side][D_800B3BC4], x + at, y, color, 0, 0);
+        drawTintedGlyph(D_80077C90[side][D_800B3BC4], x + at, y, color, 0, 0);
         D_800B3BC4 = (D_800B3BC4 + D_800B3BC0) & 3;
     }
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/menu1", func_80016CF0);
+INCLUDE_ASM("asm/us/nonmatchings/menu1", drawVerticalMenuBorder);
 #else
 /* the left one, or the right one (inside of x), with its corners */
-void func_80016CF0(u32 x, s32 y, u32 height, s32 right, s32 color) {
+void drawVerticalMenuBorder(u32 x, s32 y, u32 height, s32 right, s32 color) {
     s32 side = 0;
     u32 at, next;
     if (right) {
@@ -467,39 +467,39 @@ void func_80016CF0(u32 x, s32 y, u32 height, s32 right, s32 color) {
         if (next >= height) {
             piece = D_80077C88[side][1];
         }
-        func_80015738(piece, x, y + at, color, 0, 0);
+        drawTintedGlyph(piece, x, y + at, color, 0, 0);
         D_800B3BBC = (D_800B3BBC + D_800B3BC0) & 3;
     }
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/menu1", func_80016E14);
+INCLUDE_ASM("asm/us/nonmatchings/menu1", drawMenuBoxOutline);
 #else
-void func_80016E14(s32 unused, s32 x, s32 y, s32 width, s32 height, s32 color) {
+void drawMenuBoxOutline(s32 unused, s32 x, s32 y, s32 width, s32 height, s32 color) {
     D_800B3BC0 = 19;
     D_800B3BC4 = 0;
     D_800B3BBC = 0;
-    func_80016C04(x, y, width, 0, color);
-    func_80016C04(x, y + height, width, 1, color);
-    func_80016CF0(x, y, height, 0, color);
-    func_80016CF0(x + width, y, height, 1, color);
+    drawHorizontalMenuBorder(x, y, width, 0, color);
+    drawHorizontalMenuBorder(x, y + height, width, 1, color);
+    drawVerticalMenuBorder(x, y, height, 0, color);
+    drawVerticalMenuBorder(x + width, y, height, 1, color);
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/menu1", func_80016EE0);
+INCLUDE_ASM("asm/us/nonmatchings/menu1", drawDialogChoiceHighlight);
 #else
 /* what lies over the answer chosen, brighter and darker */
-void func_80016EE0(s32 x, s32 y, s32 width, s32 height) {
+void drawDialogChoiceHighlight(s32 x, s32 y, s32 width, s32 height) {
     menu.blend = 2;
-    func_80015524(2, x, y, width, height, (menu.frames >> 2 & 7) + 31, 0, 0);
+    drawGlyphRegion(2, x, y, width, height, (menu.frames >> 2 & 7) + 31, 0, 0);
     menu.blend = 0;
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/menu1", func_80016F4C);
+INCLUDE_ASM("asm/us/nonmatchings/menu1", drawYesNoDialog);
 #else
 /* the pictures the box of a question is made of */
 typedef struct {
@@ -508,7 +508,7 @@ typedef struct {
 } BoxPiece;
 extern BoxPiece D_80077CB0[9];
 /* a question of one or two lines, yes or no */
-void func_80016F4C(s32 x, s32 y, s32 font, s32 no, u8* text, u8* second) {
+void drawYesNoDialog(s32 x, s32 y, s32 font, s32 no, u8* text, u8* second) {
     s32 line = second != NULL ? y + 22 : y + 28;
     s32 yesColor, noColor, at;
     u32 i;
@@ -521,34 +521,34 @@ void func_80016F4C(s32 x, s32 y, s32 font, s32 no, u8* text, u8* second) {
         noColor = 17;
         at = 170;
     }
-    func_8001597C(font, x + 18, line, text, 20);
-    func_8001597C(font, x + 18, line + 12, second, 20);
-    func_8001597C(font, x + 115, y + 60, D_80078018[TEXT_YES], yesColor);
-    func_8001597C(font, x + 186, y + 60, D_80078018[TEXT_NO], noColor);
-    func_80016EE0(x + at - 2, y + 44, 48, 23);
+    drawTextLines(font, x + 18, line, text, 20);
+    drawTextLines(font, x + 18, line + 12, second, 20);
+    drawTextLines(font, x + 115, y + 60, D_80078018[TEXT_YES], yesColor);
+    drawTextLines(font, x + 186, y + 60, D_80078018[TEXT_NO], noColor);
+    drawDialogChoiceHighlight(x + at - 2, y + 44, 48, 23);
     for (i = 0; i < 9; i++) {
         BoxPiece* p = &D_80077CB0[i];
-        func_80015524(p->glyph, x + p->x, y + p->y, p->width, 0, 2, p->width != 0 ? 4 : 0, 0);
+        drawGlyphRegion(p->glyph, x + p->x, y + p->y, p->width, 0, 2, p->width != 0 ? 4 : 0, 0);
     }
     menu.blend = 0;
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/menu1", func_800170EC);
+INCLUDE_ASM("asm/us/nonmatchings/menu1", getCenteredMenuTextX);
 #else
 /* where a text starts, to be centered around x */
-s32 func_800170EC(s32 x, s32 font, u8* text) {
-    return x - ((u32)func_80015B10(font, text) >> 1);
+s32 getCenteredMenuTextX(s32 x, s32 font, u8* text) {
+    return x - ((u32)measureTextLine(font, text) >> 1);
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/menu1", func_80017120);
+INCLUDE_ASM("asm/us/nonmatchings/menu1", resetPauseMenuSelectionAndMuteAudio);
 #else
-void func_8002EF0C(void); /* (silence) */
-void func_80017120(void) {
-    func_8002EF0C();
+void saveAndMuteEffectVolumes(void); /* (silence) */
+void resetPauseMenuSelectionAndMuteAudio(void) {
+    saveAndMuteEffectVolumes();
     menu.choice = 0;
     menu.panel = -1;
     menu.held = 0;
@@ -556,31 +556,31 @@ void func_80017120(void) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/menu1", func_80017154);
+INCLUDE_ASM("asm/us/nonmatchings/menu1", drawBoxedVolumeBar);
 #else
-void func_8001A7AC(s32 x, s32 y, s32 percent); /* | 0x8000: off */
+void drawGradientVolumeBar(s32 x, s32 y, s32 percent); /* | 0x8000: off */
 /* a volume (0..256) as a bar in a box */
-void func_80017154(s32 x, s32 y, u32 volume, s32 on) {
-    func_8001A7AC(x, y - 12, volume * 99 >> 8 | (on ? 0 : 0x8000));
-    func_80016E14(1, x - 4, y - 16, 107, 18, 20);
+void drawBoxedVolumeBar(s32 x, s32 y, u32 volume, s32 on) {
+    drawGradientVolumeBar(x, y - 12, volume * 99 >> 8 | (on ? 0 : 0x8000));
+    drawMenuBoxOutline(1, x - 4, y - 16, 107, 18, 20);
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/menu1", func_800171D8);
+INCLUDE_ASM("asm/us/nonmatchings/menu1", drawOptionOnOffLabel);
 #else
-void func_800171D8(s32 x, s32 y, s32 on) {
-    func_8001597C(60, x, y, D_80078018[on ? TEXT_ON : TEXT_OFF], on ? 20 : 25);
+void drawOptionOnOffLabel(s32 x, s32 y, s32 on) {
+    drawTextLines(60, x, y, D_80078018[on ? TEXT_ON : TEXT_OFF], on ? 20 : 25);
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/menu1", func_80017234);
+INCLUDE_ASM("asm/us/nonmatchings/menu1", drawOptionsPage);
 #else
 extern u8 D_80078560[]; /* their lines, */
 extern u8 D_80078568;   /* and how many */
 /* the page of options, in a level's menu or in the title's */
-void func_80017234(s32 title) {
+void drawOptionsPage(s32 title) {
     s32 left, top;
     u32 i;
     switch (title) {
@@ -602,55 +602,55 @@ void func_80017234(s32 title) {
         if (menu.panel == LINE_OPTIONS && i == menu.first && menu.slide == 0) {
             color = 17;
         }
-        func_8001597C(line->font, left, y, D_80078018[line->text], color);
+        drawTextLines(line->font, left, y, D_80078018[line->text], color);
         if (menu.panel == LINE_OPTIONS && i == menu.first) {
             menu.blend = 2;
-            func_80015524(7, left - 4, y + (menu.slide - 16), 61, 18, 11, 0, 0);
+            drawGlyphRegion(7, left - 4, y + (menu.slide - 16), 61, 18, 11, 0, 0);
             menu.blend = 0;
         }
         switch (option) {
         case LINE_SOUND:
-            func_80017154(left + 96, y, D_80077B34.sound, D_80077B34.soundOn);
-            func_800171D8(value, y, D_80077B34.soundOn);
+            drawBoxedVolumeBar(left + 96, y, D_80077B34.sound, D_80077B34.soundOn);
+            drawOptionOnOffLabel(value, y, D_80077B34.soundOn);
             break;
         case LINE_MUSIC:
-            func_80017154(left + 96, y, D_80077B34.music, D_80077B34.musicOn);
-            func_800171D8(value, y, D_80077B34.musicOn);
+            drawBoxedVolumeBar(left + 96, y, D_80077B34.music, D_80077B34.musicOn);
+            drawOptionOnOffLabel(value, y, D_80077B34.musicOn);
             break;
         case LINE_SPEECH:
-            func_80017154(left + 96, y, D_80077B34.speech, D_80077B34.speechOn);
-            func_800171D8(value, y, D_80077B34.speechOn);
+            drawBoxedVolumeBar(left + 96, y, D_80077B34.speech, D_80077B34.speechOn);
+            drawOptionOnOffLabel(value, y, D_80077B34.speechOn);
             break;
         case LINE_SUBTITLES:
-            func_800171D8(value, y, D_80077B34.subtitles);
+            drawOptionOnOffLabel(value, y, D_80077B34.subtitles);
             break;
         case LINE_VIBRATION:
-            func_800171D8(value, y, D_80077B34.vibration);
+            drawOptionOnOffLabel(value, y, D_80077B34.vibration);
             break;
         case LINE_STEREO:
-            func_8001597C(60, value, y, D_80078018[TEXT_STEREO + D_80077B34.mono], 20);
+            drawTextLines(60, value, y, D_80078018[TEXT_STEREO + D_80077B34.mono], 20);
             break;
         }
     }
     switch (title) {
     case 0:
-        func_8001D108(90, 14, 216, 222, 0x4000, 13);
+        drawNineSliceMenuFrame(90, 14, 216, 222, 0x4000, 13);
         break;
     case 1:
-        func_8001A550(TEXT_EXIT, 24, 216);
-        func_8001A5EC(TEXT_SELECT, 276, 216);
-        func_8001D108(16, 16, 288, 208, 0x4000, 13);
-        func_8001B2F4(56, 8);
+        drawTriangleButtonPrompt(TEXT_EXIT, 24, 216);
+        drawCrossButtonPrompt(TEXT_SELECT, 276, 216);
+        drawNineSliceMenuFrame(16, 16, 288, 208, 0x4000, 13);
+        drawGameTitleLogo(56, 8);
         break;
     }
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/menu1", func_8001758C);
+INCLUDE_ASM("asm/us/nonmatchings/menu1", resetSavedGameList);
 #else
 /* a list of saved games from its start */
-void func_8001758C(void) {
+void resetSavedGameList(void) {
     menu.cardDone = 0;
     menu.cursor = 0;
     menu.slide = 0;
@@ -662,11 +662,11 @@ void func_8001758C(void) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/menu1", func_800175B4);
+INCLUDE_ASM("asm/us/nonmatchings/menu1", initLoadGameList);
 #else
 /* to load one */
-void func_800175B4(s32 unused, s32 seek) {
-    func_8001758C();
+void initLoadGameList(s32 unused, s32 seek) {
+    resetSavedGameList();
     menu.first = 1;
     menu.panel = LINE_LOAD;
     menu.seek = seek ? SEEK_WAITS | SEEK_LEVEL : 0;
@@ -674,44 +674,44 @@ void func_800175B4(s32 unused, s32 seek) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/menu1", func_80017604);
+INCLUDE_ASM("asm/us/nonmatchings/menu1", queueCurrentGameSave);
 #else
-void func_8001A300(char* name); /* the level and its time as the card shows it, and into the file's name, */
-void func_8001A4C0(void);       /* one that no other file has */
-void func_8001A470(char* text, u16* to, u32 size); /* to Shift-JIS */
-void func_8001F970(char* file, u16* title);
+void formatSaveTitleAndFilename(char* name); /* the level and its time as the card shows it, and into the file's name, */
+void chooseUniqueSaveFilenameLetter(void);       /* one that no other file has */
+void encodeSaveTitleShiftJis(char* text, u16* to, u32 size); /* to Shift-JIS */
+void queueCardFileSave(char* file, u16* title);
 /* the game is saved */
-void func_80017604(void) {
+void queueCurrentGameSave(void) {
     char name[64];
     u16 title[32];
-    func_8008470C(name, 0, sizeof(name));
-    func_8008470C(title, 0, sizeof(title));
-    func_8001A300(name);
-    func_8001A4C0();
-    func_8001A470(name, title, 32);
-    func_80061934(0);
+    fillMemoryBytes(name, 0, sizeof(name));
+    fillMemoryBytes(title, 0, sizeof(title));
+    formatSaveTitleAndFilename(name);
+    chooseUniqueSaveFilenameLetter();
+    encodeSaveTitleShiftJis(name, title, 32);
+    DrawSync(0);
     D_80077B34.pieceAfter = D_800A2E94;
     D_80077B34.piece = D_8009AE88;
-    func_8001F970((char*)D_80078018[TEXT_SAVE_NAME], title);
+    queueCardFileSave((char*)D_80078018[TEXT_SAVE_NAME], title);
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/menu1", func_8001769C);
+INCLUDE_ASM("asm/us/nonmatchings/menu1", prepareCardForSave);
 #else
-void func_8001EF8C(char* name); /* deletes a file */
-s32 func_8001EFD0(s32 chan);    /* formats */
+void deleteMemoryCardFile(char* name); /* deletes a file */
+s32 formatMemoryCard(s32 chan);    /* formats */
 /* saving starts; what: 0: a new file, 1: that one goes, 2: the card is formatted first */
-void func_8001769C(s32 what, s32 file) {
+void prepareCardForSave(s32 what, s32 file) {
     menu.wait = 3;
     D_800B3F74.state |= CARD_SAVES;
     switch (what) {
     case 1:
-        func_8001EF8C(D_800B3F74.files[file].name);
+        deleteMemoryCardFile(D_800B3F74.files[file].name);
         menu.box = BOX_SAVES;
         break;
     case 2:
-        if (func_8001EFD0(0) != 0) {
+        if (formatMemoryCard(0) != 0) {
             menu.box = BOX_FORMAT_ERROR;
         } else {
             menu.box = BOX_FORMATTED;
@@ -725,17 +725,17 @@ void func_8001769C(s32 what, s32 file) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/menu1", func_80017744);
+INCLUDE_ASM("asm/us/nonmatchings/menu1", chooseUniqueSaveTime);
 #else
-void func_8001E848(void); /* the level's time -> hours, minutes */
+void updateMenuLevelTime(void); /* the level's time -> hours, minutes */
 /* the level's time, a minute more as long as there is a saved game of the level with the same one */
-void func_80017744(void) {
+void chooseUniqueSaveTime(void) {
     u32 i;
     s32 again;
     if (menu.timeIsNew) {
         return;
     }
-    func_8001E848();
+    updateMenuLevelTime();
     do {
         again = 0;
         for (i = 1; i < D_800B3F74.count; i++) {
@@ -754,11 +754,11 @@ void func_80017744(void) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/menu1", func_80017840);
+INCLUDE_ASM("asm/us/nonmatchings/menu1", updateSaveGamePanel);
 #else
 #define LIST_LINES 9 /* so many are shown */
 /* the page to save the game: the list of saved games, 0: a new one */
-void func_80017840(void) {
+void updateSaveGamePanel(void) {
     s32 top = 0; /* the list's first line: 1: there is no room for a new one */
     s32 sound = SOUND_NONE;
     s32 chosen, file, buttons;
@@ -787,7 +787,7 @@ void func_80017840(void) {
         break;
     case BOX_FORMATTED:
         if (D_800B3F74.state == CARD_OK) {
-            func_80017604();
+            queueCurrentGameSave();
             menu.box = BOX_WAITS;
         }
         if (D_800B3F74.state == CARD_NONE || (D_800B3F74.state & CARD_BAD)) {
@@ -804,7 +804,7 @@ void func_80017840(void) {
         break;
     case BOX_SAVES:
         if (menu.wait == 0 && (D_800B3F74.state & CARD_SAVES)) {
-            func_80017604();
+            queueCurrentGameSave();
             menu.box = BOX_WAITS;
         }
         if (D_800B3F74.state == CARD_NONE || (D_800B3F74.state & CARD_BAD)) {
@@ -823,10 +823,10 @@ void func_80017840(void) {
             menu.panel = -1;
         } else if (buttons & BUTTON_CROSS) {
             if (menu.box == BOX_FORMAT) {
-                func_8001769C(2, 0);
+                prepareCardForSave(2, 0);
             } else {
                 sound = 2;
-                func_8001769C(1, file);
+                prepareCardForSave(1, file);
             }
         }
         if (D_800B3F74.state == CARD_NONE || (D_800B3F74.state & CARD_BAD)) {
@@ -838,7 +838,7 @@ void func_80017840(void) {
             buttons &= ~(BUTTON_DOWN | BUTTON_UP | BUTTON_CROSS);
             menu.timeIsNew = 0;
         } else {
-            func_80017744();
+            chooseUniqueSaveTime();
         }
         if (menu.scrolls != 0) {
             menu.scrolls--;
@@ -849,7 +849,7 @@ void func_80017840(void) {
         } else {
             if (buttons & BUTTON_CROSS) {
                 if (chosen == 0) {
-                    func_8001769C(0, 0);
+                    prepareCardForSave(0, 0);
                 } else {
                     sound = 2;
                     menu.box = BOX_ASKS;
@@ -883,40 +883,40 @@ void func_80017840(void) {
         break;
     }
     if (sound != SOUND_NONE) {
-        func_80015214(sound, D_80077B3C);
+        playMenuSound(sound, D_80077B3C);
     }
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/menu1", func_80017CBC);
+INCLUDE_ASM("asm/us/nonmatchings/menu1", backUpOptionsAndStopMusicForLoad);
 #else
 extern Options D_800B2F18; /* the options, until it is known whether the file is good */
 /* before a saved game is loaded: the music ends, what it was is kept, */
-void func_80017CBC(void) {
+void backUpOptionsAndStopMusicForLoad(void) {
     D_80077B34.piece = D_8009AE88;
     D_80077B34.pieceAfter = D_800A2E94;
     D_800B2F18 = D_80077B34;
-    func_80014678();
+    stopAndResetAudioStreams();
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/menu1", func_80017D38);
+INCLUDE_ASM("asm/us/nonmatchings/menu1", restoreMusicCuesFromOptions);
 #else
 /* and it goes on, or the saved game's does */
-void func_80017D38(void) {
+void restoreMusicCuesFromOptions(void) {
     D_800A2E94 = D_80077B34.pieceAfter;
     D_8009AE88 = D_80077B34.piece;
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/menu1", func_80017D5C);
+INCLUDE_ASM("asm/us/nonmatchings/menu1", moveLoadGameCursor);
 #else
 /* The list of saved games to load, a step (0: nothing has moved). seek: down, as long as the one there is of an earlier
  * level, or of this one, at an earlier time and not the last of it */
-s32 func_80017D5C(s32 buttons, s32* sound, s32 seek) {
+s32 moveLoadGameCursor(s32 buttons, s32* sound, s32 seek) {
     Card* const card = &D_800B3F74;
     s32 at = menu.cursor + menu.first;
     s32 next = at + 1;
@@ -977,11 +977,11 @@ s32 func_80017D5C(s32 buttons, s32* sound, s32 seek) {
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/menu1", func_80017FB0);
+INCLUDE_ASM("asm/us/nonmatchings/menu1", updateLoadGamePanel);
 #else
-void func_8001F958(s32 file); /* loads it */
+void queueCardFileLoad(s32 file); /* loads it */
 /* the page to load a saved game; sure: nobody is asked */
-void func_80017FB0(s32 sure) {
+void updateLoadGamePanel(s32 sure) {
     s32 buttons = D_80086368;
     s32 sound = SOUND_NONE;
     s32 loads = 0;
@@ -994,11 +994,11 @@ void func_80017FB0(s32 sure) {
         if (D_800B3F74.state != CARD_OK) {
             buttons &= ~(BUTTON_DOWN | BUTTON_UP | BUTTON_CROSS);
         } else if (menu.seek & SEEK_LEVEL) {
-            while (func_80017D5C(BUTTON_DOWN, &sound, 1)) {
+            while (moveLoadGameCursor(BUTTON_DOWN, &sound, 1)) {
             }
             menu.seek &= ~SEEK_LEVEL;
         }
-        func_80017D5C(buttons, &sound, 0);
+        moveLoadGameCursor(buttons, &sound, 0);
         if (buttons & BUTTON_TRIANGLE) {
             menu.cardDone = 1;
         }
@@ -1020,9 +1020,9 @@ void func_80017FB0(s32 sure) {
         }
         if (loads) {
             file = D_800B3F74.index[menu.first + menu.cursor];
-            func_80061934(0);
-            func_80017CBC();
-            func_8001F958(file);
+            DrawSync(0);
+            backUpOptionsAndStopMusicForLoad();
+            queueCardFileLoad(file);
             menu.box = BOX_WAITS;
             sound = 2;
         }
@@ -1033,7 +1033,7 @@ void func_80017FB0(s32 sure) {
             menu.cardDone = 2;
             menu.level = D_800B3F74.files[file].name[15] - 'A';
             D_800B6AD4 = menu.level;
-            func_80017D38();
+            restoreMusicCuesFromOptions();
         } else if (D_800B3F74.state & CARD_WRONG_FILE) {
             menu.box = BOX_FORMAT;
         } else if (D_800B3F74.state & (CARD_NONE | CARD_BAD | CARD_NOT_FORMATTED)) {
@@ -1045,25 +1045,25 @@ void func_80017FB0(s32 sure) {
             menu.box = BOX_NONE;
             D_80077B34 = D_800B2F18;
             D_800B3F74.state &= ~CARD_WRONG_FILE;
-            func_80017D38();
+            restoreMusicCuesFromOptions();
         }
         break;
     }
     if (sound != SOUND_NONE) {
-        func_80015214(sound, D_80077B3C);
+        playMenuSound(sound, D_80077B3C);
     }
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/menu1", func_80018284);
+INCLUDE_ASM("asm/us/nonmatchings/menu1", drawSavedGameRows);
 #else
 s32 sprintf(char* to, const char* format, ...);
 extern char D_8007E350[]; /* "%02d:%02d" */
 extern char D_8007E35C[]; /* "%d:%02d" */
 /* The lines of a list of saved games, from `first` to its end or as many as fit. The bar is `cursor` lines down (-1:
  * there is none). */
-void func_80018284(u8* levels, u8* hours, u8* minutes, u32 first, s32 cursor, u32 end, s32 x, s32 y) {
+void drawSavedGameRows(u8* levels, u8* hours, u8* minutes, u32 first, s32 cursor, u32 end, s32 x, s32 y) {
     char time[8];
     s32 line = y + 79;
     u32 i;
@@ -1087,56 +1087,56 @@ void func_80018284(u8* levels, u8* hours, u8* minutes, u32 first, s32 cursor, u3
                 indent = 6;
                 sprintf(time, D_8007E35C, hours[i], minutes[i]);
             }
-            func_8001597C(243, x + 169 + indent, line, (u8*)time, 20);
+            drawTextLines(243, x + 169 + indent, line, (u8*)time, 20);
         }
-        func_8001597C(243, x + 27, line, D_80078018[text], 20);
+        drawTextLines(243, x + 27, line, D_80078018[text], 20);
         line += 10;
     }
     if (cursor != -1 && (D_800B3F74.count >= 2 || menu.panel == LINE_SAVE)) {
         menu.blend = 2;
-        func_80015524(8, x + 23, y + 69 + cursor * 10 + menu.slide, 143, 12, 7, 0, 0);
+        drawGlyphRegion(8, x + 23, y + 69 + cursor * 10 + menu.slide, 143, 12, 7, 0, 0);
         menu.blend = 0;
     }
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/menu1", func_800184A8);
+INCLUDE_ASM("asm/us/nonmatchings/menu1", drawSaveListScrollArrows);
 #else
 /* the arrows: there is more */
-void func_800184A8(s32 x, s32 unused, s32 above, s32 below) {
+void drawSaveListScrollArrows(s32 x, s32 unused, s32 above, s32 below) {
     menu.blend = 1;
     if (above) {
-        func_80015738(13, x + 8, 71, 5, 0, 0);
+        drawTintedGlyph(13, x + 8, 71, 5, 0, 0);
     }
     if (below) {
-        func_80015738(10, x + 8, 145, 5, 0, 0);
+        drawTintedGlyph(10, x + 8, 145, 5, 0, 0);
     }
     menu.blend = 0;
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/menu1", func_80018530);
+INCLUDE_ASM("asm/us/nonmatchings/menu1", drawSaveListFrame);
 #else
 /* the list's frame */
-void func_80018530(s32 x, s32 y) {
+void drawSaveListFrame(s32 x, s32 y) {
     menu.blend = 1;
-    func_80015524(398, x + 22, 69, 2, 92, 7, 4, 4);
-    func_80015524(398, x + 165, 69, 2, 92, 7, 4, 4);
+    drawGlyphRegion(398, x + 22, 69, 2, 92, 7, 4, 4);
+    drawGlyphRegion(398, x + 165, 69, 2, 92, 7, 4, 4);
     menu.blend = 0;
-    func_8001D108(x, y + 64, 210, 102, 0x4000, 14);
+    drawNineSliceMenuFrame(x, y + 64, 210, 102, 0x4000, 14);
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/menu1", func_80018608);
+INCLUDE_ASM("asm/us/nonmatchings/menu1", drawLoadGamePage);
 #else
-void func_8001D578(s32 quiet, s32 x); /* "Load Game failed" (0: and "Continue") */
-void func_800187BC(s32 text, s32 x, s32 y);
-void func_80018854(s32 x, s32 y);
+void drawLoadFailureDialog(s32 quiet, s32 x); /* "Load Game failed" (0: and "Continue") */
+void drawSaveListHeading(s32 text, s32 x, s32 y);
+void drawCardStatusOrLevelTime(s32 x, s32 y);
 /* the page to load a saved game, in a level's menu or in the title's */
-void func_80018608(s32 title) {
+void drawLoadGamePage(s32 title) {
     s32 x, first, cursor;
     switch (title) {
     case 0:
@@ -1149,11 +1149,11 @@ void func_80018608(s32 title) {
     switch (menu.box) {
     case BOX_ASKS:
         if (title == 0) {
-            func_80016F4C(46, 100, 243, menu.no, D_80078018[TEXT_SURE], NULL);
+            drawYesNoDialog(46, 100, 243, menu.no, D_80078018[TEXT_SURE], NULL);
         }
         break;
     case BOX_FORMAT:
-        func_8001D578(1, x + 105);
+        drawLoadFailureDialog(1, x + 105);
         break;
     }
     first = menu.first;
@@ -1166,33 +1166,33 @@ void func_80018608(s32 title) {
     } else if (D_800B3F74.state == CARD_OK) {
         s32 above = first >= 2;
         s32 below = D_800B3F74.count > LIST_LINES && first + LIST_LINES < D_800B3F74.count;
-        func_800184A8(x, 0, above, below);
+        drawSaveListScrollArrows(x, 0, above, below);
     }
-    func_80018284(D_800B3F74.level, D_800B3F74.hours, D_800B3F74.minutes, first, cursor, D_800B3F74.count, x, 0);
-    func_80018530(x, 0);
-    func_800187BC(TEXT_LOAD_GAME, x, 0);
-    func_80018854(x, 0);
+    drawSavedGameRows(D_800B3F74.level, D_800B3F74.hours, D_800B3F74.minutes, first, cursor, D_800B3F74.count, x, 0);
+    drawSaveListFrame(x, 0);
+    drawSaveListHeading(TEXT_LOAD_GAME, x, 0);
+    drawCardStatusOrLevelTime(x, 0);
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/menu1", func_800187BC);
+INCLUDE_ASM("asm/us/nonmatchings/menu1", drawSaveListHeading);
 #else
 /* a list's title, in its frame */
-void func_800187BC(s32 text, s32 x, s32 y) {
-    func_80015E18(60, func_800170EC(x + 105, 60, D_80078018[text]), y + 44, D_80078018[text], 20, 0);
-    func_8001D108(x, y + 14, 210, 48, 0x4000, 13);
+void drawSaveListHeading(s32 text, s32 x, s32 y) {
+    drawOutlinedText(60, getCenteredMenuTextX(x + 105, 60, D_80078018[text]), y + 44, D_80078018[text], 20, 0);
+    drawNineSliceMenuFrame(x, y + 14, 210, 48, 0x4000, 13);
 }
 #endif
 
 #ifndef NON_MATCHING
-INCLUDE_ASM("asm/us/nonmatchings/menu1", func_80018854);
+INCLUDE_ASM("asm/us/nonmatchings/menu1", drawCardStatusOrLevelTime);
 #else
 extern u8 D_80078578[];   /* the lines of a level's menu */
 extern char D_8007E364[]; /* "%s %02d:%02d" */
 extern char D_8007E374[]; /* "%s %d:%02d" */
 /* what is the matter with the card, under the list (which is left, if it is of no use), or else the level's time */
-void func_80018854(s32 x, s32 y) {
+void drawCardStatusOrLevelTime(s32 x, s32 y) {
     char line[64];
     s32 state = D_800B3F74.state;
     s32 useless = 0; /* 1: to load, 2: to save too */
@@ -1240,13 +1240,13 @@ void func_80018854(s32 x, s32 y) {
         }
     }
     if (text != 0) {
-        func_80015E18(60, func_800170EC(x + 105, 60, D_80078018[text]), y + 194, D_80078018[text], 28, 0);
+        drawOutlinedText(60, getCenteredMenuTextX(x + 105, 60, D_80078018[text]), y + 194, D_80078018[text], 28, 0);
     } else if (menu.panel == LINE_SAVE && menu.box != BOX_FORMAT_ERROR && menu.box != BOX_SAVE_ERROR) {
-        func_8001597C(243, x + 27, 185, D_80078018[TEXT_CURRENT_LEVEL], 28);
+        drawTextLines(243, x + 27, 185, D_80078018[TEXT_CURRENT_LEVEL], 28);
         sprintf(line, menu.hours >= 10 ? D_8007E364 : D_8007E374, D_80078018[TEXT_LEVELS + (D_800B6AD4 & 15)],
                 menu.hours, menu.minutes);
-        func_8001597C(243, x + 27, 195, (u8*)line, 28);
+        drawTextLines(243, x + 27, 195, (u8*)line, 28);
     }
-    func_8001D108(x, y + 168, 210, 56, 0x4000, 15);
+    drawNineSliceMenuFrame(x, y + 168, 210, 56, 0x4000, 15);
 }
 #endif

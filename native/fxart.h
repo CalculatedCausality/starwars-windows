@@ -101,7 +101,7 @@ static void fxPicture(const Shot *s,Vec p){
     glBegin(GL_TRIANGLE_STRIP);
     for(int i=0;i<4;i++){
         int a=(angle+((i^(i>>1))*1024))&4095;
-        float x=func_80084AD8(a)*radius/4096.f,y=func_80084ADC(a)*radius/4096.f;
+        float x=lookupFixedCosine(a)*radius/4096.f,y=lookupFixedSine(a)*radius/4096.f;
         glTexCoord2f(i&1,i>>1);
         fxVertex(fxOffset(fxOffset(p,fxRight,x),fxUp,-y),0xffffff,1);
     }

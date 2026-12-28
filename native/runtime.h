@@ -1,8 +1,9 @@
+#include "ids.h"
 #include "player.h"
 #include "shot.h"
 #include "talk.h"
 #include "menu.h"
-int func_80031E2C(void);
+int updateActors(void);
 
 // Ordinary host objects for the globals referenced by the recovered C.
 static List actors={.size=sizeof(Actor)}, bodies={.size=sizeof(Body)};
@@ -22,8 +23,8 @@ s16 D_8008897C,D_80088A10,D_80088A0C;
 s32 D_800B6F90,D_800B6F98[10][3],D_800B8614,D_800B8624,D_800B8894;
 char *D_8007A708[]={"obiwan.baf","quigon.baf","panaka.baf","queen.baf"};
 static int stickX,stickY;
-int func_80010BAC(int axis){return axis==1?stickX:stickY;}
-void *func_8001F9CC(int unused,const char *name){
+int readStickAxis(int axis){return axis==1?stickX:stickY;}
+void *requireLevelModelByName(int unused,const char *name){
     for(int i=0;i<D_8009A9A0->unk18;i++){
         BodyKind *k=D_8009A9A0->unk1C[i];
         if(!strcmp(k->name,name))return k;
@@ -42,20 +43,20 @@ PlayerWeapon D_8007A258[12];
 static PlayerAnims stances[6];
 ShotKind D_80079354[41];
 typedef int (*ShotAction)(Shot *,int);
-int func_800256DC(Shot*,int),func_8002585C(Shot*,int),func_80025B2C(Shot*,int),
-    func_80026074(Shot*,int),func_80026358(Shot*,int),func_800265E0(Shot*,int),
-    func_800266F0(Shot*,int),func_80026FA4(Shot*,int);
+int aimAndDrawHomingLightningShot(Shot*,int),handleGrenadeShot(Shot*,int),handleSpinShot(Shot*,int),
+    handleLightningBallShot(Shot*,int),handleThermalDetonatorShot(Shot*,int),handleMissileShot(Shot*,int),
+    handleExplosionSphereShot(Shot*,int),handleForceWaveShot(Shot*,int);
 static ShotAction shotAction(u32 eu){
     if(!eu)return NULL;
     switch(eu-0x30){
-    case 0x800256DC:return func_800256DC;
-    case 0x8002585C:return func_8002585C;
-    case 0x80025B2C:return func_80025B2C;
-    case 0x80026074:return func_80026074;
-    case 0x80026358:return func_80026358;
-    case 0x800265E0:return func_800265E0;
-    case 0x800266F0:return func_800266F0;
-    case 0x80026FA4:return func_80026FA4;
+    case ID_aimAndDrawHomingLightningShot:return aimAndDrawHomingLightningShot;
+    case ID_handleGrenadeShot:return handleGrenadeShot;
+    case ID_handleSpinShot:return handleSpinShot;
+    case ID_handleLightningBallShot:return handleLightningBallShot;
+    case ID_handleThermalDetonatorShot:return handleThermalDetonatorShot;
+    case ID_handleMissileShot:return handleMissileShot;
+    case ID_handleExplosionSphereShot:return handleExplosionSphereShot;
+    case ID_handleForceWaveShot:return handleForceWaveShot;
     // Draw-only callbacks.
     case 0x800256A4:case 0x80026498:case 0x80026B38:case 0x80026D84:
     case 0x8002788C:case 0x80027AC0:return NULL;
@@ -86,13 +87,13 @@ s32 D_800B88A0[39],D_800B88B0,D_800B88C4,D_800B8938=4,D_800BBCC0;
 static void table(FILE *exe,long offset,void *out,size_t n){
     CHECK(!fseek(exe,offset,SEEK_SET) && fread(out,1,n,exe)==n);
 }
-#define PLAYER(id) extern void func_800##id(void);
+#define PLAYER(name) extern void name(void);
 #include "player-functions.inc"
 #undef PLAYER
 static PlayerFunc playerFunction(u32 address){
     if(address<=2)return (PlayerFunc)address;
     switch(address){
-#define PLAYER(id) case 0x800##id:return func_800##id;
+#define PLAYER(name) case ID_##name:return name;
 #include "player-functions.inc"
 #undef PLAYER
     default:fprintf(stderr,"Unknown player callback %08x\n",address);exit(1);
@@ -149,33 +150,33 @@ static void loadTables(void){
     D_800B88A0[38]=D_800B8938;
 }
 
-void func_8008470C(void *p,int c,int n){memset(p,c,n);}
+void fillMemoryBytes(void *p,int c,int n){memset(p,c,n);}
 static unsigned fired;
-void *func_80011CB4(int bytes){
+void *allocateZeroedGameMemory(int bytes){
     fired++;
     void *p=calloc(1,bytes);
     CHECK(p);
     return p;
 }
 static void detachSounds(void *object,unsigned size);
-void func_80011DC4(void *p){free(p);}
+void freeGameMemory(void *p){free(p);}
 // A stable address per live list member. Unlinking while iterating is safe.
-void *func_8004E498(List *l){
+void *prependListItem(List *l){
     ListNode *n=calloc(1,sizeof(*n)+l->size);
     CHECK(n);
     n->next=l->first;l->first=n;l->count++;
     return n+1;
 }
-void *func_8004E4F8(List *l){l->at=l->first;return l->at?l->at+1:NULL;}
-void *func_8004E50C(List *l){
+void *firstListItem(List *l){l->at=l->first;return l->at?l->at+1:NULL;}
+void *nextListItem(List *l){
     ListNode *n=l->at;
     l->at=n?n->next:l->first;
     return n?n+1:NULL;
 }
-List *func_8004E44C(List *l,List *copy){*copy=*l;return copy;}
-void func_8004E424(List *copy){CHECK(copy!=&actors && copy!=&bodies);}
+List *copyListCursor(List *l,List *copy){*copy=*l;return copy;}
+void releaseObjectList(List *copy){CHECK(copy!=&actors && copy!=&bodies);}
 #include "halos.h"
-void func_8004E53C(List *l,void *p){
+void removeListItem(List *l,void *p){
     for(ListNode **link=&l->first;*link;link=&(*link)->next){
         ListNode *n=*link;
         if(n+1!=p)continue;
@@ -183,20 +184,20 @@ void func_8004E53C(List *l,void *p){
         *link=n->next;
         if(l==&actors || l==&bodies)
             for(int i=0;i<haloCapacity;i++)
-                if(halos[i].body==p || halos[i].owner==p)func_80022194(i);
+                if(halos[i].body==p || halos[i].owner==p)removeBodyHalo(i);
         detachSounds(n+1,l->size);
         free(n);l->count--;return;
     }
     CHECK(0);
 }
-Skeleton *func_80030400(Body *b){
+Skeleton *createBodySkeleton(Body *b){
     Skeleton *s=calloc(1,sizeof *s);
     CHECK(s);
     s->body=b;s->anim=calloc(1,sizeof(AnimState));CHECK(s->anim);
     s->anim->skeleton=s;
     return s;
 }
-int func_80030474(Skeleton *s,Model *model){
+int allocateSkeletonBonesForModel(Skeleton *s,Model *model){
     int n=model->boneCount;
     CHECK(n>0 && n<256);
     s->model=(u32)model;
@@ -204,73 +205,73 @@ int func_80030474(Skeleton *s,Model *model){
     CHECK(s->bones && s->unkC);
     return 1;
 }
-void func_8003054C(Skeleton *s){
+void destroySkeleton(Skeleton *s){
     if(s){free(s->bones);free(s->unkC);free(s->anim);free(s);}
 }
 int SquareRoot0(int n){return sqrt((unsigned)n);}
 int ratan2(int y,int x){return (int)lround(atan2(y,x)*651.8986469);}
-int func_80084ADC(int angle){return lround(sin(angle/651.8986469)*4096);}
-int func_80084AD8(int angle){return lround(cos(angle/651.8986469)*4096);}
-int func_800847F8(s16 *a,s16 *b){
+int lookupFixedSine(int angle){return lround(sin(angle/651.8986469)*4096);}
+int lookupFixedCosine(int angle){return lround(cos(angle/651.8986469)*4096);}
+int getScaledSquaredDistance(s16 *a,s16 *b){
     int sum=0;
     for(int i=0;i<3;i++)sum+=(a[i]-b[i])*(a[i]-b[i]);
     return sum>>12;
 }
-int func_8006031C(int x,int y,int z,SVec *v){
+int normalizeVectorAndGetLength(int x,int y,int z,SVec *v){
     double n=sqrt((double)x*x+(double)y*y+(double)z*z);
     if(v)*v=n?(SVec){x*4096/n,y*4096/n,z*4096/n}:(SVec){0,0,4096};
     return n;
 }
-void func_80058E78(SVec *out,SVec *a,Matrix *m){
+void rotateVectorByTranspose(SVec *out,SVec *a,Matrix *m){
     int x=a->x,y=a->y,z=a->z;
     s16 *p=&out->x;
     for(int i=0;i<3;i++)p[i]=(m->m[0][i]*x+m->m[1][i]*y+m->m[2][i]*z)>>12;
 }
-void func_80058E88(SVec *out,SVec *a,Matrix *m){
-    func_80058E78(out,a,m);
+void rotateByTransposeAndTranslate(SVec *out,SVec *a,Matrix *m){
+    rotateVectorByTranspose(out,a,m);
     out->x+=m->t[0];out->y+=m->t[1];out->z+=m->t[2];
 }
-void func_800849AC(SVec *v,Matrix *m){
+void buildDirectionMatrixRows(SVec *v,Matrix *m){
     m->m[1][0]=v->x;m->m[1][1]=v->y;m->m[1][2]=v->z;
 }
-int func_80035048(void),func_80043600(void),func_80024918(void);
-void func_8004703C(void),func_800471FC(void);
-static void enemyTouch(void){func_80035048();}
-static void playerTouch(void){func_80043600();}
-static void shotTouch(void){func_80024918();}
+int handleActorTouch(void),handlePlayerTouch(void),handleShotTouch(void);
+void updatePlayerShotBlock(void),updatePlayerMeleeBlock(void);
+static void enemyTouch(void){handleActorTouch();}
+static void playerTouch(void){handlePlayerTouch();}
+static void shotTouch(void){handleShotTouch();}
 void *nativeFunction(u32 address){
     switch(address){
     case 0x80035048:return enemyTouch;
     case 0x80024918:return shotTouch;
     case 0x80043600:return playerTouch;
-    case 0x8004703C:return func_8004703C;
-    case 0x800471FC:return func_800471FC;
+    case ID_updatePlayerShotBlock:return updatePlayerShotBlock;
+    case ID_updatePlayerMeleeBlock:return updatePlayerMeleeBlock;
     default:return playerFunction(address);
     }
 }
 // Host integration still missing: vibration and decorative effects.
-void func_80010BEC(int n){}
-void func_8001185C(int n){}
-void func_8001ECA8(int n){}
+void requestControllerVibration(int n){}
+void setCinematicLetterbox(int n){}
+void showItemHudMessage(int n){}
 SVec D_80079288,D_800B6B9C[4][9];
 s32 D_8007A058[9],D_8007A07C,D_800B6CBC[2][36];
 u8 D_80078A64[88],D_80078ABC[88],D_80078B14[88];
-void func_8001FD00(int lists,SVec *at,int gravity,int narrow,int aging,int blend,int streak,u32 color,u32 tail,int drag);
-SVec *func_80021188(SVec *p,SVec *v,void *kind,int how){return NULL;}
-void func_8002135C(SVec *p){}
-int func_800217C4(Body *a,Body *b,u32 c,u32 d,u32 e,u32 f,int life);
-SVec *func_80023070(int i){return NULL;}
-int func_8001ED1C(int n){return 0;}
-void func_800201C4(SVec *at,int size,int speed,int delay,int kind);
-int func_8002138C(Body *b){return 0;}
-void func_800213E8(Body *b){}
-void func_800214FC(Body *b){}
-void func_800218DC(int n){}
-int func_800230B0(int k,SVec *at,u32 a,u32 b,int c,int d,int e,int f,SVec *v,SVec *w,void *fn){return -1;}
-void func_80028238(int c,SVec *v){}
-void func_8002F340(Skeleton *s){s->hidden=-1;}
-void func_8004EB80(int n,int x,int y,int z,int what);
-int func_8004ECE8(int n,SVec *v,int what);
-void func_8004ED1C(SVec *v,int what);
-void func_8004FCE8(int a,int b,Body *p){}
+void spawnSparkBurst(int lists,SVec *at,int gravity,int narrow,int aging,int blend,int streak,u32 color,u32 tail,int drag);
+SVec *startParticleSource(SVec *p,SVec *v,void *kind,int how){return NULL;}
+void stopParticleSource(SVec *p){}
+int startLightningBolt(Body *a,Body *b,u32 c,u32 d,u32 e,u32 f,int life);
+SVec *getActiveFlyer(int i){return NULL;}
+int isLastHudMessageItem(int n){return 0;}
+void spawnOrQueueExplosion(SVec *at,int size,int speed,int delay,int kind);
+int isBodyShocked(Body *b){return 0;}
+void startBodyShock(Body *b){}
+void clearBodyShocks(Body *b){}
+void stopLightningBoltsByMask(int n){}
+int spawnFlyer(int k,SVec *at,u32 a,u32 b,int c,int d,int e,int f,SVec *v,SVec *w,void *fn){return -1;}
+void spawnShotLight(int c,SVec *v){}
+void toggleSkeletonBreakup(Skeleton *s){s->hidden=-1;}
+void spawnImpactEffectAtCoords(int n,int x,int y,int z,int what);
+int spawnImpactEffectAtPoint(int n,SVec *v,int what);
+void spawnTriggeredEffect(SVec *v,int what);
+void updatePlayerMovementEffects(int a,int b,Body *p){}
 #include "lights.h"
