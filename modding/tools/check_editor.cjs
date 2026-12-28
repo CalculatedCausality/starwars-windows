@@ -131,6 +131,18 @@ async function check(browser, width) {
     assert.equal(await download(),data.source.replace(condition,'if sequence north east 150'));
     await activate('Undo');
     assert.equal(await download(),data.source);
+    // Touching 128-unit switches fit less than 48 px apart after Locate.
+    // Their numbers still identify the sequence without an arrow.
+    assert(await page.evaluate(()=>commit(next=>{
+      const [east,north]=sequencePieces(model.rules[0].conditions[0]);
+      translate(next,north,east.r-north.l,east.b-north.b);
+    })));
+    await activate('Locate both switches');
+    assert(await page.evaluate(()=>128*scale<48));
+    await checkOrder('east','north');
+    await shot('queen-adjacent');
+    await activate('Undo');
+    assert.equal(await download(),data.source);
     await page.locator('#object').selectOption({index:0});
   }
   if(data.name==='GEONOSIS.MIS') {

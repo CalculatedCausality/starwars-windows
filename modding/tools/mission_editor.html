@@ -824,9 +824,9 @@ function drawSequence(i,ends) {
     return [X((o.l+o.r)/2+(d?.dx??0)),Y((o.b+o.h)/2+(d?.dy??0))];
   });
   const length=Math.hypot(u-x,v-y);
-  if(length<48) return;
   ends.set(pair[0],{order:1,below:y>v});
-  ends.set(pair[1],{order:2,below:v>y});
+  ends.set(pair[1],{order:2,below:v>=y});
+  if(length<48) return; // Keep the numbers even when the arrow cannot fit.
   ctx.save();
   ctx.translate((x+u)/2,(y+v)/2);
   ctx.rotate(Math.atan2(v-y,u-x));
