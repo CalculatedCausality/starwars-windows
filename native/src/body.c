@@ -564,23 +564,25 @@ s32 checkBodyPairContact(Body* a, Body* b);
 List* copyListCursor(List* list, List* copy); /* to go through a list while somebody else does */
 void releaseObjectList(List* list);
 /* somebody is told: D_800B77C4 says what */
-static inline void tell(Body* who) {
+static inline s32 tell(Body* who) {
     Process* p = who->process;
     if (p != NULL && p->touched != NULL) {
         Process* runs = D_800B7790;
         D_800B7790 = p;
         p->touched();
         D_800B7790 = runs;
+        return 1;
     }
+    return 0;
 }
-static inline void touch(Body* by, Body* who, s32 what, s32 byPart, s32 part) {
+static inline s32 touch(Body* by, Body* who, s32 what, s32 byPart, s32 part) {
     D_800B77C4.by = by;
     D_800B77C4.who = who;
     D_800B77C4.what = what;
     D_800B77C4.byPart = byPart;
     D_800B77C4.part = part;
     D_800B77C4.weapon = by->weapon;
-    tell(who);
+    return tell(who);
 }
 /* how far it reaches at most */
 static inline s32 model_radius(Body* b) {
@@ -594,6 +596,73 @@ static inline s32 model_radius(Body* b) {
 #define APART_2(A, B) (((A).x - (B).x) * ((A).x - (B).x) + ((A).y - (B).y) * ((A).y - (B).y))
 #define APART_3(A, B) (APART_2(A, B) + ((A).z - (B).z) * ((A).z - (B).z))
 #define OVERLAP_XY(A, B) (APART_2(*(A), *(B)) < ((A)->radius + (B)->radius) * ((A)->radius + (B)->radius))
+#ifdef TPM_PORT
+/* One bit per list position. Within this square even the longest diagonal
+ * fits in signed squared distance. Outside it, wrapped misses can be hits.
+ * Swept balls can move during the pass; always visit them and striking parts. */
+extern void* calloc(__SIZE_TYPE__, __SIZE_TYPE__);
+extern void free(void*);
+typedef struct {
+    ListNode* node[32];
+    u32 x[64], y[64], special, team[3];
+} ContactBlock;
+
+static inline s32 ordinaryContact(Body* b) {
+    return b->kind != BODY_BALL && !HITS(b) && (u32)(b->radius + 128) <= 256 &&
+           (u32)(b->x + 16384) < 32768 && (u32)(b->y + 16384) < 32768;
+}
+
+/* Expand each interval by the largest possible absolute sum of radii.
+ * Masking the cell index at either boundary only adds false positives. */
+static void indexContacts(ContactBlock* blocks, ListNode* node) {
+    for (u32 i = 0; node; i++, node = node->next) {
+        ContactBlock* block = blocks + (i >> 5);
+        Body* b = (Body*)(node + 1);
+        u32 bit = 1u << (i & 31);
+        block->node[i & 31] = node;
+        if (!b->what) continue;
+        /* Common equal-what exclusions, including crowded cells. */
+        if (b->what == 1 || b->what == 2) block->team[b->what] |= bit;
+        if (!ordinaryContact(b)) {
+            block->special |= bit;
+            continue;
+        }
+        u32 x = (b->x + 16384 + 256) >> 9;
+        u32 y = (b->y + 16384 + 256) >> 9;
+        block->x[x & 63] |= bit;
+        block->x[(x - 1) & 63] |= bit;
+        block->y[y & 63] |= bit;
+        block->y[(y - 1) & 63] |= bit;
+    }
+}
+
+typedef struct {
+    ContactBlock *block, *end;
+    u32 mask, x, y, team;
+} ContactScan;
+
+static inline __attribute__((always_inline)) u32 contactMask(ContactScan* scan) {
+    ContactBlock* block = scan->block;
+    return (block->special | (block->x[scan->x] & block->y[scan->y])) & ~block->team[scan->team];
+}
+
+static inline __attribute__((always_inline)) ListNode* nextContact(ContactScan* scan) {
+    while (!scan->mask) {
+        if (++scan->block == scan->end) return NULL;
+        scan->mask = contactMask(scan);
+    }
+    u32 slot = __builtin_ctz(scan->mask);
+    scan->mask &= scan->mask - 1;
+    return scan->block->node[slot];
+}
+
+/* A callback can change ANY body or list link. Continue at the already
+ * saved next link, discard every cached position, and reindex only between
+ * rows. Bound rebuild work when combat produces many callbacks. */
+#define CONTACT(...) do { if (touch(__VA_ARGS__)) indexed = scanning = 0; } while (0)
+#else
+#define CONTACT touch
+#endif
 /* who touches whom? Both are told: bodies that touch; the parts that hit, if each has one, and they do; and a part that
  * touches the other's body. */
 s32 processBodyContacts(void) {
@@ -601,12 +670,20 @@ s32 processBodyContacts(void) {
     SVec partA, partB;
     s32 radiusA = 0;
     s32 radiusB = 0;
+#ifdef TPM_PORT
+    ContactBlock* blocks = NULL;
+    u32 start = 0, count = 0;
+    s32 indexed = 0, builds = 0;
+#endif
     D_800B77C4.unk18 = 0;
     firstListItem(D_8007A094);
     while ((a = nextListItem(D_8007A094)) != NULL) {
         List copy;
         List* rest;
         s32 hits = 0;
+#ifdef TPM_PORT
+        if (indexed) start++;
+#endif
         if (a->what == 0) {
             continue;
         }
@@ -622,10 +699,42 @@ s32 processBodyContacts(void) {
         /* with those behind it in the list */
         rest = copyListCursor(D_8007A094, &copy);
 #ifdef TPM_PORT
-        /* Inline runtime.h's private cursor walk. Save only the next link
-         * before callbacks, just as nextListItem does; read every body live. */
+        if (!indexed && builds < 3 && rest->count >= 96 && rest->at) {
+            free(blocks);
+            count = ((u32)rest->count + 31) >> 5;
+            blocks = calloc(count, sizeof(*blocks));
+            if (blocks) {
+                indexContacts(blocks, rest->at);
+                indexed = 1;
+                start = 0;
+                builds++;
+            } else {
+                builds = 3;
+            }
+        }
+        ContactScan scan;
+        s32 scanning = indexed && rest->at && ordinaryContact(a);
+        if (scanning) {
+            scan.block = blocks + (start >> 5);
+            scan.end = blocks + count;
+            scan.x = (a->x + 16384) >> 9;
+            scan.y = (a->y + 16384) >> 9;
+            scan.team = a->what == 1 || a->what == 2 ? a->what : 0;
+            scan.mask = contactMask(&scan) & (~0u << (start & 31));
+        }
         ListNode* next;
-        for (ListNode* node = rest->at; node != NULL; node = next) {
+        for (ListNode* node = scanning ? nextContact(&scan) : rest->at; node != NULL;
+             node = scanning ? nextContact(&scan) : next) {
+            /* Keep the plain walk tight after invalidation. For ordinary
+             * bodies a wrapped XY miss cannot touch or move either body. */
+            if (!scanning && !hits && a->kind != BODY_BALL) {
+                while (node) {
+                    b = (Body*)(node + 1);
+                    if (OVERLAP_XY(a, b) || HITS(b) || b->kind == BODY_BALL) break;
+                    node = node->next;
+                }
+                if (!node) break;
+            }
             next = node->next;
             b = (Body*)(node + 1);
 #else
@@ -645,25 +754,28 @@ s32 processBodyContacts(void) {
                 }
             }
 #ifdef TPM_PORT
-            /* Without a swept ball or a striking part, an XY miss can only
-             * return 0 or -1, neither of which can trigger a touch here.
-             * Use the same wrapped arithmetic even at coordinate extremes. */
-            if (!hits && !HITS(b) && a->kind != BODY_BALL && b->kind != BODY_BALL && !OVERLAP_XY(a, b)) {
-                continue;
+            /* The plain walk above already checked XY for ordinary pairs. */
+            if (!hits && !HITS(b) && a->kind != BODY_BALL && b->kind != BODY_BALL) {
+                if ((scanning && !OVERLAP_XY(a, b)) || b->z + b->height < a->z || a->z + a->height < b->z)
+                    continue;
+                how = 1;
+            } else {
+                how = checkBodyPairContact(a, b);
             }
-#endif
+#else
             how = checkBodyPairContact(a, b);
+#endif
             if (how < 0) {
                 continue;
             }
             if (how > 0) {
                 /* (a shot is told last) */
                 if (a->what == BODY_SHOT) {
-                    touch(a, b, a->what, 0, 0);
-                    touch(b, a, b->what, 0, 0);
+                    CONTACT(a, b, a->what, 0, 0);
+                    CONTACT(b, a, b->what, 0, 0);
                 } else {
-                    touch(b, a, b->what, 0, 0);
-                    touch(a, b, a->what, 0, 0);
+                    CONTACT(b, a, b->what, 0, 0);
+                    CONTACT(a, b, a->what, 0, 0);
                 }
             }
             if (b->partWhat != 0 && b->part != 0) {
@@ -683,27 +795,31 @@ s32 processBodyContacts(void) {
                         radiusB = b->reach;
                     }
                     if (radiusB > 0 && APART_3(partA, partB) < (radiusA + radiusB) * (radiusA + radiusB)) {
-                        touch(b, a, b->partWhat, 1, 1);
-                        touch(a, b, a->partWhat, 1, 1);
+                        CONTACT(b, a, b->partWhat, 1, 1);
+                        CONTACT(a, b, a->partWhat, 1, 1);
                     }
                 }
                 if (APART_2(partA, *b) < (radiusA + b->radius) * (radiusA + b->radius)) {
                     D_800B77C4.unk18 = 0;
-                    touch(b, a, b->what, 0, 1);
+                    CONTACT(b, a, b->what, 0, 1);
                     D_800B77C4.unk18 = 0;
-                    touch(a, b, a->partWhat, 1, 0);
+                    CONTACT(a, b, a->partWhat, 1, 0);
                 }
             }
             if (b->partWhat != 0 && b->part != 0 &&
                 APART_2(partB, *a) < (radiusB + a->radius) * (radiusB + a->radius)) {
                 D_800B77C4.unk18 = 0;
-                touch(b, a, b->partWhat, 1, 0);
+                CONTACT(b, a, b->partWhat, 1, 0);
                 D_800B77C4.unk18 = 0;
-                touch(a, b, a->what, 0, 1);
+                CONTACT(a, b, a->what, 0, 1);
             }
         }
         releaseObjectList(rest);
     }
+#ifdef TPM_PORT
+    free(blocks);
+#endif
+#undef CONTACT
     return 0;
 }
 #endif
