@@ -40,7 +40,7 @@ def check_blank(root):
         (extracted / (name + '.LVL')).write_bytes(world)
     (built / 'BATTLE.LVL').write_bytes(world + b'built')
     authored = set(names) - edit_mission.BLANK_MAPS
-    assert {'SWAMP', 'FEDSHIP', 'GARDEN', 'QUEEN'} <= authored
+    assert {'SWAMP', 'FEDSHIP', 'GARDEN', 'QUEEN', 'ESPA', 'ASSAULT'} <= authored
     for name in authored:
         (built / (name + '.MIS')).write_bytes(b'floor -123\r\n')
     cli(built, '--all')
@@ -206,12 +206,78 @@ def check_windows_override(root):
     assert mission.read_bytes() == edited
 
 
-def check_promotion(root):
+def check_pickups():
+    from level import Level
+    from mission import Mission
+    world = empty_world()
+    struct.pack_into('<4I', world, 6 * 4, 1, 576, 1, 580)
+    struct.pack_into('<II', world, 576, 584, 704)
+    struct.pack_into('<II', world, 83 * 4, 1, 440)
+    struct.pack_into('<I', world, 440, 448)
+    world[448 + 0x18] = 10
+    world[448 + 0x62] = 1
+    level = Level(world)
+    mission = Mission({}, floor=None)
+    at = (-32768, 0, 32767)
+    assert mission.pickup(level, 0, at) == 1
+    mission.group('items', [0, 1])
+    source = mission.text()
+    assert source == 'overlay\npickup 1 0 -32768 0 32767\ngroup items 0 1\n'
+    assert edit_mission.spawn_points(world, source) == {0: (0, 0, 0), 1: at}
+    edit_mission.validate_export(source, source, 7)
+    for changed in (source.replace('32767', '123'), '\n' + source, source.removeprefix('overlay\n'),
+                    source.replace('pickup', 'when\nif start\ndo 0 win\npickup')):
+        try:
+            edit_mission.validate_export(source, changed, 7)
+        except ValueError:
+            continue
+        raise AssertionError('Edited a fixed pickup or displaced its overlay marker')
+
+    def reject(src=0, xyz=at):
+        try:
+            mission.pickup(level, src, xyz)
+        except ValueError:
+            return
+        raise AssertionError('Accepted invalid pickup')
+
+    reject(-1)
+    reject(1)
+    reject(xyz=(0, -32769, 0))
+    reject(xyz=(0, 0, 32768))
+    for offset, value in ((0x18, 9), (0x18, 11), (0x18, 12), (0x18, 16), (0x18, 28),
+                          (0x40, 1), (0x41, 1), (0x62, 0), (0x62, 2)):
+        level.g[448 + offset] = value
+        reject()
+        level.g[448 + offset] = world[448 + offset]
+    level.g[32] = 0
+    reject()
+    level.g[32] = world[32]
+    for index in range(2, 33):
+        assert mission.pickup(level, 0, at) == index
+    reject()
+    assert level.g == world and level.table == [448]
+    mission = Mission({})
+    level.table *= 32767
+    assert mission.pickup(level, 0, at) == 32767
+    reject()
+    level.table.pop()
+    try:
+        mission.text()
+    except ValueError as exc:
+        assert 'base level spawns' in str(exc)
+    else:
+        raise AssertionError('Base table changed after pickup placement')
+
+
+def check_promotion(root, name):
     import build_pack
 
-    mission = root / 'built' / 'QUEEN.MIS'
+    mission = root / 'built' / f'{name}.MIS'
     mission.parent.mkdir()
     level = mission.with_suffix('.LVL')
+    if name not in build_pack.PACKED_CAMPAIGN:
+        level = root / 'extracted' / level.name
+        level.parent.mkdir()
     level.write_bytes(empty_world())
     source = b'piece door 0 64 0 64 0 256 1 2 0 0 0\nwhen\nif start\ndo 0 hide door\n'
     receipt = mission.with_suffix('.MIS.sha256')
@@ -244,8 +310,8 @@ def check_promotion(root):
     rebuild()
     rebuild()
     assert mission.read_bytes() == source
-    editor, export = root / 'QUEEN.html', root / 'QUEEN-edited.MIS'
-    saved = root / 'mission-overrides' / 'QUEEN.json'
+    editor, export = root / f'{name}.html', root / f'{name}-edited.MIS'
+    saved = root / 'mission-overrides' / f'{name}.json'
     for n in (10, 20):
         cli(mission, '--out', editor)
         edited = source.replace(b'do 0 hide', f'do {n} hide'.encode())
@@ -253,6 +319,7 @@ def check_promotion(root):
         cli(mission, '--keep', editor, export)
         rebuild()
         assert mission.read_bytes() == edited and receipt.read_text().strip() == edit_mission.digest(edited)
+        assert edit_mission.level_path(mission) == level
     saved.rename(root / 'aside.json')
     rebuild()
     assert mission.read_bytes() == source
@@ -404,14 +471,17 @@ def check(root):
 
 
 if __name__ == '__main__':
+    check_pickups()
+    print('Mission pickups: fixed coordinates, donor checks and spawn limits passed')
     check_sequence()
     print('Timed switches: creation, reversal, limits and invalid pairs passed')
     with TemporaryDirectory(dir=sys.argv[1]) as folder:
         check_windows_override(Path(folder))
     print('Existing Windows CRLF campaign override reapplied after regeneration')
-    with TemporaryDirectory(dir=sys.argv[1]) as folder:
-        check_promotion(Path(folder))
-    print('Standalone QUEEN exports preserved when upgrading the pack')
+    for name in ('QUEEN', 'ESPA', 'ASSAULT'):
+        with TemporaryDirectory(dir=sys.argv[1]) as folder:
+            check_promotion(Path(folder), name)
+        print(f'Standalone {name} exports preserved when upgrading the pack')
     with TemporaryDirectory(dir=sys.argv[1]) as folder:
         check_paths(Path(folder))
     print('Legacy shuttle replay, repeat edits and new path limits passed')

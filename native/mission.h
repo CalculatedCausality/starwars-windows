@@ -5,7 +5,7 @@
 // writes it). Pieces join the ground and wall queries, so whoever stands on one
 // is carried as on a disc lift. Everything advances with the 30 Hz ticks, so a
 // reloaded save replays it.
-enum { EMITTERS=64, PIECES=192, RULES=128, CONDITIONS=4, ACTIONS=256, GROUPS=32, SWITCHES=24 };
+enum { EMITTERS=64, PIECES=192, RULES=128, CONDITIONS=4, ACTIONS=256, GROUPS=32, SWITCHES=24, PICKUPS=32 };
 typedef struct {
     char name[24];
     float min[3],max[3],at[3],from[3],to[3],swing[3];
@@ -38,6 +38,8 @@ static struct {
     MissionAction action[ACTIONS];
     MissionGroup group[GROUPS];
     MissionEmitter emitter[EMITTERS];
+    int pickups;
+    Spawn pickup[PICKUPS],**spawns;
     u32 *states;
     unsigned first;
     Face buttons[SWITCHES];
@@ -54,20 +56,26 @@ static int missionGroup(const char *name){
     for(int i=0;i<mission.groups;i++)if(!strcmp(mission.group[i].name,name))return i;
     fprintf(stderr,"Mission: no group %s\n",name);exit(1);
 }
-// A bare campaign name may use an editor script with the extracted LVL.
-// Keep the same file open from the save check through parsing. Older saves
-// contain the LVL fingerprint alone and never played with this overlay.
+// The overlay marker opts an existing packed LVL into the same save check
+// as an extracted level with an editor script. Earlier scripts without this
+// marker already ran with LVL-only saves; retain their original behaviour.
+static int missionOverlay(const char *line){
+    return !strcmp(line,"overlay\n") || !strcmp(line,"overlay\r\n");
+}
 static FILE *missionOpen(const char *level,int standalone){
     char path[MAX_PATH];
     CHECK(snprintf(path,sizeof path,"%s%s.MIS",useBuilt || standalone?"modding/built/":"",level)<MAX_PATH);
-    if(!standalone){
-        FILE *f=fopen(path,"r");
-        CHECK(f || battlefield<2);
-        return f;
-    }
-    if(restoring && levelHash==saved.levelHash)return NULL;
+    if(standalone && restoring && levelHash==saved.levelHash)return NULL;
+    // Keep the same file open from the save check through parsing.
     FILE *f=_fsopen(path,"rb",_SH_DENYWR);
-    if(!f){CHECK(errno==ENOENT);return NULL;}
+    if(!f){CHECK(errno==ENOENT && battlefield<2);return NULL;}
+    if(!standalone){
+        char first[10];
+        int overlay=fgets(first,sizeof first,f) && missionOverlay(first);
+        CHECK(!ferror(f) && !fseek(f,0,SEEK_SET));
+        if(!overlay)return f;
+        if(restoring && levelHash==saved.levelHash){fclose(f);return NULL;}
+    }
     u8 bytes[4096];
     unsigned hash=levelHash;
     size_t n;
@@ -78,12 +86,53 @@ static FILE *missionOpen(const char *level,int standalone){
     levelHash=hash!=levelHash?hash:~hash;
     return f;
 }
+// Only extend the relocated pointer list. Leave the original pickup, its
+// location and any actors it unlocks untouched. Actor.number is a signed short.
+static void missionPickup(const char *rest){
+    int args[5];
+    for(int i=0;i<5;i++){
+        CHECK(*rest==' ' || *rest=='\t');
+        char *end;
+        long n=strtol(rest,&end,10);
+        CHECK(end!=rest && n>=-32768 && n<=32767);
+        args[i]=(int)n;
+        rest=end;
+    }
+    CHECK(!rest[strspn(rest," \t\r\n")]);
+    Level *l=D_8009A9A0;
+    int id=args[0],source=args[1],base=l->spawnCount-mission.pickups;
+    CHECK(mission.pickups<PICKUPS && id==l->spawnCount && source>=0 && source<base);
+    const Spawn *s=l->spawns[source];
+    // handlePlayerItemPickup takes shields, health and weapon ammo only.
+    CHECK((s->what==10 || (s->what>=13 && s->what<28 && s->what!=BODY_CRATE)) &&
+          !s->script && s->wayCount==1 && l->unk20>0 && s->kind<l->unk18);
+    if(!mission.spawns){
+        mission.spawns=calloc(base+PICKUPS,sizeof *mission.spawns);
+        CHECK(mission.spawns);
+        memcpy(mission.spawns,l->spawns,base*sizeof *mission.spawns);
+        l->spawns=mission.spawns;
+    }
+    Spawn *item=mission.pickup+mission.pickups++;
+    memcpy(item,s,offsetof(Spawn,way));
+    item->flags&=~SPAWN_ON;
+    item->made=item->nextCount=0;
+    item->actor=NULL;
+    item->x=args[2];item->y=args[3];item->z=args[4];
+    item->way[0]=(SVec){item->x,item->y,item->z};
+    l->spawns[l->spawnCount++]=item;
+}
 static void missionLoad(const char *level,FILE *f){
     char line[512];
     memset(&mission,0,sizeof mission);
     mission.on=1;
     MissionRule *rule=NULL;
+    int first=1,overlay=0;
     while(fgets(line,sizeof line,f)){
+        if(first){
+            first=0;
+            overlay=missionOverlay(line);
+            if(overlay)continue;
+        }
         char word[24]={0},a[24]={0},b[24]={0};
         int used=0;
         if(sscanf(line,"%23s%n",word,&used)!=1)continue;
@@ -111,6 +160,9 @@ static void missionLoad(const char *level,FILE *f){
             CHECK(sscanf(rest,"%23s %f %f %f %d %d %d",a,s,s+1,s+2,&period,&pause,&on)==7 && period>0);
             p=mission.piece+missionPiece(a);
             memcpy(p->swing,s,sizeof s);p->period=period;p->pause=pause;p->running=on;
+        }else if(!strcmp(word,"pickup")){
+            CHECK(overlay && !rule);
+            missionPickup(rest);
         }else if(!strcmp(word,"group")){
             CHECK(mission.groups<GROUPS);
             MissionGroup *g=mission.group+mission.groups++;

@@ -61,6 +61,8 @@ class Mission:
         self.floor = floor
         self.pieces = {}
         self.lines = []
+        self._pickup_level = None
+        self._pickup_count = 0
         self.groups = {}
         self.rules = []
 
@@ -96,6 +98,32 @@ class Mission:
     def embers(self, x, y, z=0, period=20, colour=0x1070ff):
         self.lines.append(f'embers {x} {y} {FLOOR+z} {period} 0 {colour:x}')
 
+    def pickup(self, level, source, at):
+        """Place an idle pickup at absolute XYZ without changing the packed LVL."""
+        base = len(level.table)
+        if self._pickup_level is not None and (level is not self._pickup_level or base != self._base_count):
+            raise ValueError('Pickup base level changed')
+        index = base + self._pickup_count
+        # Actor.number is signed, even though the LVL holds a wider count.
+        if self._pickup_count >= 32 or index > 32767:
+            raise ValueError('Mission pickup capacity exceeded')
+        if type(source) is not int or not 0 <= source < base:
+            raise ValueError('Pickup source must be a base level spawn')
+        record = level.record(source)
+        what = level.g[record + 0x18]
+        # Mirror handlePlayerItemPickup: shield, health and weapon ammo.
+        if (not (what == 10 or 13 <= what <= 15 or 17 <= what <= 27)
+                or not level.u32(8) or level.g[record + 0x41] >= level.u32(6) or level.g[record + 0x40]
+                or len(level.waypoints(source)) != 1):
+            raise ValueError('Expected an idle single-waypoint pickup')
+        x, y, z = at
+        if not all(type(n) is int and -32768 <= n <= 32767 for n in (x, y, z)):
+            raise ValueError('Expected signed 16-bit pickup coordinates')
+        self.lines.append(f'pickup {index} {source} {x} {y} {z}')
+        self._pickup_level, self._base_count = level, base
+        self._pickup_count += 1
+        return index
+
     def group(self, name, ids, keep=None):
         self.groups[name] = list(ids)
         self.lines.append(f'group {name} {" ".join(map(str, ids))}')
@@ -119,7 +147,12 @@ class Mission:
         self.rules.append((conditions, then))
 
     def text(self):
-        out = [] if self.floor is None else [f'floor {self.floor}']
+        if self._pickup_level is not None and len(self._pickup_level.table) != self._base_count:
+            raise ValueError('Finish base level spawns before adding mission pickups')
+        # Older saves played the same LVL without the extra spawns.
+        out = ['overlay'] if self._pickup_count else []
+        if self.floor is not None:
+            out.append(f'floor {self.floor}')
         out.extend(self.lines)
         for conditions, then in self.rules:
             out.append('when')

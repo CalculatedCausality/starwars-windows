@@ -83,6 +83,15 @@ def battle(original, brain):
         print(f'BATTLE{count}', count, 'spawns')
 
 
+def campaign_script(name, level, destination):
+    script = campaign_missions.build(name, level)
+    if script:
+        # Match the original Path.write_text bytes. Existing --keep records
+        # made by Windows Python include CRLF in their base fingerprints.
+        data = script.replace('\n', linesep).encode('ascii')
+        edit_mission.write_pack_script(destination / f'{name}.MIS', data)
+
+
 def campaign_level(name, original, brain, destination):
     level = Level(original)
     # FEDSHIP script 3 sets world[3] = 2 on proximity, releasing
@@ -95,12 +104,7 @@ def campaign_level(name, original, brain, destination):
     if name == 'FEDSHIP':
         quest(level)
         exits(level)
-    script = campaign_missions.build(name, level)
-    if script:
-        # Match the original Path.write_text bytes. Existing --keep records
-        # made by Windows Python include CRLF in their base fingerprints.
-        data = script.replace('\n', linesep).encode('ascii')
-        edit_mission.write_pack_script(destination / f'{name}.MIS', data)
+    campaign_script(name, level, destination)
     (destination / f'{name}.LVL').write_bytes(level.finish())
     print(name, report, len(level.table), 'spawns')
 
@@ -113,6 +117,9 @@ def build_levels():
             battle(original, brain)
             (out / 'GARDEN.VRM').write_bytes((ext / 'GARDEN.VRM').read_bytes())
         campaign_level(name, original, brain, out)
+    # These overlays use the unchanged level and artwork from extracted/.
+    for name in campaign_missions.AUTHORS.keys() - set(PACKED_CAMPAIGN):
+        campaign_script(name, Level((ext / f'{name}.LVL').read_bytes()), out)
     fronts.build(ext, pack, out, brain)
     geonosis.build(ext, pack, out, brain)
     units.build(out)

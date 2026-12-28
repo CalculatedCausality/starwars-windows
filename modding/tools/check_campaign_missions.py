@@ -3,12 +3,15 @@ import os
 from pathlib import Path
 import re
 from shutil import copyfile
+from struct import unpack_from
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import build_pack as b
+from check_geonosis import run
+from check_menu_load import fingerprint
 
 
 def verify(name, log):
@@ -93,6 +96,126 @@ def verify_sluice(log):
     print('GARDEN sluice cleared, thermal detonator collected, back in the courtyard')
 
 
+def verify_hoist(log):
+    assert 'Mission ASSAULT: 8 pieces, 1 switches, 2 rules' in log
+    assert 'Mechanics test:' not in log and 'back to the checkpoint' not in log
+    rows = re.findall(r'Route (\d+) tick \d+ at (-?\d+) (-?\d+) (-?\d+) heading -?\d+ hp (\d+)', log)
+    assert [int(row[0]) for row in rows] == list(range(1, 13))
+    assert all(row[-1] == '100' for row in rows)
+    assert rows[0][1:4] == ('-16640', '-18432', '-22272')
+    assert rows[3][3] == '-22240' and all(row[3] == '-22112' for row in rows[4:10])
+    before, landing = log.split('Route 6 tick ')
+    reveal, pickup = landing.split('Route 7 tick ')
+    assert 'button 62 ' in before and 'Actor 271 ' not in before
+    assert 'Actor 271 -17856 -17848 -22112 health 99 ' in reveal
+    assert 'ammo 1 0 0 0 ' in reveal and 'ammo 1 0 0 5 ' not in before + reveal
+    assert 'Actor 45 -18071 -17862 -22272 health 10 state 1 label 2 place 1' in pickup
+    assert 'Actor 271 ' not in pickup.split('Route 8 tick ')[1]
+    assert 'ammo 1 0 0 5 ' in pickup.split('Route 12 tick ')[1]
+    for row, target in zip(rows[-2:], (-18432, -15750)):
+        x, y, z = map(int, row[1:4])
+        assert (x+16640)**2 + (y-target)**2 <= 115**2 and z == -22272
+    print('ASSAULT: five rockets, guard in position, returned to main route at full health')
+
+
+def check_hoist(folder):
+    exe = (folder / 'native/build/level.exe').resolve()
+    save = exe.with_name('menu-test.sav')
+    script = folder / 'modding/built/ASSAULT.MIS'
+    original = script.read_bytes()
+    level = script.with_suffix('.LVL').read_bytes()
+    assert len(b.Level(level).table) == 271
+    assert original.splitlines()[0] == b'overlay'
+    assert original.splitlines()[10:12] == [b'pickup 271 186 -17856 -17848 -22100', b'group rockets 271']
+    # Recreate a pre-hoist save, then put the new overlay back.
+    script.unlink()
+    assert 'Mission ASSAULT:' not in run(exe, 'ASSAULT', '--test-menu')
+    plain = save.read_bytes()
+    assert unpack_from('<I', plain, 20)[0] == fingerprint(level)
+    script.write_bytes(original)
+    old = run(exe, '--test-load')
+    assert 'Restored 100 ticks' in old and 'Mission ASSAULT:' not in old and save.read_bytes() == plain
+
+    # Keep speech timing enabled, including when leaving the room normally.
+    copyfile('native/routes/ASSAULT-hoist.txt', folder / 'route.txt')
+    log = run(exe, 'ASSAULT', '--route', 'route.txt', '--route-frame', '630', '--test-route-save')
+    verify_hoist(log)
+    assert 'Saved route at tick 630' in log and 'EU disc image unavailable' not in log
+    slot = save.read_bytes()
+    assert unpack_from('<I', slot, 20)[0] == fingerprint(level + original)
+    restored = run(exe, '--test-load')
+    assert 'Mission ASSAULT:' in restored and 'ammo 1 0 0 5 ' in restored.split('Restored 630 ticks:')[1]
+    for changed in (original + b'\n', original.split(b'\n', 1)[1], None):
+        if changed is None:
+            script.unlink()
+        else:
+            script.write_bytes(changed)
+        failure = run(exe, '--test-load', expected=1)
+        assert 'mission script has changed' in failure and 'Restored' not in failure
+        assert save.read_bytes() == slot
+    # Exercise the other platform's line endings too.
+    script.write_bytes(original.replace(b'\r\n', b'\n').replace(b'\n', b'\r\n'))
+    opening = Path('native/routes/ASSAULT.txt').read_text().splitlines()[:3]
+    route = folder / 'bypass.txt'
+    route.write_text(''.join(line + 'T\n' for line in opening))
+    bypass = play(folder, 'ASSAULT', route, 376)
+    assert 'Mission ASSAULT: 8 pieces, 1 switches, 2 rules' in bypass
+    assert 'Actor 271 ' not in bypass and 'Route 3 tick 241 at -15239 -15765 -22272' in bypass
+    assert 'Frame 376 scripted 1 camera 15 talk 1' in bypass
+    print('ASSAULT: old save, pickup replay, changed script rejection and dialogue bypass passed')
+
+
+def check_freight(folder):
+    exe = (folder / 'native/build/level.exe').resolve()
+    for suffix in ('LVL', 'VRJ', 'VRM'):
+        asset = b.ext / f'ESPA.{suffix}'
+        copyfile(asset, folder / 'modding/extracted' / asset.name)
+    level = (folder / 'modding/extracted/ESPA.LVL').read_bytes()
+    built = folder / 'modding/built'
+    b.campaign_script('ESPA', b.Level(level), built)
+    script = (built / 'ESPA.MIS').read_bytes()
+    assert not (built / 'ESPA.LVL').exists()
+    # Observe the normal campaign route through the escape. Q reports the
+    # surface underfoot; T samples nearby actors and moving gates.
+    lines = Path('native/routes/ESPA.txt').read_text().splitlines()
+    board = lines.index('-3450 -8800 65 155 R')
+    land = lines.index('-5632 -9188 290 220 R')
+    fight = lines.index('73 180 0 1750 RC')
+    exit_gate = lines.index('-2180 -10685 90 210 RB')
+    route = folder / 'route.txt'
+    route.write_text(''.join(line + ('Q' if board <= i <= land else 'T' if fight <= i <= exit_gate else '') + '\n'
+                             for i, line in enumerate(lines)))
+    log = run(exe, 'ESPA', '--route', 'route.txt', '--route-frame', '7560',
+              '--require-defeat', '73', '62', '16', '--test-route-save')
+    assert 'Mission ESPA: 5 pieces, 0 switches, 1 rules' in log and 'EU disc image unavailable' not in log
+    assert 'back to the checkpoint' not in log and 'Defeated actor 73 script 62 label 16' in log
+    ground = [tuple(map(int, m)) for m in re.findall(
+        r'^Ground \d+ at (-?\d+) (-?\d+) (-?\d+) flags 10080000 ', log, re.M)]
+    ride = [z for x, y, z in ground if x == -3456 and y == -8804]
+    assert ride[0] == -25704 and ride[-1] == -25056 and len(set(ride)) > 30
+    assert any(-3968 < x < -3584 and z == -25056 for x, y, z in ground)
+    assert any(x < -4700 and z == -25032 for x, y, z in ground)
+    assert re.search(rf'Route {land+2} tick \d+ at -\d+ -\d+ -26112 heading \d+ hp 40 ', log)
+    _, escape = log.split('Defeated actor 73 ')
+    guard, healed = escape.split(' -> 0 0 ET\n', 1)
+    assert re.search(r'Actor 109 .* health 6 .* label 2 ', guard)
+    assert re.search(r'Actor 109 .* health -\d+ .* label 4 ', guard)
+    assert 'Actor 249 -3968 -9856 -25728' in guard and 'Actor 249 ' not in healed
+    assert ' hp 1 -> -3968 -9856 REBT' in guard and guard.endswith(' hp 100')
+    before, after = healed.split(' -> 64 480 CT\n')
+    assert ' 15:' not in before and re.search(r'Actor 64 .* health 5 ', after)
+    assert re.search(r'Actor 64 .* health -\d+ .* label 1 ', after)
+    assert re.search(r'Trace \d+ -30\d\d -10\d{3} -26112 .* 15:\w+', after)
+    assert 'Saved route at tick 7560' in after
+    slot = exe.with_name('menu-test.sav').read_bytes()
+    assert unpack_from('<I', slot, 20)[0] == fingerprint(level + script)
+    x, y, z = unpack_from('<3h', slot, 24)
+    assert (x+2180)**2 + (y+10685)**2 <= 90**2 and z == -26112
+    replay = run(exe, '--test-load')
+    assert 'Mission ESPA:' in replay and f'Restored 7560 ticks: {x},{y},{z} health 100 ' in replay
+    print('ESPA: rode the lift, crossed the walkway, defeated the creature and guard, healed and replayed past gate 15')
+
+
 def verify_balcony(log, retry):
     assert 'Mission QUEEN: 3 pieces, 2 switches' in log and 'back to the checkpoint' not in log
     events = re.findall(r'^Switch pair east north (\w+) at (\d+)$', log, re.M)
@@ -151,7 +274,7 @@ def check(folder):
                 extracted / 'TPAGE1.BTP', extracted / 'ETITLE.VRM'):
         (folder / src).parent.mkdir(parents=True, exist_ok=True)
         copyfile(src, folder / src)
-    for name in b.campaign_missions.AUTHORS:
+    for name in b.campaign_missions.AUTHORS.keys() & set(b.PACKED_CAMPAIGN):
         original = (b.ext / f'{name}.LVL').read_bytes()
         b.campaign_level(name, original, b.droids.brain_source(b.pack), out)
         lines = b.Level(original).texts()
@@ -182,6 +305,8 @@ def check(folder):
     # Keep the previous routes in their original silent fixture.
     image = Path('disc/Star Wars - Episode I - The Phantom Menace (Europe).bin')
     copyfile(image, folder / image)
+    check_hoist(folder)
+    check_freight(folder)
     verify_sluice(play(folder, 'GARDEN', Path('native/routes/GARDEN-sluice.txt'), 1480))
     route = Path('native/routes/QUEEN-balcony.txt')
     shot = 'do 0 camera -5320 20110 -21260 -5368 20572 -21685 55'

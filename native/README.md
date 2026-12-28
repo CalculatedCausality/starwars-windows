@@ -145,12 +145,65 @@ Add `--visible` to play movie 0 with Windows audio.
 
 ## Campaign completion
 
-Run `nice -n 10 native/build/level.exe FEDSHIP --route native/routes/FEDSHIP.txt`
-from the repository root. Each line supplies X, Y, arrival radius, tick budget
-and keys. A zero radius holds input for the specified duration. A pass requires
-the level's win action from its normal entrance. Runs use the default level
-files and fresh starting inventory. They test simulation without rendering
-intermediate frames. A continuous campaign with carried inventory is a separate check.
+For the connected Windows campaign, run this from the repository root with
+the built pack and the EU disc image available:
+
+```
+nice -n 10 python3 -IB modding/tools/check_story.py
+```
+
+This starts on the ship, plays each route on normal health and carries the
+actual inventory, character status and story flags into the next mission.
+Each of the ten handoffs checks a save, a 100-tick replay and a restart in a
+private folder. The final check goes through the credits back to the title
+and starts a fresh game. The route checks skip intermediate rendering.
+Use `--through ESPA` to stop after the cage mission. `--entries DIR` keeps
+the verified transition saves in a new directory for recording.
+
+| Mission | Win tick | Health left | Route |
+| --- | ---: | ---: | --- |
+| FEDSHIP | 8,985 | 73 | Use the three switches and ride the lift. |
+| SWAMP | 13,179 | 95 | Move the crate, cross the vine and escort Jar Jar. |
+| GUNGA | 16,956 | 95 | Wait for Jar Jar in the bongo bay. |
+| GARDEN | 2,219 | 100 | Jump the collapsing bridge and push the levers. |
+| QUEEN | 24,082 | 65 | Open both gates and escort the Queen to the ship. |
+| ESPA | 19,819 | 99 | Ride the freight lift, defeat the cage creature, escape, free Jar Jar and complete the trades. |
+| RACE | 16,230 | 80 | Survive the pit, make the wager and finish the capacitor chase. |
+| MAUL | 2,689 | 56 | Cover Anakin's escape and leave on the ship. |
+| BIGCITY | 27,973 | 79 | Rescue the Queen, cross the bridges and reach Palpatine. |
+| ASSAULT | 20,179 | 52 | Escort Panaka, open the gates and reach the generators. |
+| FINAL | 28,027 | 37 | Defeat Maul on the upper walkway and reach the ending. |
+
+The connected run on `c2a6197` used default squad steering. The new lift
+route was checked from that run's Mos Espa entry through Mos Espa Arena.
+It reached MAUL with identical inventory, health and flags.
+Each tick count starts at the level entrance. The game can switch
+characters between levels, so health can change at a handoff. The checker
+observed the cage creature, the pit creature and Maul alive, then verified
+their death flags, health and script labels at ticks 7,067, 5,576 and 27,660
+respectively. The cage is optional when playing by hand.
+
+**Mos Espa:** Step onto the metal grate at the top of the market ramp. Wait
+until the sliding section reaches the lift, then cross west and turn south
+off the far end of the walkway. The lift keeps cycling if you miss a ride.
+In the cage, jump and use Force Push against the guard on the ledge. The
+health pickup is behind him. Break the power unit below to open the gate.
+
+**Assault on Theed:** Head left from the opening aisle and press E at the
+hoist. Cross the three rising sections and step on the plate at the far end
+to uncover five rockets. You can also go straight to the escort.
+
+`nice -n 10 python3 -IB modding/tools/check_campaign_missions.py` exercises
+the detours in a private pack. It replays saves after both the cage escape
+and the rocket pickup and checks the normal escort route past the hoist.
+For a separate campaign route check, `--route-frame N --test-route-save`
+writes `native/build/menu-test.sav` at tick N. It requires normal health.
+
+For a single level with fresh inventory, run
+`nice -n 10 native/build/level.exe FEDSHIP --route native/routes/FEDSHIP.txt`.
+Each route line supplies X, Y, arrival radius, tick budget and keys. A zero
+radius holds input for the specified duration. A pass requires the level's
+win action from its normal entrance.
 `C` targets the actor in column one with normal movement and attacks at
 the range in column two. Column three is the remaining enemy health at which
 to stop attacking. Use zero for a fight to the end, or a positive value for
@@ -159,24 +212,6 @@ column two and requires zero in column three. Both respect the tick budget.
 Append `--route-frame N` to capture a frame instead of testing completion.
 `--test-transition` checks the handoff after a route win, including a
 test save, replay and restart in the next level. It uses `native/build/menu-test.sav`.
-
-The route results below predate native squad steering. Changes in combat
-and collision can invalidate recorded routes; verify again with the intended
-squad setting before relying on them.
-
-| Mission | Finish verified? | Evidence or missing check |
-| --- | --- | --- |
-| FEDSHIP | Yes | Won at tick 8,581 with 65 health, using switches 18–20 and the lift. |
-| SWAMP | Yes | Won at tick 11,039 with 36 health after moving the crate, crossing the vine and escorting Jar Jar to Qui-Gon. |
-| GUNGA | Yes | Won at tick 16,563 with 100 health. Waiting nearby lets Jar Jar reach waypoint 15 in the bongo bay. |
-| GARDEN | Yes | Won at tick 1,916 with 45 health after jumping across the collapsing bridge and using Force Push on levers 123 and 122. Transition to QUEEN, save, replay and restart passed. |
-| QUEEN | Yes | Won at tick 21,444 with 9 health after opening both gates, escorting the Queen to Qui-Gon and boarding the ship. |
-| ESPA | Yes | Won at tick 18,109 with 1 health after escorting Anakin, freeing Jar Jar, defeating Teemto for the servo and trading two fuel converters for the mass coupler. Transition to RACE, save, replay and restart passed. |
-| RACE | Yes | Won at tick 15,874 with 3 health after the arena, Watto's wager, the capacitor chase and race commentary. |
-| MAUL | Yes | Won at tick 2,689 with 76 health after the encounter, Anakin's escape and ship departure. |
-| BIGCITY | Yes | Won at tick 27,985 with 55 health after rescuing the Queen, crossing the rotating bridges, defeating the mercenary and reaching Palpatine. |
-| ASSAULT | Yes | Won at tick 21,635 with 30 health. Escorted Panaka, opened the gates with R2 and the generators, fought Maul twice and jumped to the exit. Transition to FINAL, save, replay and restart passed. |
-| FINAL | Pending | Final fight and ending. |
 
 ## Whole-source compile inventory
 
@@ -241,6 +276,8 @@ nice -n 10 python3 -IB modding/tools/record_route.py GEONOSIS native/routes/GEON
 The recorder plays from the entrance and saves ticks 3,407 through 4,507
 inclusive. The MP4 contains the game's 720p view at 30 frames per second
 and the same stereo mix used during the run. It leaves your save alone.
+For the same start as a connected run, add `--entry DIR/ESPA.sav` to an
+ESPA recording, replacing `DIR` with the directory from `--entries`.
 Choose a new output name each time, on a filesystem supporting hard links.
 The check is `nice -n 10 python3 -IB modding/tools/check_record_route.py`.
 
@@ -293,9 +330,9 @@ counts from the trigger, so change it too if you lengthen an earlier shot.
 Hand-written shots outside the editor's range are preserved as read-only
 actions. In `QUEEN.html`, the balcony rule shows the open locker for 55 ticks.
 
-**Maps with their own pack scripts:** FEDSHIP, SWAMP, GARDEN, QUEEN, CANYON,
-RELAY and GEONOSIS. Save a separate `GEONOSIS-edited.MIS`, then keep the edit
-for matching builds:
+**Maps with their own pack scripts:** FEDSHIP, SWAMP, GARDEN, QUEEN, ESPA,
+ASSAULT, CANYON, RELAY and GEONOSIS. Save a separate `GEONOSIS-edited.MIS`,
+then keep the edit for matching builds:
 
 ```
 python3 -IB modding/tools/edit_mission.py modding/built/GEONOSIS.MIS --keep modding/built/GEONOSIS.html modding/built/GEONOSIS-edited.MIS
@@ -309,10 +346,10 @@ file aside to return to the authored level, then rebuild. Generate a fresh
 HTML file after rebuilding to edit the current version. A second export cannot
 replace an edit still waiting for its first rebuild.
 
-If you already have a standalone `QUEEN.MIS`, the builder stops before
-overwriting it. Move your file somewhere safe, rebuild, then open the new
-editor to reapply your changes alongside the balcony puzzle. Keep the
-generated `QUEEN.MIS.sha256` beside `QUEEN.MIS` so the builder can recognise
+If you already have a standalone `QUEEN.MIS`, `ESPA.MIS` or `ASSAULT.MIS`,
+the builder stops before overwriting it. Move your file somewhere safe,
+rebuild, then open the new editor to reapply your changes. Keep each
+generated `.MIS.sha256` beside its `.MIS` so the builder can recognise
 its own output. Use the same Python platform when rebuilding an override:
 line endings count towards the saved fingerprint.
 
@@ -323,11 +360,13 @@ copy aside to undo the edit. Check your script again if the level changes.
 Use `BATTLE.html` and `BATTLE.MIS` for all three Gungan battle sizes.
 
 Start the level from **Level select** or by name. GUNGA, ESPA, RACE, MAUL
-and BIGCITY use the extracted level and artwork with your script.
+and BIGCITY use the extracted level and artwork with the script.
 `--original` and explicit paths to these extracted levels skip the script.
-Saves made on these five maps before you added a script still load without
-it. A save made with a script needs the exact same file to replay. Restore
-the copy you used when saving if the game reports a change.
+Saves made on these five maps before a script was added still load without
+it. This also applies to packed levels with `overlay` on the first line,
+including ASSAULT. On these maps, a save made with a script needs the exact
+same file to replay. Restore the copy you used when saving if the game
+reports a change.
 
 To refresh a single editor, use:
 
@@ -348,6 +387,11 @@ level of that name, including a built campaign level:
   scenery from textured blocks and prisms. Its default is visual only, so
   use `flags=WALL` for obstacles that should stop movement and shots.
 - `group(name, spawn_ids, keep=box)`: enemies to wake, watch or fence in.
+- `pickup(level, source, (x, y, z))` copies a stationary item at absolute
+  coordinates without rewriting the level. Add it to a group and call `wake`
+  to reveal it. Use an unscripted shield, health pack or ammo pickup with one waypoint. Add up to
+  32 items after the last level spawn. The editor shows their positions and
+  preserves the pickup records and the first-line `overlay` marker.
 - `pit(box, z)` gives a lower room its own fall threshold. `checkpoint3`
   sets a return point there. Use `Mission(..., floor=None)` to keep campaign
   fall handling outside any pits.

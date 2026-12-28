@@ -1,7 +1,7 @@
 """Optional encounters in the extracted campaign rooms. All spawns start asleep."""
 from field import FLOOR
 from front_terrain import GROUND
-from mission import Mission, after, blast, camera, dead, enter, hide, move, press, sequence, stand, wake
+from mission import Mission, after, blast, camera, dead, enter, hide, move, press, run, sequence, stand, wake
 
 
 def _ship(level):
@@ -167,7 +167,58 @@ def _palace(level):
     return m
 
 
-AUTHORS = {'FEDSHIP': _ship, 'GARDEN': _garden, 'SWAMP': _swamp, 'QUEEN': _palace}
+def _espa(level):
+    # The grate on the market ramp starts both parts of the freight lift.
+    # They keep cycling so the player can try again after missing a ride.
+    street = -26112 - FLOOR
+    m = Mission({('grate', GROUND): 1392, ('rim', GROUND): 1092,
+                 ('deck', GROUND): 1916, ('support', GROUND): 1451}, floor=None)
+    lift = m.piece('freightLift', (-3584, -3328, -8952, -8704),
+                   street+384, 24, 'grate', 'rim')
+    # The returning section slides between the vent cap at 952 and the
+    # underside of the fixed deck at 1060. Step off west of the pipes.
+    tongue = m.piece('tongue', (-4352, -3968, -8952, -8704),
+                     street+1024, 32, 'grate', 'rim')
+    m.piece('catwalk', (-4864, -3968, -8952, -8704),
+            street+1060, 20, 'deck', 'rim')
+    for i, x in enumerate((-4752, -4432)):
+        m.piece(f'joist{i}', (x-32, x+32, -8864, -8800),
+                street+512, 548, 'deck', 'support')
+    m.shuttle(lift, z=648, period=48, pause=64)
+    m.shuttle(tongue, x=384, period=48, pause=64)
+    m.when(stand(lift), then=[run(lift), run(tongue)])
+    return m
+
+
+def _assault(level):
+    # West of the starting aisle. A missed jump lands on the original floor.
+    deck = -22272 - FLOOR
+    m = Mission({('pad', GROUND): 566, ('lamp', GROUND): 570,
+                 ('grate', GROUND): 639, ('steel', GROUND): 190}, floor=None)
+    apron = m.piece('apron', (-17216, -16928, -18000, -17792), deck, 32, 'grate', 'steel')
+    control = m.console('hoist', -17072, -17744, deck+32)
+    lift = [move(apron, z=128, ticks=24), move(control, z=128, ticks=24),
+            camera((-17112, -18540, deck+566), (-17440, -17848, deck+168), 49)]
+    for i in range(3):
+        x = -17216-128*i
+        span = m.piece(f'tread{i}', (x-128, x, -18000, -17696),
+                       deck-104, 96, 'grate', 'steel')
+        lift.append(after(i*9, move(span, z=168, ticks=24)))
+    m.when(stand(apron), press(control), then=lift)
+    # Guard 45 walks east to x=-18071; leave his destination clear.
+    latch = m.piece('latch', (-17760, -17600, -18000, -17696), deck, 160, 'pad', 'steel')
+    m.piece('bay', (-17952, -17760, -18000, -17696), deck, 160, 'grate', 'steel')
+    shutter = m.piece('shutter', (-17952, -17760, -18000, -17696),
+                      deck+160, 256, 'lamp', 'steel')
+    assert level.actors[186]['name'] == 'pwrrckt1'
+    m.group('rockets', [m.pickup(level, 186, (-17856, -17848, -22100))])
+    m.when(press(control), stand(latch), then=[move(shutter, z=-264, ticks=18),
+                                              after(19, hide(shutter)), after(20, wake('rockets'))])
+    return m
+
+
+AUTHORS = {'FEDSHIP': _ship, 'GARDEN': _garden, 'SWAMP': _swamp, 'QUEEN': _palace,
+           'ESPA': _espa, 'ASSAULT': _assault}
 
 
 def build(name, level):

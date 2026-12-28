@@ -7,6 +7,7 @@ from tempfile import TemporaryDirectory
 header = (Path(__file__).resolve().parents[2] / 'native/mission.h').read_text()
 source = r'''
 #include <math.h>
+#include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -20,9 +21,16 @@ typedef struct {int x,y,z;} SVec;
 typedef struct {int flags,blocks;} Face;
 typedef struct {u32 face;int thing;SVec corner;} FaceHit;
 typedef struct {int health;} Actor;
-typedef struct {int flags,made;Actor *actor;} Spawn;
+typedef struct {
+    int flags,made,what,script,kind,nextCount,wayCount,x,y,z;
+    Actor *actor;
+    SVec way[1];
+} Spawn;
+#define SPAWN_ON 1
+#define BODY_CRATE 16
 typedef struct {SVec at;struct {FaceHit under;} hero;int mode,dead,who;} Player;
-static struct {unsigned spawnCount;Spawn **spawns;SVec cameraAt,unk34;} level,*D_8009A9A0=&level;
+typedef struct {int spawnCount;Spawn **spawns;SVec cameraAt,unk34;int unk18,unk20;} Level;
+static Level level,*D_8009A9A0=&level;
 static u32 movers[1];
 static u8 *D_8009A9A4=(u8*)movers;
 static unsigned ticks;
@@ -34,14 +42,41 @@ static void fxFlash(SVec *at,int size,int delay,int duration,u32 colour,int smok
 # Keep the loader, conditions, action dispatch and tick loop. Skip file opening,
 # drawing, particles and checkpoint recovery on this flat synthetic level.
 source += header[header.index('enum { EMITTERS'):header.index('static FILE *missionOpen')]
-source += header[header.index('static void missionLoad'):header.index('static void missionQuad')]
+source += header[header.index('static void missionPickup'):header.index('static void missionQuad')]
 source += header[header.index('static void missionSequence'):header.index('void requestPlayerCharacterChange')]
 source += '#define missionReturn(p) abort()\n#define missionAir(p) ((void)0)\n'
 source += header[header.index('static int missionBelowFloor'):header.index('static int missionKeeps')]
 source += r'''
 int main(int argc,char **argv){
     Player player={0};
+    Spawn donor={.flags=33,.what=19,.nextCount=2,.wayCount=1,.x=5,.way={{5,6,7}}};
+    Spawn guard={.what=2,.wayCount=1},crate={.what=16,.wayCount=1};
+    Spawn scripted={.what=19,.script=1,.wayCount=1},moving={.what=19,.wayCount=2};
+    Spawn *spawns[]={&donor,&guard,&crate,&scripted,&moving};
+    level=(Level){.spawnCount=5,.spawns=spawns,.unk18=1,.unk20=2};
+    if(argc==3 && !strcmp(argv[1],"kind"))donor.what=atoi(argv[2]);
     missionLoad("test",stdin);
+    if(argc==3 && !strcmp(argv[1],"kind")){
+        CHECK(level.spawnCount==6 && level.spawns[5]->what==donor.what);
+        free(mission.spawns);
+        free(mission.states);
+        return 0;
+    }
+    if(argc==2 && !strcmp(argv[1],"pickup")){
+        CHECK(level.spawnCount==37 && level.spawns!=spawns && level.spawns[0]==&donor);
+        CHECK(donor.flags==33 && donor.nextCount==2 && donor.x==5 && donor.way[0].z==7);
+        missionTick(&player);
+        for(int i=5;i<level.spawnCount;i++){
+            Spawn *s=level.spawns[i];
+            CHECK(s==&mission.pickup[i-5] && !s->actor && !s->made && !s->nextCount);
+            CHECK(s->flags==(i==5?33:32) && s->what==19 && !s->script && s->wayCount==1);
+            CHECK(s->x==-32768 && s->y==i && s->z==32767);
+            CHECK(s->way[0].x==s->x && s->way[0].y==s->y && s->way[0].z==s->z);
+        }
+        free(mission.spawns);
+        free(mission.states);
+        return 0;
+    }
     if(argc==2 && !strcmp(argv[1],"camera")){
         // A rule fires after the level has begun. The renderer reads the
         // timer after missionTick, including on the frame of the cut.
@@ -99,6 +134,22 @@ with TemporaryDirectory(dir='/tmp/opencode') as directory:
     binary = Path(directory) / 'sequence'
     subprocess.run(['cc', '-std=c11', '-Werror', '-x', 'c', '-', '-lm', '-o', binary],
                    input=source, text=True, check=True, env=dict(os.environ, TMPDIR=directory))
+    pickups = 'overlay\r\n' + ''.join(f'pickup {i} 0 -32768 {i} 32767\r\n' for i in range(5, 37))
+    subprocess.run([binary, 'pickup'], text=True, check=True, input=(
+        pickups + 'group rockets 5\nwhen\nif start\ndo 0 wake rockets\n'))
+    valid = 'pickup 5 0 0 0 0\n'
+    for kind in range(9, 29):
+        result = subprocess.run([binary, 'kind', str(kind)], input='overlay\n' + valid, text=True, capture_output=True)
+        assert result.returncode == int(kind in (9, 11, 12, 16, 28)), (kind, result.returncode)
+    for invalid in (valid, '\noverlay\n' + valid, pickups + 'pickup 37 0 0 0 0\n',
+                    'overlay\n' + valid + 'pickup 6 5 1 2 3\n', 'overlay\nwhen\n' + valid,
+                    *('overlay\npickup ' + args + '\n' for args in (
+                        '4 0 0 0 0', '6 0 0 0 0', '5 -1 0 0 0', '5 1 0 0 0', '5 2 0 0 0',
+                        '5 3 0 0 0', '5 4 0 0 0', '5 0 0 0', '5 0 0 0 0 extra', '5 0 0-1 1',
+                        '5 0 32768 0 0', '5 0 0 -32769 0', '5 0 0 0 99999999999999999999'))):
+        result = subprocess.run([binary], input=invalid, text=True, capture_output=True)
+        assert result.returncode == 1, (invalid, result.returncode)
+    print('Overlay pickups: donor, position, activation, capacity and invalid records passed')
     pair = ['sequence A B 3']
     check(binary, pair, ('A', 3, 0), ('B', 0, 1))
     check(binary, pair, ('B', 0, 0), ('A', 3, 0), ('', 2, 0), ('', 1, 0), ('B', 0, 1))

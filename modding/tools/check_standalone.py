@@ -9,7 +9,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import benchmark_native
 from check_geonosis import run
 from check_menu_load import fingerprint
-from edit_mission import BLANK_MAPS, material_limit, validate_export
+from edit_mission import BLANK_MAPS, PROMOTED_MAPS, material_limit, validate_export
 from level_names import CAMPAIGN, EXTRACTED_CAMPAIGN, PACKED_CAMPAIGN
 
 
@@ -34,7 +34,7 @@ def check(root):
     assert len(set(PACKED_CAMPAIGN)) == len(PACKED_CAMPAIGN) == 6
     assert set(PACKED_CAMPAIGN) < set(CAMPAIGN)
     assert EXTRACTED_CAMPAIGN == {'GUNGA', 'BIGCITY', 'RACE', 'ESPA', 'MAUL'}
-    assert EXTRACTED_CAMPAIGN <= BLANK_MAPS
+    assert EXTRACTED_CAMPAIGN - BLANK_MAPS == {'ESPA'} <= PROMOTED_MAPS
     save = exe.with_name('menu-test.sav')
     assert 'Mission ' not in run(exe, 'GUNGA', '--test-menu')
     plain = save.read_bytes()

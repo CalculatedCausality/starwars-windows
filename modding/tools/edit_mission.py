@@ -51,15 +51,29 @@ def spawn_points(level, source):
     """Read only the spawn IDs actually referenced by the mission."""
     count, table = struct.unpack_from('<II', level, 83 * 4)
     points = {}
+    pickups = {}
     for line in source.splitlines():
         fields = line.split()
+        if fields[:1] == ['pickup'] and len(fields) == 6:
+            try:
+                index, donor, *xyz = map(int, fields[1:])
+            except ValueError:
+                continue
+            if (index == count + len(pickups) <= 32767 and len(pickups) < 32
+                    and 0 <= donor < count and all(-32768 <= n <= 32767 for n in xyz)):
+                pickups[index] = tuple(xyz)
         if fields[:1] != ['group']:
             continue
         for token in fields[2:]:
-            if token.isdecimal() and int(token) < count and table + 4*count <= len(level):
-                record, = struct.unpack_from('<I', level, table + 4*int(token))
+            if not token.isdecimal():
+                continue
+            index = int(token)
+            if index in pickups:
+                points[index] = pickups[index]
+            elif index < count and table + 4*count <= len(level):
+                record, = struct.unpack_from('<I', level, table + 4*index)
                 if record and record + 0x4a <= len(level):
-                    points[int(token)] = struct.unpack_from('<3h', level, record + 0x44)
+                    points[index] = struct.unpack_from('<3h', level, record + 0x44)
     return points
 
 
@@ -107,6 +121,8 @@ def material_limit(level):
 
 def validate_export(original, edited, limit, *, replay=False):
     """Allow the editor's changes only. Leave all other authored records intact."""
+    if original.startswith(('overlay\n', 'overlay\r\n')) and not edited.startswith(('overlay\n', 'overlay\r\n')):
+        raise ValueError('Keep the overlay marker on the first line')
     prior = {}
 
     def scan(text, authored=None):
@@ -233,6 +249,8 @@ def validate_export(original, edited, limit, *, replay=False):
                 else:
                     fixed.append(line)
             else:
+                if op == 'pickup':
+                    check(not rules)
                 if op == 'group':
                     check(len(t) >= 2)
                     groups.add(t[1])

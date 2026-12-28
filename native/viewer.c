@@ -442,6 +442,7 @@ int main(int argc,char **argv){
         }
         else if(!strcmp(argv[i],"--test-menu")){CHECK(!saveTest);saveTest=title=1;}
         else if(!strcmp(argv[i],"--test-load")){CHECK(!saveTest);saveTest=2;load=1;}
+        else if(!strcmp(argv[i],"--test-route-save")){CHECK(!saveTest);saveTest=3;}
         else if(!strcmp(argv[i],"--test-menu-load")){CHECK(!saveTest);saveTest=4;}
         else if(!strcmp(argv[i],"--original"))original=1;
         else if(!strcmp(argv[i],"--battle"))battle=1;
@@ -480,6 +481,7 @@ int main(int argc,char **argv){
     CHECK(!initialCarry.level || !(load || saveTest==2 || battle || scenario));
     CHECK(!testTransition || (route && !routeFrame));
     CHECK(!routeFrame || route);
+    CHECK(saveTest!=3 || (routeFrame && name && !load && !title));
     CHECK(defeat.id<0 || (route && !tour));
     CHECK(!testCarry || (captureProof && initialCarry.level));
     CHECK(!modelReel || modelsOnly);
@@ -489,7 +491,7 @@ int main(int argc,char **argv){
     CHECK(!modelsOnly || !(name || route || load || saveTest || original || battle || scenario ||
                            walkProof || fight || initialCarry.level || exitProof || movie>=0));
     CHECK(!tour || (route && !routeFrame && !testTransition && !load && !saveTest));
-    if(tourLast || defeat.id>=0){
+    if(tourLast || defeat.id>=0 || saveTest==3){
         const char *safe=getenv("TPM_ROUTE_SAFE");
         CHECK(!safe || strcmp(safe,"1"));
     }
@@ -506,6 +508,7 @@ int main(int argc,char **argv){
     if(!name)name=title?"FEDSHIP":"GARDEN";
     const char *base=name;
     for(const char *p=name;*p;p++)if(*p=='/' || *p=='\\')base=p+1;
+    if(saveTest==3)CHECK(base==name && !battle && !customLevelId(base));
     int garden=!_stricmp(base,"GARDEN");
     // Preserve the exact deployment in menus and saves. Simulation, scripts
     // and artwork use the underlying map, including for explicit file paths.
@@ -525,7 +528,8 @@ int main(int argc,char **argv){
     }
     int proof=fight || walkProof || captureProof || exitProof || scenario || benchmark || renderFrames;
     if(route){
-        CHECK(!proof && (battle!=1 || routeFrame || tour) && (!battle || !testTransition) && !load && !title && !saveTest);
+        CHECK(!proof && (battle!=1 || routeFrame || tour) && (!battle || !testTransition) && !load && !title);
+        CHECK(!saveTest || saveTest==3);
         proof=1;
     }
     CHECK(!!battle+!!exitProof+fight+walkProof+!!scenario<=1);
@@ -614,7 +618,7 @@ int main(int argc,char **argv){
     if(scenario==DOOR)cameraDistance=380;
     initAudio(battle?"GARDEN":base,(!proof && !saveTest && !cinemaTest) || scenario==AUDIO);
     CHECK(!tourLast || (discImage && !device));
-    recording=(campaignMap || battle) && !proof && (name==path || base==name);
+    recording=(campaignMap || battle) && (!proof || saveTest==3) && (name==path || base==name);
     srand(1);
     if(shieldTest)CHECK(useBuilt && (battle==1 || !_stricmp(base,"FEDSHIP")) && !scenario && !fight && !exitProof);
     startGame(dc,shieldTest&&!battle?131:fight?(garden?10:15):-1,battle,exitProof);
@@ -693,6 +697,12 @@ int main(int argc,char **argv){
             goto done;
         }
         CHECK(ticks==routeFrame);
+        if(saveTest==3){
+            CHECK(campaignMap && saveGame(ticks,original,0));
+            traceInventory(D_8007A7A8);
+            printf("Saved route at tick %u\n",ticks);
+            goto done;
+        }
         if(battle){
             Player *p=D_8007A7A8;
             printf("Battle position %d %d %d ground %d\n",p->at.x,p->at.y,p->at.z,p->hero.under.distance);
@@ -721,6 +731,7 @@ int main(int argc,char **argv){
         }
         yaw=saved.viewYaw;pitch=saved.viewPitch;restoring=0;menuShow(PLAYING);
         printf("Restored %u ticks: %d,%d,%d health %d actors %d\n",ticks,p->at.x,p->at.y,p->at.z,saved.health,actors.count);
+        if(saveTest==2)traceInventory(p);
         if(saveTest==2 && saved.initial.level)testCampaignRestart(original);
         if(saveTest==2 && battle==1){
             transitionTest=1;
@@ -938,7 +949,7 @@ done:
     closeAudio();
     freeStatusArt();
     free(waves);freeCrates();free(active);freeModels();free(mesh);free(contacts);freeSurfaces();free(file);
-    free(halos);free(squad);free(tankPilots);free(mission.states);
+    free(halos);free(squad);free(tankPilots);free(mission.states);free(mission.spawns);
     assaultReset();
 cleanupWindow:
     freeUnits();

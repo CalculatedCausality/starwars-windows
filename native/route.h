@@ -42,6 +42,12 @@ static void observeDefeat(void){
     }
 }
 
+static void traceInventory(const Player *p){
+    printf("Weapon %d ammo",p->weapon);
+    for(int i=1;i<13;i++)printf(" %d",D_800B2F10->ammo[i]);
+    puts("");
+}
+
 static void routeInput(Player *p,int *actions,int *buttons,int *block){
     static int x,y,r;
     static char keys[32];
@@ -128,9 +134,7 @@ static void routeInput(Player *p,int *actions,int *buttons,int *block){
             if(state)printf(" %u:%x",i+1,state);
         }
         puts("");
-        printf("Weapon %d ammo",p->weapon);
-        for(int i=1;i<13;i++)printf(" %d",D_800B2F10->ammo[i]);
-        puts("");
+        traceInventory(p);
         for(int i=0;i<D_8009A9A0->spawnCount;i++){
             Actor *a=D_8009A9A0->spawns[i]->actor;
             if(a && (strchr(keys,'G') || (abs(a->at.x-p->at.x)<850 && abs(a->at.y-p->at.y)<850)))

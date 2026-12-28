@@ -68,9 +68,10 @@ def entry(slot, index, *, check_level=False):
             raise ValueError(f'Missing level file for {name}')
         level = files['.LVL'].read_bytes()
         expected = fingerprint(level)
-        # Only standalone overlays extend the level hash in missionOpen().
-        if name not in PACKED_CAMPAIGN and '.MIS' in files and files['.MIS'].stat().st_size:
-            hashed = fingerprint(level + files['.MIS'].read_bytes())
+        script = files['.MIS'].read_bytes() if '.MIS' in files else b''
+        # Match missionOpen(): extracted scripts and marked pack overlays.
+        if script and (name not in PACKED_CAMPAIGN or script.startswith((b'overlay\n', b'overlay\r\n'))):
+            hashed = fingerprint(level + script)
             expected = hashed if hashed != expected else expected ^ 0xffffffff
         if unpack_from('<I', raw, 20)[0] != expected:
             raise ValueError(f'Campaign entry does not match the current {name} level')

@@ -67,6 +67,28 @@ class Recording(unittest.TestCase):
                     entry(save, index)
             self.assertFalse(out.exists())
 
+    def test_packed_entry(self):
+        with TemporaryDirectory() as tmp:
+            level, script, save = (Path(tmp) / name for name in ('ASSAULT.LVL', 'ASSAULT.MIS', 'ASSAULT.sav'))
+            index = CAMPAIGN.index('ASSAULT')
+            level.write_bytes(b'level')
+            header, frames = bytearray(1612), bytes(800)
+            pack_into('<5I', header, 0, 0x504d0002, index, 0, 0, 100)
+            pack_into('<I', header, 52, index)
+            with patch('check_story.pack_files', return_value=[level, script]):
+                for marker in (b'', b'overlay\n', b'overlay\r\n'):
+                    data = marker + b'piece deck 0 1 0 1 0 1 1 1 0 0 0\n'
+                    script.write_bytes(data)
+                    pack_into('<I', header, 20, fingerprint(b'level' + (data if marker else b'')))
+                    save.write_bytes(header + frames + pack('<I', fingerprint(header) ^ fingerprint(frames)))
+                    self.assertEqual(entry(save, index, check_level=True), header[52:])
+                    script.write_bytes(data + b'\n')
+                    if marker:
+                        with self.assertRaisesRegex(ValueError, 'current ASSAULT'):
+                            entry(save, index, check_level=True)
+                    else:
+                        self.assertEqual(entry(save, index, check_level=True), header[52:])
+
     def test_clip(self):
         with TemporaryDirectory() as tmp:
             out = Path(tmp) / 'clip.mp4'
