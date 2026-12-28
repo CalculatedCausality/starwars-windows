@@ -4,9 +4,29 @@ enum { RENDER_WARMUP=60, RENDER_BATCH=30 };
 static struct {
     LARGE_INTEGER frequency,start;
     double simulationMs,wallMs,worstMs;
+    int visible;
     unsigned frames;
     BenchCounts first,peak,last;
 } renderBench;
+
+// Keep the measured camera and controls independent of the desktop. A click
+// cannot move focus or capture the mouse, and F cannot toggle free flight.
+static LRESULT CALLBACK benchmarkProc(HWND hwnd,UINT msg,WPARAM w,LPARAM l){
+    if(msg==WM_MOUSEACTIVATE)return MA_NOACTIVATEANDEAT;
+    if(msg==WM_CLOSE || (msg==WM_KEYDOWN && w==VK_ESCAPE)){
+        PostQuitMessage(0);
+        return 0;
+    }
+    return DefWindowProcA(hwnd,msg,w,l);
+}
+
+static void checkBenchmarkWindow(HWND hwnd){
+    CHECK(SendMessageA(hwnd,WM_MOUSEACTIVATE,(WPARAM)hwnd,MAKELPARAM(HTCLIENT,WM_LBUTTONDOWN))==MA_NOACTIVATEANDEAT);
+    SendMessageA(hwnd,WM_LBUTTONDOWN,MK_LBUTTON,0);
+    SendMessageA(hwnd,WM_RBUTTONDOWN,MK_RBUTTON,0);
+    SendMessageA(hwnd,WM_KEYDOWN,'F',0);
+    CHECK(following && GetCapture()!=hwnd && !mouse.left && !mouse.right && !mouse.clicks && !mouse.guard);
+}
 
 static LARGE_INTEGER renderCounter(void){
     LARGE_INTEGER value;
@@ -45,13 +65,13 @@ static void renderGLString(GLenum key){
 
 static void renderBenchmarkReport(unsigned count){
     BenchCounts first=renderBench.first,peak=renderBench.peak,last=renderBench.last;
-    printf("RENDER_BENCHMARK {\"window\":\"hidden\",\"warmup\":%d,\"batch\":%d,\"frames\":%u,\"ticks\":%u,"
+    printf("RENDER_BENCHMARK {\"window\":\"%s\",\"warmup\":%d,\"batch\":%d,\"frames\":%u,\"ticks\":%u,"
            "\"width\":1280,\"height\":720,\"wall_ms\":%.9f,\"ms_per_frame\":%.9f,"
            "\"worst_batch_ms_per_frame\":%.9f,\"simulation_ms\":%.9f,\"ms_per_tick\":%.9f,"
            "\"actors\":[%d,%d,%d],\"combatants\":[%d,%d,%d],\"shots\":[%d,%d,%d],"
            "\"bodies\":[%d,%d,%d],\"health\":%d,\"wave_out\":%d,\"audio_disc\":%d,"
            "\"reverb\":%d,\"classic_squads\":%d,\"trace\":%d,\"gl_version\":",
-           RENDER_WARMUP,RENDER_BATCH,count,ticks-RENDER_WARMUP,
+           renderBench.visible?"visible":"hidden",RENDER_WARMUP,RENDER_BATCH,count,ticks-RENDER_WARMUP,
            renderBench.wallMs,renderBench.wallMs/count,renderBench.worstMs,
            renderBench.simulationMs,renderBench.simulationMs/count,
            first.actors,peak.actors,last.actors,first.combatants,peak.combatants,last.combatants,

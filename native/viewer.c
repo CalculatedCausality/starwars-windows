@@ -412,7 +412,9 @@ int main(int argc,char **argv){
         else if(!strcmp(argv[i],"--test-carry"))testCarry=1;
         else if(!strcmp(argv[i],"--test-restart"))testCarry=2;
         else if(!strcmp(argv[i],"--test-transition"))testTransition=1;
-        else if((!strcmp(argv[i],"--benchmark") || !strcmp(argv[i],"--benchmark-frames")) && i+1<argc){
+        else if((!strcmp(argv[i],"--benchmark") || !strcmp(argv[i],"--benchmark-frames") ||
+                 !strcmp(argv[i],"--benchmark-visible")) && i+1<argc){
+            renderBench.visible=!strcmp(argv[i],"--benchmark-visible");
             unsigned *duration=!strcmp(argv[i],"--benchmark")?&benchmark:&renderFrames;
             const char *arg=argv[++i];
             CHECK(!benchmark && !renderFrames && *arg && !arg[strspn(arg,"0123456789")]);
@@ -508,12 +510,12 @@ int main(int argc,char **argv){
     CHECK(!exitProof || (useBuilt && !_stricmp(base,"FEDSHIP")));
     CHECK(!fight || garden || !_stricmp(base,"FEDSHIP"));
     WNDCLASSA wc={0};
-    wc.style=CS_OWNDC;wc.lpfnWndProc=proc;wc.hInstance=GetModuleHandle(NULL);
+    wc.style=CS_OWNDC;wc.lpfnWndProc=renderFrames?benchmarkProc:proc;wc.hInstance=GetModuleHandle(NULL);
     wc.hCursor=LoadCursor(NULL,IDC_ARROW);wc.lpszClassName="LevelView";
     CHECK(RegisterClassA(&wc));
     CHECK(!tour || route);
     int fixedSize=tour || renderFrames || (modelsOnly && (captureProof || modelReel));
-    HWND hwnd=CreateWindowA(wc.lpszClassName,"Star Wars Episode I: The Phantom Menace",
+    HWND hwnd=CreateWindowExA(renderBench.visible?WS_EX_NOACTIVATE:0,wc.lpszClassName,"Star Wars Episode I: The Phantom Menace",
         fixedSize?WS_POPUP:WS_OVERLAPPEDWINDOW,CW_USEDEFAULT,CW_USEDEFAULT,1280,fixedSize?720:800,NULL,NULL,wc.hInstance,NULL);
     CHECK(hwnd);
     HDC dc=GetDC(hwnd);
@@ -588,7 +590,8 @@ int main(int argc,char **argv){
     glEnableClientState(GL_VERTEX_ARRAY);glEnableClientState(GL_TEXTURE_COORD_ARRAY);
     glClearColor(.42f,.64f,.83f,1);
     if(!proof && !saveTest)ShowWindow(hwnd,SW_SHOW);
-    if(renderFrames)CHECK(!IsWindowVisible(hwnd));
+    if(renderBench.visible)ShowWindow(hwnd,SW_SHOWNOACTIVATE);
+    if(renderFrames)checkBenchmarkWindow(hwnd);
     if(movie>=0){
         int result=playMovie(hwnd,dc,movie);
         CHECK(result);
@@ -687,7 +690,11 @@ int main(int argc,char **argv){
     for(;;){
         MSG msg;
         while(PeekMessageA(&msg,NULL,0,0,PM_REMOVE)){
-            if(msg.message==WM_QUIT)goto done;
+            if(msg.message==WM_QUIT){
+                // Closing a visible timing run early must not report success.
+                CHECK(!renderFrames);
+                goto done;
+            }
             DispatchMessageA(&msg);
         }
         DWORD now=GetTickCount();
@@ -781,7 +788,10 @@ int main(int argc,char **argv){
         prev=now;
         RECT r;GetClientRect(hwnd,&r);
         int w=r.right,h=r.bottom;
-        CHECK(!renderFrames || (w==1280 && h==720));
+        if(renderFrames){
+            CHECK(w==1280 && h==720 && !!IsWindowVisible(hwnd)==renderBench.visible);
+            CHECK(!IsIconic(hwnd));
+        }
         if(w && h){
             CameraView view=cameraBegin();
             missionView();

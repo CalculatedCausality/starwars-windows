@@ -45,6 +45,12 @@ nice -n 10 native/build/level.exe BATTLE
 nice -n 10 native/build/level.exe GARDEN --original
 ```
 
+Choose **Level select → Gungan battle** and select Standard (271), Large
+(512) or Massive (1,024). These are placements, including the troops waiting
+inside carriers. The three maps share terrain, artwork and a mission script.
+Saving and loading keeps the selected size. The command-line names are
+`BATTLE`, `BATTLE512` and `BATTLE1024`.
+
 `--battle` also selects BATTLE. `--battle --capture` checks for fire from
 both sides over 180 ticks. With Pillow installed, run `nice -n 10 python3 -IB modding/tools/check_battle.py native/build/level.exe /tmp/opencode/show/phantom`
 to run the player into each edge and capture the views in `battle-level.png`.
@@ -223,7 +229,10 @@ Timing is in game ticks (30 per second). Undo and Redo work until you close the 
 **Locate group** highlights its members. Select a spawn number for its position.
 On maps with overlapping floors, set **Near Z** to the height you want before
 placing a piece, or use **Set base to ground** afterwards. The editor uses the
-entry height if there is no ground. Edit a shuttle's own path to change its travel.
+entry height if there is no ground. Select a solid, open **Make a lift or
+ferry** and choose how it starts: when you step aboard, when you press a
+switch, at mission start or with a rule. Edit the shuttle's path to change
+its travel.
 **Use as a pressure plate** can start a shuttle or trigger a delayed collapse.
 **Restores** resets a fallen piece when you fall back to the checkpoint.
 Use **+ Pit** for a lower floor and **Mark return point** for a checkpoint
@@ -250,6 +259,7 @@ replace an edit still waiting for its first rebuild.
 `modding/built/NAME.MIS`, for example `modding/built/GUNGA.MIS`. Back up
 any existing script first. The builder leaves these files alone. Move the
 copy aside to undo the edit. Check your script again if the level changes.
+Use `BATTLE.html` and `BATTLE.MIS` for all three Gungan battle sizes.
 
 Start the level from **Level select** or by name. GUNGA, ESPA, RACE, MAUL
 and BIGCITY use the extracted level and artwork with your script.
@@ -286,7 +296,7 @@ level of that name, including a built campaign level:
 
 `Mission.draw` saves a top-down map (`modding/built/NAME-map.png`).
 
-## Simulation timing
+## Simulation and frame timing
 
 `level.exe BATTLE --benchmark 600` starts the ordinary mission and mixes audio
 without drawing or playing sound. After 60 warm-up ticks it times 600 more in
@@ -304,11 +314,24 @@ nice -n 10 python3 -IB modding/tools/benchmark_native.py BATTLE FEDSHIP --ticks 
 Use a new output filename each time. Compare the same levels, game settings,
 tick counts and disc audio on the same machine.
 
-`python3 -IB modding/tools/check_population.py` measures three private copies
-of BATTLE with 271, 512 and 1,024 placements. `check_rendering.py` draws the
-same scenarios at 1280×720 in a hidden Windows window. Both check the native
-build receipt, skip the first 60 ticks and measure 300 more with the player
-standing still. They omit the disc audio image and sound playback. The second
-reports simulation time within total frame time, including swaps and a GPU
-wait every 30 frames. A visible window, VSync, camera movement and audio can
-change these timings. Counts include actors outside the camera view.
+To measure all three army sizes with a stationary player:
+
+```
+nice -n 10 python3 -IB modding/tools/check_population.py
+nice -n 10 python3 -IB modding/tools/check_rendering.py
+nice -n 10 python3 -IB modding/tools/check_rendering.py --visible
+```
+
+Each command checks the Windows build receipt, prepares private levels with
+271, 512 and 1,024 placements, skips the first 60 ticks and times 300 more.
+There is no disc audio image or sound playback in these tests. Counts include
+actors outside the camera view.
+
+The first command measures simulation alone. The other two draw one frame per
+tick at 1280×720 with the window hidden or visible. They report simulation
+time within total frame time, including swaps and a GPU wait every 30 frames.
+The visible window ignores gameplay input and leaves focus with your current
+app. Closing it early invalidates the run. For a single visible run using the
+local pack and audio files, use `level.exe BATTLE1024 --benchmark-visible 300`.
+Compare runs with matching window, audio and VSync settings. Interactive play
+can draw several frames between ticks or run multiple ticks before drawing.
