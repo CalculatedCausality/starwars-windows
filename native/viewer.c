@@ -353,6 +353,7 @@ static void move(float dt){
 #include "gallery.h"
 #include "tour.h"
 #include "benchmark.h"
+#include "render_benchmark.h"
 int main(int argc,char **argv){
     setvbuf(stdout,NULL,_IONBF,0);
     // Explorer starts in native/build. Locate the assets relative to this exe.
@@ -363,7 +364,7 @@ int main(int argc,char **argv){
     CHECK(SetCurrentDirectoryW(root) && SetCurrentDirectoryW(L"..\\.."));
     int title=argc==1,load=0,testCarry=0,testTransition=0;
     int movie=-1,modelsOnly=0,modelReel=0,rollTest=0,carrierTest=0;
-    unsigned routeFrame=0,benchmark=0;
+    unsigned routeFrame=0,benchmark=0,renderFrames=0;
     int tour=0;
     unsigned tourFrames=0;
     if(title){
@@ -390,11 +391,12 @@ int main(int argc,char **argv){
         else if(!strcmp(argv[i],"--test-carry"))testCarry=1;
         else if(!strcmp(argv[i],"--test-restart"))testCarry=2;
         else if(!strcmp(argv[i],"--test-transition"))testTransition=1;
-        else if(!strcmp(argv[i],"--benchmark") && i+1<argc){
+        else if((!strcmp(argv[i],"--benchmark") || !strcmp(argv[i],"--benchmark-frames")) && i+1<argc){
+            unsigned *duration=!strcmp(argv[i],"--benchmark")?&benchmark:&renderFrames;
             const char *arg=argv[++i];
-            CHECK(!benchmark && *arg && !arg[strspn(arg,"0123456789")]);
-            benchmark=strtoul(arg,NULL,10);
-            CHECK(benchmark && benchmark<=180000);
+            CHECK(!benchmark && !renderFrames && *arg && !arg[strspn(arg,"0123456789")]);
+            *duration=strtoul(arg,NULL,10);
+            CHECK(*duration && *duration<=180000);
         }
         else if(!strcmp(argv[i],"--route-frame") && i+1<argc){
             routeFrame=strtoul(argv[++i],NULL,10);
@@ -426,7 +428,7 @@ int main(int argc,char **argv){
     CHECK(!routeFrame || route);
     CHECK(!testCarry || (captureProof && initialCarry.level));
     CHECK(!modelReel || modelsOnly);
-    CHECK(!benchmark || ((name || battle) && !title && !load && !saveTest && !route &&
+    CHECK(!(benchmark || renderFrames) || ((name || battle) && !title && !load && !saveTest && !route &&
         !initialCarry.level && !tour && !modelsOnly && !scenario && !walkProof && !fight &&
         !exitProof && !captureProof && !testTransition && !testCarry));
     CHECK(!modelsOnly || !(name || route || load || saveTest || original || battle || scenario ||
@@ -458,7 +460,7 @@ int main(int argc,char **argv){
         CHECK(snprintf(path,sizeof path,"modding/extracted/%s",base)<MAX_PATH);
         name=path;
     }
-    int proof=fight || walkProof || captureProof || exitProof || scenario || benchmark;
+    int proof=fight || walkProof || captureProof || exitProof || scenario || benchmark || renderFrames;
     if(route){
         CHECK(!proof && (battle!=1 || routeFrame || tour) && (!battle || !testTransition) && !load && !title && !saveTest);
         proof=1;
@@ -474,7 +476,7 @@ int main(int argc,char **argv){
     wc.hCursor=LoadCursor(NULL,IDC_ARROW);wc.lpszClassName="LevelView";
     CHECK(RegisterClassA(&wc));
     CHECK(!tour || route);
-    int fixedSize=tour || (modelsOnly && (captureProof || modelReel));
+    int fixedSize=tour || renderFrames || (modelsOnly && (captureProof || modelReel));
     HWND hwnd=CreateWindowA(wc.lpszClassName,"Star Wars Episode I: The Phantom Menace",
         fixedSize?WS_POPUP:WS_OVERLAPPEDWINDOW,CW_USEDEFAULT,CW_USEDEFAULT,1280,fixedSize?720:800,NULL,NULL,wc.hInstance,NULL);
     CHECK(hwnd);
@@ -507,7 +509,7 @@ int main(int argc,char **argv){
     yaw=atan2f(b.x-a.x,b.y-a.y);
     pitch=atan2f(b.z-a.z,hypotf(b.x-a.x,b.y-a.y));
     progressionStart(base);
-    CHECK(!benchmark || campaignMap || battle);
+    CHECK(!(benchmark || renderFrames) || campaignMap || battle);
     if(battle)D_800B6AD4=3; // Garden's player, audio and lighting tables; no campaign progression
     textures(name);cells();loadModels(name);
     initCrates(D_8009A9A0);
@@ -544,6 +546,7 @@ int main(int argc,char **argv){
     glEnableClientState(GL_VERTEX_ARRAY);glEnableClientState(GL_TEXTURE_COORD_ARRAY);
     glClearColor(.42f,.64f,.83f,1);
     if(!proof && !saveTest)ShowWindow(hwnd,SW_SHOW);
+    if(renderFrames)CHECK(!IsWindowVisible(hwnd));
     if(movie>=0){
         int result=playMovie(hwnd,dc,movie);
         CHECK(result);
@@ -674,7 +677,8 @@ int main(int argc,char **argv){
             now=prev=GetTickCount();
         }
         float dt=proof || saveTest || !ticks?1.f/30:fminf(.1f,(now-prev)*.001f);
-        if(!routeFrame)pending+=dt;
+        if(renderFrames)renderBenchmarkTick();
+        else if(!routeFrame)pending+=dt;
         while(pending>=1.f/30){
             if(!proof && !saveTest && saber.stop){saber.stop--;pending-=1.f/30;continue;}
             advanceMoving();
@@ -703,6 +707,7 @@ int main(int argc,char **argv){
         prev=now;
         RECT r;GetClientRect(hwnd,&r);
         int w=r.right,h=r.bottom;
+        CHECK(!renderFrames || (w==1280 && h==720));
         if(w && h){
             CameraView view=cameraBegin();
             missionView();
@@ -728,6 +733,10 @@ int main(int argc,char **argv){
             drawModels();
             overlay(w,h);
             cameraEnd(view);
+            if(renderFrames){
+                if(renderBenchmarkSwap(dc,w,h,renderFrames))break;
+                continue;
+            }
             if(tour){
                 CHECK(glGetError()==GL_NO_ERROR);
                 tourWrite(w,h);

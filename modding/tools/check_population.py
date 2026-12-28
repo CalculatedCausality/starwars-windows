@@ -67,13 +67,10 @@ def population(raw, count):
     raise ValueError('deployment area full')
 
 
-def check(root):
+def deployments(root):
+    """Validate each generated scenario identically for both Windows timers."""
     path = root / MAP
     raw = path.read_bytes()
-    env = {k: v for k, v in os.environ.items() if not k.startswith('TPM_')}
-    # saveLocation creates its directory even for a benchmark.
-    env.update(LOCALAPPDATA='.', WSLENV='LOCALAPPDATA/w')
-    print(json.dumps({'exe_sha256': sha256(root / EXE), 'scope': __doc__}), flush=True)
     for count in (271, 512, 1024):
         data = population(raw, count)
         level = Level(data)
@@ -83,6 +80,20 @@ def check(root):
                 for a in level.actors):
             raise ValueError('invalid spawn table')
         path.write_bytes(data)
+        yield count, sha256(path)
+
+
+def benchmark_env():
+    env = {k: v for k, v in os.environ.items() if not k.upper().startswith('TPM_')}
+    # saveLocation creates its directory even for a benchmark.
+    env.update(LOCALAPPDATA='.', WSLENV='LOCALAPPDATA/w')
+    return env
+
+
+def check(root):
+    env = benchmark_env()
+    print(json.dumps({'exe_sha256': sha256(root / EXE), 'scope': __doc__}), flush=True)
+    for count, level_hash in deployments(root):
         proc = subprocess.run([str((root / EXE).resolve()), 'BATTLE', '--benchmark', str(TICKS)],
                               cwd=root, env=env, capture_output=True, timeout=120,
                               text=True, errors='replace')
@@ -92,7 +103,7 @@ def check(root):
         if (result['reverb'] or result['classic_squads']
                 or result['combatants'][0] < count * .85 or result['combatants'][2] <= 0):
             raise ValueError('unexpected settings or live population')
-        print(json.dumps(dict(spawns=count, lvl_sha256=sha256(path),
+        print(json.dumps(dict(spawns=count, lvl_sha256=level_hash,
                               exit_code=proc.returncode, **result)), flush=True)
 
 

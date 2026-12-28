@@ -278,3 +278,12 @@ nice -n 10 python3 -IB modding/tools/benchmark_native.py BATTLE FEDSHIP --ticks 
 
 Use a new output filename each time. Compare the same levels, game settings,
 tick counts and disc audio on the same machine.
+
+`python3 -IB modding/tools/check_population.py` measures three private copies
+of BATTLE with 271, 512 and 1,024 placements. `check_rendering.py` draws the
+same scenarios at 1280×720 in a hidden Windows window. Both check the native
+build receipt, skip the first 60 ticks and measure 300 more with the player
+standing still. They omit the disc audio image and sound playback. The second
+reports simulation time within total frame time, including swaps and a GPU
+wait every 30 frames. A visible window, VSync, camera movement and audio can
+change these timings. Counts include actors outside the camera view.
