@@ -32,6 +32,24 @@ def _ship(level):
     m.group('bacta', [level.add(118, [(-3464, 9336, -22004)], here=False)])
     m.when(dead('securityTeam'), then=[move(locker, z=-152, ticks=15),
                                        after(16, hide(locker)), after(16, wake('bacta'))])
+
+    # The south counter opposite the lockers is 124 above the deck. Ride
+    # the plate to reach the breaker, then turn east to the exposed relay.
+    m.piece('sill', (-3840, -3564, 8352, 8440), deck, 124, 'pad', 'panel')
+    plate = m.piece('powerLift', (-3912, -3564, 8440, 8704), deck-100, 124, 'lamp', 'panel')
+    breaker = m.console('breaker', -3760, 8272, deck+124)
+    m.when(stand(plate), then=[move(plate, z=100, ticks=20)])
+    cover = m.piece('relayCover', (-3464, -3336, 8544, 8704),
+                    deck+124, 192, 'pad', 'panel')
+    relay = m.console('relay', -3400, 8624, deck-168)
+    m.when(stand(plate), press(breaker), then=[
+        move(breaker, z=-168, ticks=14), after(15, hide(breaker)),
+        after(6, move(cover, z=208, ticks=18)), after(25, hide(cover)),
+        after(12, move(relay, z=292, ticks=20))])
+    assert level.actors[123]['name'] == 'pwrrckt1'
+    m.group('rockets', [level.add(123, [(-3760, 8272, -21880)], here=False)])
+    m.when(press(breaker), press(relay), then=[
+        move(relay, ticks=14), after(15, hide(relay)), after(16, wake('rockets'))])
     return m
 
 

@@ -1,4 +1,4 @@
-"""Check the three campaign detours and astromech from fresh starts in a private pack."""
+"""Check the campaign detours and astromech from fresh starts in a private pack."""
 import os
 from pathlib import Path
 import re
@@ -51,6 +51,26 @@ def verify(name, log):
     print(name, 'returned at', x, y, z, 'health', hp)
 
 
+def verify_relay(log):
+    assert 'Mission FEDSHIP:' in log and 'back to the checkpoint' not in log
+    assert not re.search(r'Actor 16[123] ', log)  # Security lockers stayed closed.
+    assert re.search(r'Route 1 tick 0 at -1460 6272 -22016 heading \d+ hp 100 ', log)
+    approach, lift = log.split('Route 5 tick ')
+    raised, breaker = lift.split('Route 6 tick ')
+    first, relay = breaker.split('Route 9 tick ')
+    exposed, collected = relay.split('Route 13 tick ')
+    assert re.search(r'Trace \d+ -37\d\d 88\d\d -22016 ', approach)
+    assert re.search(r'Trace \d+ -37\d\d 85\d\d -21892 ', raised)
+    assert 'button 62 ' in first and 'button 63 ' in exposed
+    assert 'Actor 164 ' not in approach + raised + first
+    assert 'Actor 164 -3760 8272 -21892' in exposed and 'ammo 1 0 0 0 ' in exposed
+    assert 'ammo 1 0 0 5 ' in collected.split('Route 16 tick ')[1]
+    x, y, z, hp = map(int, re.search(
+        r'Route 16 tick \d+ at (-?\d+) (-?\d+) (-?\d+) heading \d+ hp (\d+)', collected).groups())
+    assert (x+1500)**2 + (y-8870)**2 <= 100**2 and z == -22016 and hp > 0
+    print('FEDSHIP relay returned with five rockets at', x, y, z, 'health', hp)
+
+
 def play(folder, name, route, stop):
     copyfile(route, folder / 'route.txt')
     env = {k: v for k, v in os.environ.items() if not k.upper().startswith('TPM_')}
@@ -89,6 +109,8 @@ def check(folder):
         route = Path('native/routes') / f'{name}-{room}.txt'
         # Stop in the final hold: these detours return to play without a level win.
         verify(name, play(folder, name, route, stop))
+
+    verify_relay(play(folder, 'FEDSHIP', Path('native/routes/FEDSHIP-relay.txt'), 1540))
 
     # Release E after the intro, approach and wait, then press it repeatedly.
     log = play(folder, 'FEDSHIP', Path('native/routes/FEDSHIP-supplies.txt'), 1040)
