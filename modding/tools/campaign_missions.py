@@ -1,7 +1,7 @@
 """Optional encounters in the extracted campaign rooms. All spawns start asleep."""
 from field import FLOOR
 from front_terrain import GROUND
-from mission import Mission, after, blast, dead, hide, move, press, stand, wake
+from mission import Mission, after, blast, dead, enter, hide, move, press, stand, wake
 
 
 def _ship(level):
@@ -86,6 +86,31 @@ def _garden(level):
                          for src, x in [(131, -10432), (133, -10200)]])
     m.when(press(control), press(latch), then=[move(latch, z=-168, ticks=16),
                                                after(17, hide(latch)), after(17, wake('supplies'))])
+
+    # From the far bank, vault the parapet west of the tank. Leave the
+    # channel beside the broken bridge and the water below it unobstructed.
+    deck = 224
+    floor = m.piece('sluice', (-9344, -8000, -8832, -7424), deck-160, 160, 'pad', 'stone')
+    for i, x in enumerate((-9344, -8064)):
+        m.piece(f'edge{i}', (x, x+64, -8832, -7424), deck, 240, 'cap', 'stone')
+    m.piece('back', (-9280, -8064, -8832, -8768), deck, 512, 'cap', 'stone')
+    gate = m.piece('grille', (-9280, -8064, -7552, -7488), deck-512, 512, 'cap', 'stone')
+    # XY alone also catches swimmers. Wait for a landing inside the grille.
+    release = [move(gate, z=512, ticks=18)]
+    guards = []
+    assert level.actors[10]['name'] == 'baron'
+    for i, x in enumerate((-9056, -8288)):
+        hood = m.piece(f'hood{i}', (x-144, x+144, -8768, -8480), deck, 320, 'cap', 'stone')
+        delay = 12+i*10
+        release.extend([after(delay, blast(x, -8472, deck+160)),
+                        after(delay, move(hood, z=-328, ticks=16)), after(delay+17, hide(hood))])
+        guards.append(level.add(10, [(x, -8624, FLOOR+deck+12)], here=False, facing=0))
+    m.group('sentries', guards, keep=(-9280, -8064, -8768, -7552))
+    m.when(enter((-9280, -8064, -8768, -7808)), stand(floor),
+           then=[*release, after(40, wake('sentries'))])
+    assert level.actors[144]['name'] == 'pwrthrm1'
+    m.group('charges', [level.add(144, [(-8672, -8624, FLOOR+deck+12)], here=False)])
+    m.when(dead('sentries'), then=[move(gate, ticks=18), after(19, hide(gate)), wake('charges')])
     return m
 
 

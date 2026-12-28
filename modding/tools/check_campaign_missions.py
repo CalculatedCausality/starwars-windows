@@ -71,6 +71,28 @@ def verify_relay(log):
     print('FEDSHIP relay returned with five rockets at', x, y, z, 'health', hp)
 
 
+def verify_sluice(log):
+    assert 'Mission GARDEN:' in log and 'back to the checkpoint' not in log
+    assert 'Route 1 tick 0 at -7424 -15181 -25856 heading 3868 hp 100 ' in log
+    approach, retreat = log.split('Route 11 tick ')
+    ambush, combat = retreat.split('Route 12 tick ')
+    fight, reward = combat.split('Route 14 tick ')
+    assert not re.search(r'Actor 23[012] ', approach)
+    assert 'Actor 232 ' not in ambush + fight
+    # Backpedalling into the raised grille stops short of the parapet.
+    assert re.search(r'^\d+ at -\d+ -76\d\d -24352 ', combat)
+    for guard in (230, 231):
+        assert re.search(fr'Actor {guard} .* health [1-9]', ambush)
+        assert re.search(fr'Actor {guard} .* health (?:0|-\d+) ', fight + reward)
+    assert 'Actor 232 -8672 -8624 -24352 ' in reward
+    assert 'ammo 1 0 0 0 0 ' in fight
+    returned = reward.split('Route 18 tick ')[1]
+    assert 'ammo 1 0 0 0 1 ' in returned
+    assert re.search(r'Trace \d+ -87\d\d -66\d\d -24576 ', returned)
+    assert re.search(r'^\d+ at .* hp [1-9]\d* ', returned)
+    print('GARDEN sluice cleared, thermal detonator collected, back in the courtyard')
+
+
 def play(folder, name, route, stop):
     copyfile(route, folder / 'route.txt')
     env = {k: v for k, v in os.environ.items() if not k.upper().startswith('TPM_')}
@@ -122,6 +144,12 @@ def check(folder):
     assert re.search(r'Actor 155 .* label 2 ', settled)
     assert 'talk 1' not in settled
     print('FEDSHIP astromech waited for E and called supplies without dialogue')
+
+    # Speech timing affects the heading on the collapsing bridge jump.
+    # Keep the previous routes in their original silent fixture.
+    image = Path('disc/Star Wars - Episode I - The Phantom Menace (Europe).bin')
+    copyfile(image, folder / image)
+    verify_sluice(play(folder, 'GARDEN', Path('native/routes/GARDEN-sluice.txt'), 1480))
 
 
 if __name__ == '__main__':
