@@ -68,6 +68,31 @@ static int blocksStep(int x,int y,int gap,int dx,int dy){
     int next=(x+dx)*(x+dx)+(y+dy)*(y+dy);
     return next<gap*gap && next<=x*x+y*y;
 }
+#ifdef __SSE2__
+#include <emmintrin.h>
+static inline int spacingXY(Actor *a){
+    int xy;
+    __builtin_memcpy(&xy,&a->at,sizeof xy);
+    return xy;
+}
+// Read live positions after all callbacks. Every point in the 256 square
+// fits this circle and its differences fit signed shorts. Wrapping distant
+// differences can only admit extras, checked below in full precision.
+static inline int skipDistant(Actor *a,int i){
+    __m128i at=_mm_set1_epi32(spacingXY(a));
+    while(i>=4){
+        ListNode **p=actors.nodes+i;
+        __m128i xy=_mm_set_epi32(spacingXY((Actor*)(p[-4]+1)),spacingXY((Actor*)(p[-3]+1)),
+                                 spacingXY((Actor*)(p[-2]+1)),spacingXY((Actor*)(p[-1]+1)));
+        __m128i d=_mm_sub_epi16(at,xy);
+        __m128i nearMask=_mm_cmplt_epi32(_mm_madd_epi16(d,d),_mm_set1_epi32(2*256*256+1));
+        unsigned mask=_mm_movemask_ps(_mm_castsi128_ps(nearMask));
+        if(mask)return i-__builtin_ctz(mask);
+        i-=4;
+    }
+    return i;
+}
+#endif
 // Choose a clear step before the recovered wall, ground and body checks.
 // Keep a lane between riflemen; let troops leave a crowded deployment rack.
 void steerSquad(Actor *a){
@@ -94,6 +119,10 @@ void steerSquad(Actor *a){
         }
         if(!clear)continue;
         for(int i=resume;i>0;){
+#ifdef __SSE2__
+            i=skipDistant(a,i);
+            if(!i)break;
+#endif
             Actor *b=(Actor*)(actors.nodes[--i]+1);
             if(a==b || abs(a->at.z-b->at.z)>128)continue;
             int x=a->at.x-b->at.x,y=a->at.y-b->at.y;

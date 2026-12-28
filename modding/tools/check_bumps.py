@@ -1,11 +1,12 @@
-"""Compare native movement bumps with 01b7d70 on the host (clang, git history)."""
+"""Compare native movement bumps with a reference revision on the host."""
+import argparse
 import os
 from pathlib import Path
 import subprocess
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[2]
-TEMP = Path("/tmp/opencode/show/phantom/performance/bumps")
+TEMP = Path("/tmp/opencode/show/phantom/performance/bumps-extra")
 SOURCE = "native/src/body.c"
 
 
@@ -43,7 +44,7 @@ s32 lookupFixedCosine(s32 a) { return 4096 - a; }
 TEST = r"""
 typedef struct { ListNode node; Body b; } Entry;
 typedef int (*Move)(Body *, SVec *);
-enum { MIXED, WALKERS, CROWD, EDGE, STOP, DISABLED, MUTATE, NEST, NO_KIND, MODES };
+enum { MIXED, WALKERS, CROWD, NONWALKERS, EDGE, STOP, DISABLED, MUTATE, NEST, NO_KIND, WRAP, MODES };
 typedef struct {
     Entry e[1025];
     List list;
@@ -114,16 +115,25 @@ static void setup(int n, int m, unsigned seed) {
         b->height = 120;
         b->process = &proc;
         if (!i) continue;
-        if (m <= CROWD) {
+        if (m <= NONWALKERS) {
             int width = m == CROWD ? 500 : 14000;
             b->x = (int)(draw()>>8)%width - width/2;
             b->y = (int)(draw()>>8)%width - width/2;
+            if (m == NONWALKERS) b->what = BODY_WALKS_END;
             if (m == MIXED) {
                 b->what = (int[]){1,2,3,0,9,10,32,-1}[draw()>>29];
                 b->z = (draw()>>24)-128;
                 if (i%17 == 0) b->kind = NULL;
                 if (i%4 == 0) b->process = NULL;
             }
+        } else if (m == WRAP) {
+            /* Both axes differ by 32768: their squared sum wraps to INT_MIN.
+             * Other rejection checks must still apply when distance passes. */
+            b->x = -32763;
+            b->y = 32761;
+            if (i%4 == 2) b->kind = NULL;
+            if (i%4 == 3) b->what = BODY_WALKS_END;
+            if (i%4 == 0) b->z = 122;
         } else if (m == EDGE) {
             b->x = draw()>>16;
             b->y = draw()>>16;
@@ -149,17 +159,19 @@ static void check(Move f, int n, int m, unsigned seed) {
     if (m == STOP && n>=2) assert(s.calls == 2 &&
         bodies.at == (n==2 ? bodies.first : s.e[2].node.next));
     if (m == EDGE && n==6) assert(s.calls == 6);
+    if (m == WRAP) assert(s.calls == 2*((n+2)/4));
     if (m == NEST && n>=2) assert(s.calls == 4*(n-1)+2);
 }
-static double bench(Move f, int m, int seed) {
-    setup(1024,m,seed);
+static double bench(Move f, int m, int seed, int n) {
+    setup(n,m,seed);
+    int rounds = n == 271 ? 64 : 5;
     clock_t begin = clock();
-    for (int r=0; r<5; r++) for (int i=0; i<1024; i++) {
+    for (int r=0; r<rounds; r++) for (int i=0; i<n; i++) {
         Body *b = &s.e[i].b;
         SVec to = {b->x+3,b->y-7,b->z};
         f(b,&to);
     }
-    return 1000.*(clock()-begin)/CLOCKS_PER_SEC/5;
+    return 1000.*(clock()-begin)/CLOCKS_PER_SEC/rounds;
 }
 int main(void) {
     int sizes[] = {0,1,2,3,6,31,257,1024};
@@ -172,11 +184,13 @@ int main(void) {
         tests++;
     }
     printf("%d bump fixtures matched\n",tests);
-    for (int m=0;m<=CROWD;m++) {
+#ifndef CHECK_ONLY
+    for (int size=0;size<2;size++) for (int m=0;m<=NONWALKERS;m++) {
+        int n = size ? 1024 : 271;
         double times[2][9];
         for (int i=0;i<9;i++) for (int j=0;j<2;j++) {
             int k = (i+j)%2;
-            double t = bench(k ? candidate : baseline,m,i);
+            double t = bench(k ? candidate : baseline,m,i,n);
             int p = i;
             while (p && times[k][p-1]>t) {
                 times[k][p] = times[k][p-1];
@@ -184,16 +198,21 @@ int main(void) {
             }
             times[k][p] = t;
         }
-        printf("%s 1024 moves median %.3f -> %.3f ms (%.2fx)\n",
-               (char*[]){"mixed","walkers","crowd"}[m],
+        printf("%s %d moves median %.3f -> %.3f ms (%.2fx)\n",
+               (char*[]){"mixed","walkers","crowd","nonwalkers"}[m], n,
                times[0][4],times[1][4],times[0][4]/times[1][4]);
     }
+#endif
 }
 """
 
 
 def main():
-    old = subprocess.check_output(["git", "show", "01b7d70:"+SOURCE], cwd=ROOT, text=True)
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--base", default="01b7d70")
+    parser.add_argument("--sanitize", action="store_true")
+    args = parser.parse_args()
+    old = subprocess.check_output(["git", "show", args.base+":"+SOURCE], cwd=ROOT, text=True)
     text = (ROOT/SOURCE).read_text()
     runtime = (ROOT/"native/runtime.h").read_text()
     cursors = runtime[runtime.index("void *firstListItem"):runtime.index("List *copyListCursor")]
@@ -206,7 +225,9 @@ def main():
         work = Path(directory)
         (work/"cursor.c").write_text(HEAD + cursors)
         (work/"bumps.c").write_text(code)
-        subprocess.run(["clang", "-O2", "-fwrapv", "-fno-strict-aliasing",
+        flags = (["-fsanitize=address,undefined", "-fno-sanitize-recover=all",
+                  "-DCHECK_ONLY"] if args.sanitize else [])
+        subprocess.run(["clang", "-O2", "-fwrapv", "-fno-strict-aliasing", *flags,
                         "-I"+str(ROOT/"native/include"), "-Wno-int-to-void-pointer-cast",
                         "cursor.c", "bumps.c", "-o", "bumps"], cwd=work, check=True,
                        env=dict(os.environ, TMPDIR=directory))

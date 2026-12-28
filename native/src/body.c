@@ -1155,6 +1155,11 @@ s32 resolveBodyMovementCollisions(Body* b, SVec* to) {
         }
         if (!remaining) next = node->next;
         other = (Body*)(node + 1);
+        /* Most bodies are far away. Test the exact wrapped distance before
+         * branching on kind, walking status and vertical overlap. */
+        if (APART_2(*to, *other) >= (radius + other->radius) * (radius + other->radius)) {
+            continue;
+        }
 #else
     while ((other = nextListItem(D_8007A094)) != NULL && b->bumps) {
 #endif
@@ -1166,10 +1171,11 @@ s32 resolveBodyMovementCollisions(Body* b, SVec* to) {
         if (other->z + other->height < z || top < other->z) {
             continue;
         }
+#ifndef TPM_PORT
         if (APART_2(*to, *other) >= (radius + other->radius) * (radius + other->radius)) {
             continue;
         }
-#ifdef TPM_PORT
+#else
         D_8007A094->at = node->next;
 #endif
         weight = b->weight;
