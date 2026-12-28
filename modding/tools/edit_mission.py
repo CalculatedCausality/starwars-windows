@@ -1,0 +1,239 @@
+"""Build a standalone, offline editor for one authored MIS and its adjacent LVL."""
+import argparse
+from hashlib import sha256
+import json
+from pathlib import Path
+import re
+import struct
+import sys
+from tempfile import NamedTemporaryFile
+
+# -I excludes this script's directory from the module search path.
+if __name__ == '__main__':
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+from map import World
+
+
+def terrain(data):
+    world = World(data)
+    surfaces = []
+    for x, y, z, _, block in world.blocks():
+        for kind, flags, _, points in world.faces(x, y, z, block):
+            if flags & 0x10000000:
+                # LVL quads are triangle strips. Walk the perimeter for canvas.
+                if len(points) == 4:
+                    points[2], points[3] = points[3], points[2]
+                surfaces.append([max(p[2] for p in points), kind,
+                                 *[p[:2] for p in points]])
+    surfaces.sort(key=lambda face: face[0])
+    return surfaces, (world.rows - world.kinds) // 8 - 1
+
+
+def digest(data):
+    return sha256(data).hexdigest()
+
+
+def level_path(mission):
+    path = mission.with_suffix('.LVL')
+    return path if path.exists() else path.with_suffix('.lvl')
+
+
+def material_limit(level):
+    world = World(level)
+    return (world.rows - world.kinds) // 8 - 1
+
+
+def validate_export(original, edited, limit):
+    """Allow the editor's changes only. Leave all other authored records intact."""
+    def scan(text):
+        fixed, pieces, buttons, groups = [], set(), set(), set()
+        rules = actions = conditions = 0
+        in_actions = False
+        for i, line in enumerate(text.split('\n'), 1):
+            line = line.removesuffix('\r')
+            t = line.split()
+            if not t:
+                continue
+
+            def check(ok):
+                if not ok:
+                    raise ValueError(f'Invalid mission export at line {i}: {t[0]}')
+
+            def numbers(args, count, low=-32768, high=32767):
+                check(len(args) == count and all(re.fullmatch(r'-?[0-9]+', s)
+                      and low <= int(s) <= high for s in args))
+                return list(map(int, args))
+
+            check(len(line.encode()) <= 509 and not re.search(r'[\x00-\x08\x0a-\x1f]', line))
+            op = t[0]
+            if op == 'piece':
+                check(not rules and len(t) == 13 and len(t[1].encode()) <= 23 and t[1] not in pieces)
+                x, X, y, Y, z, Z = numbers(t[2:8], 6)
+                check(x < X and y < Y and z < Z)
+                numbers(t[8:10], 2, 1, limit)
+                numbers(t[10:], 3, 0, 1)
+                pieces.add(t[1])
+            elif op == 'button':
+                check(not rules and len(t) == 2 and t[1] in pieces and t[1] not in buttons)
+                buttons.add(t[1])
+            elif op == 'shuttle':
+                check(len(t) == 8 and t[1] in pieces)
+                numbers(t[2:5], 3)
+                numbers(t[5:6], 1, 1)
+                numbers(t[6:7], 1, 0)
+                numbers(t[7:], 1, 0, 1)
+                fixed.append(tuple(t[:2]))
+            elif op == 'when':
+                check(len(t) == 1 and (not rules or in_actions))
+                rules += 1
+                conditions = 0
+                in_actions = False
+            elif op == 'if':
+                check(rules and not in_actions and len(t) >= 2)
+                conditions += 1
+                check(conditions <= 4)
+                if t[1] == 'enter':
+                    x, X, y, Y = numbers(t[2:], 4)
+                    check(x < X and y < Y)
+                elif t[1] in ('press', 'dead'):
+                    check(len(t) == 3 and t[2] in (buttons if t[1] == 'press' else groups))
+                else:
+                    fixed.append(line)
+            elif op == 'do':
+                check(conditions and len(t) >= 3)
+                in_actions = True
+                actions += 1
+                numbers(t[1:2], 1, 0, 2147483647)
+                verb = t[2]
+                if verb == 'say':
+                    check(len(t) > 3 and len(line.split(None, 3)[3].encode()) <= 63)
+                elif verb in ('move', 'fall', 'hide', 'show', 'run', 'wake'):
+                    check(len(t) >= 4 and t[3] in (groups if verb == 'wake' else pieces))
+                    if verb == 'move':
+                        numbers(t[4:7], 3)
+                        numbers(t[7:], 1, 1)
+                    else:
+                        numbers(t[4:], int(verb == 'fall'), 0)
+                else:
+                    fixed.append(line)
+            else:
+                if op == 'group':
+                    check(len(t) >= 2)
+                    groups.add(t[1])
+                fixed.append(line)
+        if (rules and not in_actions) or len(pieces) > 192 or len(buttons) > 24 or rules > 128 or actions > 256:
+            raise ValueError('Incomplete rule or mission capacity exceeded')
+        return fixed, pieces, buttons, rules, actions
+
+    before, after = scan(original), scan(edited)
+    if (not edited.strip() or before[0] != after[0]
+            or not all(a <= b for a, b in zip(before[1:], after[1:]))):
+        raise ValueError('Export removed mission content or changed records outside the editor')
+
+
+def atomic_write(path, data):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = NamedTemporaryFile(dir=path.parent, delete=False)
+    try:
+        with tmp:
+            tmp.write(data)
+        Path(tmp.name).replace(path)
+    finally:
+        Path(tmp.name).unlink(missing_ok=True)
+
+
+def override_dir(out):
+    return out.parent / 'mission-overrides'
+
+
+def load_saved(path):
+    record = json.loads(path.read_bytes())
+    keys = {'base', 'level', 'edited', 'text'}
+    if (not isinstance(record, dict) or set(record) != keys
+            or not all(isinstance(v, str) for v in record.values())
+            or digest(record['text'].encode()) != record['edited']):
+        raise ValueError('Damaged override')
+    return record
+
+
+def keep(mission, editor, export):
+    if mission.parent.name != 'built' or export.suffix.lower() != '.mis':
+        raise ValueError('Expected built/NAME.MIS and an exported .MIS')
+    match = re.search(r'^const data = (.*);$', editor.read_text(encoding='utf-8'), re.M)
+    if not match:
+        raise ValueError('Expected a generated editor HTML file')
+    data = json.loads(match[1])
+    source = mission.read_bytes()
+    level = level_path(mission).read_bytes()
+    if (not isinstance(data, dict) or data.get('name') != mission.name
+            or data.get('source') != source.decode() or data.get('level') != digest(level)):
+        raise ValueError('Editor does not match this build. Reopen the current mission.')
+    path = override_dir(mission.parent) / (mission.stem + '.json')
+    base = digest(source)
+    if path.exists():
+        saved = load_saved(path)
+        if saved['level'] != data['level'] or base not in (saved['base'], saved['edited']):
+            raise ValueError(f'Stale override preserved. Move {path} aside before replacing it.')
+        base = saved['base']
+    edited = export.read_bytes()
+    validate_export(source.decode(), edited.decode(), material_limit(level))
+    record = dict(base=base, level=data['level'], edited=digest(edited), text=edited.decode())
+    atomic_write(path, json.dumps(record).encode())
+    print(f'Saved {path} for the next matching build. Current pack unchanged.')
+
+
+def apply_overrides(out):
+    """Call after generating the authored missions. Skip stale or damaged edits."""
+    for path in sorted(override_dir(out).glob('*.json')):
+        mission = out / (path.stem + '.MIS')
+        try:
+            saved = load_saved(path)
+            source = mission.read_bytes()
+            level = level_path(mission).read_bytes()
+            if saved['base'] != digest(source) or saved['level'] != digest(level):
+                raise ValueError('authored MIS or LVL changed')
+            validate_export(source.decode(), saved['text'], material_limit(level))
+        except (OSError, ValueError, IndexError, KeyError, struct.error) as error:
+            print(f'Skipped {path}: {error}. Saved edit preserved.', file=sys.stderr)
+            continue
+        atomic_write(mission, saved['text'].encode())
+        print(f'Applied {path} to {mission}')
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('mission', type=Path)
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument('--out', type=Path, help='Create a self-contained HTML editor')
+    mode.add_argument('--keep', nargs=2, type=Path, metavar=('EDITOR.html', 'EXPORT.MIS'),
+                      help='Keep a local edit for future matching builds')
+    args = parser.parse_args()
+    if args.mission.suffix.lower() != '.mis':
+        parser.error('Expected a .MIS input')
+    if args.keep:
+        try:
+            keep(args.mission, *args.keep)
+        except (OSError, ValueError, IndexError, KeyError, struct.error) as error:
+            parser.error(str(error))
+        return
+    if args.out.suffix.lower() != '.html':
+        parser.error('Expected an .html output')
+    source = args.mission.read_bytes().decode('utf-8')
+    fingerprint = None
+    try:
+        level = level_path(args.mission).read_bytes()
+        faces, limit = terrain(level)
+        fingerprint = digest(level)
+    except (OSError, ValueError, IndexError, KeyError, struct.error) as error:
+        print(f'Using grid: {error}', file=sys.stderr)
+        faces, limit = [], None
+    data = dict(name=args.mission.name, source=source, faces=faces, limit=limit, level=fingerprint)
+    template = Path(__file__).with_name('mission_editor.html').read_text(encoding='utf-8')
+    payload = json.dumps(data, separators=(',', ':')).replace('<', r'\u003c')
+    args.out.parent.mkdir(parents=True, exist_ok=True)
+    args.out.write_text(template.replace('/*MISSION*/', payload), encoding='utf-8')
+    print(f'{args.out}: {len(faces)} ground faces, material limit {limit}')
+
+
+if __name__ == '__main__':
+    main()

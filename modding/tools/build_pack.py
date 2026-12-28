@@ -13,6 +13,7 @@ import gungans
 import fronts
 import geonosis
 import units
+import edit_mission
 
 root = Path(__file__).resolve().parents[1]
 ext = root / 'extracted'
@@ -99,6 +100,7 @@ def build():
     fronts.build(ext, pack, out, brain)
     geonosis.build(ext, pack, out, brain)
     units.build(out)
+    edit_mission.apply_overrides(out)
 
 
 if __name__ == '__main__':

@@ -1,0 +1,618 @@
+<!doctype html>
+<html lang="en-AU">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mission editor</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#10171e;color:#f2f6fa;font:15px/1.45 system-ui,sans-serif;color-scheme:dark;height:100dvh;display:flex;flex-direction:column}
+header,nav,footer,.row{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+header,nav,footer{padding:10px 16px;background:#19242f}
+header,nav{border-bottom:1px solid #364653}
+strong{font-size:18px;margin-right:auto}
+button,select,input,textarea{font:inherit;border:1px solid #506272;background:#223240;color:inherit;padding:6px 10px;border-radius:4px;min-width:0}
+button,select{cursor:pointer}
+button:hover:enabled{background:#354d60;color:white}
+button:disabled{opacity:.48;cursor:default}
+button[aria-pressed=true],#export{background:#9ce8dc;color:#09212a;border-color:transparent}
+:focus-visible{outline:2px solid #ffc26a;outline-offset:1px}
+main{display:grid;grid-template-columns:1fr 340px;min-height:0;flex:1}
+section{min-width:0;display:flex;flex-direction:column;position:relative}
+canvas{width:100%;min-height:0;flex:1;touch-action:none;cursor:crosshair}
+aside{overflow:auto;padding:16px;background:#19242f;border-left:1px solid #364653}
+nav,footer,small,label,p{font-size:14px;color:#c2d1de}
+nav{background:#14202a;justify-content:space-between}
+nav label{margin:0}
+nav button{min-width:35px}
+#view{font:14px monospace;color:#fff;min-width:6ch;text-align:center}
+#legend{display:flex;gap:16px;justify-content:center;font-size:14px}
+#legend span:first-child{color:#70ceef}
+#legend span:nth-child(2){color:#ffbf54}
+#legend span:last-child{color:#ade6a0}
+#hint{background:#14202a;color:#c2d1de;padding:6px 16px;font-size:14px;text-align:center;position:absolute;bottom:40px;align-self:center;pointer-events:none}
+#hint:empty{display:none}
+footer{justify-content:space-between}
+output{font:14px monospace;color:#fff}
+h2{font-size:16px;margin:18px 0 8px;border-top:1px solid #42525f;padding-top:13px}
+label{display:block;margin:7px 0}
+aside input,aside select,dialog textarea{width:100%;color:white;background:#101a23;display:block}
+input[type=checkbox]{width:auto;display:inline;accent-color:#9ce8dc}
+.pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 10px}
+.row>*{flex:1}
+nav .row>*{flex:auto;white-space:nowrap}
+#status{color:#ffcd88;overflow-wrap:anywhere;position:sticky;top:0;background:#19242f;z-index:1}
+#fields button,#actions button{margin-top:8px}
+#fields h2:first-child{margin-top:12px}
+#actions p{overflow-wrap:anywhere}
+details{margin:12px 0}
+summary{cursor:pointer;color:#9ce8dc;padding:6px 0}
+details button{width:100%;margin-top:6px}
+dialog .row button{flex:auto}
+dialog{background:#19242f;color:white;width:min(680px,95vw);border:1px solid #546979}
+dialog::backdrop{background:#000a}
+textarea{height:50dvh;white-space:pre;font:14px monospace;margin:12px 0}
+@media(max-width:760px){
+ main{display:flex;flex-direction:column}
+ section{height:51%;flex:none}
+ aside{border:0}
+ header,nav,footer{padding:5px 9px;gap:5px;font-size:13px}
+ strong{font-size:15px}
+ button,select{padding:6px}
+ nav .row{width:100%;gap:5px}
+ nav label{flex:2}
+ #hint{font-size:13px;padding:4px;bottom:30px}
+ #legend{gap:8px;font-size:12px}
+ output{font-size:12px}
+ aside input,aside select{font-size:16px}
+}
+</style>
+<header>
+ <strong id="title"></strong>
+ <button id="undo">Undo</button><button id="redo">Redo</button>
+ <button id="export">Export MIS</button>
+</header>
+<main>
+ <section>
+  <nav>
+   <div class="row">
+    <button data-tool="select">Select</button>
+    <button data-tool="pan">Pan</button>
+    <button data-tool="solid">+ Solid</button>
+    <button data-tool="switch">+ Switch</button>
+   </div>
+   <div class="row">
+    <label>Snap <select id="snap"><option>16</option><option>32</option><option selected>64</option><option>128</option><option>256</option></select></label>
+    <button id="minus" aria-label="Zoom out">−</button><span id="view"></span><button id="plus" aria-label="Zoom in">+</button>
+    <button id="fit">Fit map</button>
+   </div>
+  </nav>
+  <div id="hint" role="status"></div>
+  <canvas tabindex="0" aria-label="Mission map. Select an object and use the arrow keys to move it."></canvas>
+  <footer><output id="coords"></output><div id="legend"><span>Solids</span><span>Switches</span><span>Triggers</span></div></footer>
+ </section>
+ <aside>
+  <div id="status" role="alert"></div>
+  <div class="row"><select id="object" aria-label="Map object"></select><button style="flex:none" id="focus">Locate</button></div>
+  <div id="fields"></div>
+  <details id="groups">
+   <summary>Spawn groups</summary>
+   <label>Group<select id="group"></select></label>
+   <button id="link"></button>
+   <button id="spawn">Place a new activation trigger</button>
+  </details>
+  <h2>Mission rules</h2>
+  <select id="rules" aria-label="Rule"></select>
+  <div id="actions"></div>
+  <p id="note"></p>
+ </aside>
+</main>
+<dialog>
+ <strong id="summary"></strong>
+ <textarea readonly aria-label="Mission text" spellcheck="false"></textarea>
+ <div class="row"><button id="copy">Copy text</button><button id="save">Save as…</button><button id="download">Download MIS</button><button id="close">Close</button></div>
+ <p id="result"></p>
+</dialog>
+<script>
+"use strict";
+const data = /*MISSION*/;
+const eol = data.source.match(/\r?\n/)?.[0] || "\n";
+const split = text => text.split(/(?<=\n)/);
+const tokens = line => line.match(/\S+/g) || [];
+const message = line => line.replace(/^\s*do\s+\S+\s+say[ \t]*/, "").replace(/\r?\n$/, "");
+function replaceToken(line, index, value) {
+  let n = 0;
+  return line.replace(/\S+/g, token => n++ === index ? String(value) : token);
+}
+
+// Keep source lines as the model, including whitespace, unknown records and line endings.
+function parse(lines) {
+  const pieces = new Map(), buttons = new Set(), groups = new Set(), zones = [], rules = [];
+  let floor = 0, actions = 0;
+  lines.forEach((line,i) => {
+    const t = tokens(line), [op,name,verb,target] = t;
+    const fail = reason => {throw Error(`Line ${i+1}: ${reason}`)};
+    function numbers(start,count,min=-32768,max=32767) {
+      const a = t.slice(start,start+count);
+      if (a.length !== count || a.some(s => !/^-?\d+$/.test(s) || +s < min || +s > max))
+        fail(`Use whole numbers from ${min} to ${max}.`);
+      return a.map(Number);
+    }
+    function box() {
+      const [l,r,b,h] = numbers(2,4);
+      if (l>=r || b>=h) fail("Each maximum must exceed its minimum.");
+      return {i,name,l,r,b,h};
+    }
+    function piece(id) {
+      if (!pieces.has(id)) fail(`Missing piece: ${id}`);
+      return pieces.get(id);
+    }
+    if (op==="floor") floor = numbers(1,1)[0];
+    if (op==="group" && name) groups.add(name);
+    if (op==="piece") {
+      if (!name || pieces.has(name) || new TextEncoder().encode(name).length>23) fail("Invalid or duplicate piece name.");
+      const [low,high] = numbers(6,2);
+      if (low>=high) fail("Top Z must exceed base Z.");
+      numbers(8,2,1,data.limit ?? 4095);
+      numbers(10,3,0,1);
+      pieces.set(name, {...box(),hidden:+t[10],moves:[]});
+    }
+    if (op==="button") {
+      if (buttons.has(name)) fail("Duplicate switch.");
+      buttons.add(name);
+      piece(name).button = true;
+    }
+    if (op==="shuttle") {
+      numbers(2,3); numbers(5,1,1); numbers(6,1,0); numbers(7,1,0,1);
+      piece(name).shuttle = i;
+    }
+    if (op==="when") rules.push({i,conditions:[],actions:[]});
+    if (op==="if" || op==="do") {
+      const rule = rules.at(-1);
+      if (!rule) fail("Expected ‘when’ first.");
+      if (op==="if") {
+        rule.conditions.push(i);
+        if (rule.conditions.length>4) fail("A rule can have four conditions.");
+        if (name==="press" && !buttons.has(verb)) fail(`Missing switch: ${verb}`);
+        if (name==="dead" && !groups.has(verb)) fail(`Missing group: ${verb}`);
+        if (name==="stand") piece(verb);
+        if (name==="enter") zones.push({...box(),zone:true,name:`Trigger ${zones.length+1}`});
+      } else {
+        rule.actions.push(i);
+        actions++;
+        numbers(1,1,0,2147483647);
+        if (verb==="wake" && !groups.has(target)) fail(`Missing group: ${target}`);
+        if (["move","fall","show","hide","run"].includes(verb)) piece(target);
+        if (verb==="move") {
+          numbers(4,3); numbers(7,1,1);
+          piece(target).moves.push(i);
+        }
+        if (verb==="say" && new TextEncoder().encode(message(line)).length>63)
+          fail("Objectives can use up to 63 UTF-8 bytes.");
+      }
+    }
+  });
+  if (pieces.size>192 || buttons.size>24 || rules.length>128 || actions>256)
+    throw Error("Mission limit: 192 pieces, 24 switches, 128 rules and 256 actions.");
+  return {floor,buttons,groups,pieces,zones,rules,objects:[...pieces.values(),...zones]};
+}
+
+function place(lines,model,type,x,y) {
+  const button = type==="switch", size = button ? 64 : 128;
+  let n = 1;
+  while (model.pieces.has(type+n)) n++;
+  const id = type+n, z = model.floor;
+  const sample = model.objects.find(o => !o.zone && !!o.button===button) || model.pieces.values().next().value;
+  const kinds = sample ? tokens(lines[sample.i]).slice(8,10).join(" ") : "1 1";
+  const at = model.rules[0]?.i ?? lines.length;
+  if (at && !lines[at-1].endsWith("\n")) lines[at-1]+=eol;
+  lines.splice(at,0,`piece ${id} ${x-size} ${x+size} ${y-size} ${y+size} ${z} ${z+(button?160:256)} ${kinds} 0 0 0${eol}`);
+  if (button) lines.splice(at+1,0,`button ${id}${eol}`);
+  return at;
+}
+function translate(lines,o,dx,dy) {
+  [o.l+dx,o.r+dx,o.b+dy,o.h+dy].forEach((v,k) => {
+    lines[o.i] = replaceToken(lines[o.i],2+k,v);
+  });
+}
+</script>
+<script>
+const $ = id => document.getElementById(id);
+const canvas = document.querySelector("canvas"), ctx = canvas.getContext("2d");
+const dialog = document.querySelector("dialog"), preview = document.querySelector("textarea");
+let lines = split(data.source), model = parse(lines), selected = model.objects[0]?.i, ruleIndex = 0;
+let tool, drag, scale, cx, cy, w, h, fitScale, triggerTarget;
+const past = [], future = [];
+const current = () => model.objects.find(o=>o.i===selected);
+const snapshot = () => ({lines,selected,ruleIndex});
+function commit(edit,inline=false) {
+  const next = lines.slice();
+  try {
+    const pick = edit(next);
+    const parsed = parse(next);
+    if (next.join("")===lines.join("")) return;
+    past.push(snapshot());
+    if (past.length>150) past.shift();
+    future.length=0;
+    lines=next; model=parsed;
+    if (pick!=null) selected=pick;
+    $("status").textContent="";
+    if (inline) refresh();
+    else render();
+    return true;
+  } catch (error) {
+    $("status").textContent=error.message+" Edit cancelled.";
+    render();
+  }
+}
+function travel(from,to) {
+  if (!from.length) return;
+  mode("select");
+  to.push(snapshot());
+  ({lines,selected,ruleIndex}=from.pop());
+  model=parse(lines);
+  $("status").textContent="";
+  render();
+}
+$("undo").onclick=()=>travel(past,future);
+$("redo").onclick=()=>travel(future,past);
+function choose(i) {
+  mode("select");
+  selected=i;
+  const o=current();
+  const linked=model.rules.findIndex(r=>r.conditions.includes(i) ||
+    r.conditions.some(j=>["press","stand"].includes(tokens(lines[j])[1]) && tokens(lines[j])[2]===o.name) ||
+    r.actions.some(j=>o.moves?.includes(j)));
+  if (linked>=0) ruleIndex=linked;
+  $("status").textContent="";
+  render();
+  document.querySelector("aside").scrollTop=0;
+}
+function addRule(condition,action) {
+  const index=model.rules.length;
+  if (commit(next=>{
+    if (next.length && !next.at(-1).endsWith("\n")) next[next.length-1]+=eol;
+    next.push("when"+eol,`if ${condition}${eol}`,`do 0 ${action}${eol}`);
+    if (condition.startsWith("enter ")) return next.length-2;
+  })) {
+    ruleIndex=index;
+    render();
+    document.querySelector("aside").scrollTop=0;
+    return true;
+  }
+}
+function showRule(index) {
+  ruleIndex=index;
+  $("groups").open=false;
+  render();
+  $("rules").scrollIntoView({block:"start"});
+}
+$("group").onchange=()=>{
+  $("link").disabled=$("spawn").disabled=!$("group").value;
+  mode("select");
+};
+$("spawn").onclick=()=>{
+  triggerTarget=$("group").value;
+  mode("activate");
+};
+$("link").onclick=()=>{
+  const o=current(), group=$("group").value;
+  mode("select");
+  if (o.zone) {
+    // Append to the trigger's own rule, preserving its other conditions and delays.
+    const n=model.rules.findIndex(r=>r.conditions.includes(o.i));
+    const rule=model.rules[n];
+    if (commit(next=>{
+      if (rule.actions.some(i=>tokens(next[i])[2]==="wake" && tokens(next[i])[3]===group))
+        throw Error(`Rule ${n+1} already activates ${group}.`);
+      const at=(rule.actions.at(-1) ?? rule.conditions.at(-1))+1;
+      if (!next[at-1].endsWith("\n")) next[at-1]+=eol;
+      next.splice(at,0,`do 0 wake ${group}${eol}`);
+    })) showRule(n);
+  } else {
+    const piece=tokens(lines[o.i]);
+    const added=o.button ? addRule(`press ${o.name}`,`wake ${group}`)
+                         : addRule(`dead ${group}`,`move ${o.name} 0 0 ${piece[6]-piece[7]} 30`);
+    if (added) showRule(ruleIndex);
+  }
+};
+function node(parent,tag,text="") {
+  const el=document.createElement(tag);
+  el.textContent=text;
+  parent.append(el);
+  return el;
+}
+function options(el,items,value) {
+  el.replaceChildren();
+  for (const [key,label] of items) el.add(new Option(label,key));
+  el.value=value;
+}
+function field(parent,title,i,k,choices=null) {
+  const label=node(parent,"label",title+" ");
+  const el=node(label,choices?"select":"input");
+  const v=tokens(lines[i])[k];
+  if (choices) options(el,Array.from(choices,s=>[s,s]),v);
+  else if (k===null) el.value=message(lines[i]);
+  else { el.type="number"; el.value=v; }
+  el.onkeydown=e=>{if(e.key==="Enter") el.blur()};
+  el.onchange=()=>commit(next=>{
+    if (k===null) {
+      if (!el.value.trim()) throw Error("Enter an objective.");
+      next[i]=lines[i].match(/^\s*do\s+\S+\s+say/)[0]+" "+el.value+(lines[i].match(/\r?\n$/)?.[0]||"");
+    } else {
+      if (!el.value) throw Error(`Enter ${title}.`);
+      next[i]=replaceToken(lines[i],k,el.value);
+    }
+  },!choices);
+}
+function pair(parent,i,start,titles) {
+  const grid=node(parent,"div");
+  grid.className="pair";
+  titles.forEach((title,j)=>field(grid,title,i,start+j));
+}
+function refresh() {
+  $("undo").disabled=!past.length; $("redo").disabled=!future.length;
+  $("title").textContent=data.name+(lines.join("")===data.source?"":" •");
+  const o=current();
+  if (o && !o.zone) $("height").textContent=`Floor Z: ${model.floor} · Height: ${tokens(lines[o.i])[7]-tokens(lines[o.i])[6]}`;
+  const describe=i=>model.zones.find(z=>z.i===i)?.name ?? tokens(lines[i]).slice(1).join(" ");
+  options($("rules"),model.rules.map((r,n)=>{
+    const parts=r.conditions.map(describe);
+    const switches=parts.length>1 && parts.every(s=>s.startsWith("press "));
+    const label=parts.map(s=>switches?s.slice(6):s).join(" + ");
+    return [n,`${n+1}. ${label}`];
+  }),ruleIndex);
+  draw();
+}
+function render() {
+  const o=current(), fields=$("fields"), actions=$("actions");
+  options($("object"),model.objects.map(a=>[a.i,(a.button?"Switch: ":"")+a.name]),selected);
+  $("focus").disabled=!o;
+  $("groups").hidden=!model.groups.size;
+  $("link").hidden=!o;
+  if (o) $("link").textContent=o.zone?`Activate in ${o.name}’s rule`:
+    o.button?`Activate when ${o.name} is pressed`:`Lower ${o.name} after group defeat`;
+  fields.replaceChildren();
+  if (o) {
+    node(fields,"h2",o.zone?"Trigger bounds":o.button?"Switch bounds":"Solid bounds");
+    pair(fields,o.i,2,["Min X","Max X","Min Y","Max Y"]);
+    if (!o.zone) {
+      node(fields,"small").id="height";
+      pair(fields,o.i,6,["Base Z","Top Z","Top material","Side material"]);
+      const row=node(fields,"div"); row.className="row";
+      ["Hidden","Restores","Crushes"].forEach((label,k)=>{
+        const box=node(node(row,"label",label),"input");
+        box.type="checkbox"; box.checked=+tokens(lines[o.i])[10+k];
+        box.onchange=()=>commit(next=>{next[o.i]=replaceToken(next[o.i],10+k,+box.checked)});
+      });
+      if (!o.button) node(fields,"button",`Place trigger to move ${o.name}`).onclick=()=>{
+        triggerTarget=o.name;
+        mode("trigger");
+      };
+      if (o.shuttle!=null) {
+        node(fields,"h2","Shuttle");
+        pair(fields,o.shuttle,2,["Travel X","Travel Y","Travel Z","Trip (ticks)","Pause (ticks)"]);
+        field(fields,"Running at start (1 = yes)",o.shuttle,7,["0","1"]);
+      }
+      for (const i of o.moves) {
+        if (model.rules[ruleIndex]?.actions.includes(i)) continue;
+        const n=model.rules.findIndex(r=>r.actions.includes(i));
+        node(fields,"button",`Edit movement in rule ${n+1}`).onclick=()=>showRule(n);
+      }
+      if (o.button) {
+        node(fields,"h2","When pressed");
+        const target=node(fields,"select");
+        target.setAttribute("aria-label","Target solid");
+        options(target,[["","Choose a solid…"],...Array.from(model.pieces.values()).filter(p=>!p.button).map(p=>[p.name,p.name])],"");
+        const buttons=node(fields,"div"); buttons.className="row";
+        const hide=node(buttons,"button","Hide solid"),move=node(buttons,"button","Move solid");
+        hide.disabled=move.disabled=true;
+        target.onchange=()=>hide.disabled=move.disabled=!target.value;
+        hide.onclick=()=>addRule(`press ${o.name}`,`hide ${target.value}`);
+        move.onclick=()=>addRule(`press ${o.name}`,`move ${target.value} 0 0 256 30`);
+      }
+    }
+  }
+  const describe=i=>tokens(lines[i]).slice(1).join(" ");
+  actions.replaceChildren();
+  const rule=model.rules[ruleIndex];
+  for (const i of rule?.conditions || []) {
+    if (tokens(lines[i])[1]==="press") field(actions,"Press switch",i,2,model.buttons);
+    if (tokens(lines[i])[1]==="dead") field(actions,"Defeated group",i,2,model.groups);
+    if (tokens(lines[i])[1]==="enter") node(actions,"button","Locate trigger").onclick=()=>{choose(i);locate()};
+  }
+  for (const i of rule?.actions || []) {
+    const [,delay,verb,id]=tokens(lines[i]);
+    if (verb==="say") field(actions,`Objective after ${delay} ticks`,i,null);
+    else if (verb==="wake") {
+      field(actions,"Activate group",i,3,model.groups);
+      field(actions,"Activation delay (ticks)",i,1);
+    }
+    else if (["move","show","hide","run","fall"].includes(verb)) {
+      field(actions,verb==="move"?"Move solid":`${verb} after ${delay} ticks`,i,3,model.pieces.keys());
+      if (verb==="move") {
+        field(actions,"Delay (ticks)",i,1);
+        pair(actions,i,4,["Travel X","Travel Y","Travel Z","Duration (ticks)"]);
+      }
+    } else node(actions,"p",describe(i));
+  }
+  refresh();
+}
+$("object").onchange=e=>choose(+e.target.value);
+$("rules").onchange=e=>{ruleIndex=+e.target.value;render()};
+
+const X=x=>w/2+(x-cx)*scale, Y=y=>h/2-(y-cy)*scale;
+const snap=v=>Math.round(v/+$("snap").value)*+$("snap").value;
+function fit() {
+  let l=Infinity,r=-Infinity,b=Infinity,t=-Infinity;
+  function include(x,y){l=Math.min(l,x);r=Math.max(r,x);b=Math.min(b,y);t=Math.max(t,y)}
+  for (const face of data.faces) for (let i=2;i<face.length;i++) include(...face[i]);
+  for (const o of model.objects) {include(o.l,o.b);include(o.r,o.h)}
+  if (!isFinite(l)) {include(-2048,-2048);include(2048,2048)}
+  cx=(l+r)/2;cy=(b+t)/2;
+  scale=fitScale=Math.min(w/(r-l+512),h/(t-b+512))*.94;
+  draw();
+}
+function locate() {
+  const o=current();
+  cx=(o.l+o.r)/2;cy=(o.b+o.h)/2;
+  scale=Math.min(.5,w/(o.r-o.l+768),h/(o.h-o.b+768));
+  draw();
+}
+function draw() {
+  if (!scale) return;
+  ctx.clearRect(0,0,w,h);
+  for (const [z,kind,...points] of data.faces) {
+    const [x,y]=points[0];
+    if (X(x)<-512*scale || X(x)>w+512*scale || Y(y)<-512*scale || Y(y)>h+512*scale) continue;
+    ctx.beginPath();
+    for (const [a,b] of points) ctx.lineTo(X(a),Y(b));
+    ctx.closePath();
+    ctx.fillStyle=ctx.strokeStyle=`hsl(${26+kind%12} 24% ${Math.max(15,Math.min(62,35+(z-model.floor)/64+kind%7))}%)`;
+    ctx.fill();ctx.stroke();
+  }
+  let step=+$("snap").value;
+  while(step*scale<12) step*=2;
+  ctx.strokeStyle="#e0ede91a";ctx.beginPath();
+  for(let u=X(0)%(step*scale);u<w;u+=step*scale){ctx.moveTo(u,0);ctx.lineTo(u,h)}
+  for(let v=Y(0)%(step*scale);v<h;v+=step*scale){ctx.moveTo(0,v);ctx.lineTo(w,v)}
+  ctx.stroke();
+  const active=current();
+  for(const o of [...model.zones,...model.pieces.values()].filter(o=>o!==active).concat(active)) {
+    if (!o) continue;
+    const dx=o===active && drag?.object ? drag.dx : 0, dy=o===active && drag?.object ? drag.dy : 0;
+    const a=X(o.l+dx),b=Y(o.h+dy),width=(o.r-o.l)*scale,height=(o.h-o.b)*scale;
+    const color=o.zone?"#ade6a0":o.button?"#ffbf54":"#70ceef";
+    ctx.fillStyle=color+(o.zone?"22":o.hidden?"55":"cc");
+    ctx.strokeStyle=o===active?"white":color;
+    ctx.setLineDash(o.zone||o.hidden?[4,3]:[]);
+    ctx.fillRect(a,b,width,height);ctx.strokeRect(a,b,width,height);
+    ctx.setLineDash([]);
+    if(o.button){ctx.fillStyle=color;ctx.beginPath();ctx.arc(a+width/2,b+height/2,5,0,Math.PI*2);ctx.fill()}
+    if(o===active && a+width>=0 && b+height>=0 && a<=w && b<=h) {
+      ctx.strokeRect(a-3,b-3,width+6,height+6);
+      ctx.font="bold 14px system-ui";
+      const len=ctx.measureText(o.name).width+14;
+      const left=Math.min(w-len-6,Math.max(6,a+width/2-len/2));
+      const top=b>=36?b-30:b+height<h-36?b+height+6:8;
+      ctx.fillStyle="#10171e";ctx.fillRect(left,top,len,24);
+      ctx.fillStyle="white";ctx.fillText(o.name,left+7,top+17);
+    }
+  }
+  $("view").textContent=`${Math.round(scale/fitScale*100)}%`;
+  $("coords").textContent=`X ${Math.round(cx)}  Y ${Math.round(cy)} · Grid ${step}`;
+}
+function zoom(f,x=w/2,y=h/2) {
+  const next=Math.max(.003,Math.min(3,scale*f));
+  cx+=(x-w/2)*(1/scale-1/next);cy-=(y-h/2)*(1/scale-1/next);
+  scale=next;draw();
+}
+$("fit").onclick=fit;$("focus").onclick=locate;
+$("minus").onclick=()=>zoom(.75);$("plus").onclick=()=>zoom(4/3);
+$("snap").onchange=draw;
+canvas.onwheel=e=>{e.preventDefault();if(!drag) zoom(e.deltaY<0?1.2:1/1.2,e.offsetX,e.offsetY)};
+function mode(value) {
+  tool=value;
+  for(const btn of document.querySelectorAll("[data-tool]")) btn.setAttribute("aria-pressed",btn.dataset.tool===tool);
+  canvas.style.cursor=tool==="pan"?"grab":"crosshair";
+  $("hint").textContent=tool==="select"?"":tool==="pan"?"Drag anywhere to pan. Choose Select to edit.":
+    tool==="activate"?`Place a trigger to activate ${triggerTarget}. Select cancels.`:
+    tool==="trigger"?`Place a trigger on the map. Entering it moves ${triggerTarget} up 256 units. Select cancels.`:
+    `Tap the map to place a ${tool}. Select cancels.`;
+}
+for(const btn of document.querySelectorAll("[data-tool]")) btn.onclick=()=>mode(btn.dataset.tool);
+canvas.onpointerdown=e=>{
+  if(drag || !e.isPrimary || e.button>1) return;
+  const x=cx+(e.offsetX-w/2)/scale,y=cy-(e.offsetY-h/2)/scale;
+  if(tool!=="select" && tool!=="pan" && !e.button) {
+    if(tool==="trigger" || tool==="activate") {
+      const action=tool==="activate"?`wake ${triggerTarget}`:`move ${triggerTarget} 0 0 256 30`;
+      if(addRule(`enter ${snap(x)-256} ${snap(x)+256} ${snap(y)-256} ${snap(y)+256}`,action)) {
+        $("groups").open=false;
+        if(tool==="activate") $("rules").scrollIntoView({block:"start"});
+      }
+    }
+    else if(commit(next=>place(next,model,tool,snap(x),snap(y)))) document.querySelector("aside").scrollTop=0;
+    mode("select");return;
+  }
+  const pad=4/scale;
+  const hit=o=>x>=o.l-pad && x<=o.r+pad && y>=o.b-pad && y<=o.h+pad;
+  const object=tool==="select" && !e.button && !e.shiftKey &&
+    ( [current(),...model.objects].find(o=>o && !o.zone && hit(o)) || model.zones.find(hit) );
+  if(object) choose(object.i);
+  canvas.setPointerCapture(e.pointerId);
+  drag={object,cx,cy,x:e.offsetX,y:e.offsetY,dx:0,dy:0,id:e.pointerId};
+};
+canvas.onpointermove=e=>{
+  if(drag) {
+    if(e.pointerId!==drag.id) return;
+    const dx=(e.offsetX-drag.x)/scale,dy=(drag.y-e.offsetY)/scale;
+    if(drag.object) {drag.dx=snap(dx);drag.dy=snap(dy)}
+    else {cx=drag.cx-dx;cy=drag.cy-dy}
+    draw();
+  }
+  $("coords").textContent=`X ${snap(cx+(e.offsetX-w/2)/scale)}  Y ${snap(cy-(e.offsetY-h/2)/scale)}`;
+};
+canvas.onpointerup=e=>{
+  if(e.pointerId!==drag?.id) return;
+  const d=drag; drag=null;
+  if(d?.object && (d.dx||d.dy)) commit(next=>translate(next,d.object,d.dx,d.dy));
+  draw();
+};
+canvas.onpointercancel=e=>{if(e.pointerId===drag?.id){drag=null;draw()}};
+document.onkeydown=e=>{
+  if(dialog.open || e.target.matches("input,textarea,select")) return;
+  if(e.key==="Escape"){drag=null;mode("select");draw()}
+  if(drag) return;
+  if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="z"){
+    e.preventDefault();$(e.shiftKey?"redo":"undo").click();
+  }
+  const delta={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,1],ArrowDown:[0,-1]}[e.key];
+  if(delta && current()){
+    e.preventDefault();commit(next=>translate(next,current(),...delta.map(n=>n*+$("snap").value)));
+  }
+};
+$("export").onclick=()=>{
+  parse(lines);
+  preview.value=lines.join("");
+  $("summary").textContent=`${data.name} · ${model.pieces.size} pieces · ${model.rules.length} rules`;
+  $("result").textContent="Download MIS keeps the original line endings.";
+  dialog.showModal();
+};
+$("close").onclick=()=>dialog.close();
+$("copy").onclick=async()=>{
+  try {await navigator.clipboard.writeText(lines.join(""));$("result").textContent="Mission text copied."}
+  catch {preview.select();$("result").textContent="Press Ctrl+C to copy the selected text."}
+};
+const exportName=data.name.slice(0,-4)+"-edited.MIS";
+$("download").onclick=()=>{
+  const url=URL.createObjectURL(new Blob([lines.join("")],{type:"application/octet-stream"}));
+  const link=node(dialog,"a");
+  link.download=exportName;
+  link.href=url;
+  link.click();
+  link.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),60000);
+  $("result").textContent=`Check your browser’s downloads for ${exportName}.`;
+};
+$("save").hidden=typeof window.showSaveFilePicker!=="function";
+$("save").onclick=async()=>{
+  try {
+    const handle=await window.showSaveFilePicker({suggestedName:exportName});
+    const file=await handle.createWritable();
+    await file.write(lines.join(""));await file.close();
+    $("result").textContent=`Saved ${handle.name}.`;
+  } catch(error) {$("result").textContent=error.name==="AbortError"?"Save cancelled.":"Save failed. Choose Download MIS instead."}
+};
+options($("group"),[["","Choose a group…"],...Array.from(model.groups,s=>[s,s])],"");
+$("link").disabled=$("spawn").disabled=true;
+$("note").textContent=(data.faces.length?`Ground from LVL. Material indices: 1 to ${data.limit}.`:"Grid only. No terrain or material table loaded.")+" Shift-drag to pan over objects. 30 ticks = 1 second.";
+if(current()) choose(selected);
+else {mode("select");render()}
+new ResizeObserver(()=>{
+  w=canvas.clientWidth;h=canvas.clientHeight;
+  const d=devicePixelRatio;
+  canvas.width=w*d;canvas.height=h*d;ctx.setTransform(d,0,0,d,0,0);
+  if(scale) draw();else fit();
+}).observe(canvas);
+</script>
+</html>

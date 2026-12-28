@@ -199,6 +199,32 @@ any route as raw 1280x720 RGB24 on standard output, bottom row first.
 
 ## Level editor
 
+To open a mission offline, first build the pack, then run this from the project root:
+
+```
+python3 -IB modding/tools/edit_mission.py modding/built/GEONOSIS.MIS --out modding/built/GEONOSIS.html
+```
+
+Open `modding/built/GEONOSIS.html` in a browser. Drag a solid or switch,
+use the arrow keys for precise placement, or select it by name and choose
+**Locate**. Shift-drag to pan. A trigger can move a solid or wake a group.
+Select a gate and open **Spawn groups** to lower it after a group is defeated.
+Timing is in game ticks (30 per second). Undo and Redo work until you close the tab.
+
+Use **Export MIS** and save a **separate** `GEONOSIS-edited.MIS`. To use it
+through future builds, keep the HTML and export together and run:
+
+```
+python3 -IB modding/tools/edit_mission.py modding/built/GEONOSIS.MIS --keep modding/built/GEONOSIS.html modding/built/GEONOSIS-edited.MIS
+nice -n 10 python3 -IB modding/tools/build_pack.py
+```
+
+Back up `modding/mission-overrides/` separately. It holds your local edits
+and is excluded from Git. A rebuild skips an edit if either its original
+mission or its level changed. Your saved edit stays in place. Move its JSON
+file aside to return to the authored level, then rebuild. Generate a fresh
+HTML file after rebuilding to edit the current version.
+
 A level is scripted in Python (`modding/tools/mission.py`; `geonosis.py` is the
 example). It writes `modding/built/NAME.MIS`, which `mission.h` runs for any
 level of that name, including a built campaign level:
