@@ -6,7 +6,7 @@ from scripts import Level as Decoded, OPS
 STORY = {'DONE_ON', 'DONE_OFF', 'DONE_SET', 'MAKE', 'TRIGGER', 'CAMERA', 'SCENE', 'TALK', 'PLAYER_ACT',
          'FACES', 'FACES_ON', 'FACES_OFF', 'PART', 'PART_ON', 'PART_OFF', 'SET_SIDE', 'EMITTER', 'SPECIAL'}
 # The game's own droid shouts, by line number, where the level has them (they have voices).
-BARKS = {'spot': (2276, 'There they are!'), 'down': (2275, 'Security breach!'), 'attack': (2274, 'Shoot to kill!')}
+BARKS = {'spot': (2276, 'Get them!'), 'down': (2275, 'Security breach!'), 'attack': (2274, 'Shoot to kill!')}
 
 
 def battle(name):

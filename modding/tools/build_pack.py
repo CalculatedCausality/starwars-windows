@@ -7,7 +7,7 @@ from level import Level
 import droids
 
 ext, pack, out = sys.argv[1:]
-VERSION = '0.4.0'
+VERSION = '0.4.1'
 DISC = 'f5fcb2c83ccf2425c393bfc4f132b73f7e8c132aa2919b988d79170ef5d45d6c'
 SHIP_SECTOR = 23 + 4389      # FEDSHIP.LVL on the disc
 PADDING, PADDING_BYTES = 272687, 29360128   # ZANZIBAR.000: 28 MB of zeros, where longer levels go
@@ -28,7 +28,7 @@ id = "phantom.first-pack"
 version = "{VERSION}"
 name = "Phantom Menace First Pack"
 author = "Matthew"
-description = "Smarter droids in bigger numbers, new dialogue, a side quest, subtitles and level choice."
+description = "Smarter droids in bigger numbers, a side quest, subtitles and level choice."
 resolver = "declarative"
 save_compatibility = "shared"
 
@@ -97,36 +97,6 @@ address = 0x80077b6c
 expected = "00"
 replace = "01"
 '''
-
-# --- rewritten dialogue for the first level (same length, in place)
-ship = read('FEDSHIP')
-edits = {int(k): v.replace('\\r', '\r') for k, v in (l.rstrip('\n').split('\t') for l in open(pack + '/fedship.tsv'))}
-
-
-def rewrite(b):
-    n, t, x, end = struct.unpack('<6I', b[:24])[2:]
-    tab, blob, seen, used = [], b'', {}, set()
-    for i in range(n):
-        id_, o = struct.unpack('<HH', b[t + 4 * i:t + 4 * i + 4])
-        e = b[x + o:b.index(0, x + o + 1) + 1]
-        if id_ in edits:
-            used.add(id_)
-            rows = edits[id_].split('\r')
-            assert len(rows) <= 3 and all(len(r) <= 53 for r in rows), id_
-            e = bytes([len(rows)]) + edits[id_].encode('latin1') + b'\0'
-        if e not in seen:
-            seen[e] = len(blob)
-            blob += e
-        tab.append(struct.pack('<HH', id_, seen[e]))
-    assert used == set(edits) and len(blob) <= end - x
-    return t, b''.join(tab) + blob.ljust(end - x, b'\0')
-
-
-text_at, text = rewrite(ship)
-feature('new-dialogue', 'New dialogue: Trade Federation ship',
-        f'Rewrites {len(edits)} lines in the first level. The recorded voices are unchanged.', 'Story')
-overlay('new-dialogue', SHIP_SECTOR * 2048 + text_at, 'fedship-text.bin', text, ship[text_at:text_at + len(text)])
-ship_text = ship[:text_at] + text + ship[text_at + len(text):]
 
 # --- start at any level. The title menu's result (0x80030be0) keeps the number for a new game; a loaded game overwrites it.
 feature('level-select', 'Start at any level', 'New Game starts at the level you choose.', 'Gameplay', on=False)
@@ -222,7 +192,7 @@ def quest(level):
 
 
 for name in DROID_LEVELS:
-    original = ship_text if name == 'FEDSHIP' else read(name)
+    original = read(name)
     level = Level(original)
     report = droids.upgrade(level, original, brain)
     if name == 'FEDSHIP':
