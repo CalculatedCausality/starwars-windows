@@ -32,6 +32,7 @@ static Voice voices[VOICE_COUNT];
 static Voice outgoing;
 static int fadeFrames;
 static int *speechDone,backgroundMusic=-1,foregroundMusic=-1;
+static int barkCooldown;
 static int audioVolume=204,audioRange=4096;
 static unsigned startsAudio[3],audible[3],submitted,returned;
 static HWAVEOUT device;
@@ -121,7 +122,15 @@ void func_80013408(int id){
     backgroundMusic=id;if(foregroundMusic<0)streamClip(MUSIC_BUS,id);
 }
 void func_800144E0(int id,int *over){
+    // Pack squad shouts share one cooldown. Never stop a line to play a bark:
+    // streamClip would also signal completion to the interrupted script.
+    int bark=useBuilt && id>=2274 && id<=2276 && over==&D_800B84F4.speech;
+    if(bark && (barkCooldown || voices[SPEECH_BUS].clip.data || D_8007AAD0)){
+        *over=speechDone==over?0:-1;
+        return;
+    }
     streamClip(SPEECH_BUS,id);
+    if(bark && voices[SPEECH_BUS].clip.data)barkCooldown=3*30;
     if(over){
         *over=-1;
         if(voices[SPEECH_BUS].clip.data){*over=0;speechDone=over;}
@@ -256,6 +265,7 @@ static void pumpAudio(void){
 }
 static int restoring;
 static void audioTick(void){
+    if(barkCooldown)barkCooldown--;
     SVec p=D_8007A7A8->at;
     D_800B7024.x=p.x;D_800B7024.y=p.y;D_800B7024.z=p.z;
     func_8002EA8C();

@@ -29,15 +29,18 @@ static int validCarry(const CampaignCarry *c,unsigned level){
     for(int i=0;i<4;i++){
         const NativeStatus *p=&c->player[i];
         if((unsigned)p->health>100 || (unsigned)p->force>100 ||
-           (unsigned)p->weapon>=12 || (unsigned)p->first>=12)return 0;
+           (unsigned)p->weapon>=13 || (unsigned)p->first>=13)return 0;
     }
     return 1;
 }
 
 static CampaignCarry captureCarry(unsigned level){
     CampaignCarry c={.level=level};
+    CHECK(level && level<campaignCount);
     CHECK((unsigned)D_800B8894<4 && D_800B2F10==&D_800B8630[D_800B8894]);
     memcpy(c.player,D_800B8630,sizeof c.player);
+    // The HUD percentage can lag a Force use on the winning tick.
+    c.player[D_800B8894].force=D_8007A7A8->force*100/4096;
     memcpy(c.flags,D_800B7D0C,sizeof c.flags);
     memcpy(c.player[D_800B8894].items,c.flags+itemOffset,itemBytes);
     return c;
@@ -78,16 +81,29 @@ static void beginCarry(void){
     memcpy(D_800B8630,initialCarry.player,sizeof D_800B8630);
     memcpy(D_800B7D0C,initialCarry.flags,sizeof D_800B7D0C);
 }
+static void checkRestartEntry(void);
 static void finishCarry(int test){
     if(initialCarry.level){
+        CHECK(D_800B8894==D_8009A9A0->who && D_800B2F10==&D_800B8630[D_800B8894]);
+        const NativeStatus *entry=&initialCarry.player[D_800B8894];
+        // Spawn grants starter ammo even on a return to a previously
+        // played character. Keep their actual balance, including zero.
+        int first=D_800B2F10->first;
+        if(first && first==entry->first)D_800B2F10->ammo[first]=entry->ammo[first];
         D_800B8620=D_800B2F10->health;
         D_800B8624=D_800B2F10->force;
         D_8007A7A8->force=(D_800B8624*4096+99)/100;
         D_800B2F10->weapon=D_8007A7A8->weapon; // starts holstered
+        CHECK(D_800B8620==entry->health && D_800B8624==entry->force);
+        CHECK(!memcmp(D_800B7D0C+itemOffset,entry->items,itemBytes));
+        printf("Campaign entry %u character %d health %d force %d\n",
+               initialCarry.level,D_800B8894,entry->health,entry->force);
     }
-    if(test){
+    if(test==2)checkRestartEntry();
+    if(test==1){
         CHECK(initialCarry.level==1 && D_800B8894==0 && D_800B2F10->health==73);
-        CHECK(D_800B2F10->ammo[2]==37 && (D_800B7D0C[itemOffset]&8));
+        CHECK(!D_800B2F10->ammo[1] && D_800B2F10->ammo[2]==37 && (D_800B7D0C[itemOffset]&8));
+        CHECK(D_800B8624==50 && D_8007A7A8->force==2048);
         CHECK(D_800B8630[2].health==61 && D_800B7D0C[1249]==0x52);
         puts("Campaign carry passed: health 73 ammo 37 item 51 Panaka 61");
     }

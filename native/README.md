@@ -30,6 +30,11 @@ six changed LVLs and GARDEN.VRM under `modding/built/`. Keep the scripts
 and original files; the ignored output is disposable. Bare level names
 prefer built data and use extracted files for unchanged assets.
 `--original` forces extracted data. Explicit paths select files directly.
+Rebuild the pack for the shared disc shouts 2274–2276. Squad shouts share
+a three-second cooldown and yield to dialogue. FEDSHIP keeps commander
+script 3: approaching within 1,163 units sets world[3] to 2. Qui-Gon's
+script 4 repeats warnings at waypoint 4 until that signal or world[0] = 3.
+Using the interact button can shorten the interval.
 
 ```
 nice -n 10 native/build/level.exe FEDSHIP
@@ -92,7 +97,7 @@ Status bars use FRONT.VRM and recovered HUD routines. The native menus use
 the disc title picture. Projectile sprites, weapon meshes and blade geometry
 come from the game. The camera, lighting, reflection mapping, saber trails,
 lightning, explosions and audio mix are approximate. Scripted and dialogue
-cameras need visual checks. Movies, reverb, missile smoke and some impact
+cameras have been spot-checked in QUEEN. Movies, reverb and some impact
 particles remain missing. Level startup
 checks do not verify full missions, special weapons or branching conversations.
 
@@ -104,17 +109,24 @@ and keys. A zero radius holds input for the specified duration. A pass requires
 the level's win action from its normal entrance. Runs use the default level
 files and fresh starting inventory. They test simulation without rendering
 intermediate frames. A continuous campaign with carried inventory is a separate check.
+`C` targets the actor in column one with normal movement and attacks at
+the range in column two. `V` waits for that actor to reach the specified
+waypoint. Both use zero radius and respect the tick budget.
+Append `--route-frame N` to capture a frame instead of testing completion.
+`--test-transition` checks the handoff after a route win, including a
+test save, replay and restart in the next level. All five verified routes
+passed this check separately. It uses `native/build/menu-test.sav`.
 
 | Mission | Finish verified? | Evidence or missing check |
 | --- | --- | --- |
-| FEDSHIP | Yes | Won at tick 8,536 with 50 health, using switches 18–20 and the lift. |
-| SWAMP | Yes | Won at tick 12,328 with 31 health after moving the crate, crossing the vine and escorting Jar Jar to Qui-Gon. |
-| GUNGA | Yes | Won at tick 15,528 with 100 health. Jar Jar left his cell but waited partway along his route; the bongo bay win script still ran. |
+| FEDSHIP | Yes | Won at tick 8,569 with 90 health, using switches 18–20 and the lift. |
+| SWAMP | Yes | Won at tick 11,188 with 31 health after moving the crate, crossing the vine and escorting Jar Jar to Qui-Gon. |
+| GUNGA | Yes | Won at tick 16,563 with 100 health. Waiting nearby lets Jar Jar reach waypoint 15 in the bongo bay. |
 | GARDEN | Yes | Won at tick 1,568 with 70 health via the custom battlefield and jumping Force pushes on levers 123 and 122. |
-| QUEEN | Pending | Entrance-to-win run. |
+| QUEEN | Pending | Escort reaches waypoint 20 at the plaza. Gate and hangar remain unverified. |
 | ESPA | Pending | Entrance-to-win run. |
 | RACE | Pending | Race mechanics and finish. |
-| MAUL | Pending | Encounter and exit. |
+| MAUL | Yes | Won at tick 2,689 with 76 health after the encounter, Anakin's escape and ship departure. |
 | BIGCITY | Pending | Entrance-to-win run. |
 | ASSAULT | Pending | Entrance-to-win run. |
 | FINAL | Pending | Final fight and ending. |

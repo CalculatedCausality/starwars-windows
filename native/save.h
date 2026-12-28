@@ -57,7 +57,7 @@ static int saveGame(unsigned count,int original,int battle){
     if(fclose(f) || !ok)return 0;
     return MoveFileExW(tempPath,savePath,MOVEFILE_REPLACE_EXISTING|MOVEFILE_WRITE_THROUGH);
 }
-static int readSave(int load){
+static int readSaveChecked(int load,const CampaignCarry *expected){
     if(!savePath[0])return 0;
     FILE *f=_wfopen(savePath,L"rb");if(!f)return 0;
     // Version 1 always started with fresh status and flags. Hash only the
@@ -72,6 +72,7 @@ static int readSave(int load){
         ok=fread(&h.initial,sizeof h.initial,1,f)==1 && validCarry(&h.initial,h.level) &&
             !(h.battle && h.initial.level);
     }
+    if(ok && expected)ok=!memcmp(&h.initial,expected,sizeof h.initial);
     InputFrame *data=ok?malloc(h.count*sizeof *data):NULL;
     ok=data && fread(data,sizeof *data,h.count,f)==h.count && fread(&check,sizeof check,1,f)==1 &&
         fgetc(f)==EOF && check==(fingerprint((u8*)data,h.count*sizeof *data)^fingerprint((u8*)&h,headerBytes));
@@ -79,4 +80,39 @@ static int readSave(int load){
     if(ok && load){saved=h;initialCarry=h.initial;inputs=data;inputCapacity=h.count;restoring=1;}
     else free(data);
     return ok;
+}
+static int readSave(int load){
+    return readSaveChecked(load,NULL);
+}
+
+static void checkRestartEntry(void){
+    CHECK(initialCarry.level && !saveTest);
+    saveTest=1;
+    saveLocation();
+    CHECK(readSaveChecked(0,&initialCarry));
+    saveTest=0;
+    puts("Restart matched saved campaign entry");
+}
+
+// Called only after an input route wins. Exercise the interactive launch
+// path, then compare its child's test save with the actual winning state.
+static void testCampaignTransition(HWND hwnd,int original){
+    CHECK(campaignMap && (unsigned)D_800B6AD4<campaignCount-1 && D_800B6AD8==3);
+    CampaignCarry expected=captureCarry(D_800B6AD4+1);
+    transitionTest=1;
+    saveTest=1;
+    saveLocation();
+    CHECK(progressionAfterTick(hwnd,original));
+    CHECK(readSaveChecked(0,&expected));
+    CHECK(!launchGame("",0," --test-load"));
+    puts("Campaign transition, save and replay passed");
+}
+
+// After replay the live state has advanced. Restart must use the original
+// entry snapshot even if a pause-menu save probe runs first.
+static void testCampaignRestart(int original){
+    CHECK(saveTest==2 && initialCarry.level);
+    CHECK(readSave(0) && !memcmp(&initialCarry,&saved.initial,sizeof initialCarry));
+    transitionTest=1;
+    CHECK(!restartGame(original,0));
 }

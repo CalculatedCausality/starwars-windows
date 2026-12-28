@@ -32,13 +32,15 @@ class Level:
         return out
 
     def add_texts(s, lines):
+        """Append plain (silent) strings or (disc speech ID, text) pairs as returned by texts()."""
         n, t, x, end = s.u32(2), s.u32(3), s.u32(4), s.text_end
         tab = bytearray(s.g[t:t + 4 * n])
         blob = bytearray(s.g[x:end]).rstrip(b'\0') + b'\0'
-        for line in lines:
+        for entry in lines:
+            speech, line = (SILENT, entry) if isinstance(entry, str) else entry
             rows = line.split('\r')
             assert len(rows) <= 3 and all(len(r) <= 53 for r in rows), line
-            tab += struct.pack('<HH', SILENT, len(blob))
+            tab += struct.pack('<HH', speech, len(blob))
             blob += bytes([len(rows)]) + line.encode('latin1') + b'\0'
         assert len(blob) < 65536
         s.pad()

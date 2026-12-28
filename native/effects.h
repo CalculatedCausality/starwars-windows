@@ -239,7 +239,22 @@ static void fxShot(const Shot *s){
     case SHOT_SPHERE:fxDome(s,p);break;
     case 5:case SHOT_THERMAL:case SHOT_BALL:fxPicture(s,p);break;
     case SHOT_STAKE:case SHOT_MISSILE:case SHOT_MISSILE_2:case SHOT_TANK:
-        if(fxDepth(p)>8 && fxDepth(p)<1024)fxModel(s->kind==SHOT_STAKE?&fxStake:&fxMissile,&m);
+        if(fxDepth(p)>8 && fxDepth(p)<1024){
+            fxModel(s->kind==SHOT_STAKE?&fxStake:&fxMissile,&m);
+            // The native renderer replaces ACT_FRAME. Start exhaust at
+            // ACT_TIME, when 800265E0 clears SHOT_ACTS on the missile.
+            if(s->kind!=SHOT_STAKE && !(s->flags&SHOT_ACTS)){
+                fxGlow(transform(&m,0,-60,0),25,0x489dff,.9f);
+                glBlendFunc(GL_SRC_ALPHA,GL_ONE_MINUS_SRC_ALPHA);
+                for(int i=0;i<12;i++){
+                    int d=12*i+((s->age>>3)%12);
+                    if(d>s->time/2)break;
+                    Vec puff=transform(&m,0,-63-d,d*d/1400);
+                    fxGlow(puff,13+d*.19f,0xb6b2ac,.35f*(1-d/144.f));
+                }
+                glBlendFunc(GL_SRC_ALPHA,GL_ONE);
+            }
+        }
         break;
     case SHOT_SPIN:{
         int n=s->own.trail.count;

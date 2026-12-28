@@ -24,6 +24,7 @@ static void progressionStart(const char *base){
 }
 
 #include "carry.h"
+static int transitionTest;
 
 /* Pass the exact executable path separately. The only variable argument
    besides fixed campaign names and options is hexadecimal campaign data. */
@@ -43,11 +44,12 @@ static DWORD launchWithCarry(const char *next,int original,const char *option,co
     startup.cb=sizeof startup;
     if(!CreateProcessW(exe,command,NULL,NULL,FALSE,0,NULL,NULL,&startup,&child))
         return GetLastError();
-    if(scenario==FINISH){
+    if(scenario==FINISH || transitionTest){
         DWORD code;
         CHECK(WaitForSingleObject(child.hProcess,30000)==WAIT_OBJECT_0);
         CHECK(GetExitCodeProcess(child.hProcess,&code) && !code);
-        printf("Next level %s passed startup\n",next);
+        if(scenario==FINISH)printf("Next level %s passed startup\n",next);
+        else printf("Campaign child passed: %s%s\n",next,option);
     }
     CloseHandle(child.hThread);
     CloseHandle(child.hProcess);
@@ -57,7 +59,8 @@ static DWORD launchGame(const char *next,int original,const char *option){
     return launchWithCarry(next,original,option,NULL);
 }
 static DWORD restartGame(int original,int battle){
-    return launchWithCarry(campaignLevels[D_800B6AD4],original,battle?" --battle":"",
+    return launchWithCarry(campaignLevels[D_800B6AD4],original,
+                           transitionTest?" --capture --test-restart":battle?" --battle":"",
                            initialCarry.level?&initialCarry:NULL);
 }
 
@@ -73,6 +76,9 @@ static int progressionAfterTick(HWND hwnd,int original){
     if(scenario==FINISH){
         CHECK(D_800B8894==0);
         D_800B2F10->health=73;
+        D_8007A7A8->force=2048;
+        CHECK(D_800B2F10->first==1);
+        D_800B2F10->ammo[1]=0;
         D_800B2F10->ammo[2]=37;
         D_800B7D0C[itemOffset]|=8; // menu2.c: FIRST_ITEM = bit 51
         D_800B8630[2].health=61;
@@ -81,9 +87,10 @@ static int progressionAfterTick(HWND hwnd,int original){
     CampaignCarry carry=captureCarry(D_800B6AD4+1);
     CHECK(validCarry(&carry,D_800B6AD4+1));
     for(;;){
-        DWORD error=launchWithCarry(next,original,scenario==FINISH?" --capture --test-carry":"",&carry);
+        const char *option=scenario==FINISH?" --capture --test-carry":transitionTest?" --test-menu":"";
+        DWORD error=launchWithCarry(next,original,option,&carry);
         if(!error)return 1;
-        CHECK(scenario!=FINISH);
+        CHECK(scenario!=FINISH && !transitionTest);
         char message[160];
         snprintf(message,sizeof message,"Could not start %s (Windows error %lu).\nRetry or cancel to exit.",
                  next,(unsigned long)error);

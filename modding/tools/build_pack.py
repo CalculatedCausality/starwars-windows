@@ -44,7 +44,9 @@ def build():
     for name in ('FEDSHIP', 'SWAMP', 'GARDEN', 'QUEEN', 'ASSAULT', 'FINAL'):
         original = (ext / f'{name}.LVL').read_bytes()
         level = Level(field.lay(original) if name == 'GARDEN' else original)
-        report = droids.upgrade(level, original, brain)
+        # FEDSHIP script 3 sets world[3] = 2 on proximity, releasing
+        # Qui-Gon's gas-room wait even before the commander has a clear shot.
+        report = droids.upgrade(level, original, brain, preserve=(3,) if name == 'FEDSHIP' else ())
         if name == 'GARDEN':
             spots = [(-4608, -10240, -24450), (-4608, -9728, -24450), (-4608, -10752, -24450),
                      (-4096, -10240, -24450), (-4096, -9728, -24450)]

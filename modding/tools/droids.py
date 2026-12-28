@@ -5,7 +5,7 @@ from scripts import Level as Decoded, OPS
 # A script using any of these moves the story on: its droid keeps it.
 STORY = {'DONE_ON', 'DONE_OFF', 'DONE_SET', 'MAKE', 'TRIGGER', 'CAMERA', 'SCENE', 'TALK', 'PLAYER_ACT',
          'FACES', 'FACES_ON', 'FACES_OFF', 'PART', 'PART_ON', 'PART_OFF', 'SET_SIDE', 'EMITTER', 'SPECIAL'}
-# The game's own droid shouts, by line number, where the level has them (they have voices).
+# Speech IDs address the shared disc archive, even in levels without these subtitles.
 BARKS = {'spot': (2276, 'Get them!'), 'down': (2275, 'Security breach!'), 'attack': (2274, 'Shoot to kill!')}
 
 
@@ -32,26 +32,27 @@ def kit(dec, scripts):
     return shot, aim if aim is not None else 9, death if death is not None else 6
 
 
-def upgrade(level, data, brain):
+def upgrade(level, data, brain, *, preserve=()):
     """level: a level.Level being built from `data`. Returns a short report."""
     dec = Decoded(data)
     droids = [a for a in level.actors if battle(a['name'])]
     ops = {n: {OPS.get(s[2], ('',))[0] for s in dec.steps(n)[0][1:]} for n in {a['script'] for a in droids}}
     plain = {n for n, o in ops.items() if 'SHOOT' in o and not o & STORY}
+    plain.difference_update(preserve)
     models = sorted({a['name'] for a in droids})
     if not plain:
         return None
 
     lines = level.texts()
     say, missing = {}, []
-    for key, (number, fallback) in BARKS.items():
+    for key, (number, _) in BARKS.items():
         hit = [i for i, (id_, _) in enumerate(lines) if id_ == number]
         if hit:
             say[key] = hit[0]
         else:
-            missing.append((key, fallback))
-    for (key, _), i in zip(missing, level.add_texts([t for _, t in missing])):
-        say[key] = i
+            missing.append(key)
+    if missing:
+        say.update(zip(missing, level.add_texts([BARKS[key] for key in missing])))
 
     brains = {}
     for model in models:

@@ -79,7 +79,14 @@ static void fxModel(const FxMesh *mesh,const Matrix *m){
         for(int j=0;j<3;j++){
             unsigned v=(face>>(8*j))&255;
             const signed char *q=mesh->xyz[v];
-            fxVertex(transform(m,q[0],q[1],q[2]),mesh->colors[v],1);
+            // The missile tip's five vertices are pure black in the EU
+            // palette. Give its facets a little reflected sky light.
+            u32 color=mesh->colors[v];
+            if(mesh==&fxMissile && !color && q[1]>0){
+                int light=45+(m->m[2][0]*q[0]+m->m[2][2]*q[2])/2048;
+                color=light*0x010101+0x120800;
+            }
+            fxVertex(transform(m,q[0],q[1],q[2]),color,1);
         }
         glEnd();
     }

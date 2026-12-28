@@ -345,7 +345,8 @@ int main(int argc,char **argv){
     CHECK(len && len<MAX_PATH);
     *wcsrchr(root,L'\\')=0;
     CHECK(SetCurrentDirectoryW(root) && SetCurrentDirectoryW(L"..\\.."));
-    int title=argc==1,load=0,testCarry=0;
+    int title=argc==1,load=0,testCarry=0,testTransition=0;
+    unsigned routeFrame=0;
     if(title){
         DWORD ids[2];
         if(GetConsoleProcessList(ids,2)==1)ShowWindow(GetConsoleWindow(),SW_HIDE);
@@ -359,6 +360,12 @@ int main(int argc,char **argv){
         if(!strcmp(argv[i],"--load"))load=1;
         else if(!strncmp(argv[i],"--carry=",8))CHECK(decodeCarry(argv[i]+8));
         else if(!strcmp(argv[i],"--test-carry"))testCarry=1;
+        else if(!strcmp(argv[i],"--test-restart"))testCarry=2;
+        else if(!strcmp(argv[i],"--test-transition"))testTransition=1;
+        else if(!strcmp(argv[i],"--route-frame") && i+1<argc){
+            routeFrame=strtoul(argv[++i],NULL,10);
+            CHECK(routeFrame && routeFrame<=180000);
+        }
         else if(!strcmp(argv[i],"--test-menu"))saveTest=title=1;
         else if(!strcmp(argv[i],"--test-load")){saveTest=2;load=1;}
         else if(!strcmp(argv[i],"--original"))original=1;
@@ -377,7 +384,9 @@ int main(int argc,char **argv){
         else {fprintf(stderr,"Unexpected argument: %s\n",argv[i]);return 2;}
     }
     CHECK(!(saveTest || load) || !(walkProof || fight || captureProof || exitProof || scenario));
-    CHECK(!initialCarry.level || !(load || saveTest || battle || scenario || route));
+    CHECK(!initialCarry.level || !(load || saveTest==2 || battle || scenario || route));
+    CHECK(!testTransition || (route && !routeFrame));
+    CHECK(!routeFrame || route);
     CHECK(!testCarry || (captureProof && initialCarry.level));
     saveLocation();
     if(load){
@@ -466,13 +475,19 @@ int main(int argc,char **argv){
     if(battle)func_80013408(110);
     if(route){
         CHECK(campaignMap);
-        while(D_800B6AD8!=3){
+        while(D_800B6AD8!=3 && (!routeFrame || ticks<routeFrame)){
             advanceMoving();runTick(0,0,0);audioTick();
             CHECK(!D_800B7818 && !D_8007A7A8->dead);
         }
-        printf("Route won %s at tick %u health %d\n",base,ticks,D_800B2F10->health);
         fclose(route);
-        goto done;
+        route=NULL;
+        if(!routeFrame){
+            printf("Route won %s at tick %u health %d\n",base,ticks,D_800B2F10->health);
+            if(testTransition)testCampaignTransition(hwnd,original);
+            goto done;
+        }
+        CHECK(ticks==routeFrame);
+        printf("Frame %u scripted %d camera %d talk %d\n",ticks,shotCamera.active,shotCamera.number,D_800B84F4.on);
     }
     if(load){
         for(unsigned i=0;i<saved.count;i++){
@@ -494,6 +509,7 @@ int main(int argc,char **argv){
         }
         yaw=saved.viewYaw;pitch=saved.viewPitch;restoring=0;menuShow(PLAYING);
         printf("Restored %u ticks: %d,%d,%d health %d actors %d\n",ticks,p->at.x,p->at.y,p->at.z,saved.health,actors.count);
+        if(saveTest==2 && saved.initial.level)testCampaignRestart(original);
         if(saveTest==2)goto done;
     }
     DWORD prev=GetTickCount();
@@ -532,7 +548,7 @@ int main(int argc,char **argv){
         }
         // Build the first moving mesh and skeleton poses before drawing.
         float dt=proof || saveTest || !ticks?1.f/30:fminf(.1f,(now-prev)*.001f);
-        pending+=dt;
+        if(!routeFrame)pending+=dt;
         while(pending>=1.f/30){
             advanceMoving();
             if(scenario==MOUSE || scenario==GUARD){
@@ -578,6 +594,7 @@ int main(int argc,char **argv){
             drawModels();
             overlay(w,h);
             cameraEnd(view);
+            if(routeFrame){capture(w,h);CHECK(glGetError()==GL_NO_ERROR);break;}
             if(proof && frames==(battle?99:shieldTest?119:fight?41:30)) capture(w,h);
             if(shieldTest){
                 CHECK(glGetError()==GL_NO_ERROR && SwapBuffers(dc));

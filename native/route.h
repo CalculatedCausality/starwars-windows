@@ -7,17 +7,28 @@ static void routeInput(Player *p,int *actions,int *buttons,int *block){
     static char keys[32];
     for(;;){
         int dx=x-p->at.x,dy=y-p->at.y;
-        if(routeLine && (r?hypotf(dx,dy)>r:ticks<routeUntil)){
+        int combat=!!strchr(keys,'C'),escort=!!strchr(keys,'V');
+        int pending=r?hypotf(dx,dy)>r:ticks<routeUntil;
+        if(combat || escort){
+            CHECK(x>=0 && x<D_8009A9A0->spawnCount && !r);
+            Actor *a=D_8009A9A0->spawns[x]->actor;
+            pending=escort?(!a || a->place<y):(a && a->health>0);
+            if(combat && pending){
+                dx=a->at.x-p->at.x;dy=a->at.y-p->at.y;
+                if(hypotf(dx,dy)<y && ticks%11<8)*actions|=ACTION_ATTACK;
+            }
+        }
+        if(routeLine && pending){
             if(ticks>=routeUntil){
                 fprintf(stderr,"Waypoint %u timed out at %d %d %d heading %d button %d\n",
                     routeLine,p->at.x,p->at.y,p->at.z,p->around,p->button);
                 exit(1);
             }
-            if(r){
+            if(r || combat){
                 int angle=lroundf(atan2f(-dx,dy)*651.89865f);
                 int delta=((angle-p->around+2048)&4095)-2048;
                 if(abs(delta)>14)stickX=delta>0?4096:-4096;
-                if(abs(delta)<320)stickY=4096;
+                if(abs(delta)<320 && (!combat || hypotf(dx,dy)>y*.55f))stickY=4096;
             }
             break;
         }
@@ -33,6 +44,13 @@ static void routeInput(Player *p,int *actions,int *buttons,int *block){
         routeUntil=ticks+duration;
         printf("Route %u tick %u at %d %d %d heading %d hp %d -> %d %d %s\n",
             ++routeLine,ticks,p->at.x,p->at.y,p->at.z,p->around,D_800B2F10->health,x,y,keys);
+    }
+    if(ticks%120==0 && (D_800B6AD4==4 || D_800B6AD4==8)){
+        int id=D_800B6AD4==4?28:79;
+        if(id<D_8009A9A0->spawnCount){
+            Actor *a=D_8009A9A0->spawns[id]->actor;
+            if(a)printf("Escort %u %d %d %d hp %d label %d place %d\n",ticks,a->at.x,a->at.y,a->at.z,a->health,a->label,a->place);
+        }
     }
     if(strchr(keys,'R'))*actions|=ACTION_RUN;
     // Release between presses so a Jedi can flip during the ascent.
