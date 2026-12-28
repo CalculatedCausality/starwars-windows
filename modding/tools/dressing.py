@@ -125,10 +125,10 @@ class Kit:
                        self.rng.randrange(50, 150), self.rng.randrange(40, 110), self.rng.randrange(24, 70),
                        'rust', turn=self.rng.uniform(0, 3))
 
-    def bones(self, x, y, turn=0.0, size=1.0):
+    def bones(self, x, y, turn=0.0, size=1.0, base=0):
         """The ribs of something very large."""
         c, s = cos(turn), sin(turn)
-        at = lambda u, v, z: (x + (u*c - v*s)*size, y + (u*s + v*c)*size, z*size)
+        at = lambda u, v, z: (x + (u*c - v*s)*size, y + (u*s + v*c)*size, base+z*size)
         for i in range(5):
             u = -360 + 180*i
             for side in (-1, 1):
@@ -216,7 +216,29 @@ class Kit:
             self.quad('rock3', p(a, near, z1), p(b, near, z1), p(b, far, z1), p(a, far, z1))
 
 
-def geonosis(scene):
+def holding_pens(kit, room, z, x):
+    """Recesses, tracks and winches line up with the two moving portcullises."""
+    left, right, bottom, top = room
+    for wall, side in ((bottom, -1), (top, 1)):
+        kit.block(x, wall, 0, 980, 196, 188, 'rust', 'steel')
+        kit.block(x, wall-104*side, 40, 660, 40, 92, 'hazard')
+        for sign in (-1, 1):
+            post = x+418*sign
+            kit.block(post, wall-side*24, z, 72, 112, 240-z, 'steel')
+            kit.prism('pipe', (post, wall-side*90, z+72), (post, wall-side*90, 268), 20, 5)
+            kit.block(post, wall-side*115, z+486, 104, 42, 64, 'lamp')
+            kit.hanging(post-170*sign, wall-side*140, 88, 250)
+            kit.banner(x+744*sign, wall-side*12, z+380, 'x', 214, 520)
+        kit.hive(x, wall+side*502, z, 'x', 610)
+        kit.girder(right-120 if side > 0 else left+120, bottom, top, 714)
+    for sign in (-1, 1):
+        kit.prism('steel', (right-30, 400*sign, z), (right-30, 400*sign, 420), 36, 6)
+        kit.block(right-56, 400*sign, z+348, 56, 52, 116, 'lamp')
+    kit.bones(left+254, bottom+350, .55, .54, z)
+    kit.bones(right-266, top-364, 1.9, .68, z)
+
+
+def geonosis(scene, arena, room, room_z, pen_x):
     kit = Kit(scene, 1138)
 
     # Landing field: the battle has been going on for a while.
@@ -271,18 +293,20 @@ def geonosis(scene):
     for x, y in ((4000, 1360), (4000, -1360), (9000, 1360), (9000, -1360)):
         kit.stack(x, y, 3)
 
+    holding_pens(kit, room, room_z, pen_x)
     # Arena: tiers, columns and the house colours.
-    kit.stands((9400, 3072), (14800, 3072), (0, 1))
-    kit.stands((14800, -3072), (9400, -3072), (0, -1))
-    kit.stands((14848, 3000), (14848, -3000), (1, 0))
-    for x in range(10000, 14600, 900):
+    start, end, south, north = arena
+    kit.stands((start+184, north), (end-48, north), (0, 1))
+    kit.stands((end-48, south), (start+184, south), (0, -1))
+    kit.stands((end, north-72), (end, south+72), (1, 0))
+    for x in range(start+784, end-248, 900):
         for y in (-2960, 2960):
             kit.column(x, y)
         kit.banner(x+450, 3040, 460, 'x', 300, 640)
         kit.banner(x+450, -3040, 460, 'x', 300, 640)
     for y in range(-2400, 2500, 800):
-        kit.column(14740, y, 1100, 130)
-    for x, y in ((10900, 700), (11500, -600), (12300, 300), (13700, -900), (13900, 1000), (12700, -1900)):
-        kit.scorch(x, y, 460)
-    kit.bones(11200, 2400, .2, .9)
-    kit.rubble((9600, 14700, -2900, 2900), 110)
+        kit.column(end-108, y, 1100, 130)
+    for x, y in ((1684, 700), (2284, -600), (3084, 300), (4484, -900), (4684, 1000), (3484, -1900)):
+        kit.scorch(start+x, y, 460)
+    kit.bones(start+1984, 2400, .2, .9)
+    kit.rubble((start+384, end-148, -2900, 2900), 110)

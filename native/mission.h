@@ -16,14 +16,17 @@ typedef struct {
 enum { WHEN_START, WHEN_ENTER, WHEN_PRESS, WHEN_DEAD, WHEN_STAND };
 typedef struct {int type,index,met;float box[4];} MissionCondition;
 enum { DO_SAY, DO_CHECKPOINT, DO_MOVE, DO_FALL, DO_SHOW, DO_HIDE, DO_RUN, DO_WAKE,
-       DO_CAMERA, DO_BLAST, DO_SHAKE, DO_WIN };
+       DO_CAMERA, DO_BLAST, DO_SHAKE, DO_CHECKPOINT3, DO_WIN };
 typedef struct {int type,delay,index,due;float v[7];char text[64];} MissionAction;
 typedef struct {int conditions,first,count,fired;MissionCondition when[CONDITIONS];} MissionRule;
 typedef struct {char name[24];int count,woken,bounded,ids[24];float box[4];} MissionGroup;
+typedef struct {int x0,x1,y0,y1,floor;} MissionPit;
 // Steam, smoke and embers from fixed places; they never touch the game.
 typedef struct {int embers,period,size;unsigned colour;SVec at;} MissionEmitter;
 static struct {
     int on,floor,pieces,rules,actions,groups,switches,emitters,shake,cameraTime,falls,done;
+    int pits,hasFloor,checkpointZ;
+    MissionPit pit[RULES];
     float camera[6],checkpoint[3];
     char objective[64];
     MissionPiece piece[PIECES];
@@ -61,8 +64,16 @@ static void missionLoad(const char *level){
         int used=0;
         if(sscanf(line,"%23s%n",word,&used)!=1)continue;
         const char *rest=line+used;
-        if(!strcmp(word,"floor"))CHECK(sscanf(rest,"%d",&mission.floor)==1);
-        else if(!strcmp(word,"piece")){
+        if(!strcmp(word,"floor")){
+            CHECK(sscanf(rest,"%d",&mission.floor)==1 && !mission.hasFloor);
+            CHECK(mission.floor>=-32768 && mission.floor<=32767);
+            mission.hasFloor=1;
+        }else if(!strcmp(word,"pit")){
+            CHECK(mission.pits<RULES);
+            MissionPit *p=mission.pit+mission.pits++;
+            CHECK(sscanf(rest,"%d%d%d%d%d",&p->x0,&p->x1,&p->y0,&p->y1,&p->floor)==5);
+            CHECK(p->x0<p->x1 && p->y0<p->y1 && p->floor>=-32768 && p->floor<=32767);
+        }else if(!strcmp(word,"piece")){
             CHECK(mission.pieces<PIECES);
             MissionPiece *p=mission.piece+mission.pieces++;
             CHECK(sscanf(rest,"%23s %f %f %f %f %f %f %d %d %d %d %d",p->name,p->min,p->max,p->min+1,p->max+1,
@@ -119,7 +130,8 @@ static void missionLoad(const char *level){
         }else if(!strcmp(word,"do")){
             static const struct {const char *name;int named,numbers;} verbs[]={
                 {"say",0,0},{"checkpoint",0,3},{"move",1,4},{"fall",1,1},{"show",1,0},{"hide",1,0},
-                {"run",1,0},{"wake",2,0},{"camera",0,7},{"blast",0,3},{"shake",0,1},{"win",0,0}};
+                {"run",1,0},{"wake",2,0},{"camera",0,7},{"blast",0,3},{"shake",0,1},
+                {"checkpoint3",0,4},{"win",0,0}};
             CHECK(rule && mission.actions<ACTIONS);
             MissionAction *x=mission.action+mission.actions++;
             rule->count++;
@@ -158,6 +170,7 @@ static void missionLoad(const char *level){
         mission.buttons[i]=(Face){.flags=0x40903,.blocks=mission.first+i+1};
     const SVec *start=&D_8009A9A0->cameraAt;
     mission.checkpoint[0]=start->x;mission.checkpoint[1]=start->y;mission.checkpoint[2]=D_8009A9A0->unk34.y;
+    mission.checkpointZ=mission.hasFloor?mission.floor:start->z;
     printf("Mission %s: %d pieces, %d switches, %d rules\n",level,mission.pieces,mission.switches,mission.rules);
 }
 static float missionAt(const MissionPiece *p,int axis,int high){
@@ -193,7 +206,14 @@ static void missionEmit(void){
 }
 static int missionMet(MissionCondition *c,const Player *p){
     if(c->type==WHEN_START)return 1;
-    if(c->type==WHEN_STAND)return p->hero.under.thing==c->index+1;
+    if(c->type==WHEN_STAND){
+        // The ground search can see a plate far below a jump. Use the
+        // surface actually emitted this tick, before its next movement.
+        const MissionPiece *q=mission.piece+c->index;
+        const FaceHit *under=&p->hero.under;
+        return !q->hidden && under->face==(u32)&missionFloor && under->thing==c->index+1 &&
+            p->at.z==under->corner.z+(int)(q->max[2]-q->min[2]);
+    }
     // The others stay met once they have happened.
     if(c->met)return 1;
     if(c->type==WHEN_ENTER)
@@ -216,7 +236,14 @@ static void missionDo(MissionAction *x){
     case DO_SAY:
         snprintf(mission.objective,sizeof mission.objective,"%s",x->text);
         printf("Mission %u: %s\n",ticks,x->text);break;
-    case DO_CHECKPOINT:memcpy(mission.checkpoint,x->v,sizeof mission.checkpoint);break;
+    case DO_CHECKPOINT:
+        memcpy(mission.checkpoint,x->v,sizeof mission.checkpoint);
+        mission.checkpointZ=mission.hasFloor?mission.floor:D_8009A9A0->cameraAt.z;
+        break;
+    case DO_CHECKPOINT3:
+        mission.checkpoint[0]=x->v[0];mission.checkpoint[1]=x->v[1];
+        mission.checkpointZ=x->v[2];mission.checkpoint[2]=x->v[3];
+        break;
     case DO_MOVE:
         memcpy(p->from,p->at,sizeof p->at);memcpy(p->to,x->v,sizeof p->to);
         p->length=max(1,(int)x->v[3]);p->time=0;break;
@@ -237,7 +264,7 @@ static void missionDo(MissionAction *x){
 }
 void requestPlayerCharacterChange(int who,SVec *at,int around),decreasePlayerHealth(int amount);
 static void missionReturn(Player *p){
-    SVec to={mission.checkpoint[0],mission.checkpoint[1],mission.floor};
+    SVec to={mission.checkpoint[0],mission.checkpoint[1],mission.checkpointZ};
     requestPlayerCharacterChange(p->who,&to,(int)mission.checkpoint[2]);
     if(D_800B2F10->health>15)decreasePlayerHealth(15);
     mission.falls++;
@@ -249,7 +276,13 @@ static void missionReturn(Player *p){
     }
     for(int i=0;i<mission.rules;i++){
         MissionRule *r=mission.rule+i;
-        for(int k=0;k<r->conditions;k++)if(r->when[k].type==WHEN_STAND)r->fired=0;
+        for(int k=0;k<r->conditions;k++){
+            MissionCondition *c=r->when+k;
+            if(c->type==WHEN_STAND && mission.piece[c->index].restores){
+                r->fired=0;
+                for(int j=0;j<r->count;j++)mission.action[r->first+j].due=-1;
+            }
+        }
     }
 }
 static void fxFlash(SVec *at,int size,int delay,int duration,u32 colour,int smoke);
@@ -262,6 +295,16 @@ static void missionAir(const Player *p){
         else fxFlash(&e->at,e->size,0,45,e->colour,1);
     }
 }
+// Only the playable lower room gets a lower fall threshold. The surrounding
+// chasms still return the player, and unmodified campaign floors stay intact.
+static int missionBelowFloor(SVec at){
+    for(int i=0;i<mission.pits;i++){
+        const MissionPit *p=mission.pit+i;
+        if(at.x>=p->x0 && at.x<p->x1 && at.y>=p->y0 && at.y<p->y1)
+            return at.z<p->floor-220;
+    }
+    return mission.hasFloor && at.z<mission.floor-220;
+}
 static void missionTick(Player *p){
     if(!mission.on)return;
     missionAir(p);
@@ -271,7 +314,9 @@ static void missionTick(Player *p){
             q->pressed=1;mission.states[mission.first+q->button]=0;
         }
         if(q->length){
-            float t=min(++q->time,q->length)/(float)q->length;
+            // Windows min() evaluates its smaller argument twice.
+            q->time++;
+            float t=q->time/(float)q->length;
             t=t*t*(3-2*t);
             for(int k=0;k<3;k++)q->at[k]=q->from[k]+(q->to[k]-q->from[k])*t;
             if(q->time>=q->length)q->length=0;
@@ -305,7 +350,7 @@ static void missionTick(Player *p){
     if(mission.shake)mission.shake--;
     if(mission.cameraTime)mission.cameraTime--;
     if(p->mode!=PLAYER_PLAYS || p->dead)return;
-    if(p->at.z<mission.floor-220){missionReturn(p);return;}
+    if(missionBelowFloor(p->at)){missionReturn(p);return;}
     for(int i=0;i<mission.pieces;i++){
         MissionPiece *q=mission.piece+i;
         if(q->crushes && !q->hidden && p->at.x>missionAt(q,0,0) && p->at.x<missionAt(q,0,1) &&

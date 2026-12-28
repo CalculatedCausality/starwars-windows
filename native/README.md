@@ -182,19 +182,28 @@ lower the two gates, then stand on the lit exit. **Relay defence** (`RELAY`)
 has three successive waves. Each cleared wave raises a signal bar. Each map
 needs its matching `.MIS` file, including when launching with an explicit path.
 
-`level.exe GEONOSIS`, or Level select. A four-stage mission: two consoles drop a
-shield gate; a gorge with a rockfall, a breaking bridge and an ambush; a droid
-foundry with a ferry, a sliding bridge and crushers; and an AT-AT in the arena.
+Choose **Geonosis** in Level select or run `level.exe GEONOSIS`. Use both
+consoles on the landing field, cross the breaking bridge in the gorge and
+fight through the ambush. In the foundry, start the ferry, extend the bridge
+and time your run through the crushers. The grating drops you into the holding
+pens. Fight one creature at a time, then take the lift to the arena and bring
+down the AT-AT. The red bar shows each creature's health and the transport's.
+The two creatures reuse the local Mos Espa and Mos Espa Arena rigs, with
+their original strikes and death animations. Their story scripts and
+level-specific animation sounds stay in their own levels.
 `walkers.h` draws the walkers over hidden tank actors and fires from their cannons.
 Four B2 super battle droids guard the gorge, foundry and arena. They track
 one opponent through a three-shot burst, firing from the wrist on frames
 12, 18 and 24. Blaster damage is reduced by a third, rounded up; the saber
 deals full damage. `TPM_ASSAULT_TRACE=1` logs shots and deaths.
-`python3 -B modding/tools/check_geonosis.py` checks both five-model and
+`python3 -IB modding/tools/check_geonosis.py` checks both five-model and
 six-model packs, including a missing required model, in a disposable folder.
+Use `--encounters` to check both creatures' attacks, deaths, the escape lift,
+the arena victory and a deliberate fall from the gorge bridge.
 
-`native/routes/GEONOSIS.txt` plays it through; run it with `TPM_ROUTE_SAFE=1`
-(the scripted player cannot dodge, so its health is held). Add `--tour` to film
+`level.exe GEONOSIS --route native/routes/GEONOSIS.txt` plays through all
+five stages on normal health. Leave `TPM_ROUTE_SAFE` unset. Setting it to 1
+holds health at 100 for mechanics checks only. Add `--tour` to film
 any route as raw 1280x720 RGB24 on standard output, bottom row first.
 
 ## Level editor
@@ -243,8 +252,11 @@ level of that name, including a built campaign level:
   scenery from textured blocks and prisms. Its default is visual only, so
   use `flags=WALL` for obstacles that should stop movement and shots.
 - `group(name, spawn_ids, keep=box)`: enemies to wake, watch or fence in.
+- `pit(box, z)` gives a lower room its own fall threshold. `checkpoint3`
+  sets a return point there. Use `Mission(..., floor=None)` to keep campaign
+  fall handling outside any pits.
 - `when(conditions, then=actions)`: `start`, `enter`, `press`, `dead`, `stand`
-  lead to `say`, `checkpoint`, `move`, `fall`, `show`, `hide`, `run`, `wake`,
+  lead to `say`, `checkpoint`, `checkpoint3`, `move`, `fall`, `show`, `hide`, `run`, `wake`,
   `camera`, `blast`, `shake`, `win`, each optionally `after(ticks, ...)`.
 
 `Mission.draw` saves a top-down map (`modding/built/NAME-map.png`).

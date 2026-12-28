@@ -4,10 +4,14 @@ Run from the project root with the native executable and pack built.
 """
 import os
 from pathlib import Path
+import re
 from shutil import copyfile
 import subprocess
+import sys
 from tempfile import TemporaryDirectory
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from creatures import COMBAT
 from level import Level
 from scripts import Level as Decoded
 
@@ -23,7 +27,7 @@ def run(exe, *args, expected=0):
     return result.stdout
 
 
-def model_check(folder):
+def snapshot(folder):
     # The executable resolves assets two directories above its own folder.
     # Only the test's private LVL is altered; no audio image is required.
     pack = Path('modding/built')
@@ -35,8 +39,12 @@ def model_check(folder):
         dest.parent.mkdir(parents=True, exist_ok=True)
         copyfile(source, dest)
 
-    exe = folder / 'native/build/level.exe'
-    path = folder / pack / 'GEONOSIS.LVL'
+    return folder / 'native/build/level.exe', folder / pack / 'GEONOSIS.LVL'
+
+
+def model_check(folder):
+    exe, path = snapshot(folder)
+    pack = Path('modding/built')
     raw = path.read_bytes()
     level, decoded = Level(raw), Decoded(raw)
 
@@ -59,6 +67,49 @@ def model_check(folder):
     assert 'B2 super battle droid:' in run(exe, 'GEONOSIS', '--capture')
 
 
+def encounter_check(folder):
+    exe, path = snapshot(folder)
+    copyfile('modding/built/assault.unit', path.parent / 'assault.unit')
+    level = Level(path.read_bytes())
+    lines = Path('native/routes/GEONOSIS.txt').read_text().splitlines()
+    trial = folder / 'route.txt'
+    # Trace both fights at the regular 30-tick interval. Preserve all inputs.
+    start = next(i for i, row in enumerate(lines) if row.startswith('45 ')) - 1
+    end = next(i for i, row in enumerate(lines) if row.startswith('46 ')) + 2
+    trial.write_text('\n'.join(row + ('TG' if start <= i <= end else '')
+                               for i, row in enumerate(lines)) + '\n')
+    log = run(exe, 'modding/built/GEONOSIS', '--route', 'route.txt')
+    assert 'back to the checkpoint' not in log and 'Route won GEONOSIS' in log
+    events = ['floor is giving way', 'north pen', 'south pen', 'marked lift',
+              'Ride up', 'Destroy the AT-AT', 'transport is down', 'Route won']
+    offsets = [log.index(event) for event in events]
+    assert offsets == sorted(offsets)
+    for index, name in ((45, 'tatcrit'), (46, 'bigguy')):
+        stats = COMBAT[name]
+        actor = level.actors[index]
+        assert actor['name'] == name and not actor['flags'] & 1
+        samples = [(int(hp), int(clip)) for hp, clip in re.findall(
+            fr'^Actor {index} .*? health (-?\d+) .*? anim (\d+)', log, re.M)]
+        assert samples[0][0] == stats['hp'] and samples[-1][0] <= 0
+        assert {stats['swipe'], stats['backhand']} <= {clip for hp, clip in samples if hp > 0}
+        assert samples[-1][1] == stats['death']
+        print(name, 'health', samples[0][0], 'to', samples[-1][0], 'both attacks and death seen')
+    print(next(line for line in log.splitlines() if line.startswith('Route won')))
+
+    # Stop on the first planks instead of running all the way across.
+    crossing = next(i for i, row in enumerate(lines) if row.startswith('2048 0 '))
+    trial.write_text('\n'.join(lines[:crossing] + ['620 0 65 200 R', '0 0 0 190 T']) + '\n')
+    log = run(exe, 'GEONOSIS', '--route', 'route.txt', '--route-frame', '1370')
+    assert log.count('back to the checkpoint') == 1 and 'PLAYER_ACT arrived -1024,0,-24576' in log
+    assert 'ground 0' in log
+    print('Bridge fall returned the player to the gorge checkpoint')
+
+
 if __name__ == '__main__':
     with TemporaryDirectory(dir='native/build', prefix='geo-check-') as root:
-        model_check(Path(root))
+        if sys.argv[1:] == ['--encounters']:
+            encounter_check(Path(root))
+        elif not sys.argv[1:]:
+            model_check(Path(root))
+        else:
+            raise SystemExit('usage: check_geonosis.py [--encounters]')

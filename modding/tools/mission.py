@@ -23,6 +23,7 @@ def _do(verb, *args):
 
 say = lambda text: _do('say', text)
 checkpoint = lambda x, y, angle: _do('checkpoint', x, y, angle)
+checkpoint3 = lambda x, y, z, angle: _do('checkpoint3', x, y, FLOOR+z, angle)
 move = lambda piece, x=0, y=0, z=0, ticks=30: _do('move', piece, x, y, z, ticks)
 fall = lambda piece, delay=0: _do('fall', piece, delay)
 show = lambda piece: _do('show', piece)
@@ -44,9 +45,14 @@ def after(ticks, action):
 
 
 class Mission:
-    def __init__(self, kinds):
-        """kinds: (material, flags) -> the level's kind number."""
+    def __init__(self, kinds, *, floor=FLOOR):
+        """Use floor=None on campaign maps to retain their existing fall handling.
+
+        Geometry is always authored relative to field.FLOOR. The floor record
+        only sets the threshold for recovering from an out-of-bounds fall.
+        """
         self.kinds = kinds
+        self.floor = floor
         self.pieces = {}
         self.lines = []
         self.groups = {}
@@ -71,6 +77,11 @@ class Mission:
         """Ping-pong by (x, y, z), resting `pause` ticks at each end."""
         assert piece in self.pieces
         self.lines.append(f'shuttle {piece} {x} {y} {z} {period} {pause} {int(running)}')
+
+    def pit(self, box, z):
+        """Use the lower floor of a real room for fall recovery, only inside its walls."""
+        assert box[0] < box[1] and box[2] < box[3] and -32768 <= FLOOR+z < FLOOR
+        self.lines.append(f'pit {" ".join(map(str, box))} {FLOOR+z}')
 
     def smoke(self, x, y, z=0, period=14, size=90, colour=0x788088):
         """A puff from a fixed place every `period` ticks; colour is 0xBBGGRR."""
@@ -98,7 +109,8 @@ class Mission:
         self.rules.append((conditions, then))
 
     def text(self):
-        out = [f'floor {FLOOR}', *self.lines]
+        out = [] if self.floor is None else [f'floor {self.floor}']
+        out.extend(self.lines)
         for conditions, then in self.rules:
             out.append('when')
             out += [f'if {c}' for c in conditions]
