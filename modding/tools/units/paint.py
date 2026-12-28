@@ -22,6 +22,7 @@ class Paint:
         self.im = Image.new('RGB', (SIZE, SIZE))
         self.tiles = {}
         self.accent = accent
+        self.wear = 1
         self.common()
 
     def tile(self, name, colour, seam=None):
@@ -52,14 +53,14 @@ class Paint:
             for y in range(TILE):
                 for x in range(TILE):
                     pos = ox+x, oy+y
-                    n = 1+.025*sin(x*.63+y*.23)+.017*sin(x*1.1)+.033*rnd.gauss(0, 1)
-                    n *= 1.02-.08*(y/31)**2
+                    n = 1+self.wear*(.025*sin(x*.63+y*.23)+.017*sin(x*1.1)+.033*rnd.gauss(0, 1))
+                    n *= 1+self.wear*(.02-.08*(y/31)**2)
                     edge = min(x, y, 31-x, 31-y)
                     if edge == 0:
-                        n *= .75
+                        n *= 1-.25*self.wear
                     if edge == 1:
-                        n *= 1.08
-                    fleck = rnd.choice((-38, 26)) if rnd.random() < (.033 if edge < 3 else .008) else 0
+                        n *= 1+.08*self.wear
+                    fleck = rnd.choice((-38, 26)) if rnd.random() < self.wear*(.033 if edge < 3 else .008) else 0
                     self.im.putpixel(pos, tuple(max(0, min(255, round(v*n)+fleck)) for v in self.im.getpixel(pos)))
         # The disc's models wear small 16-colour paint with its shading brushed
         # in: halve each tile, limit its colours and keep the texels blocky.
@@ -67,7 +68,7 @@ class Paint:
             tile = self.im.crop((ox, oy, ox+TILE, oy+TILE)).resize((TILE//2, TILE//2), Image.BOX)
             for y in range(TILE//2):
                 for x in range(TILE//2):
-                    n = 1.09-.24*y/15 + .07*rnd.gauss(0, 1)
+                    n = 1+self.wear*(.09-.24*y/15 + .07*rnd.gauss(0, 1))
                     tile.putpixel((x, y), tuple(max(0, min(255, round(v*n))) & 0xf8 for v in tile.getpixel((x, y))))
             tile = tile.quantize(16, dither=Image.NONE).convert('RGB')
             self.im.paste(tile.resize((TILE, TILE), Image.NEAREST), (ox, oy))
@@ -112,71 +113,71 @@ class Paint:
 
     def infantry(self):
         accent = self.accent
-        box, poly, _ = self.tile('visor', WHITE)
-        poly(RUBBER, (0, 4), (31, 4), (31, 18), (23, 22), (8, 22), (0, 18))
-        poly('#07171f', (0, 7), (31, 7), (31, 16), (22, 19), (9, 19), (0, 16))
-        poly('#335365', (1, 8), (30, 8), (25, 11), (6, 11))
-        box(2, 8, 9, 8, '#97c7d5')
-        for x in (0, 24):
-            box(x, 25, x+7, 27, EDGE)
-        box(12, 0, 19, 3, accent)
-        box, poly, _ = self.tile('breather', WHITE)
-        poly(EDGE, (0, 3), (6, 6), (12, 25), (19, 25), (26, 6), (31, 3), (31, 31), (0, 31))
-        poly(RUBBER, (8, 15), (12, 11), (19, 11), (23, 15), (23, 28), (8, 28))
-        for x in range(11, 22, 3):
-            box(x, 15, x, 25, ALLOY)
-        for x in (1, 26):
-            box(x, 20, x+4, 26, GAP)
-            box(x+1, 21, x+3, 22, METAL)
-        box, _, disc = self.tile('ear', WHITE)
-        box(0, 5, 31, 12, accent)
-        disc(10, METAL)
-        disc(8, EDGE)
-        disc(6, WHITE)
-        box(13, 14, 18, 15, METAL)
-        box(13, 17, 18, 18, METAL)
-        box, _, _ = self.tile('crest', WHITE)
-        box(11, 0, 20, 31, accent)
-        box(13, 0, 13, 31, LIGHT)
-        box, poly, _ = self.tile('chest', WHITE)
-        poly(EDGE, (0, 0), (31, 0), (24, 6), (8, 6))
-        poly(RUBBER, (5, 0), (26, 0), (22, 3), (10, 3))
-        poly(EDGE, (0, 24), (10, 28), (21, 28), (31, 24), (31, 31), (0, 31))
-        box(4, 10, 11, 14, accent)
-        box(5, 11, 6, 12, WHITE)
-        box(8, 11, 9, 12, WHITE)
-        box(22, 18, 28, 19, METAL)
-        box(15, 26, 16, 29, METAL)
-        box, _, _ = self.tile('back', EDGE, ALLOY)
-        box(4, 3, 27, 26, WHITE)
-        box(7, 6, 24, 16, METAL)
-        for x in (9, 13, 17, 21):
-            box(x, 7, x+1, 14, RUBBER)
-        box(9, 20, 22, 21, accent)
-        box, _, _ = self.tile('abdomen', WHITE)
-        for y in (7, 15, 23):
-            box(0, y, 31, y+1, EDGE)
-        box(10, 4, 21, 26, ALLOY)
-        box(12, 5, 19, 24, EDGE)
-        for y in (7, 13, 19):
-            box(14, y, 17, y+2, RUBBER)
-        box, _, _ = self.tile('belt', RUBBER)
-        for x in range(0, 32, 5):
-            box(x, 3, min(x+3, 31), 16, LIGHT)
-            box(x, 4, min(x+3, 31), 9, WHITE)
-        box(11, 4, 20, 15, METAL)
-        box(12, 6, 19, 13, EDGE)
-        box(15, 7, 16, 11, RUBBER)
-        box, poly, _ = self.tile('arm', WHITE)
-        box(0, 0, 31, 11, accent)
-        poly(accent, (6, 11), (25, 11), (15, 21))
-        box(0, 28, 31, 31, EDGE)
-        box, _, _ = self.tile('shin', WHITE)
-        box(2, 2, 29, 9, LIGHT)
-        box(3, 3, 28, 7, accent)
-        box(14, 11, 16, 27, LIGHT)
-        box(0, 28, 31, 31, ALLOY)
-        box, _, _ = self.tile('gauntlet', WHITE)
+        # The squad wears painted white plates. Reserve the warm, pitted
+        # finish for machinery and use a cooler, quieter surface on the suits.
+        self.wear = .38
+        white, shadow, seam = '#edeeeb', '#cdd2d6', '#929ba6'
+        d = ImageDraw.Draw(self.im)
+        for tile, colour in (('bone', white), ('chalk', shadow), ('rim', seam),
+                             ('black', '#080a10'), ('boot', '#181c22')):
+            x, y = self.tiles[tile]
+            d.rectangle((x, y, x+31, y+31), fill=colour)
+        box, poly, _ = self.tile('visor', '#070a10')
+        poly('#172333', (0, 3), (31, 2), (31, 5), (0, 8))
+        box, _, _ = self.tile('breather', '#525962')
+        for x in (3, 13, 23):
+            box(x, 4, x+5, 27, GAP)
+        box, _, _ = self.tile('chin', '#111720')
+        for x in (4, 12, 20, 28):
+            box(x, 2, x+1, 27, METAL)
+        box, _, _ = self.tile('vents', shadow)
+        for x in range(1, 30, 5):
+            box(x, 4, x+2, 22, '#616e7b')
+        box, _, _ = self.tile('rear-lamp', '#313337')
+        box(4, 4, 27, 26, '#aa3529')
+        box, _, disc = self.tile('ear', shadow)
+        disc(12, seam)
+        disc(9, white)
+        disc(4, EDGE)
+        box, _, _ = self.tile('backband', shadow)
+        box(0, 1, 31, 9, seam)
+        box(0, 10, 31, 12, white)
+        box, _, _ = self.tile('chest', white)
+        for y in (19, 23):
+            box(4, y, 11, y+1, '#53616c')
+        box(29, 0, 30, 31, shadow)
+        box, _, _ = self.tile('back', shadow, white)
+        box(4, 4, 27, 27, seam)
+        box(6, 6, 25, 25, shadow)
+        for x in (7, 12, 17, 22):
+            box(x, 8, x+3, 12, RUBBER)
+        box(8, 16, 14, 17, ALLOY)
+        box(8, 20, 14, 21, ALLOY)
+        box(17, 16, 23, 22, white)
+        box, poly, _ = self.tile('abdomen', shadow)
+        for x in (0, 31):
+            poly(white, (x, 1), (x, 31), (16, 31), (16, 15))
+        for y in (10, 21):
+            box(0, y, 31, y+1, seam)
+        box, _, _ = self.tile('belt', white, seam)
+        for x in (10, 15, 20):
+            box(x, 5, x+2, 26, seam)
+            box(x, 7, x+1, 23, shadow)
+        box, _, _ = self.tile('pouch', white, seam)
+        box(3, 6, 28, 8, shadow)
+        box(4, 22, 26, 25, shadow)
+        box(11, 23, 19, 25, accent)
+        box, poly, _ = self.tile('arm', white)
+        poly(accent, (0, 0), (31, 0), (31, 5), (16, 14), (0, 5))
+        box, poly, _ = self.tile('thigh', white)
+        poly(shadow, (0, 31), (14, 20), (14, 0), (17, 0), (17, 21), (31, 31))
+        box, _, _ = self.tile('knee', white)
+        box(14, 0, 17, 31, shadow)
+        box(0, 2, 31, 6, accent)
+        box, poly, _ = self.tile('shin', white)
+        poly(shadow, (0, 0), (31, 0), (17, 9), (17, 29), (14, 29), (14, 9))
+        box(0, 29, 31, 31, seam)
+        box, _, _ = self.tile('gauntlet', white)
         box(10, 5, 21, 23, EDGE)
         box(12, 7, 19, 18, METAL)
         box(14, 8, 15, 10, '#82dce7')
@@ -185,6 +186,19 @@ class Paint:
         box, _, _ = self.tile('skirt', RUBBER)
         box(1, 2, 3, 30, accent)
         box(2, 27, 31, 29, accent)
+        box, _, _ = self.tile('lens', RUBBER)
+        box(0, 4, 31, 22, '#07171f')
+        box(0, 5, 31, 8, '#29414d')
+        box, _, _ = self.tile('knuckle', RUBBER)
+        box(3, 6, 28, 23, shadow)
+        box(4, 7, 27, 17, white)
+        box, _, _ = self.tile('cooling', '#282e34')
+        for y in range(1, 31, 3):
+            box(0, y, 31, y+1, '#111720')
+        # Broad chips survive the final reduction to sixteen texels per side.
+        x, y = self.tiles['signal']
+        d.polygon([(x+4, y+31), (x+7, y+27), (x+14, y+31)], fill=LIGHT)
+        d.line((x+24, y+4, x+28, y+2), fill=EDGE, width=2)
         return self
 
     def machinery(self):

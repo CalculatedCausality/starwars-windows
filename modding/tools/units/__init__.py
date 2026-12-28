@@ -4,17 +4,21 @@ from json import dumps
 from math import isfinite
 from struct import pack
 
+from .assault import assault
 from .infantry import soldier
 from .rig import length, rot
 from .walkers import walker
 
-FILES = ('rifleman', 'gunner', 'leader', 'atat', 'atst')
+FILES = ('rifleman', 'gunner', 'leader', 'atat', 'atst', 'assault')
 FPS = 30
 
 
 def units():
     for index, filename in enumerate(FILES):
-        rig, paint = soldier(index) if index < 3 else walker(index == 4)
+        if filename == 'assault':
+            rig, paint = assault()
+        else:
+            rig, paint = soldier(index) if index < 3 else walker(index == 4)
         atlas = paint.finish()
         for part in rig.parts:
             assert part.vertices and not len(part.vertices) % 3

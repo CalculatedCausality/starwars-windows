@@ -1,4 +1,4 @@
-"""Rebuild just the five animated units. --export DIR also writes portable GLBs."""
+"""Rebuild just the six animated units. --export DIR also writes portable GLBs."""
 import argparse
 from pathlib import Path
 import sys

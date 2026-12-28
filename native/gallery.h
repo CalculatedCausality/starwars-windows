@@ -1,14 +1,19 @@
 // The model viewer never advances a paused mission. Standalone mode also
 // works without loading a level, the disc tables, or an audio device.
 typedef struct {
-    int active,leave,subject,clip,paused,dragging,mx,my,clean;
+    int active,leave,subject,clip,paused,dragging,mx,my,clean,detail;
     float turn,elevation,zoom,frame;
 } Gallery;
 static Gallery gallery;
 static GLuint galleryFonts[2];
+// Slot 6 remains the scale comparison, so slot 7 skips over it.
+static int galleryUnitIndex(int id){
+    return id==7?ASSAULT_DROID:id==6?TRANSPORT:id?id-1:LEADER;
+}
 static void gallerySelect(int id){
     gallery.subject=id;
     gallery.frame=0;
+    gallery.detail=0;
     gallery.zoom=1;
     gallery.turn=id==6?84:id==4?61:id==5?33:id==0?6:24;
     gallery.elevation=id==6?6:id==4?11:9;
@@ -24,14 +29,18 @@ static int galleryInput(HWND hwnd,UINT msg,WPARAM w,LPARAM l){
     case WM_KEYDOWN:
         if(l&(1L<<30))return 1;
         if(w==VK_ESCAPE)gallery.leave=1;
-        else if(w>='0' && w<='6')gallerySelect(w-'0');
+        else if(w>='0' && w<='7')gallerySelect(w-'0');
         else if(w==VK_LEFT || w==VK_RIGHT)
-            gallerySelect((gallery.subject+(w==VK_LEFT?6:1))%7);
+            gallerySelect((gallery.subject+(w==VK_LEFT?7:1))%8);
         else if(w==VK_RETURN || w==VK_UP || w==VK_DOWN){
             gallery.clip=(gallery.clip+(w==VK_UP?4:1))%U_CLIPS;
             gallery.frame=0;
         }else if(w==VK_SPACE)gallery.paused^=1;
         else if(w==VK_HOME)gallerySelect(gallery.subject);
+        else if(w=='C' && gallery.subject>=1 && gallery.subject<=3){
+            gallery.detail^=1;
+            gallery.zoom=1;
+        }
         else if(w=='S')gallery.turn=90;
         else if(w=='H')gallery.clean^=1;
         else if(w==VK_OEM_PLUS || w==VK_ADD)galleryZoom(1.15f);
@@ -71,7 +80,7 @@ static void galleryText(int x,int y,int small,const char *s){
 static void galleryLabels(int w,int h,int presentation){
     if(gallery.clean)return;
     int id=gallery.subject;
-    const Unit *u=units+(id==6?TRANSPORT:id?id-1:LEADER);
+    const Unit *u=units+galleryUnitIndex(id);
     const char *title=id==0?"Infantry squad":id==6?"Walkers and infantry":u->name;
     char caption[100];
     const char *action=u->clips[gallery.clip].info.name;
@@ -83,7 +92,7 @@ static void galleryLabels(int w,int h,int presentation){
     glMatrixMode(GL_MODELVIEW);glLoadIdentity();
     glColor3ub(239,235,210);
     galleryText(30,46,0,title);
-    if(w>505 || (id>0 && id<6)){
+    if(w>505 || (id>0 && id!=6)){
         glColor3ub(178,211,226);galleryText(31,73,1,caption);
     }
     if(!presentation){
@@ -91,8 +100,8 @@ static void galleryLabels(int w,int h,int presentation){
         snprintf(state,sizeof state,"%s%s",action,gallery.paused?"   (paused)":"");
         glColor3ub(255,220,108);galleryText(31,h-51,1,state);
         glColor3ub(195,218,230);
-        galleryText(31,h-25,1,w>=910?
-            "0-6  Models      Enter  Motion      Drag  Rotate      Wheel  Zoom      Space  Pause      S  Side view      H  Hide      Esc  Back":
+        galleryText(31,h-25,1,w>=1024?
+            "0-7  Models     Enter  Motion     Drag  Rotate     Wheel  Zoom     Space  Pause     S  Side     C  Helmet (1-3)     H  Hide     Esc  Back":
             w>=480?"Arrows  Models and motions       Drag  Rotate       Esc  Back":"Arrows  Browse    Esc  Back");
     }
 }
@@ -174,13 +183,26 @@ static void galleryUnit(int i,int clip,float frame,float x,float y,float angle,i
 static void galleryFrame(int w,int h,int presentation){
     int id=gallery.subject,k=gallery.clip;
     float t=gallery.frame;
-    float size=id==6?23:id==4?21.6f:id==5?9.1f:id==0?2.12f:1.95f;
-    float centre=id==6?9.55f:id==4?10.28f:id==5?4.38f:.91f;
+    float size=id==7?2.16f:id==6?23:id==4?21.6f:id==5?9.1f:id==0?2.12f:1.95f;
+    float centre=id==7?1.13f:id==6?9.55f:id==4?10.28f:id==5?4.38f:id==0?1.01f:.96f;
     float aspect=w/(float)h;
     float width=id==6?2.06f:id==4?1.42f:id==0?1.74f:id==5?.85f:.69f;
     float view=size*(presentation?1.22f:1.34f)*fmaxf(1,width/aspect)/gallery.zoom;
-    const UnitClip *c=&units[id==6?TRANSPORT:id?id-1:LEADER].clips[k];
+    int unit=galleryUnitIndex(id);
+    const UnitClip *c=&units[unit].clips[k];
     float travel=t*c->info.stride/(c->info.count-1);
+    float focusX=0,focusY=id==4?3.25f:id==5?.28f:0;
+    if(gallery.detail){
+        // Follow the actual joint so the helmet stays in frame on every clip.
+        Unit *u=units+unit;
+        unitPose(u,k,t);
+        for(unsigned j=0;j<u->count;j++)if(!strcmp(u->parts[j].info.name,"Helmet")){
+            const float *m=u->pose[j].m;
+            focusX=m[12]+.11f*m[8];focusY=m[13]+.11f*m[9];centre=m[14]+.11f*m[10];
+            view=.65f*fmaxf(1,.9f/aspect)/gallery.zoom;
+            break;
+        }
+    }
     glViewport(0,0,w,h);
     glClearColor(.042f,.082f,.119f,1);
     glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT|GL_STENCIL_BUFFER_BIT);
@@ -201,13 +223,13 @@ static void galleryFrame(int w,int h,int presentation){
     }
     glEnd();
     glMatrixMode(GL_PROJECTION);glLoadIdentity();
-    float f=.1675f;
-    glFrustum(-aspect*f,aspect*f,-f,f,1,600);
+    float f=.1675f,znear=gallery.detail?.1f:1.f;
+    glFrustum(-aspect*f*znear,aspect*f*znear,-f*znear,f*znear,znear,600);
     glMatrixMode(GL_MODELVIEW);glLoadIdentity();
     glTranslatef(0,0,-.5f*view/f);
     glRotatef(-90+gallery.elevation,1,0,0);
     glRotatef(180+gallery.turn,0,0,1);
-    glTranslatef(0,id==4?-3.25f:id==5?-.28f:0,-centre);
+    glTranslatef(-focusX,-focusY,-centre);
     galleryFloor(size,travel/size);
     glEnableClientState(GL_VERTEX_ARRAY);
     glDisableClientState(GL_TEXTURE_COORD_ARRAY);
@@ -231,7 +253,7 @@ static void galleryFrame(int w,int h,int presentation){
             galleryUnit(SCOUT,k,t,3,10,-6,shadow);
             galleryUnit(RIFLEMAN,k==U_SPECIAL?U_IDLE:k,t,4,15.6f,-10,shadow);
         }else{
-            galleryUnit(id-1,k,t,0,0,0,shadow);
+            galleryUnit(unit,k,t,0,0,0,shadow);
             if(id==4 || id==5)
                 galleryUnit(RIFLEMAN,U_IDLE,t,id==4?4.5f:2.35f,id==4?15:2.3f,-17,shadow);
         }
@@ -240,15 +262,20 @@ static void galleryFrame(int w,int h,int presentation){
     CHECK(glGetError()==GL_NO_ERROR);
 }
 static void galleryProof(int movie){
-    static const struct {int subject,clip,turn,frame;} shots[]={
+    static const struct {int subject,clip,turn,frame,detail;} shots[]={
         {0,U_IDLE,6,10},{1,U_FIRE,35,16},{2,U_IDLE,50,1},{3,U_SPECIAL,-38,5},
         {4,U_WALK,58,30},{5,U_WALK,35,12},{6,U_IDLE,88,8},
-        {4,U_WALK,90,66},{5,U_WALK,90,30},{0,U_DOWN,6,35}
+        {4,U_WALK,90,66},{5,U_WALK,90,30},{0,U_DOWN,6,35},
+        {7,U_IDLE,0,0},{7,U_IDLE,-36,20},{7,U_FIRE,48,12},
+        {7,U_IDLE,90,0},{7,U_WALK,-64,8},{7,U_DOWN,72,24},
+        {1,U_IDLE,2,0,1},{1,U_IDLE,45,0,1},{1,U_IDLE,92,0,1},
+        {1,U_IDLE,9,0},{0,U_IDLE,176,0}
     };
     if(!movie){
         for(unsigned i=0;i<sizeof shots/sizeof *shots;i++){
             gallerySelect(shots[i].subject);
             gallery.clip=shots[i].clip;gallery.turn=shots[i].turn;gallery.frame=shots[i].frame;
+            gallery.detail=shots[i].detail;
             galleryFrame(1280,720,1);
             char path[64];snprintf(path,sizeof path,"native/build/model-%u.bmp",i);
             captureTo(path,1280,720);
@@ -256,16 +283,20 @@ static void galleryProof(int movie){
         return;
     }
     // Stream real frames directly to the capture tool. No intermediate movie.
-    static const struct {int subject,clip,frames;float start,end;} passes[]={
+    static const struct {int subject,clip,frames;float start,end;int detail;} passes[]={
         {0,U_WALK,73,-12,17},{0,U_FIRE,45,17,29},{3,U_SPECIAL,40,60,90},
         {4,U_WALK,174,45,96},{4,U_FIRE,64,33,27},{5,U_WALK,102,-95,-29},
-        {5,U_SPECIAL,70,-29,-14},{5,U_FIRE,64,-14,-28},{6,U_IDLE,64,88,82}
+        {5,U_SPECIAL,70,-29,-14},{5,U_FIRE,64,-14,-28},{6,U_IDLE,64,88,82},
+        {7,U_IDLE,60,-36,0},{7,U_WALK,90,0,72},
+        {7,U_FIRE,60,72,34},{7,U_DOWN,60,34,75},
+        {1,U_IDLE,96,-26,72,1},{1,U_WALK,60,67,12},{1,U_FIRE,45,12,36}
     };
     const int w=960,h=540,bytes=w*h*3;
     unsigned char *rgb=malloc(bytes);
     CHECK(rgb && _setmode(_fileno(stdout),_O_BINARY)!=-1);
     for(unsigned j=0;j<sizeof passes/sizeof *passes;j++){
         gallerySelect(passes[j].subject);gallery.clip=passes[j].clip;
+        gallery.detail=passes[j].detail;
         for(int i=0;i<passes[j].frames;i++){
             float p=i/(float)(passes[j].frames-1);
             gallery.turn=passes[j].start+(passes[j].end-passes[j].start)*p*p*(3-2*p);

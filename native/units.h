@@ -1,8 +1,8 @@
 // Rigid meshes and parent-relative poses from modding/tools/units.
 // Playback uses metres, +Z up, +Y ahead, both in the gallery and in play.
-enum { RIFLEMAN, GUNNER, LEADER, TRANSPORT, SCOUT, UNIT_COUNT };
+enum { RIFLEMAN, GUNNER, LEADER, TRANSPORT, SCOUT, ASSAULT_DROID, UNIT_COUNT };
 enum { U_IDLE, U_WALK, U_FIRE, U_SPECIAL, U_DOWN, U_CLIPS };
-static const char *const unitNames[UNIT_COUNT]={"rifleman","gunner","leader","atat","atst"};
+static const char *const unitNames[UNIT_COUNT]={"rifleman","gunner","leader","atat","atst","assault"};
 typedef struct {float x,y,z,nx,ny,nz,u,v;} UnitVertex;
 typedef struct {float p[3],q[4];} UnitKey;
 typedef struct {int parent;unsigned count;char name[24];} PartInfo;
