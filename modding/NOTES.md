@@ -81,3 +81,12 @@ Port commit 6c9283a, test build. Intro movies, title screen, new game, first lev
 - Walking test route from the start: (-1420,7500) → (-1420,8100) → (-1400,8700); `nav.py` often gets stuck in the meeting room. Warping leaves the camera behind.
 
 - Owner (28 Dec 2026): "I don't really want you to be adding custom dialogue in random ways". Add no invented lines; droids use the game's own shouts.
+
+## Room geometry (28 Dec 2026, static reading only, nothing tried in game)
+
+- Every `.MAP` equals its `.LVL` from the offset at LVL+0x14 (all 11); the game loads the copy inside the LVL. FEDSHIP: 0x41904, 375,924 bytes. Renderer (`hand1.c`) and collision (`game_5D970.c`) read the same data.
+- World header, offsets from its start: 04 first Y row (byte), 08 near/far texture pairs, 0C face kinds, 10 row ranges, 14 colours/lights, 18 moving objects, 1C cell base; the table offsets are relative to +0x1C.
+- Cells 256 units, 256 columns a row, 8 bytes (coords +128): word 0 colour, bottom Z bits 18-24, top Z bits 25-31; word 1 low 17 bits = column of block words (4-byte units). Block bits 11-28 point to shared geometry, 29-31 mirror/swap. Geometry: extra points (X/Y in 2s, Z down from the top in 4s) plus faces (four 5-bit point numbers, 12-bit face kind; repeated last = triangle). Face kind 8 bytes: collision flags, drawing attributes, texture.
+- LVL: cameras 16 × 16 bytes at +0x4C (and +0x2C.. +0x44); triggers count/offset +0x158/+0x15C, six s16: x,y,z,state,action,radius.
+- First experiment: near the ship's start, swap one column's block word for another existing one (same file size); check look and collision. Then move a vertex (copy the shared geometry first), then copy a section, then a new room.
+- Sources: tpm-decomp `load.c:94-158,268-308`, `hand1.c:144-157,468-502,824-852`, `game_5D970.c:290-439`, `include/game.h:143-182`. Unknown: growth limits, lighting and moving parts, any visibility data.
