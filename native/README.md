@@ -136,8 +136,10 @@ the level's win action from its normal entrance. Runs use the default level
 files and fresh starting inventory. They test simulation without rendering
 intermediate frames. A continuous campaign with carried inventory is a separate check.
 `C` targets the actor in column one with normal movement and attacks at
-the range in column two. `V` waits for that actor to reach the specified
-waypoint. Both use zero radius and respect the tick budget.
+the range in column two. Column three is the remaining enemy health at which
+to stop attacking. Use zero for a fight to the end, or a positive value for
+a scripted withdrawal. `V` waits for that actor to reach the waypoint in
+column two and requires zero in column three. Both respect the tick budget.
 Append `--route-frame N` to capture a frame instead of testing completion.
 `--test-transition` checks the handoff after a route win, including a
 test save, replay and restart in the next level. It uses `native/build/menu-test.sav`.
@@ -211,6 +213,20 @@ the arena victory and a deliberate fall from the gorge bridge.
 five stages on normal health. Leave `TPM_ROUTE_SAFE` unset. Setting it to 1
 holds health at 100 for mechanics checks only. Add `--tour` to film
 any route as raw 1280x720 RGB24 on standard output, bottom row first.
+
+### Record gameplay with sound
+
+From WSL, with the disc image, built pack, Windows executable and FFmpeg:
+
+```
+nice -n 10 python3 -IB modding/tools/record_route.py GEONOSIS native/routes/GEONOSIS.txt 3407 4507 native/build/pens.mp4
+```
+
+The recorder plays from the entrance and saves ticks 3,407 through 4,507
+inclusive. The MP4 contains the game's 720p view at 30 frames per second
+and the same stereo mix used during the run. It leaves your save alone.
+Choose a new output name each time, on a filesystem supporting hard links.
+The check is `nice -n 10 python3 -IB modding/tools/check_record_route.py`.
 
 ## Level editor
 

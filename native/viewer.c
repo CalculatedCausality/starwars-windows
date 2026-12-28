@@ -431,7 +431,14 @@ int main(int argc,char **argv){
         else if(!strcmp(argv[i],"--original"))original=1;
         else if(!strcmp(argv[i],"--battle"))battle=1;
         else if(!strcmp(argv[i],"--capture"))captureProof=1;
-        else if(!strcmp(argv[i],"--tour"))tour=1;
+        else if(!strcmp(argv[i],"--tour")){CHECK(!tour);tour=1;}
+        else if(!strcmp(argv[i],"--tour-clip") && i+2<argc){
+            CHECK(!tour);
+            tour=1;
+            tourFirst=tourTick(argv[++i]);
+            tourLast=tourTick(argv[++i]);
+            CHECK(tourFirst<=tourLast);
+        }
         else if(!strcmp(argv[i],"--test-shields"))shieldTest=captureProof=1;
         else if(!strcmp(argv[i],"--test-rolls"))rollTest=captureProof=1;
         else if(!strcmp(argv[i],"--test-carrier"))carrierTest=captureProof=1;
@@ -461,7 +468,12 @@ int main(int argc,char **argv){
         !exitProof && !captureProof && !testTransition && !testCarry));
     CHECK(!modelsOnly || !(name || route || load || saveTest || original || battle || scenario ||
                            walkProof || fight || initialCarry.level || exitProof || movie>=0));
-    if(!modelsOnly)saveLocation();
+    CHECK(!tour || (route && !routeFrame && !testTransition && !load && !saveTest));
+    if(tourLast){
+        const char *safe=getenv("TPM_ROUTE_SAFE");
+        CHECK(!safe || strcmp(safe,"1"));
+    }
+    if(!modelsOnly && !tour)saveLocation();
     if(tour)tourOpen();
     if(load){
         if(!readSave(1)){
@@ -510,10 +522,9 @@ int main(int argc,char **argv){
     CHECK(!exitProof || (useBuilt && !_stricmp(base,"FEDSHIP")));
     CHECK(!fight || garden || !_stricmp(base,"FEDSHIP"));
     WNDCLASSA wc={0};
-    wc.style=CS_OWNDC;wc.lpfnWndProc=renderFrames?benchmarkProc:proc;wc.hInstance=GetModuleHandle(NULL);
+    wc.style=CS_OWNDC;wc.lpfnWndProc=(renderFrames || tour)?benchmarkProc:proc;wc.hInstance=GetModuleHandle(NULL);
     wc.hCursor=LoadCursor(NULL,IDC_ARROW);wc.lpszClassName="LevelView";
     CHECK(RegisterClassA(&wc));
-    CHECK(!tour || route);
     int fixedSize=tour || renderFrames || (modelsOnly && (captureProof || modelReel));
     HWND hwnd=CreateWindowExA(renderBench.visible?WS_EX_NOACTIVATE:0,wc.lpszClassName,"Star Wars Episode I: The Phantom Menace",
         fixedSize?WS_POPUP:WS_OVERLAPPEDWINDOW,CW_USEDEFAULT,CW_USEDEFAULT,1280,fixedSize?720:800,NULL,NULL,wc.hInstance,NULL);
@@ -573,6 +584,7 @@ int main(int argc,char **argv){
     }
     if(scenario==DOOR)cameraDistance=380;
     initAudio(battle?"GARDEN":base,(!proof && !saveTest) || scenario==AUDIO);
+    CHECK(!tourLast || (discImage && !device));
     recording=(campaignMap || battle) && !proof && (name==path || base==name);
     srand(1);
     if(shieldTest)CHECK(useBuilt && (battle==1 || !_stricmp(base,"FEDSHIP")) && !scenario && !fight && !exitProof);
@@ -692,7 +704,7 @@ int main(int argc,char **argv){
         while(PeekMessageA(&msg,NULL,0,0,PM_REMOVE)){
             if(msg.message==WM_QUIT){
                 // Closing a visible timing run early must not report success.
-                CHECK(!renderFrames);
+                CHECK(!renderFrames && !tour);
                 goto done;
             }
             DispatchMessageA(&msg);
@@ -792,6 +804,7 @@ int main(int argc,char **argv){
             CHECK(w==1280 && h==720 && !!IsWindowVisible(hwnd)==renderBench.visible);
             CHECK(!IsIconic(hwnd));
         }
+        if(tour)CHECK(w==1280 && h==720);
         if(w && h){
             CameraView view=cameraBegin();
             missionView();
@@ -822,14 +835,20 @@ int main(int argc,char **argv){
                 continue;
             }
             if(tour){
-                CHECK(glGetError()==GL_NO_ERROR);
-                tourWrite(w,h);
-                if(tourFrames++%150==75){
+                CHECK(!D_800B7818 && !D_8007A7A8->dead && glGetError()==GL_NO_ERROR);
+                if(ticks>=tourFirst)tourWrite(w,h);
+                if(!tourLast && tourFrames++%150==75){
                     char path[64];snprintf(path,sizeof path,"native/build/tour-%u.bmp",tourFrames/150);
                     captureTo(path,w,h);
                 }
                 CHECK(SwapBuffers(dc));
-                if(D_800B6AD8==3){fflush(tourOut);break;}
+                if(D_800B6AD8==3 || ticks==tourLast){
+                    CHECK(!tourLast || ticks==tourLast);
+                    CHECK(!fclose(tourOut));
+                    fclose(route);
+                    printf("Recorded through tick %u health %d won %d\n",ticks,D_800B2F10->health,D_800B6AD8==3);
+                    break;
+                }
                 frames++;
                 continue;
             }

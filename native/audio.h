@@ -269,6 +269,9 @@ static void pumpAudio(void){
     }
 }
 static int restoring;
+// Two consecutive stereo blocks per tick. Keep both when mixing without
+// a device so a route recording can use exactly the mix that advanced play.
+static s16 offlineMix[2][FRAMES*2];
 static void audioTick(void){
     if(barkCooldown)barkCooldown--;
     SVec p=D_8007A7A8->at;
@@ -278,11 +281,10 @@ static void audioTick(void){
         if(voices[i].clip.data && !positionSound(voices+i))stopVoice(i);
     // Exactly 1/30 second per simulation tick, also during save restoration.
     for(int i=0;i<2;i++){
-        static s16 scratch[FRAMES*2];
         WAVEHDR *h=buffers+nextBuffer;
         if(audioProof && device)while(h->dwFlags&WHDR_INQUEUE)
             CHECK(WaitForSingleObject(audioEvent,2000)==WAIT_OBJECT_0);
-        if(!device || restoring || (h->dwFlags&WHDR_INQUEUE)){mixAudio(scratch);continue;}
+        if(!device || restoring || (h->dwFlags&WHDR_INQUEUE)){mixAudio(offlineMix[i]);continue;}
         if(h->dwFlags&WHDR_DONE)returned++;
         mixAudio(samples[nextBuffer]);
         CHECK(!waveOutWrite(device,h,sizeof *h));

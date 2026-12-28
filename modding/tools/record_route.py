@@ -1,0 +1,90 @@
+"""Record a range of a native Windows route with its original game mix.
+
+Run from the repository root in WSL. Ticks start at 1 and include both ends.
+Example: python3 -IB modding/tools/record_route.py GEONOSIS native/routes/GEONOSIS.txt 3407 4507 native/build/pens.mp4
+"""
+import argparse
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from check_population import EXE, benchmark_env, sha256
+from level_names import BATTLE_VARIANTS, CAMPAIGN, CUSTOM
+
+ROOT = Path(__file__).resolve().parents[2]
+RGB_BYTES = 1280 * 720 * 3
+PCM_BYTES = 44100 // 30 * 2 * 2
+LEVELS = CAMPAIGN + CUSTOM + BATTLE_VARIANTS
+
+
+def split_frames(stream, video, audio, count):
+    """Never write the full uncompressed video to disk."""
+    for i in range(count):
+        frame = stream.read(RGB_BYTES)
+        samples = stream.read(PCM_BYTES)
+        if len(frame) != RGB_BYTES or len(samples) != PCM_BYTES:
+            raise ValueError(f'Incomplete recording at frame {i+1} of {count}')
+        video.write(frame)
+        audio.write(samples)
+    if stream.read(1):
+        raise ValueError('Unexpected data after the last frame')
+
+
+def record(level, route, first, last, output):
+    if level not in LEVELS:
+        raise ValueError(f'Unknown level: {level}')
+    if not 1 <= first <= last <= 180000:
+        raise ValueError('Expected 1 <= first <= last <= 180000')
+    if output.suffix.lower() != '.mp4' or output.exists() or output.is_symlink():
+        raise ValueError('Choose a new .mp4 file')
+    if not route.is_file():
+        raise ValueError(f'Expected a route file: {route}')
+    ffmpeg = shutil.which('ffmpeg')
+    if not ffmpeg:
+        raise RuntimeError('ffmpeg is required for recording')
+    exe = ROOT / EXE
+    if exe.with_suffix('.exe.sha256').read_text().split() != [sha256(exe), 'build/level.exe']:
+        raise ValueError('Rebuild the Windows executable with native/build.sh')
+    path = route.resolve(strict=True).relative_to(ROOT).as_posix()
+    command = [exe, level, '--route', path, '--tour-clip', str(first), str(last)]
+    encode = [ffmpeg, '-nostdin', '-v', 'error', '-n']
+    with TemporaryDirectory(dir=output.parent, prefix='route-') as tmp:
+        video = Path(tmp) / 'video.mp4'
+        audio = Path(tmp) / 'mix.pcm'
+        clip = Path(tmp) / 'clip.mp4'
+        encoder = [*encode, '-f', 'rawvideo', '-pixel_format', 'rgb24', '-s', '1280x720',
+                   '-r', '30', '-i', 'pipe:0', '-vf', 'vflip', '-c:v', 'libx264',
+                   '-threads', '3', '-preset', 'veryfast', '-crf', '17', '-pix_fmt', 'yuv420p', video]
+        with subprocess.Popen(encoder, stdin=subprocess.PIPE) as writer:
+            with subprocess.Popen(command, cwd=ROOT, env=benchmark_env(), stdout=subprocess.PIPE) as game:
+                with audio.open('xb') as pcm:
+                    split_frames(game.stdout, writer.stdin, pcm, last - first + 1)
+            if game.returncode:
+                raise subprocess.CalledProcessError(game.returncode, command)
+        if writer.returncode:
+            raise subprocess.CalledProcessError(writer.returncode, encoder)
+        subprocess.run([*encode, '-i', video, '-f', 's16le', '-ar', '44100', '-ac', '2',
+                        '-i', audio, '-c:v', 'copy', '-c:a', 'aac', '-b:a', '192k',
+                        '-movflags', '+faststart', clip], check=True)
+        # Publish a complete file only. A second recorder racing for the same
+        # name must leave the first recording untouched.
+        os.link(clip, output)
+    print(f'{output}: {last-first+1} frames at 30 Hz, stereo 44.1 kHz')
+
+
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('level', choices=LEVELS)
+    parser.add_argument('route', type=Path, help='route file inside the project')
+    parser.add_argument('first', type=int)
+    parser.add_argument('last', type=int)
+    parser.add_argument('output', type=Path)
+    args = parser.parse_args()
+    try:
+        record(args.level, args.route, args.first, args.last, args.output)
+    except (ValueError, OSError, RuntimeError, subprocess.CalledProcessError) as exc:
+        parser.exit(1, f'Recording failed: {exc}\n')

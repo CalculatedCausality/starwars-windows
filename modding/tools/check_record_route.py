@@ -1,0 +1,90 @@
+"""From WSL: nice -n 10 python3 -IB modding/tools/check_record_route.py"""
+from array import array
+from io import BytesIO
+import json
+from pathlib import Path
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
+import unittest
+
+from PIL import Image, ImageChops, ImageStat
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from record_route import ROOT, EXE, RGB_BYTES, PCM_BYTES, benchmark_env, record, split_frames
+
+ROUTE = Path('native/routes/GEONOSIS.txt')
+FIRST, LAST = 31, 60
+
+
+class Recording(unittest.TestCase):
+    def test_stream(self):
+        packet = bytes(RGB_BYTES + PCM_BYTES)
+        for bad in (packet[:RGB_BYTES-1], packet[:-1], packet + b'x'):
+            with self.assertRaises(ValueError):
+                split_frames(BytesIO(bad), BytesIO(), BytesIO(), 1)
+
+    def test_rejections(self):
+        with TemporaryDirectory() as tmp:
+            out = Path(tmp) / 'clip.mp4'
+            for first, last in ((0, 1), (2, 1), (1, 180001)):
+                with self.assertRaises(ValueError):
+                    record('GEONOSIS', ROOT / ROUTE, first, last, out)
+                self.assertFalse(out.exists())
+            out.write_bytes(b'keep')
+            with self.assertRaises((ValueError, FileExistsError)):
+                record('GEONOSIS', ROOT / ROUTE, 1, 1, out)
+            self.assertEqual(out.read_bytes(), b'keep')
+
+    def test_clip(self):
+        with TemporaryDirectory() as tmp:
+            out = Path(tmp) / 'clip.mp4'
+            record('GEONOSIS', ROOT / ROUTE, FIRST, LAST, out)
+            info = subprocess.check_output(['ffprobe', '-v', 'error', '-count_frames',
+                                            '-show_streams', '-of', 'json', out])
+            video, audio = json.loads(info)['streams']
+            self.assertEqual((video['width'], video['height'], video['avg_frame_rate'],
+                              int(video['nb_read_frames'])), (1280, 720, '30/1', LAST-FIRST+1))
+            self.assertEqual((audio['channels'], audio['sample_rate']), (2, '44100'))
+            self.assertAlmostEqual(float(audio['duration']), (LAST-FIRST+1)/30, delta=.001)
+            decoded = subprocess.check_output(['ffmpeg', '-v', 'error', '-xerror', '-i',
+                                               out, '-map', '0:a', '-f', 's16le', '-'])
+            # Decode both ends of the requested interval. Checking the actual
+            # frames catches wrong row order and clips starting at tick one.
+            pictures = subprocess.check_output([
+                'ffmpeg', '-v', 'error', '-xerror', '-i', out, '-map', '0:v',
+                '-vf', f'select=eq(n\\,0)+eq(n\\,{LAST-FIRST})', '-vsync', '0',
+                '-pix_fmt', 'rgb24', '-f', 'rawvideo', '-'])
+            self.assertEqual(len(pictures), 2 * RGB_BYTES)
+
+        # Independently play from tick one and slice the native mix before AAC.
+        cmd = [ROOT / EXE, 'GEONOSIS', '--route', ROUTE.as_posix(), '--tour-clip', '1', str(LAST)]
+        source = array('h')
+        with subprocess.Popen(cmd, cwd=ROOT, env=benchmark_env(), stdout=subprocess.PIPE) as game:
+            for tick in range(1, LAST+1):
+                frame = game.stdout.read(RGB_BYTES)
+                self.assertEqual(len(frame), RGB_BYTES)
+                if tick in (FIRST, LAST):
+                    offset = 0 if tick == FIRST else RGB_BYTES
+                    raw = Image.frombytes('RGB', (1280, 720), frame, 'raw', 'RGB', 0, -1)
+                    saved = Image.frombytes('RGB', raw.size, pictures[offset:offset+RGB_BYTES])
+                    diff = ImageStat.Stat(ImageChops.difference(raw, saved))
+                    self.assertLess(max(diff.mean), 10, f'Frame {tick} differs from the game')
+                pcm = game.stdout.read(PCM_BYTES)
+                self.assertEqual(len(pcm), PCM_BYTES)
+                if tick >= FIRST:
+                    source.frombytes(pcm)
+            self.assertEqual(game.stdout.read(1), b'')
+        self.assertEqual(game.returncode, 0)
+        mix = array('h', decoded[:len(source)*2])  # ignore final AAC padding
+        self.assertEqual(len(mix), len(source))
+        for channel in (mix[::2], mix[1::2]):
+            self.assertGreater(sum(x*x for x in channel), len(channel)*100**2)
+        self.assertGreater(sum((l-r)**2 for l, r in zip(mix[::2], mix[1::2])), len(mix)*10**2)
+        error = sum((a-b)**2 for a, b in zip(source, mix)) / sum(x*x for x in source)
+        self.assertLess(error, .1)
+        print(f'{FIRST}..{LAST}: decoded stereo error energy {error:.2%} of native mix')
+
+
+if __name__ == '__main__':
+    unittest.main()
