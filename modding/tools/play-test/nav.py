@@ -1,5 +1,5 @@
 """Walk the player to X,Y. usage: nav.py X Y [stop-distance]   (learns which button moves which way, goes round furniture)"""
-import sys,time,struct,random; src=open(r'C:\Users\mauco\Documents\GitHub\PhantomMenace\test\drive.py').read().split("a=sys.argv[1:]")[0]; exec(src)
+import sys,time,struct,random; src=open(r'C:\Users\mauco\Documents\GitHub\starwars-windows\game\test\drive.py').read().split("a=sys.argv[1:]")[0]; exec(src)
 def rd(a,n): return bytes.fromhex(json.loads(cmd('read_ram',addr=hex(a),len=n))['hex'])
 def pos():
     p=struct.unpack('<I',rd(0x8007a7d4,4))[0]; body=struct.unpack('<I',rd(p+0xc,4))[0]; return struct.unpack('<3h',rd(body+0x20,6))

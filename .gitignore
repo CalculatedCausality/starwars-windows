@@ -7,3 +7,6 @@ modding/dialogue.tsv
 __pycache__/
 modding/characters.tsv
 modding/script-text/
+# the playable game, its build tools and saves: never commit
+game/
+native/build/

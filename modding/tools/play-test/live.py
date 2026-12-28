@@ -1,5 +1,5 @@
 """Live characters. usage: live.py [id]   (finds the list through the game's own pointer)"""
-import sys,struct,collections; src=open(r'C:\Users\mauco\Documents\GitHub\PhantomMenace\test\drive.py').read().split("a=sys.argv[1:]")[0]; exec(src)
+import sys,struct,collections; src=open(r'C:\Users\mauco\Documents\GitHub\starwars-windows\game\test\drive.py').read().split("a=sys.argv[1:]")[0]; exec(src)
 def rd(a,n): 
     out=b''
     while len(out)<n: out+=bytes.fromhex(json.loads(cmd('read_ram',addr=hex(a+len(out)),len=min(2048,n-len(out))))['hex'])

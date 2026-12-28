@@ -1,5 +1,5 @@
 """State of one character. usage: who.py ID"""
-import sys,struct; src=open(r'C:\Users\mauco\Documents\GitHub\PhantomMenace\test\drive.py').read().split("a=sys.argv[1:]")[0]; exec(src)
+import sys,struct; src=open(r'C:\Users\mauco\Documents\GitHub\starwars-windows\game\test\drive.py').read().split("a=sys.argv[1:]")[0]; exec(src)
 r=bytes.fromhex(json.loads(cmd('read_ram',addr='0x8008afec',len=0x130*24))['hex'])
 for i in range(24):
     q=r[0x130*i:0x130*(i+1)]

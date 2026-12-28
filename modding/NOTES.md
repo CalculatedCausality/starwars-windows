@@ -17,7 +17,7 @@ Port commit 6c9283a, test build. Intro movies, title screen, new game, first lev
 - `tools/play-test/drive.py` drives the test build one step at a time (replaces play.py).
 - Not tested: sound, real controller or keyboard, saving and loading, later levels, long play.
 
-## Playable copy in C:\Users\mauco\Documents\GitHub\PhantomMenace (27 Dec 2026)
+## Playable copy in C:\Users\mauco\Documents\GitHub\starwars-windows\game (27 Dec 2026)
 - `build.ps1 -Dir build-play -Debug OFF`, then copy the exe, its .execution.json, bios, assets and mods to the game folder.
 - Movies ran at about 37 frames a second until the disc-loaded movie player was converted: `overlays.ps1` fills `cache/`. Now about 50, the PAL rate.
 - The framework's `overlay_toolchain/python` lacks its standard library; it was replaced from `tc/python`, and `psxrecomp-game.exe` needs libc++.dll and libunwind.dll beside it.
@@ -49,7 +49,7 @@ Port commit 6c9283a, test build. Intro movies, title screen, new game, first lev
 - `bigger-ship` feature: a longer FEDSHIP.LVL in ZANZIBAR.000 (28 MB of zeros, sector 272687) with two added characters; the file table entry is patched to point there. Tested: both added characters (131, 132) are live and drawn; all other levels still load. Some start positions are refused without a message, so check with `play-test/act.py`.
 - 464 MB block tested at its first, middle and last bytes. Quick saves hold only the used part (2-4 MB files).
 - Quick load used to write the stock-format file table entry back over the converted one; fixed in the framework (`main_write_still_ours`) and tested by reloading the level after a quick load.
-- Playable copy: pack 0.2.0 with bigger memory and the longer first level on. The version before it is in `C:\Users\mauco\Documents\GitHub\PhantomMenace\build-tools\previous`.
+- Playable copy: pack 0.2.0 with bigger memory and the longer first level on. The version before it is in `C:\Users\mauco\Documents\GitHub\starwars-windows\game\build-tools\previous`.
 - Quick saves made before 28 Dec cannot load with the bigger memory on; memory card saves are unaffected.
 
 ## Character scripts solved; first side quest (28 Dec 2026)
@@ -64,7 +64,7 @@ Port commit 6c9283a, test build. Intro movies, title screen, new game, first lev
 
 ## Folders (28 Dec 2026)
 
-- Project (this repository): `C:\Users\mauco\Documents\GitHub\starwars-windows`. Game and build tools: `...\GitHub\PhantomMenace` (never publish it).
+- Project (this repository): `C:\Users\mauco\Documents\GitHub\starwars-windows`. Game and build tools: `...\GitHub\starwars-windows\game` (never publish it).
 - The old `/mnt/dev/starwars-windows` was emptied; delete the bare folder once nothing has it open.
 
 ## Playable copy now runs pack 0.4.1 (28 Dec 2026)

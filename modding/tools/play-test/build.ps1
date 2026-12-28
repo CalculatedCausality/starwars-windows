@@ -1,6 +1,6 @@
 param([string]$Dir='build-test',[string]$Debug='ON')
 $ErrorActionPreference='Continue'
-$root='C:\Users\mauco\Documents\GitHub\PhantomMenace\build-tools'
+$root='C:\Users\mauco\Documents\GitHub\starwars-windows\game\build-tools'
 (Get-Process -Id $PID).PriorityClass='BelowNormal'
 $env:PATH="$root\tc\bin;$root\tc\python;C:\Windows\System32;C:\Windows;C:\Program Files\Git\cmd"
 $env:PSXRECOMP_TOOLCHAIN_DIR="$root\tc"
