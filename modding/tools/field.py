@@ -24,13 +24,20 @@ def _cells():
 
 
 def _height(x, y):
+    # Continue the edge profile into the missing rows, then lift the
+    # distant grass without amplifying the slopes along the seam.
+    if y < -52 or x > 33 or y > -20:
+        u, v = min(x, 33), min(-20, max(-52, y))
+        return _height(u, v) + 52 * (x-u + abs(y-v))
     # Keep the arrival, approach and both battle lines level. Let the
     # northern ridge dip and rise behind them, with a second crest east.
     north = max(0, y + 34)
     east = max(0, x + 3)
     south = max(0, -46 - y)
+    # Hold the eastern crest steady beyond the playable southern bank.
+    crest_y = max(y, -46) if x > 2 else y
     rise = (north * (24 + 9 * sin(.29*x + .19*y)) +
-            east * (8 + 5 * cos(.23*y + .18*x)) +
+            east * (8 + 5 * cos(.23*crest_y + .18*x)) +
             south * (46 + 12 * sin(.41*x)))
     return FLOOR + 4 * round(rise / 4)
 
@@ -144,16 +151,21 @@ def lay(original):
     if (header != 343276 or len(original) != header + 329336
             or world.textures != world.base + 257828 or original[header+4:header+6] != b'\x3e\x03'):
         raise ValueError('expected unextended GARDEN.LVL')
-    columns = {(x, y): (z, n) for x, y, z, _, n in world.columns()}
+    columns = {(x//256, y//256): (z, s, n) for x, y, z, s, n in world.columns()}
+    # The distant skyline overlaps rooms outside the battlefield. Continue
+    # the same surface across them visually only while looking from the field.
+    extra = {(x, y) for y in range(-66, -14) for x in range(-25, 46)} - set(_cells())
     data = bytearray(original)
     first, textures, kinds = _materials(world)
 
+    # Unused cells contain live data, including the mover keys and exchange
+    # lists. Preserve their offsets. Native extra columns precede textures.
     pool = bytearray()
+    fringe = bytearray()
     geometry = {}
     expected = {}
-    for x, y in _cells():
+    for x, y in (*_cells(), *sorted(extra)):
         xy = x*256, y*256
-        z, n = columns[xy]
         vertices = [(x+a, y+b) for a, b in CORNERS]
         heights = [_height(*v) for v in vertices]
         if any(abs(heights[a]-heights[b]) > 80 for a,b in ((0,1), (0,2), (1,3), (2,3))):
@@ -161,9 +173,14 @@ def lay(original):
         if -22 <= x < -3 and -46 <= y < -34 and heights != [FLOOR]*4:
             raise ValueError(f'fight area is not level at {xy}')
         top, tile = _tile(x, y, heights, first)
+        z, _, n = columns.get((x, y), (top-256, 0, 1))
         if tile not in geometry:
             geometry[tile] = (world.textures + len(pool) - world.base) // 4
             pool.extend(tile)
+        if (x, y) in extra:
+            block = geometry[tile] << 11
+            fringe.extend(pack('<hhhHI', *xy, top-256, int((x,y) in columns), block))
+            continue
         # hand1.c:block_at can write temporary objects. Retain the full
         # original vertical range and give each column private slots.
         low = min(z, top-256)
@@ -183,7 +200,8 @@ def lay(original):
         corners = {(a*256, b*256, h) for (a, b), h in zip(vertices, heights)}
         expected[xy] = low, start, count, top, corners
 
-    # Insert from the end backwards so all source offsets remain valid.
+    pool.extend(fringe)
+    pool.extend(pack('<I4s', len(extra), b'GRAS'))
     data[world.rows:world.rows] = kinds
     data[world.kinds:world.kinds] = textures
     data[world.textures:world.textures] = pool

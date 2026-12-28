@@ -8,6 +8,30 @@ cc=../toolchain/bin/i686-w64-mingw32-clang.exe
 # Select only the relocation routines, leaving CD, sound and GPU calls out.
 sed -n '1,4p;67p;161,263p;286,308p' src/load.c >build/relocate.inc
 sed -n '90,118p;124,131p;137,150p;156,161p' src/sound.c >build/ground.inc
+# World state and animation keys. Native interpolation replaces the GTE;
+# no temporary console drawing links are inserted into the block table.
+{
+    sed -n '158p;1726,1785p;1824p;1994,2103p;2136,2175p' src/hand1.c
+    cat <<'EOF'
+#define BLEND(field,bit,base) do { int to=(what & bit)?*next++:(base); p->field+=((to-p->field)*part)>>12; } while(0)
+        BLEND(x,KEY_X,x0); BLEND(y,KEY_Y,y0); BLEND(z,KEY_Z,z0);
+        if(piece & PIECE_TURNS){
+            BLEND(a,KEY_A,0); BLEND(b,KEY_B,0); BLEND(c,KEY_C,0);
+        }
+#undef BLEND
+EOF
+    sed -n '2199,2201p;2994,2999p;3000i\    worldChanged=1;
+    3000,3005p;3013p;3015,3023p' src/hand1.c
+    sed -n '11,27p;33,43p' src/sound.c | sed 's/D_8009A9A4\[/((u32*)D_8009A9A4)[/g;s/(what\[0\] \& 0xFFFFFF)/what[0]/;s/ADDR24(what\[0\])/(u32*)what[0]/'
+} >build/moving.inc
+{
+    sed -n '506,511p;519,546p' src/hud.c | sed 's/\bfollow(/hudFollow(/g'
+    echo 'static void statusTick(s32 time){'
+    sed -n '583,586p' src/hud.c | sed 's/follow(/hudFollow(/g'
+    echo '} static void statusDraw(s32 time){s32 bright;u8 color[4];'
+    sed -n '599,689p' src/hud.c
+    echo '}'
+} >build/status.inc
 bash recovered.sh
 # Animation timing, key interpolation and bone composition. Keep the full
 # native model pointer, and avoid deriving keys from inactive null tracks.

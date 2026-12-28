@@ -19,7 +19,7 @@ SVec D_8007A238,D_8007A240,D_8007A248,D_8007A250;
 s32 D_8007788C,D_80077890,D_80077894,D_80077898,D_8007789C[28],D_8007790C;
 s32 D_8007A6F8[4],D_8007AC48,D_80086374,D_800B6AC8,D_800B6AD0=FAR_AWAY,D_800B6AE4;
 s16 D_8008897C,D_80088A10,D_80088A0C;
-s32 D_800B6F90,D_800B6F98[10][3],D_800B8614,D_800B8624,D_800B8894,D_800B897C[16][77];
+s32 D_800B6F90,D_800B6F98[10][3],D_800B8614,D_800B8624,D_800B8894;
 u8 D_800B7D12[6];
 char *D_8007A708[]={"obiwan.baf","quigon.baf","panaka.baf","queen.baf"};
 static int stickX,stickY;
@@ -32,8 +32,6 @@ void *func_8001F9CC(int unused,const char *name){
     fprintf(stderr,"Missing player model: %s\n",name);exit(1);
 }
 void func_80029980(int n,int flags,SVec *offset,SVec *turn){}
-void func_8002D470(int list){}
-int func_800573FC(void){return -1;}
 u32 D_80057734;
 s32 D_80086364,D_8008635C;
 static Viewer camera;
@@ -271,7 +269,6 @@ void func_80028238(int c,SVec *v){}
 void func_80028E78(FaceHit *f,SVec *at,int a,int t){}
 void func_8002995C(int n){}
 void func_80029974(void){}
-void func_8002D400(FaceHit *f){}
 void func_8002DFB0(int n,s16 *owner,SVec *v){}
 void func_8002E3C8(int n){}
 void func_8002E49C(int a,int b){}
@@ -284,8 +281,5 @@ void func_8004EB80(int n,int x,int y,int z,int what){}
 int func_8004ECE8(int n,SVec *v,int what){return -1;}
 void func_8004ED1C(SVec *v,int what){}
 void func_8004FCE8(int a,int b,Body *p){}
-void func_80050644(Actor *a){}
-void func_80050814(Actor *a){}
 void func_80054CF4(int n,int on){}
 void func_800578F0(SVec *p,FaceHit *f,u32 light){}
-int func_8005F838(SVec *p){return FAR_AWAY;}

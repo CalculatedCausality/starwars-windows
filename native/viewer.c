@@ -77,13 +77,38 @@ static void relocate(const char *name){
 }
 
 #include "runtime.h"
+#include "crates.h"
 
 typedef struct {float x,y,z;} Vec;
 typedef struct {Vec p; float u,v;} Vertex;
 static Vertex *mesh;
-static u32 *faceFlags;
+typedef struct {Face *kind;int thing,crate;Vec origin;} Contact;
+static Contact *contacts;
 static unsigned vertices,capacity,faces;
 static Vec eye;
+static unsigned backdropVertices;
+typedef struct {unsigned index;float z;int phase;} Wave;
+static Wave *waves;
+static unsigned waveCount,waveCapacity;
+static s8 heights[256];
+static void waterVertex(unsigned index){
+    if(waveCount==waveCapacity){
+        waveCapacity=waveCapacity?waveCapacity*2:512;
+        waves=realloc(waves,waveCapacity*sizeof *waves);CHECK(waves);
+    }
+    Vec p=mesh[index].p;
+    // Wave direction and timing from body.c draw_world, hand1.c draw_blocks.
+    int phase=((s16)0xfc10*(int)p.x+(s16)0xf840*(int)p.y)>>12;
+    waves[waveCount++]=(Wave){index,p.z,phase};
+}
+static void ripple(void){
+    unsigned t=((u32)D_8009A9A0->time*120)>>12;
+    for(unsigned i=0;i<waveCount;i++){
+        Wave v=waves[i];
+        int up=heights[(v.phase+t)&255];
+        mesh[v.index].p.z=v.z+(D_800B6AD4==6?up>>2:up);
+    }
+}
 static float yaw,pitch;
 static unsigned atlasSize;
 #include "models.h"
@@ -134,6 +159,27 @@ static unsigned take(u8 **p){
     *p+=4;
     return word(*p-4);
 }
+static void polygon(Vec *points,int *ids,unsigned kind,Contact contact){
+    CHECK(kind<(D_80099128-D_8009A994)/8);
+    unsigned tex=word(D_8009A994+8*kind+4)&4095;
+    CHECK(tex<(D_8009A994-D_8009A990)/24);
+    u8 *uv=D_8009A990+24*tex+4;
+    if(vertices+6>capacity){
+        capacity=capacity?capacity*2:65536;
+        mesh=realloc(mesh,sizeof(Vertex)*capacity);
+        contacts=realloc(contacts,sizeof(Contact)*(capacity/3+1));
+        CHECK(mesh && contacts);
+    }
+    int order[]={0,1,2,2,1,3};
+    for(int j=0;j<(ids[2]==ids[3]?3:6);j++){
+        int k=order[j];
+        float u=tex*64%atlasSize+uv[k*2]+.5f;
+        float v=tex*64/atlasSize*64+uv[k*2+1]+.5f;
+        if(j%3==0)contacts[vertices/3]=contact;
+        mesh[vertices++]=(Vertex){points[ids[k]],u/atlasSize,v/atlasSize};
+    }
+    faces++;
+}
 static void block(int x,int y,int z,u32 b){
     if(!b) return;
     unsigned delta=(b>>9)&0xffffc;
@@ -144,39 +190,40 @@ static void block(int x,int y,int z,u32 b){
     unsigned head;
     do{
         head=take(&p);
+        u32 ripples=0;
         for(int i=head&31;i;i--){
             unsigned w=take(&p);
+            if(w&0x80000)ripples|=1u<<(w>>27);
             points[w>>27]=point(x,y,z,b,((w>>3)&255)*2,((w>>11)&255)*2,256-((w>>20)&127)*4);
         }
         for(int i=(head>>6)&63;i>=0;i--){
             unsigned w=take(&p),kind=w&4095;
             if(!kind) kind=take(&p);
             if(!(w>>27)){take(&p);continue;}
-            CHECK(kind<(D_80099128-D_8009A994)/8);
-            unsigned tex=word(D_8009A994+8*kind+4)&4095;
-            CHECK(tex<(D_8009A994-D_8009A990)/24);
-            u8 *uv=D_8009A990+24*tex+4;
             int ids[]={w>>27,(w>>22)&31,(w>>17)&31,(w>>12)&31};
-            if(vertices+6>capacity){
-                capacity=capacity?capacity*2:65536;
-                CHECK(capacity<=8388608);
-                mesh=realloc(mesh,sizeof(Vertex)*capacity);
-                faceFlags=realloc(faceFlags,sizeof(u32)*(capacity/3+1));
-                CHECK(mesh && faceFlags);
+            unsigned first=vertices;
+            polygon(points,ids,kind,(Contact){(Face*)(D_8009A994+8*kind),0,-1});
+            if(ripples){
+                int order[]={0,1,2,2,1,3};
+                for(unsigned j=first;j<vertices;j++)
+                    if(ripples&(1u<<ids[order[j-first]]))waterVertex(j);
             }
-            int order[]={0,1,2,2,1,3};
-            for(int j=0;j<(ids[2]==ids[3]?3:6);j++){
-                int k=order[j];
-                float u=tex*64%atlasSize+uv[k*2]+.5f;
-                float v=tex*64/atlasSize*64+uv[k*2+1]+.5f;
-                if(j%3==0)faceFlags[vertices/3]=word(D_8009A994+8*kind);
-                mesh[vertices++]=(Vertex){points[ids[k]],u/atlasSize,v/atlasSize};
-            }
-            faces++;
         }
     }while(head&32);
 }
 static void cells(void){
+    waveCount=backdropVertices=0;
+    if(!memcmp(D_8009A990-4,"GRAS",4)){
+        unsigned count=word(D_8009A990-8);
+        CHECK(count<=(D_8009A990-D_8009A998-8)/12);
+        for(int scenery=1;scenery>=0;scenery--)for(unsigned i=1;i<=count;i++){
+            u8 *p=D_8009A990-8-12*i;
+            s16 *at=(s16*)p;
+            if(at[3]!=scenery)continue;
+            block(at[0],at[1],at[2],word(p+8));
+            if(scenery)backdropVertices=vertices;
+        }
+    }
     for(int y=0;y<256;y++){
         u8 *p=D_80099128+2*y;
         u16 offset=*(u16*)p;
@@ -216,6 +263,7 @@ static void capture(int w,int h){
     fclose(f);free(rgb);
 }
 #include "world.h"
+#include "moving.h"
 static int following=1;
 static float cameraDistance=480;
 static void follow(void){
@@ -223,8 +271,30 @@ static void follow(void){
     float d=cameraDistance*cosf(pitch);
     eye=(Vec){p->at.x-d*sinf(yaw),p->at.y-d*cosf(yaw),p->at.z+125-cameraDistance*sinf(pitch)};
 }
+static struct {int clicks,left,right,release,guard;} mouse;
+static void resetMouse(void){memset(&mouse,0,sizeof mouse);}
 static LRESULT CALLBACK proc(HWND hwnd,UINT msg,WPARAM w,LPARAM l){
+    switch(msg){
+    case WM_MOUSEACTIVATE:
+        if(LOWORD(l)==HTCLIENT)return MA_ACTIVATE; // deliver the activating click
+        break;
+    case WM_KILLFOCUS:case WM_CANCELMODE:resetMouse();break;
+    case WM_LBUTTONDOWN:
+        if(following){mouse.left=1;mouse.clicks++;SetCapture(hwnd);}
+        return 0;
+    case WM_RBUTTONDOWN:
+        if(following){mouse.right=1;mouse.guard=6;SetCapture(hwnd);}
+        return 0;
+    case WM_LBUTTONUP:case WM_RBUTTONUP:
+        if(msg==WM_LBUTTONUP)mouse.left=0;else mouse.right=0;
+        if(!mouse.left && !mouse.right && GetCapture()==hwnd)ReleaseCapture();
+        return 0;
+    case WM_CAPTURECHANGED:
+        mouse.left=mouse.right=0;
+        break;
+    }
     if(msg==WM_KEYDOWN && w=='F' && !(l&(1L<<30))){
+        resetMouse();
         following=!following;
         if(following){pitch=-.44f;yaw=-D_8007A7A8->around/651.89865f;follow();}
         return 0;
@@ -247,12 +317,17 @@ static void move(float dt){
     eye.y+=a*cosf(yaw)-r*sinf(yaw);
     eye.z+=d*(down('E')-down('Q'));
 }
+#include "checks.h"
 #include "play.h"
+#include "progression.h"
 int main(int argc,char **argv){
     setvbuf(stdout,NULL,_IONBF,0);
     const char *name=NULL;
     int original=0,battle=0,walkProof=0,fight=0,captureProof=0,exitProof=0;
     for(int i=1;i<argc;i++){
+        int test=1;
+        while(test<=FINISH && strcmp(argv[i],starts[test].option))test++;
+        if(test<=FINISH){CHECK(!scenario);scenario=test;continue;}
         if(!strcmp(argv[i],"--original"))original=1;
         else if(!strcmp(argv[i],"--battle"))battle=1;
         else if(!strcmp(argv[i],"--capture"))captureProof=1;
@@ -277,8 +352,9 @@ int main(int argc,char **argv){
         CHECK(snprintf(path,sizeof path,"modding/extracted/%s",base)<MAX_PATH);
         name=path;
     }
-    int proof=fight || walkProof || captureProof || exitProof;
-    CHECK(battle+!!exitProof+fight+walkProof<=1);
+    int proof=fight || walkProof || captureProof || exitProof || scenario;
+    CHECK(battle+!!exitProof+fight+walkProof+!!scenario<=1);
+    CHECK(!scenario || !_stricmp(base,starts[scenario].level));
     CHECK(!garden || exitProof!=2);
     CHECK(!battle || (garden && useBuilt));
     CHECK(!exitProof || (useBuilt && (garden || !_stricmp(base,"FEDSHIP"))));
@@ -292,7 +368,7 @@ int main(int argc,char **argv){
     wc.style=CS_OWNDC;wc.lpfnWndProc=proc;wc.hInstance=GetModuleHandle(NULL);
     wc.hCursor=LoadCursor(NULL,IDC_ARROW);wc.lpszClassName="LevelView";
     CHECK(RegisterClassA(&wc));
-    HWND hwnd=CreateWindowA(wc.lpszClassName,"Native | W/S move   A/D turn   Shift run   Space jump   Ctrl attack   B block   E use   F free camera",
+    HWND hwnd=CreateWindowA(wc.lpszClassName,"Native | W/S move   A/D turn   Shift run   Space jump   Left click/Ctrl attack   Right click/B block   E use   F free camera",
         WS_OVERLAPPEDWINDOW,CW_USEDEFAULT,CW_USEDEFAULT,1280,800,NULL,NULL,wc.hInstance,NULL);
     CHECK(hwnd);
     HDC dc=GetDC(hwnd);
@@ -305,9 +381,13 @@ int main(int argc,char **argv){
     CHECK(rc && wglMakeCurrent(dc,rc));
     printf("%s %s\n",glGetString(GL_VERSION),glGetString(GL_RENDERER));
     textures(name);cells();loadModels(name);
-    buildSurfaces();
+    initCrates(D_8009A9A0);
+    initMoving();
+    progressionStart(base);
     if(battle)cameraDistance=950;
+    if(scenario==DOOR)cameraDistance=380;
     startGame(dc,fight?(garden?10:15):-1,battle,exitProof,garden);
+    prepareCheck();
     glEnable(GL_DEPTH_TEST);glEnable(GL_TEXTURE_2D);
     glEnable(GL_ALPHA_TEST);glAlphaFunc(GL_GREATER,.45f);
     glEnableClientState(GL_VERTEX_ARRAY);glEnableClientState(GL_TEXTURE_COORD_ARRAY);
@@ -326,7 +406,19 @@ int main(int argc,char **argv){
         float dt=proof?1.f/30:fminf(.1f,(now-prev)*.001f);
         pending+=dt;
         while(pending>=1.f/30){
+            advanceMoving();
+            if(scenario==MOUSE || scenario==GUARD){
+                if(frames==1 || frames==7 || frames==14){
+                    CHECK(SendMessageA(hwnd,WM_MOUSEACTIVATE,(WPARAM)hwnd,MAKELPARAM(HTCLIENT,WM_LBUTTONDOWN))==MA_ACTIVATE);
+                    SendMessageA(hwnd,WM_LBUTTONDOWN,MK_LBUTTON,0);
+                    SendMessageA(hwnd,WM_LBUTTONUP,0,0);
+                }
+                if(frames==64)SendMessageA(hwnd,WM_RBUTTONDOWN,MK_RBUTTON,0);
+                if(frames==119)SendMessageA(hwnd,WM_RBUTTONUP,0,0);
+            }
             runTick(!proof && following && GetForegroundWindow()==hwnd,walkProof,fight);
+            if(scenario)checkStep(frames);
+            if((!proof || scenario==FINISH) && progressionAfterTick(hwnd,original))goto done;
             pending-=1.f/30;
         }
         if(!proof && GetForegroundWindow()==hwnd) move(dt);
@@ -346,12 +438,15 @@ int main(int argc,char **argv){
             glBindTexture(GL_TEXTURE_2D,worldTexture);
             glVertexPointer(3,GL_FLOAT,sizeof(Vertex),mesh);
             glTexCoordPointer(2,GL_FLOAT,sizeof(Vertex),&mesh[0].u);
-            glDrawArrays(GL_TRIANGLES,0,vertices);
+            ripple();
+            unsigned first=eye.y<-5100 && eye.y>-16896 && eye.x>=-8192 && eye.x<11776?0:backdropVertices;
+            glDrawArrays(GL_TRIANGLES,first,movingVertices-first);
             drawModels();
             overlay(w,h);
             if(proof && frames==(battle?99:fight?41:30)) capture(w,h);
             CHECK(glGetError()==GL_NO_ERROR && SwapBuffers(dc));
-            if(++frames==(battle?180:fight?(garden?330:150):31) && proof){
+            if(++frames==(battle?180:fight?(garden?330:150):scenario==DOOR?540:scenario==MOUSE||scenario==GUARD?120:scenario==LIFT||scenario==PLATFORM?170:31) && proof){
+                if(scenario)checkWorld();
                 if(fight)checkFight(garden);
                 if(exitProof){
                     SVec expected=garden?(SVec){-5400,-10240,-24450}:exitProof==2?
@@ -369,7 +464,8 @@ int main(int argc,char **argv){
         MsgWaitForMultipleObjects(0,NULL,FALSE,12,QS_ALLINPUT);
     }
 done:
+    freeStatusArt();
     wglMakeCurrent(NULL,NULL);wglDeleteContext(rc);ReleaseDC(hwnd,dc);DestroyWindow(hwnd);
-    freeModels();free(mesh);free(faceFlags);freeSurfaces();free(file);
+    free(waves);freeCrates();free(active);freeModels();free(mesh);free(contacts);freeSurfaces();free(file);
     return 0;
 }

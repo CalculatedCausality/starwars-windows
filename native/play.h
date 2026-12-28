@@ -4,17 +4,31 @@ int func_80046BCC(void),func_800470C4(void);
 void func_8004C834(int time),func_8004C55C(int speaks);
 int func_8004CD80(void),func_8004C5D0(int important),func_8004C360(void),func_80024734(void);
 static unsigned ticks,font;
+#include "status.h"
+static s32 D_800B85FC,D_800B8604,D_800B8600,D_800B8628,D_800B861C;
+static u8 D_8007AB1C[4][4];
+static s16 D_8007AB04[12];
+#include "build/status.inc"
 static unsigned parries,jumped,spoke,swings;
 static Spawn *target;
 static int teleports,balls,opposing;
 static void startGame(HDC dc,int encounter,int battle,int exitProof,int garden){
     loadTables();
+    initStatusArt();
+    FILE *art=fopen("disc/SLES_020.34","rb");CHECK(art);
+    table(art,0x7ab48-0xf800,D_8007AB1C,sizeof D_8007AB1C);
+    table(art,0x7ab30-0xf800,D_8007AB04,sizeof D_8007AB04);
+    table(art,0x82740-0xf800,heights,sizeof heights);
+    fclose(art);
+    D_800B8620=100;
     D_80077B34.subtitles=1;
     Level *l=D_8009A9A0;
     CHECK((unsigned)l->who<4);
     for(int i=0;i<4;i++)D_800B8630[i].health=D_800B8630[i].force=100;
     SVec start=l->cameraAt;
     int angle=l->unk34.y;
+    if(scenario){start=starts[scenario].at;angle=0;}
+    if(scenario==GUARD)angle=1024;
     if(battle){
         start=(SVec){-5400,-10240,-24450};
         angle=3072;
@@ -33,7 +47,7 @@ static void startGame(HDC dc,int encounter,int battle,int exitProof,int garden){
     D_800B7790=&controls;
     func_80042FA0(l->who,&start,angle);
     func_8004764C();
-    yaw=-angle/651.89865f;pitch=battle?-.29f:-.44f;follow();
+    yaw=-angle/651.89865f;pitch=scenario==DOOR?-.15f:battle?-.29f:-.44f;follow();
     font=glGenLists(256);
     HFONT face=CreateFontA(-22,0,0,0,FW_BOLD,0,0,0,ANSI_CHARSET,0,0,0,0,"Arial");
     HGDIOBJ old=SelectObject(dc,face);
@@ -47,12 +61,36 @@ static void runTick(int keys,int walk,int fight){
     stickX=0;stickY=walk?4096:0;
     if(keys){
         stickX=4096*(down('A')-down('D'));stickY=4096*(down('W')-down('S'));
-        if(down(VK_CONTROL)||down(VK_LBUTTON))actions|=ACTION_ATTACK;
+        if(down(VK_CONTROL))actions|=ACTION_ATTACK;
         if(down('Q'))actions|=ACTION_FORCE;
         if(down(VK_SPACE))actions|=ACTION_JUMP;
         if(down('E'))actions|=ACTION_USE;
         if(down(VK_SHIFT))actions|=ACTION_RUN;
-        block=down('B')||down(VK_RBUTTON);
+        block=down('B');
+    }
+    if(p->dead || D_800B84F4.asks || p->mode!=PLAYER_PLAYS)resetMouse();
+    else if(keys || scenario==MOUSE || scenario==GUARD){
+        block|=mouse.right || mouse.guard>0;
+        if(mouse.guard>0)mouse.guard--;
+        // A quick tap needs separate press and release ticks, including
+        // when it arrived between frames or the saber still needs drawing.
+        if(mouse.release)mouse.release=0;
+        else if(mouse.clicks && p->state==STATE_SABRE_ATTACK && p->strike>=12 && p->strike<=17){
+            // Tap combos sample the release at the animation key. Keep one
+            // click per follow-up until the recovered handler samples it.
+            Body *b=p->body;
+            if(b->track>=0 && (b->skeleton->anim->tracks[b->track].marks&MARK_PASSED)){
+                p->attackIdle=1;
+                mouse.clicks--;
+            }
+        }
+        else if(mouse.clicks){
+            actions|=ACTION_ATTACK;
+            if(p->weapon || !IS_JEDI(p)){
+                mouse.clicks--;
+                mouse.release=!mouse.left || mouse.clicks;
+            }
+        }else if(mouse.left)actions|=ACTION_ATTACK;
     }
     if(fight){
         if(ticks>=12 && ticks<60)stickY=4096;
@@ -60,6 +98,9 @@ static void runTick(int keys,int walk,int fight){
         if(ticks==105)actions|=ACTION_JUMP;
         block=ticks>=95 && ticks<130;
     }
+    if(scenario==DOOR && ticks<18)actions|=ACTION_ATTACK;
+    if(scenario==DOOR && ticks>=60 && ticks<100)stickY=-4096;
+    if(scenario==CRATE && ticks>=2 && ticks<16){stickY=4096;actions|=ACTION_USE;}
     D_80086374=D_80086814&~actions;D_80086814=actions;
     D_800B7780=D_800B6B94=136+((ticks%15)*8%15>=7);
     D_8009A9A0->time+=D_800B7780;
@@ -102,6 +143,7 @@ static void runTick(int keys,int walk,int fight){
     memcpy(camera.at,&p->at,sizeof p->at);
     camera.x=p->at.x;camera.y=p->at.y;camera.z=p->at.z;
     D_800B7790=&enemies;func_80031E2C();
+    func_80050BA4();
     D_800B7790=&bolts;func_800241D0();
     for(Shot *s=D_800B6DDC;s;s=s->next){
         if(s->kind==SHOT_BALL && s->body->side==1)balls=1;
@@ -110,6 +152,7 @@ static void runTick(int keys,int walk,int fight){
     poses(D_800B7780);
     func_8002AE50();
     func_80024734();
+    statusTick(D_800B7780);
     if(p->blocked && p->action==func_8004703C)parries++;
     D_800B84F8=D_800B84F4.on;
     if(++ticks==1 || ticks==31 || (fight && (ticks%60==0 || ticks==150))){
@@ -130,23 +173,23 @@ static void checkFight(int garden){
 static void text(int x,int y,const char *s){
     glRasterPos2i(x,y);glListBase(font);glCallLists(strlen(s),GL_UNSIGNED_BYTE,s);
 }
+#include "effects.h"
 static void overlay(int w,int h){
+    glPushAttrib(GL_ENABLE_BIT|GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT|
+                 GL_CURRENT_BIT|GL_LIST_BIT|GL_TRANSFORM_BIT|GL_LIGHTING_BIT);
     glDisable(GL_TEXTURE_2D);glDisable(GL_ALPHA_TEST);
-    glLineWidth(4);
-    glBegin(GL_LINES);
-    for(Shot *s=D_800B6DDC;s;s=s->next){
-        glColor3f(1,.1f,.04f);glVertex3s(s->body->lastX,s->body->lastY,s->body->lastZ);
-        glColor3f(1,.9f,.5f);glVertex3s(s->at.x,s->at.y,s->at.z);
-    }
-    glEnd();
+    glDisable(GL_CULL_FACE);glDisable(GL_LIGHTING);glShadeModel(GL_SMOOTH);
+    glEnable(GL_DEPTH_TEST);glDepthMask(GL_FALSE);
+    glEnable(GL_BLEND);glBlendFunc(GL_SRC_ALPHA,GL_ONE);
+    drawEffects();
+    glDisable(GL_BLEND);
     glDisable(GL_DEPTH_TEST);
+    glMatrixMode(GL_PROJECTION);glPushMatrix();glLoadIdentity();glOrtho(0,320,240,0,-1,1);
+    glMatrixMode(GL_MODELVIEW);glPushMatrix();glLoadIdentity();
+    static unsigned lastDraw;
+    statusDraw((ticks-lastDraw)*D_800B7780);lastDraw=ticks;
     glMatrixMode(GL_PROJECTION);glLoadIdentity();glOrtho(0,w,h,0,-1,1);
-    glMatrixMode(GL_MODELVIEW);glLoadIdentity();
-    int hp=D_800B2F10->health;
-    glColor3f(.03f,.05f,.07f);glRecti(24,24,232,46);
-    glColor3f(hp<25?1:.2f,hp<25?.25f:.85f,.35f);glRecti(28,28,28+hp*2,42);
-    char label[32];snprintf(label,sizeof label,"%d",hp);
-    glColor3f(1,1,1);text(242,43,label);
+    glMatrixMode(GL_MODELVIEW);glColor3f(1,1,1);
     if(D_8007A7A8->dead)text(w/2-75,h/2,"Mission failed");
     Talk *t=&D_800B84F4;
     if(t->on && !t->wait && t->text>=0 && t->end>D_8009A9A0->time){
@@ -162,5 +205,6 @@ static void overlay(int w,int h){
             }
         }
     }
-    glColor3f(1,1,1);glEnable(GL_DEPTH_TEST);glEnable(GL_TEXTURE_2D);glEnable(GL_ALPHA_TEST);
+    glPopMatrix();glMatrixMode(GL_PROJECTION);glPopMatrix();
+    glPopAttrib();
 }

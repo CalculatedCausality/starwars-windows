@@ -26,8 +26,10 @@ nice -n 10 native/build/level.exe GARDEN --original
 `FEDSHIP --test-return` checks the hangar gate. Teleports skip the fade.
 Use `--original` for the original `--fight` scenarios below.
 
-W/S move, A/D turn, Shift runs, Space jumps, Ctrl or left click draws
-and attacks, B or right click attempts a block with the saber equipped.
+W/S move, A/D turn, Shift runs, Space jumps. Left click or Ctrl attacks.
+Tap repeatedly to chain strikes, or hold for a sustained attack. The click
+that focuses the window counts. Hold right mouse or B with the saber drawn
+to block incoming shots or nearby blows.
 E interacts, arrows and Enter select replies. F toggles free flight
 (WASD, Q/E, arrows). Esc exits. Free flight leaves the game running.
 
@@ -47,10 +49,19 @@ animation tracks. `world.h` indexes static triangles for ground and sight
 queries. Recheck source ranges and generated adaptations when changing
 upstream. Build output is disposable; keep original disc files separately.
 
-Next: connect door and platform movement to rendering, collision and riding.
-Still incomplete: buttons, crates, water, camera
-cuts, sound, effects, lighting, menu and campaign flow, saving and loading.
-The Windows camera, HUD, surface queries and bolt rendering are provisional.
+`FEDSHIP --test-mouse` sends three quick clicks through the window procedure.
+`GARDEN --original --test-guard` checks a right-button block under fire.
+`FEDSHIP --test-door` checks closed and open collision, then advances movers
+alone after leaving the plate to check the return without further triggers.
+`FEDSHIP --test-lift` and `GARDEN --test-platform` activate movers directly
+and check carrying. `FINAL --test-crate` uses forward and interact to push.
+`SWAMP --test-water` checks swimming; `FEDSHIP --test-pickup` checks healing.
+`FEDSHIP --test-finish` invokes the win action and checks SWAMP startup.
+Level transitions launch another process and reset player inventory and health.
+
+Status bars use FRONT.VRM and recovered HUD routines. The Windows camera,
+surface queries, lighting and combat effects are provisional. Scripted camera
+cuts, sound, menus, saving and loading remain incomplete.
 Other levels, special weapons and branching conversations remain unverified.
 
 ## Whole-source compile inventory
