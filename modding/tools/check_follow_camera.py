@@ -13,6 +13,7 @@ source = r'''
 #include <math.h>
 #define FACE_NO_STAND 3
 #define FACE_NO_WAY 4
+#define FACE_TWO_SIDES 0x800
 typedef struct {float x,y,z;} Vec;
 typedef struct {unsigned flags;} Face;
 typedef struct {Face *kind;int crate;} Contact;
@@ -35,7 +36,7 @@ source += 'static Surface *surfaces;\n'
 source += world[world.index('static Vec sub'):world.index('static SVec narrow')]
 source += world[world.index('static int cell'):world.index('static unsigned fixedVertices')]
 source += viewer[viewer.index('static int campaignMap;'):viewer.index('static struct {int clicks')]
-source += cameras[cameras.index('static void cameraBelowRoof'):]
+source += cameras[cameras.index('static float cameraRoof'):]
 source += r'''
 static void check(Vec want){
     CameraView saved=cameraBegin();
@@ -90,6 +91,46 @@ int main(void){
     check(addScaled((Vec){-15707,7222,-21539},arm,200.f/640-32/sqrtf(dot(arm,arm))));
     mission=1;
     check(addScaled((Vec){-15707,7222,-21539},arm,200.f/640-32/sqrtf(dot(arm,arm))));
+    // A wall cap begins beyond the point where the original arm passes
+    // its height. A lower, straight arm hits the wall almost immediately.
+    Face cap={0x80c};
+    Surface alcove[]={
+        {{0,236,0},{512,0,0},{0,0,512},{0,-1,0},{&roof}},
+        {{-512,172,0},{1024,0,0},{0,0,160},{0,-1,0},{&wall}},
+        {{0,172,160},{512,0,0},{0,64,0},{0,0,1},{&cap}},
+        {{512,172,160},{-1024,0,0},{0,0,-160},{0,-1,0},{&wall}}
+    };
+    surfaces=alcove;
+    unsigned room[]={0,1,2,3};
+    b=&grid[cell(64)][cell(64)];
+    *b=(Bucket){room,4,4,4};
+    grid[cell(64)][cell(-64)]=*b;
+    player.at=(Vec){64,64,0};
+    // Looking towards -Y puts the follow camera behind us at +Y.
+    const float bearing=3.14159265f;
+    yaw=bearing;pitch=-.44f;
+    follow();
+    Vec wanted=eye;
+    Vec initial=cameraClearArm((Vec){64,64,125},wanted);
+    assert(initial.z>160 && initial.y>172);
+    assert(cameraRoof(initial,125,initial.z,0x80c)==160);
+    for(int scripted=0;scripted<2;scripted++){
+        mission=scripted;
+        CameraView save=cameraBegin();
+        assert(!bucket && eye.z<160 && eye.y<172);
+        assert(hypotf(eye.x-64,eye.y-64)>170 && fabsf(yaw-bearing)<=1.048f);
+        assert(fabsf(pitch-atan2f(105-eye.z,hypotf(eye.x-64,eye.y-64)))<.001f);
+        cameraEnd(save);
+        assert(yaw==bearing && pitch==-.44f && eye.z==wanted.z);
+    }
+    cap.flags=FACE_NO_WAY;
+    check(initial);
+    cap.flags=0x80c;
+    shotCamera.active=1;shotCamera.fixed=1;shotCamera.view.x=64;
+    shotCamera.view.y=204;shotCamera.view.z=210;
+    check((Vec){64,204,210});
+    shotCamera.fixed=-1;shotCamera.view.at[2]=-150;
+    check((Vec){64,204,96});
 }
 '''
 

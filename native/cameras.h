@@ -147,22 +147,26 @@ static void cameraTick(void){
     cameraPlace(v);
 }
 
-// A ground camera can sit above a low roof (FEDSHIP's core). Keep the
-// authored bearing and pitch, but lower the eye below solid overhead faces.
 // Read the static grid directly: gameplay owns the face search and hit state.
-static void cameraBelowRoof(const Viewer *v){
-    const Bucket *b=&grid[cell(eye.y)][cell(eye.x)];
-    float ceiling=eye.z+64;
+static float cameraRoof(Vec at,float low,float ceiling,unsigned flags){
+    const Bucket *b=&grid[cell(at.y)][cell(at.x)];
     for(unsigned i=0;i<b->fixed;i++){
         const Surface *s=surfaces+b->items[i];
-        if(!(s->contact.kind->flags&FACE_NO_WAY) || s->u.z || s->v.z)continue;
+        if((s->contact.kind->flags&flags)!=flags || s->u.z || s->v.z)continue;
         float roof=s->a.z;
-        if(roof<=v->at[2]+256 || roof>=ceiling)continue;
-        Vec r=sub(eye,s->a);
+        if(roof<=low || roof>=ceiling)continue;
+        Vec r=sub(at,s->a);
         float det=cross(s->u,s->v).z;
         float u=cross(r,s->v).z/det,w=cross(s->u,r).z/det;
         if(u>=0 && w>=0 && u+w<=1.00001f)ceiling=roof;
     }
+    return ceiling;
+}
+
+// A ground camera can sit above a low roof (FEDSHIP's core). Keep the
+// authored bearing and pitch, but lower the eye below solid overhead faces.
+static void cameraBelowRoof(const Viewer *v){
+    float ceiling=cameraRoof(eye,v->at[2]+256,eye.z+64,FACE_NO_WAY);
     if(ceiling>=eye.z+64)return;
     // Tight overhead views also need to see through the doorway beneath
     // the roof. Keep room for the player even when passing under its lintel.
@@ -174,13 +178,12 @@ static void cameraBelowRoof(const Viewer *v){
 // Shorten the ordinary follow arm along its original sight line. Test both
 // sides without changing gameplay contacts. Scripted maps also have moving
 // pieces in the grid after the fixed triangles.
-static void cameraClipFollow(void){
-    const Player *p=D_8007A7A8;
-    Vec target={p->at.x,p->at.y,p->at.z+125},arm=sub(eye,target);
+static Vec cameraClearArm(Vec target,Vec want){
+    Vec arm=sub(want,target);
     float best=2.0f;
     int moving=missionActive();
-    for(int y=cell(fminf(target.y,eye.y));y<=cell(fmaxf(target.y,eye.y));y++)
-    for(int x=cell(fminf(target.x,eye.x));x<=cell(fmaxf(target.x,eye.x));x++){
+    for(int y=cell(fminf(target.y,want.y));y<=cell(fmaxf(target.y,want.y));y++)
+    for(int x=cell(fminf(target.x,want.x));x<=cell(fmaxf(target.x,want.x));x++){
         const Bucket *b=&grid[y][x];
         unsigned count=moving?b->count:b->fixed;
         for(unsigned i=0;i<count;i++){
@@ -201,7 +204,38 @@ static void cameraClipFollow(void){
     }
     if(best<=1){
         float margin=fminf(best*.5f,32/sqrtf(dot(arm,arm)));
-        eye=addScaled(target,arm,best-margin);
+        return addScaled(target,arm,best-margin);
+    }
+    return want;
+}
+
+static void cameraClipFollow(void){
+    const Player *p=D_8007A7A8;
+    Vec target={p->at.x,p->at.y,p->at.z+125},want=eye;
+    eye=cameraClearArm(target,want);
+    // A short wall can end below the sight line. In a tight alcove the eye
+    // then sits over the opaque wall cap, looking into the roof (QUEEN).
+    // Stay on the room side and try the smallest turn with room for a body.
+    if(hypotf(eye.x-target.x,eye.y-target.y)>=256)return;
+    float cap=cameraRoof(eye,target.z,eye.z,FACE_TWO_SIDES|FACE_NO_WAY|8);
+    if(cap>=eye.z)return;
+    float reach=hypotf(want.x-target.x,want.y-target.y),space=0;
+    float bearing=yaw;
+    target.z-=20;
+    for(int step=0;step<=4 && space<256;step++){
+        for(int side=-1;side<=1;side+=2){
+            float angle=bearing+side*step*.26179939f; // 15 degrees
+            Vec end={target.x-reach*sinf(angle),target.y-reach*cosf(angle),cap-16};
+            Vec trial=cameraClearArm(target,end);
+            float distance=hypotf(trial.x-target.x,trial.y-target.y);
+            if(distance>space){
+                eye=trial;
+                yaw=angle;
+                pitch=atan2f(target.z-eye.z,distance);
+                space=distance;
+            }
+            if(!step)break;
+        }
     }
 }
 
