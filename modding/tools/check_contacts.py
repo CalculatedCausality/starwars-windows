@@ -1,4 +1,4 @@
-"""Check against 06f27d0 and time against 374d889. Requires clang and git history."""
+"""Check against 06f27d0 and time against 2889258. Requires clang and git history."""
 import os
 from pathlib import Path
 import subprocess
@@ -7,7 +7,7 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[2]
 SOURCE = "native/src/body.c"
-TEMP = Path("/tmp/opencode/show/phantom/performance/contacts-extra")
+TEMP = Path("/tmp/opencode/show/phantom/performance/contacts-new")
 
 
 def contacts(source, name):
@@ -22,7 +22,7 @@ def contacts(source, name):
             D_800B77C4.by = by;""")
         text = text.replace("blocks = calloc(", "blocks = failAllocation ? NULL : calloc(")
     for symbol in ("tell(", "touch(", "model_radius(", "checkBodyPairContact",
-                   "ContactBlock", "ContactScan", "indexContacts", "contactMask", "nextContact"):
+                   "ContactBlock", "ContactScan", "contactCenter", "indexContacts", "contactMask", "nextContact"):
         text = text.replace(symbol, name + symbol)
     return text.replace("processBodyContacts", name) + "\n"
 
@@ -59,9 +59,9 @@ int getBoneBoundingSphere(Body *b, int bone, SVec *at) {
 
 FIXTURES = r"""
 enum { SPARSE, WOUNDED, SHOTS, CROWD, MIXED, EDGE, MUTATE, RELINK, BOUNDARY, BATTLE, MODES,
-       WRAP, SWEEP };
+       WRAP, SWEEP, FORMATION };
 const char *names[] = {"sparse","wounded","projectiles","crowded","mixed","extremes",
-                       "callbacks","relink","cell boundaries","battle"};
+                       "callbacks","relink","cell boundaries","battle",[FORMATION]="formation"};
 typedef struct { ListNode node; Body b; } Entry;
 Entry e[4097], saved[4097];
 int events, parts, forces, shots, mode, n;
@@ -116,6 +116,7 @@ void setup(int size, int scenario, int seed) {
         if (mode == SHOTS && i%7 == 0) w = BODY_SHOT;
         if (mode == MIXED || mode == EDGE) w = (int[]){34,32,1,2,3,0,16,35}[i%8];
         int width = mode == CROWD ? 500 : mode == MIXED ? 800 : mode == MUTATE ? 4000 : 20000;
+        if (mode == FORMATION) width = 10000;
         int x = rand()%width-width/2, y = rand()%width-width/2, radius = 64;
         if (mode == EDGE) { x=rand(); y=rand(); radius=seed%2 ? rand() : 64; }
         if (mode == BOUNDARY) {
@@ -132,9 +133,9 @@ void setup(int size, int scenario, int seed) {
         b->radius=radius; b->height=145; b->scaleZ=4096; b->unk80=i; b->weapon=i+1;
         b->part=mode==MIXED && i%3==0?28:0; b->partWhat=9; b->reach=80;
         b->process=(mode==MUTATE || mode==RELINK || (mode>=MIXED && seed%2))?&proc:NULL;
-        if (mode == BATTLE) {
+        if (mode == BATTLE || mode == FORMATION) {
             b->process = &proc;
-            if (i%3 == 0) {
+            if (mode == FORMATION ? i<n/3 : i%3 == 0) {
                 b->what = BODY_SHOT;
                 b->kind = BODY_BALL;
                 b->radius = 12;
@@ -178,7 +179,7 @@ void compare(int size, int scenario, int seed) {
     setup(size,scenario,seed);
     int before = shots;
     baseline();
-    if (scenario == BATTLE && size == 1536) CHECK(shots > before);
+    if ((scenario == BATTLE || scenario == FORMATION) && size == 1536) CHECK(shots > before);
     if (scenario == WRAP || scenario == SWEEP) CHECK(D_800B77C4.by);
     if (scenario == SWEEP) CHECK(e[seed%2].b.x == (seed & 2 ? 1540 : 1000));
     memcpy(saved,e,(n+1)*sizeof(*e));
@@ -201,7 +202,7 @@ void compare(int size, int scenario, int seed) {
     CHECK(!memcmp(&t,&D_800B77C4,sizeof t) && !memcmp(&l,&bodies,sizeof l) && !D_800B7790);
 }
 void bench(int scenario) {
-    int size = scenario == BATTLE ? 1536 : 1024;
+    int size = scenario == BATTLE || scenario == FORMATION ? 1536 : 1024;
     double times[2][7];
     for (int r=0; r<7; r++) for (int j=0; j<2; j++) {
         int k = (r+j)%2;
@@ -237,7 +238,8 @@ int main(void) {
     }
     for (int seed=43;seed<50;seed++) {
         compare(1536,BATTLE,seed);
-        tests++;
+        compare(1536,FORMATION,seed);
+        tests += 2;
     }
     CHECK(parts && forces && shots);
 #ifdef SANITIZE
@@ -249,7 +251,7 @@ int main(void) {
 #endif
     printf("%d matched; both runs: parts=%d force-shot=%d shots=%d\n",tests+1,parts,forces,shots);
 #ifndef SANITIZE
-    bench(BATTLE); bench(SPARSE); bench(WOUNDED); bench(SHOTS); bench(CROWD); bench(MUTATE);
+    bench(BATTLE); bench(FORMATION); bench(SPARSE); bench(WOUNDED); bench(SHOTS); bench(CROWD); bench(MUTATE);
 #endif
 }
 """
@@ -257,7 +259,7 @@ int main(void) {
 
 def main():
     old = subprocess.check_output(["git", "show", "06f27d0:"+SOURCE], cwd=ROOT, text=True)
-    previous = subprocess.check_output(["git", "show", "374d889:"+SOURCE], cwd=ROOT, text=True)
+    previous = subprocess.check_output(["git", "show", "2889258:"+SOURCE], cwd=ROOT, text=True)
     runtime = (ROOT/"native/runtime.h").read_text()
     cursors = runtime[runtime.index("void *firstListItem"):runtime.index('#include "halos.h"')]
     code = (PRELUDE + cursors + contacts(old, "baseline")

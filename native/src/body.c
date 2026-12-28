@@ -725,8 +725,10 @@ s32 processBodyContacts(void) {
             if (blocks) {
                 count = indexContacts(blocks, rest->at, rest->count);
                 indexed = count != 0;
-                /* Back off in crowds if the last index barely survived. */
-                if (start >= 4 || !interval) interval = 8;
+                /* Retry next row after an isolated hit: walking the remaining
+                 * shots is expensive. Back off if rebuilds keep failing to
+                 * survive two complete rows. */
+                if (start >= 2 || !interval) interval = 1;
                 else if (interval < 128) interval *= 2;
                 cooldown = interval;
                 start = 0;

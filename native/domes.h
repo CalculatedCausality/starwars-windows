@@ -136,20 +136,24 @@ static void domeSurface(Vec c,float power){
     int inside=dot(view,view)<domeRadius*domeRadius;
     // Grazing angles catch the most light. A wave sweeps up the shell as
     // it energises; collision and the faint underlying glass stay full size.
-    for(int j=0;j<24;j++){
-        glBegin(GL_TRIANGLE_STRIP);
+    // Each strip replays the previous row before each new vertex.
+    struct {Vec p;u32 color;float alpha;} row[73];
+    for(int j=0;j<=24;j++){
+        float crest=fmaxf(0,1-12*fabsf(power*1.2f-domeGrid[j][0].n.z));
+        if(j)glBegin(GL_TRIANGLE_STRIP);
         for(int i=0;i<=72;i++){
-            for(int k=j;k<=j+1;k++){
-                Vec n=domeGrid[k][i].n;
-                Vec p=addScaled(c,n,domeRadius),ray=sub(eye,p);
-                float edge=1-fabsf(dot(ray,n))/sqrtf(fmaxf(1,dot(ray,ray)));
-                float wave=domeGrid[k][i].wave;
-                float crest=fmaxf(0,1-12*fabsf(power*1.2f-n.z));
-                float alpha=.035f+.025f*power+.015f*wave+.48f*edge*edge*edge+.34f*crest;
-                fxVertex(p,wave>0?0xffac53:0xfa884a,inside?.48f*alpha:alpha);
-            }
+            if(j)fxVertex(row[i].p,row[i].color,row[i].alpha);
+            Vec n=domeGrid[j][i].n;
+            Vec p=addScaled(c,n,domeRadius),ray=sub(eye,p);
+            float edge=1-fabsf(dot(ray,n))/sqrtf(fmaxf(1,dot(ray,ray)));
+            float wave=domeGrid[j][i].wave;
+            float alpha=.035f+.025f*power+.015f*wave+.48f*edge*edge*edge+.34f*crest;
+            row[i].p=p;
+            row[i].color=wave>0?0xffac53:0xfa884a;
+            row[i].alpha=inside?.48f*alpha:alpha;
+            if(j)fxVertex(row[i].p,row[i].color,row[i].alpha);
         }
-        glEnd();
+        if(j)glEnd();
     }
 }
 
@@ -160,14 +164,20 @@ static void domeRipple(DomeImpact hit,float age){
     Vec v=cross(n,u);
     fxGlow(hit.point,115+age*140,0xffebad,(1-age)*(1-age));
     // A small circle on the sphere, fading into the grass at the bottom.
+    Vec center[3];
+    float radius[3];
+    for(int k=0;k<3;k++){
+        float t=.02f+.24f*age+(k-1)*.018f;
+        center[k]=addScaled(c,n,domeRadius*cosf(t));
+        radius[k]=domeRadius*sinf(t);
+    }
     for(int j=0;j<2;j++){
         glBegin(GL_TRIANGLE_STRIP);
         for(int i=0;i<=36;i++){
             float a=i*.17453293f;
             Vec dir=addScaled(addScaled((Vec){0},u,cosf(a)),v,sinf(a));
             for(int k=j;k<=j+1;k++){
-                float t=.02f+.24f*age+(k-1)*.018f;
-                Vec p=addScaled(addScaled(c,n,domeRadius*cosf(t)),dir,domeRadius*sinf(t));
+                Vec p=addScaled(center[k],dir,radius[k]);
                 fxVertex(p,0xffda84,k==1 && p.z>=c.z?.9f*(1-age):0);
             }
         }
