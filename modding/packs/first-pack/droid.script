@@ -1,13 +1,36 @@
 -- The squad droid. One brain for every battle droid on every level.
 -- Shared signal: world number 0 == 3 means "a droid has seen or lost someone" (the game's own droids use it too).
--- v1: thinking timer   v2: move timer   v3: just been hit
+-- v0: which way this droid circles (1: left, else right)   v1: thinking timer   v2: move timer   v3: just been hit
+-- v4: whose turn it is. Only two droids fire at once: flags 970 and 971 are the two turns (no level uses them).
+--     1..30: holds 970, counting down   101..130: holds 971   200: waiting for a turn
 -- {k0}..{k3}, {aim}, {death} come from the level's own droid, so each model keeps its weapon and animations.
 DEAD else alive
+IF 4 1 1 else gone                -- hand the turn back
+IF 4 2 30 else notA
+DONE_OFF 970
+SET 4 0
+:notA
+IF 4 1 101 else gone
+IF 4 2 130 else gone
+DONE_OFF 971
+SET 4 0
+:gone
 WORLD_SET_FOR 0 3 384
 SAY -1 {down}
 STATE {state.di}
 RUN_STATE
 :alive
+IF 4 1 1 else free                -- a turn runs out whatever the droid is doing
+IF 4 2 130 else free
+LESS1 4
+IF 4 0 1 else notB
+DONE_OFF 970
+SET 4 0
+:notB
+IF 4 0 101 else free
+DONE_OFF 971
+SET 4 0
+:free
 HIT 0 else unhurt
 SET 3 1
 :unhurt
@@ -73,15 +96,17 @@ END
 
 state at                          -- fight: never stand in one spot for long
 SPEED 0
+IF 0 0 0 else sided
+CALC 0 3 2
+CALC 0 1 1
+:sided
 IF 3 0 1 else steady              -- hit: dodge
 SET 3 0
 SET 2 45
-CHOOSE 5
-CHOICE 0 next d2
+IF 0 0 1 else dodger
 STATE {state.sl}
 END
-:d2
-CHOICE 0
+:dodger
 STATE {state.sr}
 END
 :steady
@@ -92,12 +117,28 @@ IF 1 2 0 else shoot
 CALC 1 3 50
 CALC 1 1 25
 SET 2 45
-CHOOSE 5
-CHOICE 0 next c2
+NEAR 1 2 512 else menu            -- right on top of us: get out of the way
+IF 0 0 1 else closer
 STATE {state.sl}
+END
+:closer
+STATE {state.sr}
+END
+:menu
+CHOOSE 5
+CHOICE 0 next c2                  -- circle, this droid's way
+IF 0 0 1 else right1
+STATE {state.sl}
+END
+:right1
+STATE {state.sr}
 END
 :c2
 CHOICE 0 next c3
+IF 0 0 1 else right2
+STATE {state.sl}
+END
+:right2
 STATE {state.sr}
 END
 :c3
@@ -119,19 +160,44 @@ ANIM 0 {aim} 0 else lining
 :lining
 END
 :burst
+IF 4 1 1 else want
+IF 4 2 130 else want
 SHOOT {k0} {k1} {k2} {k3}            -- every tick, and nothing else may change the animation
+END
+:want
+DONE 970 else takeA
+DONE 971 else takeB
+IF 4 0 200 else startwait
+TIME 4 1500 else waiting          -- waited far too long: a droid that left took its turn with it
+DONE_OFF 970
+DONE_OFF 971
+SET 4 0
+END
+:waiting
+ANIM 0 {aim} 0 else held
+:held
+END
+:startwait
+SET 4 200
+TIMER
+END
+:takeA
+DONE_ON 970
+SET 4 30
+END
+:takeB
+DONE_ON 971
+SET 4 130
 END
 :blocked
 ANIM 0 {aim} 0 else aiming
 :aiming
 SET 2 45
-CHOOSE 5
-CHOICE 0 next b2
+IF 0 0 1 else right3
 STATE {state.sl}
 END
-:b2
-CHOICE 0
-STATE {state.ad}
+:right3
+STATE {state.sr}
 END
 :chase
 STATE {state.hu}

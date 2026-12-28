@@ -7,7 +7,7 @@ from level import Level
 import droids
 
 ext, pack, out = sys.argv[1:]
-VERSION = '0.4.2'
+VERSION = '0.5.0'
 DISC = 'f5fcb2c83ccf2425c393bfc4f132b73f7e8c132aa2919b988d79170ef5d45d6c'
 SHIP_SECTOR = 23 + 4389      # FEDSHIP.LVL on the disc
 PADDING, PADDING_BYTES = 272687, 29360128   # ZANZIBAR.000: 28 MB of zeros, where longer levels go
