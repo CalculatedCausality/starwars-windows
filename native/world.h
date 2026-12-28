@@ -25,7 +25,7 @@ static void buildSurfaces(int fixed){
         surfaceCap=capacity/3+1;
         surfaces=realloc(surfaces,surfaceCap*sizeof *surfaces);CHECK(surfaces);
     }
-    for(unsigned j=fixed?backdropVertices:fixedVertices;j<vertices;j+=3){
+    for(unsigned j=fixed?0:fixedVertices;j<vertices;j+=3){
         if(!contacts[j/3].kind)continue;
         Vec a=mesh[j].p,b=mesh[j+1].p,c=mesh[j+2].p;
         Surface *s=surfaces+j/3;
@@ -98,6 +98,9 @@ void *func_8005F880(int mask,int b,int c){
         // The fall handler needs the height and normal of steep slopes
         // even when the player cannot stand on them (actor6.c, 80049DA8).
         unsigned flags=s->contact.kind->flags;
+        // game_5D970.c cell_faces omits signed-negative static materials.
+        // Drawing-only ceilings must not become floors during a jump.
+        if(mask==9 && (flags&0x80000000u) && s<surfaces+fixedVertices/3)continue;
         if(!(flags&mask) && (fabsf(s->n.z)>.65f ||
            (mask==9 && (flags&FACE_FALL) && s->n.z!=0)))return s;
     }
@@ -161,6 +164,12 @@ int func_80057418(SVec *from,SVec *to,int up,int radius,int mask,int how,int all
             if(mask && !(flags&mask))continue;
             Vec start=sub(a,s->a);
             float d=dot(start,s->n),v=dot(dir,s->n);
+            // Scripted entrances cross the backs of static walls (the palace
+            // window in FINAL). The recovered sweep, func_8005A7E4, tests
+            // the reverse normal only for explicitly two-sided faces.
+            if(mask==3 && up==102 && radius && d<0 && v>0 &&
+               g->items[i]<fixedVertices/3 && !(flags&FACE_TWO_SIDES) &&
+               D_8007A7A8 && D_8007A7A8->mode==PLAYER_WAITS)continue;
             // A closing panel can leave a body partly behind its front
             // face. Let it step back out unless both sides are solid.
             if(radius && mask==3 && d<0 && d>-radius && v>0 && !(flags&FACE_TWO_SIDES))continue;
@@ -188,6 +197,13 @@ int func_80057418(SVec *from,SVec *to,int up,int radius,int mask,int how,int all
             best=t;hit=s;
             nativeNormal=narrow(addScaled((Vec){0},s->n,d<0?-4096:4096));
         }
+    }
+    Face *wall=carrierSweep(a,dir,radius,mask,&best);
+    if(wall){
+        nativeContact=narrow(addScaled(a,dir,best));
+        corner=nativeContact;
+        lastCrate=-1;
+        return (int)wall;
     }
     if(!hit)return 0;
     nativeContact=narrow(addScaled(a,dir,best));corner=narrow(hit->a);

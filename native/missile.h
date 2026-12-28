@@ -9,6 +9,30 @@ static Vec missilePoint(const Matrix *m,float x,float y,float z){
     return p;
 }
 
+// The shot matrix keeps the barrel position. `from` moves forward when
+// the motor ignites, so using it would leave a gap at the tank.
+static void tankExhaust(const Shot *s,Vec nozzle){
+    Vec muzzle=transform(&s->matrix,0,0,0);
+    Vec travel=fxOffset(nozzle,muzzle,-1);
+    float distance=sqrtf(travel.x*travel.x+travel.y*travel.y+travel.z*travel.z);
+    if(distance<1)return;
+    float flash=max(0.f,1-s->age/1100.f);
+    if(flash>0){
+        fxGlow(muzzle,112,0x217dff,flash);
+        fxGlow(muzzle,49,0xc7ffff,flash);
+    }
+    glBlendFunc(GL_SRC_ALPHA,GL_ONE_MINUS_SRC_ALPHA);
+    // Anchor puffs in world space. The oldest rise and disperse first.
+    for(float d=max(0.f,16*ceilf((distance-1500)/16));d<distance;d+=16){
+        float age=(distance-d)/1500;
+        Vec p=fxOffset(muzzle,travel,d/distance);
+        p.z+=age*(18*age+6*sinf(.051f*d));
+        p.y+=age*5*cosf(.034f*d);
+        fxGlow(p,14+age*(35+9*sinf(.077f*d)),0xd6e1ec,.48f*(1-age));
+    }
+    glBlendFunc(GL_SRC_ALPHA,GL_ONE);
+}
+
 static void drawMissile(const Matrix *m,const Shot *s){
     // Lathe stations: distance, radius and the finish of the following band.
     static const struct {float y,r;u32 color;} profile[]={
@@ -60,12 +84,14 @@ static void drawMissile(const Matrix *m,const Shot *s){
     glDepthMask(GL_FALSE);
     glEnable(GL_BLEND);
     Vec nozzle=transform(m,0,-58,0);
+    if(s->kind==SHOT_TANK)tankExhaust(s,nozzle);
     fxGlow(nozzle,7,0xaaffff,1);
     if(s->flags&SHOT_ACTS)return;
     int length=42+((s->age>>4)%13);
     fxBeam(nozzle,transform(m,0,-58-length,0),10,0x168aff,1,0);
     fxBeam(nozzle,transform(m,0,-84,0),5,0xdfffff,1,0);
     fxGlow(nozzle,17,0x247bff,.78f);
+    if(s->kind==SHOT_TANK)return;
     glBlendFunc(GL_SRC_ALPHA,GL_ONE_MINUS_SRC_ALPHA);
     for(int i=0;i<12;i++){
         int d=12*i+((s->age>>3)%12);

@@ -11,7 +11,7 @@ typedef struct {
 static SaveHeader saved;
 static InputFrame *inputs;
 static unsigned inputCapacity;
-static int recording,saveTest;
+static int recording,saveTest,missingSaveFiles;
 static wchar_t savePath[MAX_PATH],tempPath[MAX_PATH];
 static void saveLocation(void){
     if(saveTest){
@@ -48,6 +48,7 @@ static void recordInput(unsigned tick,int *actions,int *buttons,int *block,Playe
 }
 static int saveGame(unsigned count,int original,int battle){
     if(!recording || !savePath[0] || !count || count>2000000 || D_8007A7A8->dead)return 0;
+    if(battle && (!customLevelName(battle) || original || D_800B6AD4!=3 || initialCarry.level))return 0;
     SaveHeader h={0x504d0002,D_800B6AD4,original,battle,count,levelHash,
         D_8007A7A8->at,D_800B2F10->health,actors.count,D_800B88A0[2],yaw,pitch,initialCarry};
     FILE *f=_wfopen(tempPath,L"wb");if(!f)return 0;
@@ -58,6 +59,7 @@ static int saveGame(unsigned count,int original,int battle){
     return MoveFileExW(tempPath,savePath,MOVEFILE_REPLACE_EXISTING|MOVEFILE_WRITE_THROUGH);
 }
 static int readSaveChecked(int load,const CampaignCarry *expected){
+    missingSaveFiles=0;
     if(!savePath[0])return 0;
     FILE *f=_wfopen(savePath,L"rb");if(!f)return 0;
     // Version 1 always started with fresh status and flags. Hash only the
@@ -65,7 +67,7 @@ static int readSaveChecked(int load,const CampaignCarry *expected){
     SaveHeader h={0};unsigned check;
     size_t headerBytes=offsetof(SaveHeader,initial);
     int ok=fread(&h,headerBytes,1,f)==1 && (h.version==0x504d0001 || h.version==0x504d0002) && h.level<campaignCount &&
-        h.battle<=1 && h.original<=1 && (!h.battle || (h.level==3 && !h.original)) &&
+        h.battle<=customCount && h.original<=1 && (!h.battle || (h.level==3 && !h.original)) &&
         h.count && h.count<=2000000 && isfinite(h.viewYaw) && isfinite(h.viewPitch);
     if(ok && h.version==0x504d0002){
         headerBytes=sizeof h;
@@ -77,6 +79,11 @@ static int readSaveChecked(int load,const CampaignCarry *expected){
     ok=data && fread(data,sizeof *data,h.count,f)==h.count && fread(&check,sizeof check,1,f)==1 &&
         fgetc(f)==EOF && check==(fingerprint((u8*)data,h.count*sizeof *data)^fingerprint((u8*)&h,headerBytes));
     fclose(f);
+    // Keep overwrite confirmation for a valid save even if its pack is missing.
+    if(ok && h.battle && !customLevelReady(h.battle)){
+        missingSaveFiles=1;
+        if(load)ok=0;
+    }
     if(ok && load){saved=h;initialCarry=h.initial;inputs=data;inputCapacity=h.count;restoring=1;}
     else free(data);
     return ok;

@@ -12,7 +12,7 @@ static s16 D_8007AB04[12];
 static unsigned parries,jumped,spoke,swings;
 static Spawn *target;
 static int teleports,balls,opposing;
-static void startGame(HDC dc,int encounter,int battle,int exitProof,int garden){
+static void startGame(HDC dc,int encounter,int battle,int exitProof){
     loadTables();
     initStatusArt();
     FILE *art=fopen("disc/SLES_020.34","rb");CHECK(art);
@@ -29,11 +29,8 @@ static void startGame(HDC dc,int encounter,int battle,int exitProof,int garden){
     int angle=l->unk34.y;
     if(scenario){start=starts[scenario].at;angle=0;}
     if(scenario==GUARD)angle=1024;
-    if(battle){
-        start=(SVec){-5400,-10240,-24450};
-        angle=3072;
-    }else if(exitProof){
-        start=garden?(SVec){-7700,-10150,-24450}:exitProof==2?
+    if(exitProof){
+        start=exitProof==2?
             (SVec){3712,13330,-22016}:(SVec){-1200,7080,-22016};
     }
     if(encounter>=0){
@@ -57,7 +54,9 @@ static void startGame(HDC dc,int encounter,int battle,int exitProof,int garden){
     printf("Start %s at %d %d %d angle %d encounter %d\n",D_8007A7A8->kind->name,start.x,start.y,start.z,angle,encounter);
 }
 #include "route.h"
-static int battlefield;
+#include "squad.h"
+#include "walkers.h"
+#include "tanks.h"
 static int infantry(Actor *a){
     if(!a || a->health<=0 || !a->body || !a->body->kind)return 0;
     const char *name=a->body->kind->name;
@@ -66,6 +65,8 @@ static int infantry(Actor *a){
 // Choose a clear step before the recovered wall, ground and body checks.
 // Keep a lane between riflemen; let troops leave a crowded deployment rack.
 void steerSquad(Actor *a){
+    tankMove(a);
+    squadMove(a);
     if(!battlefield || !infantry(a) || (!a->v.x && !a->v.y) ||
        (a->flags&(ACTOR_FALLING|ACTOR_JUMPING|ACTOR_PUSHED|ACTOR_FLIES)))return;
     static const float turns[][2]={{1,0},{.866f,.5f},{.866f,-.5f},{.5f,.866f},
@@ -107,6 +108,13 @@ static void checkRanks(void){
         printf("Battlefield infantry: %d, nearest pair %d\n",count,closest);
     }
 }
+#include "saber.h"
+static void text(int x,int y,const char *s){
+    glRasterPos2i(x,y);glListBase(font);glCallLists(strlen(s),GL_UNSIGNED_BYTE,s);
+}
+#include "effects.h"
+#include "domes.h"
+#include "launchers.h"
 static void runTick(int keys,int walk,int fight){
     Player *p=D_8007A7A8;
     int actions=0,block=0;
@@ -129,15 +137,6 @@ static void runTick(int keys,int walk,int fight){
         // A quick tap needs separate press and release ticks, including
         // when it arrived between frames or the saber still needs drawing.
         if(mouse.release)mouse.release=0;
-        else if(mouse.clicks && p->state==STATE_SABRE_ATTACK && p->strike>=12 && p->strike<=17){
-            // Tap combos sample the release at the animation key. Keep one
-            // click per follow-up until the recovered handler samples it.
-            Body *b=p->body;
-            if(b->track>=0 && (b->skeleton->anim->tracks[b->track].marks&MARK_PASSED)){
-                p->attackIdle=1;
-                mouse.clicks--;
-            }
-        }
         else if(mouse.clicks){
             actions|=ACTION_ATTACK;
             if(p->weapon || !IS_JEDI(p)){
@@ -159,6 +158,7 @@ static void runTick(int keys,int walk,int fight){
         (down('E')||down(VK_RETURN))*BUTTON_CROSS):0;
     if(route)routeInput(p,&actions,&buttons,&block);
     recordInput(ticks,&actions,&buttons,&block,p);
+    int use=(actions&~D_80086814&ACTION_USE)!=0;
     D_80086374=D_80086814&~actions;D_80086814=actions;
     D_800B7780=D_800B6B94=136+((ticks%15)*8%15>=7);
     D_8009A9A0->time+=D_800B7780;
@@ -179,6 +179,7 @@ static void runTick(int keys,int walk,int fight){
         else func_8004C834(D_800B7780);
     }
     D_800B84F8=t->on;
+    saberInput(p,block);
     if(block && p->mode==PLAYER_PLAYS && p->state==STATE_STAND && p->weapon==WEAPON_SABER)
         if(!func_80046BCC())func_800470C4();
     func_80042E58();
@@ -198,9 +199,13 @@ static void runTick(int keys,int walk,int fight){
     if(following)yaw-=(p->around-before)/651.89865f;
     memcpy(camera.at,&p->at,sizeof p->at);
     camera.x=p->at.x;camera.y=p->at.y;camera.z=p->at.z;
+    squadThink(p);
+    tankThink();
     D_800B7790=&enemies;func_80031E2C();
+    carrierTick();
     func_80050BA4();
     D_800B7790=&bolts;func_800241D0();
+    if(battlefield==1){domeTick();launcherTick(use);}
     for(Shot *s=D_800B6DDC;s;s=s->next){
         if(s->kind==SHOT_BALL && s->body->side==1)balls=1;
         if(s->body->side==2)opposing=1;
@@ -210,6 +215,8 @@ static void runTick(int keys,int walk,int fight){
     func_80024734();
     statusTick(D_800B7780);
     tickHalos();
+    if(battlefield>=2)troopTick();
+    walkerTick();
     cameraTick();
     if(p->blocked && p->action==func_8004703C)parries++;
     D_800B84F8=D_800B84F4.on;
@@ -228,10 +235,6 @@ static void checkFight(int garden){
     CHECK(garden?(D_800B88A0[2]>0 && p->dead && !D_800B2F10->health):spoke);
     CHECK(abs(p->at.z-target->z)<100);
 }
-static void text(int x,int y,const char *s){
-    glRasterPos2i(x,y);glListBase(font);glCallLists(strlen(s),GL_UNSIGNED_BYTE,s);
-}
-#include "effects.h"
 static void overlay(int w,int h){
     glPushAttrib(GL_ENABLE_BIT|GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT|
                  GL_CURRENT_BIT|GL_LIST_BIT|GL_TRANSFORM_BIT|GL_LIGHTING_BIT);
@@ -240,6 +243,7 @@ static void overlay(int w,int h){
     glEnable(GL_DEPTH_TEST);glDepthMask(GL_FALSE);
     glEnable(GL_BLEND);glBlendFunc(GL_SRC_ALPHA,GL_ONE);
     drawEffects();
+    if(battlefield==1){drawLaunchers();drawDomes();}
     glDisable(GL_BLEND);
     glDisable(GL_DEPTH_TEST);
     glMatrixMode(GL_PROJECTION);glPushMatrix();glLoadIdentity();glOrtho(0,320,240,0,-1,1);

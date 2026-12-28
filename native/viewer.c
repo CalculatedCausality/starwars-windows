@@ -6,6 +6,8 @@
 #include <math.h>
 #include <stdlib.h>
 #include <stdint.h>
+#include <io.h>
+#include <fcntl.h>
 #undef near
 #undef far
 #include "build/relocate.inc"
@@ -31,7 +33,7 @@ static u8 *readFile(const char *name,const char *ext,unsigned *size){
         CHECK(snprintf(path,sizeof path,"modding/built/%s.%s",name,ext)<MAX_PATH);
         if(GetFileAttributesA(path)==INVALID_FILE_ATTRIBUTES){
             CHECK(GetLastError()==ERROR_FILE_NOT_FOUND);
-            CHECK(_stricmp(name,"GARDEN") || strcmp(ext,"VRM"));
+            CHECK(_stricmp(name,"BATTLE") && _stricmp(name,"CANYON") && _stricmp(name,"RELAY"));
             CHECK(snprintf(path,sizeof path,"modding/extracted/%s.%s",name,ext)<MAX_PATH);
         }
     }else CHECK(snprintf(path,sizeof path,"%s.%s",name,ext)<MAX_PATH);
@@ -90,7 +92,6 @@ typedef struct {Face *kind;int thing,crate;Vec origin;} Contact;
 static Contact *contacts;
 static unsigned vertices,capacity,faces;
 static Vec eye;
-static unsigned backdropVertices;
 typedef struct {unsigned index;float z;int phase;} Wave;
 static Wave *waves;
 static unsigned waveCount,waveCapacity;
@@ -114,8 +115,10 @@ static void ripple(void){
     }
 }
 static float yaw,pitch;
+static int battlefield;
 static unsigned atlasSize;
 #include "audio.h"
+#include "units.h"
 #include "models.h"
 static GLuint worldTexture;
 static void textures(const char *name){
@@ -217,18 +220,7 @@ static void block(int x,int y,int z,u32 b){
     }while(head&32);
 }
 static void cells(void){
-    waveCount=backdropVertices=0;
-    if(!memcmp(D_8009A990-4,"GRAS",4)){
-        unsigned count=word(D_8009A990-8);
-        CHECK(count<=(D_8009A990-D_8009A998-8)/12);
-        for(int scenery=1;scenery>=0;scenery--)for(unsigned i=1;i<=count;i++){
-            u8 *p=D_8009A990-8-12*i;
-            s16 *at=(s16*)p;
-            if(at[3]!=scenery)continue;
-            block(at[0],at[1],at[2],word(p+8));
-            if(scenery)backdropVertices=vertices;
-        }
-    }
+    waveCount=0;
     for(int y=0;y<256;y++){
         u8 *p=D_80099128+2*y;
         u16 offset=*(u16*)p;
@@ -260,7 +252,7 @@ static void cells(void){
     printf("%u polygons, %u triangles\n",faces,vertices/3);
     fflush(stdout);
 }
-static void capture(int w,int h){
+static void captureTo(const char *name,int w,int h){
     BITMAPFILEHEADER header={0};
     BITMAPINFOHEADER info={0};
     info.biSize=sizeof info;info.biWidth=w;info.biHeight=h;info.biPlanes=1;info.biBitCount=24;
@@ -269,12 +261,16 @@ static void capture(int w,int h){
     void *rgb=malloc(bytes);
     CHECK(rgb);
     glReadPixels(0,0,w,h,GL_BGR_EXT,GL_UNSIGNED_BYTE,rgb);
-    FILE *f=fopen("native/build/level.bmp","wb");
+    FILE *f=fopen(name,"wb");
     CHECK(f);
-    fwrite(&header,sizeof header,1,f);fwrite(&info,sizeof info,1,f);fwrite(rgb,1,bytes,f);
-    fclose(f);free(rgb);
+    CHECK(fwrite(&header,sizeof header,1,f)==1 && fwrite(&info,sizeof info,1,f)==1 &&
+          fwrite(rgb,1,bytes,f)==bytes && !fclose(f));
+    free(rgb);
 }
+static void capture(int w,int h){captureTo("native/build/level.bmp",w,h);}
+#include "carrier.h"
 #include "world.h"
+#include "horizon.h"
 #include "moving.h"
 static int following=1;
 static float cameraDistance=480;
@@ -286,7 +282,9 @@ static void follow(void){
 static struct {int clicks,left,right,release,guard;} mouse;
 static void resetMouse(void){memset(&mouse,0,sizeof mouse);}
 static int menuInput(HWND,UINT,WPARAM,LPARAM);
+static int galleryInput(HWND,UINT,WPARAM,LPARAM);
 static LRESULT CALLBACK proc(HWND hwnd,UINT msg,WPARAM w,LPARAM l){
+    if(galleryInput(hwnd,msg,w,l))return 0;
     if(menuInput(hwnd,msg,w,l))return 0;
     switch(msg){
     case WM_MOUSEACTIVATE:
@@ -338,6 +336,8 @@ static void move(float dt){
 #include "play.h"
 #include "frontend.h"
 #include "movies.h"
+#include "gallery.h"
+#include "tour.h"
 int main(int argc,char **argv){
     setvbuf(stdout,NULL,_IONBF,0);
     // Explorer starts in native/build. Locate the assets relative to this exe.
@@ -347,8 +347,9 @@ int main(int argc,char **argv){
     *wcsrchr(root,L'\\')=0;
     CHECK(SetCurrentDirectoryW(root) && SetCurrentDirectoryW(L"..\\.."));
     int title=argc==1,load=0,testCarry=0,testTransition=0;
-    int movie=-1;
+    int movie=-1,modelsOnly=0,modelReel=0,rollTest=0,carrierTest=0;
     unsigned routeFrame=0;
+    int tour=0;
     if(title){
         DWORD ids[2];
         if(GetConsoleProcessList(ids,2)==1)ShowWindow(GetConsoleWindow(),SW_HIDE);
@@ -360,6 +361,8 @@ int main(int argc,char **argv){
         while(test<=FINISH && strcmp(argv[i],starts[test].option))test++;
         if(test<=FINISH){CHECK(!scenario);scenario=test;continue;}
         if(!strcmp(argv[i],"--load"))load=1;
+        else if(!strcmp(argv[i],"--models"))modelsOnly=1;
+        else if(!strcmp(argv[i],"--reel"))modelReel=1;
         else if(!strcmp(argv[i],"--movie") && i+1<argc){
             char *end;
             long id=strtol(argv[++i],&end,10);
@@ -380,7 +383,10 @@ int main(int argc,char **argv){
         else if(!strcmp(argv[i],"--original"))original=1;
         else if(!strcmp(argv[i],"--battle"))battle=1;
         else if(!strcmp(argv[i],"--capture"))captureProof=1;
+        else if(!strcmp(argv[i],"--tour"))tour=captureProof=1;
         else if(!strcmp(argv[i],"--test-shields"))shieldTest=captureProof=1;
+        else if(!strcmp(argv[i],"--test-rolls"))rollTest=captureProof=1;
+        else if(!strcmp(argv[i],"--test-carrier"))carrierTest=captureProof=1;
         else if(!strcmp(argv[i],"--test-exit"))exitProof=1;
         else if(!strcmp(argv[i],"--test-return"))exitProof=2;
         else if(!strcmp(argv[i],"--fight"))fight=1;
@@ -397,7 +403,11 @@ int main(int argc,char **argv){
     CHECK(!testTransition || (route && !routeFrame));
     CHECK(!routeFrame || route);
     CHECK(!testCarry || (captureProof && initialCarry.level));
-    saveLocation();
+    CHECK(!modelReel || modelsOnly);
+    CHECK(!modelsOnly || !(name || route || load || saveTest || original || battle || scenario ||
+                           walkProof || fight || initialCarry.level || exitProof || movie>=0));
+    if(!modelsOnly)saveLocation();
+    if(tour)tourOpen();
     if(load){
         if(!readSave(1)){
             if(!saveTest)MessageBoxA(NULL,"The save is missing or damaged.","Load game",MB_ICONERROR);
@@ -405,11 +415,15 @@ int main(int argc,char **argv){
         }
         name=campaignLevels[saved.level];original=saved.original;battle=saved.battle;
     }
+    if(battle)name=customLevelName(battle);
     if(!name)name=title?"FEDSHIP":"GARDEN";
     const char *base=strrchr(name,'/');
     if(!base)base=strrchr(name,'\\');
     base=base?base+1:name;
     int garden=!_stricmp(base,"GARDEN");
+    battle=customLevelId(base);
+    CHECK(!(carrierTest || rollTest) || (battle==1 && carrierTest+rollTest+shieldTest==1));
+    CHECK(!battle || (!original && !initialCarry.level));
     char path[MAX_PATH];
     if(base==name && !original){
         CHECK(snprintf(path,sizeof path,"modding/built/%s.LVL",base)<MAX_PATH);
@@ -421,16 +435,42 @@ int main(int argc,char **argv){
     }
     int proof=fight || walkProof || captureProof || exitProof || scenario;
     if(route){
-        CHECK(!proof && !battle && !load && !title && !saveTest);
+        CHECK(!proof && (battle!=1 || routeFrame) && (!battle || !testTransition) && !load && !title && !saveTest);
         proof=1;
     }
-    CHECK(battle+!!exitProof+fight+walkProof+!!scenario<=1);
+    CHECK(!!battle+!!exitProof+fight+walkProof+!!scenario<=1);
     CHECK(!scenario || !_stricmp(base,starts[scenario].level));
-    CHECK(!garden || exitProof!=2);
-    CHECK(!battle || (garden && useBuilt));
-    battlefield=garden && useBuilt;
-    CHECK(!exitProof || (useBuilt && (garden || !_stricmp(base,"FEDSHIP"))));
+    CHECK(!battle || useBuilt || name!=path);
+    battlefield=battle;
+    CHECK(!exitProof || (useBuilt && !_stricmp(base,"FEDSHIP")));
     CHECK(!fight || garden || !_stricmp(base,"FEDSHIP"));
+    WNDCLASSA wc={0};
+    wc.style=CS_OWNDC;wc.lpfnWndProc=proc;wc.hInstance=GetModuleHandle(NULL);
+    wc.hCursor=LoadCursor(NULL,IDC_ARROW);wc.lpszClassName="LevelView";
+    CHECK(RegisterClassA(&wc));
+    CHECK(!tour || battle==4);
+    int fixedSize=tour || (modelsOnly && (captureProof || modelReel));
+    HWND hwnd=CreateWindowA(wc.lpszClassName,"Star Wars Episode I: The Phantom Menace",
+        fixedSize?WS_POPUP:WS_OVERLAPPEDWINDOW,CW_USEDEFAULT,CW_USEDEFAULT,1280,fixedSize?720:800,NULL,NULL,wc.hInstance,NULL);
+    CHECK(hwnd);
+    HDC dc=GetDC(hwnd);
+    PIXELFORMATDESCRIPTOR pf={0};
+    pf.nSize=sizeof pf;pf.nVersion=1;pf.dwFlags=PFD_DRAW_TO_WINDOW|PFD_SUPPORT_OPENGL|PFD_DOUBLEBUFFER;
+    pf.cColorBits=32;pf.cDepthBits=24;pf.cStencilBits=8;pf.iPixelType=PFD_TYPE_RGBA;
+    int index=ChoosePixelFormat(dc,&pf);
+    CHECK(index && SetPixelFormat(dc,index,&pf));
+    HGLRC rc=wglCreateContext(dc);
+    CHECK(rc && wglMakeCurrent(dc,rc));
+    fprintf(modelReel?stderr:stdout,"%s %s\n",glGetString(GL_VERSION),glGetString(GL_RENDERER));
+    if(modelsOnly){
+        if(!unitsReady(UNIT_COUNT)){
+            fprintf(stderr,"Missing models. Run modding/tools/build_units.py first.\n");
+            return 1;
+        }
+        if(!fixedSize)ShowWindow(hwnd,SW_SHOW);
+        modelRoom(hwnd,dc,modelReel?2:captureProof);
+        goto cleanupWindow;
+    }
     relocate(name);
     cameraReset();
     if(load && levelHash!=saved.levelHash){
@@ -441,33 +481,19 @@ int main(int argc,char **argv){
     eye=(Vec){a.x,a.y,a.z};
     yaw=atan2f(b.x-a.x,b.y-a.y);
     pitch=atan2f(b.z-a.z,hypotf(b.x-a.x,b.y-a.y));
-    WNDCLASSA wc={0};
-    wc.style=CS_OWNDC;wc.lpfnWndProc=proc;wc.hInstance=GetModuleHandle(NULL);
-    wc.hCursor=LoadCursor(NULL,IDC_ARROW);wc.lpszClassName="LevelView";
-    CHECK(RegisterClassA(&wc));
-    HWND hwnd=CreateWindowA(wc.lpszClassName,"Star Wars Episode I: The Phantom Menace",
-        WS_OVERLAPPEDWINDOW,CW_USEDEFAULT,CW_USEDEFAULT,1280,800,NULL,NULL,wc.hInstance,NULL);
-    CHECK(hwnd);
-    HDC dc=GetDC(hwnd);
-    PIXELFORMATDESCRIPTOR pf={0};
-    pf.nSize=sizeof pf;pf.nVersion=1;pf.dwFlags=PFD_DRAW_TO_WINDOW|PFD_SUPPORT_OPENGL|PFD_DOUBLEBUFFER;
-    pf.cColorBits=32;pf.cDepthBits=24;pf.iPixelType=PFD_TYPE_RGBA;
-    int index=ChoosePixelFormat(dc,&pf);
-    CHECK(index && SetPixelFormat(dc,index,&pf));
-    HGLRC rc=wglCreateContext(dc);
-    CHECK(rc && wglMakeCurrent(dc,rc));
-    printf("%s %s\n",glGetString(GL_VERSION),glGetString(GL_RENDERER));
     progressionStart(base);
+    if(battle)D_800B6AD4=3; // Garden's player, audio and lighting tables; no campaign progression
     textures(name);cells();loadModels(name);
     initCrates(D_8009A9A0);
     initMoving();
-    if(battle)cameraDistance=950;
+    if(battle==1)cameraDistance=950;
+    if(battle>=2){loadUnits(battle==4?UNIT_COUNT:3);cameraDistance=battle==4?900:680;}
     if(scenario==DOOR)cameraDistance=380;
-    initAudio(base,(!proof && !saveTest) || scenario==AUDIO);
-    recording=campaignMap && !proof && (name==path || base==name);
+    initAudio(battle?"GARDEN":base,(!proof && !saveTest) || scenario==AUDIO);
+    recording=(campaignMap || battle) && !proof && (name==path || base==name);
     srand(1);
-    if(shieldTest)CHECK(useBuilt && (battle || !_stricmp(base,"FEDSHIP")) && !scenario && !fight && !exitProof);
-    startGame(dc,shieldTest&&!battle?131:fight?(garden?10:15):-1,battle,exitProof,garden);
+    if(shieldTest)CHECK(useBuilt && (battle==1 || !_stricmp(base,"FEDSHIP")) && !scenario && !fight && !exitProof);
+    startGame(dc,shieldTest&&!battle?131:fight?(garden?10:15):-1,battle,exitProof);
     if(shieldTest && !battle){
         extern void func_80043B70(int,Body*);
         static Body item;
@@ -480,7 +506,7 @@ int main(int argc,char **argv){
     glEnable(GL_ALPHA_TEST);glAlphaFunc(GL_GREATER,.45f);
     glEnableClientState(GL_VERTEX_ARRAY);glEnableClientState(GL_TEXTURE_COORD_ARRAY);
     glClearColor(.42f,.64f,.83f,1);
-    ShowWindow(hwnd,SW_SHOW);
+    if(!proof && !saveTest)ShowWindow(hwnd,SW_SHOW);
     if(movie>=0){
         int result=playMovie(hwnd,dc,movie);
         CHECK(result);
@@ -495,11 +521,26 @@ int main(int argc,char **argv){
               ? (title?3:levelMovie(D_800B6AD4)) : -1;
     menuInit(title,original,battle,!proof);
     if(battle)func_80013408(110);
+    if(rollTest || carrierTest){
+        while(ticks<(carrierTest?1100u:600u)){
+            advanceMoving();runTick(0,0,0);audioTick();
+            CHECK(!D_800B7818);
+            if(carrierTest)testCarrierTick();
+        }
+        if(rollTest)verifyRolls();
+        if(carrierTest)verifyCarrier();
+        goto done;
+    }
     if(route){
-        CHECK(campaignMap);
+        CHECK(campaignMap || battle);
         while(D_800B6AD8!=3 && (!routeFrame || ticks<routeFrame)){
             advanceMoving();runTick(0,0,0);audioTick();
             CHECK(!D_800B7818 && !D_8007A7A8->dead);
+            if(battle){
+                SVec p=D_8007A7A8->at;
+                if(battle==1)CHECK(p.x>=-11264 && p.x<=5120 && p.y>=-16384 && p.y<=-4096 && p.z>=-24576);
+                else CHECK(abs(p.x)<=(battle==4?8192:5120) && abs(p.y)<=(battle==4?5120:3072) && p.z>=-24576);
+            }
         }
         fclose(route);
         route=NULL;
@@ -509,6 +550,10 @@ int main(int argc,char **argv){
             goto done;
         }
         CHECK(ticks==routeFrame);
+        if(battle){
+            Player *p=D_8007A7A8;
+            printf("Battle position %d %d %d ground %d\n",p->at.x,p->at.y,p->at.z,p->hero.under.distance);
+        }
         printf("Frame %u scripted %d camera %d talk %d\n",ticks,shotCamera.active,shotCamera.number,D_800B84F4.on);
     }
     if(load){
@@ -545,6 +590,12 @@ int main(int argc,char **argv){
         }
         DWORD now=GetTickCount();
         if(menuPage){
+            if(openGallery){
+                openGallery=0;
+                if(modelRoom(hwnd,dc,0))goto done;
+                menuDirty=1;
+                now=GetTickCount();
+            }
             if(titleScreen)pumpAudio();
             drawMenu(hwnd,dc);
             if(saveTest==1){
@@ -578,6 +629,7 @@ int main(int argc,char **argv){
         float dt=proof || saveTest || !ticks?1.f/30:fminf(.1f,(now-prev)*.001f);
         if(!routeFrame)pending+=dt;
         while(pending>=1.f/30){
+            if(!proof && !saveTest && saber.stop){saber.stop--;pending-=1.f/30;continue;}
             advanceMoving();
             if(scenario==MOUSE || scenario==GUARD){
                 if(frames==1 || frames==7 || frames==14){
@@ -606,6 +658,7 @@ int main(int argc,char **argv){
         int w=r.right,h=r.bottom;
         if(w && h){
             CameraView view=cameraBegin();
+            if(tour && frames>=TOUR_WARMUP)tourCamera(frames);
             if(shieldTest && battle){
                 eye=(Vec){-2260,-10560,-24170};yaw=1.93f;pitch=-.22f;
                 checkRanks();
@@ -622,24 +675,54 @@ int main(int argc,char **argv){
             glVertexPointer(3,GL_FLOAT,sizeof(Vertex),mesh);
             glTexCoordPointer(2,GL_FLOAT,sizeof(Vertex),&mesh[0].u);
             ripple();
-            unsigned first=eye.y<-5100 && eye.y>-16896 && eye.x>=-8192 && eye.x<11776?0:backdropVertices;
-            glDrawArrays(GL_TRIANGLES,first,movingVertices-first);
+            if(battle){drawHorizon(battle,ticks);horizonFog(battle);}
+            glDrawArrays(GL_TRIANGLES,0,movingVertices);
+            if(battle)glDisable(GL_FOG);
             drawModels();
             overlay(w,h);
             cameraEnd(view);
+            if(tour){
+                CHECK(glGetError()==GL_NO_ERROR);
+                if(frames>=TOUR_WARMUP){
+                    tourWrite(w,h);
+                    int shot=(frames-TOUR_WARMUP)/TOUR_SHOT;
+                    if((frames-TOUR_WARMUP)%TOUR_SHOT==TOUR_SHOT/2){
+                        char path[64];snprintf(path,sizeof path,"native/build/tour-%d.bmp",shot);
+                        captureTo(path,w,h);
+                    }
+                }
+                cameraEnd(view);
+                CHECK(SwapBuffers(dc));
+                D_800B2F10->health=100;
+                if(++frames==TOUR_END){
+                    for(int i=0;i<WALKER_SLOTS;i++)if(walkers[i].kind)
+                        fprintf(stderr,"Walker %d %s at %d %d health %d shots %d\n",i,unitNames[walkers[i].kind],
+                            walkers[i].at.x,walkers[i].at.y,D_8009A9A0->spawns[i]->actor?((Actor*)D_8009A9A0->spawns[i]->actor)->health:0,
+                            tankPilots?tankPilots[i].shots:0);
+                    fflush(tourOut);
+                    break;
+                }
+                continue;
+            }
             if(routeFrame){capture(w,h);CHECK(glGetError()==GL_NO_ERROR);break;}
             if(proof && frames==(battle?99:shieldTest?119:fight?41:30)) capture(w,h);
             if(shieldTest){
                 CHECK(glGetError()==GL_NO_ERROR && SwapBuffers(dc));
                 if(frames++==119){
-                    int count=0;
+                    int count=0,mobile=0;
                     for(int i=0;i<haloCapacity;i++)if(halos[i].body){
                         Body *body=halos[i].body;
                         CHECK(body->halo==i);
                         printf("Halo %d %s at %d %d %d\n",i,body->kind->name,body->x,body->y,body->z);
-                        if(!_strnicmp(body->kind->name,"destroyr",8) && (battle?body->x==-1584:halos[i].owner && halos[i].owner==target->actor))count++;
+                        if(_strnicmp(body->kind->name,"destroyr",8))continue;
+                        Actor *owner=halos[i].owner;
+                        CHECK(owner && owner->body==body && owner->health>0 && owner->anim!=2);
+                        if(battle || owner==target->actor)count++;
+                        if(battle && squadDistance(owner->at,(SVec){owner->spawn->x,owner->spawn->y,owner->spawn->z})>=240)mobile++;
                     }
-                    CHECK(count==(battle?2:1) && drawnHalos && !D_800B7818);
+                    if(battle)CHECK(mobile>=2 && count>=2 && !shieldedRolls);
+                    else CHECK(count==1);
+                    CHECK(drawnHalos && !D_800B7818);
                     break;
                 }
                 continue;
@@ -649,26 +732,29 @@ int main(int argc,char **argv){
                 if(scenario)checkWorld();
                 if(fight)checkFight(garden);
                 if(exitProof){
-                    SVec expected=garden?(SVec){-5400,-10240,-24450}:exitProof==2?
+                    SVec expected=exitProof==2?
                         (SVec){-1400,6700,-22016}:(SVec){3712,12928,-22016};
                     CHECK(teleports==1 && !D_800B7818);
                     CHECK(abs(D_8007A7A8->at.x-expected.x)<220 && abs(D_8007A7A8->at.y-expected.y)<220);
                 }
-                if(battle){
+                if(battle==1){
                     printf("Battle: %u shots, energy balls %d, opposing fire %d, errors %d\n",fired,balls,opposing,D_800B7818);
                     CHECK(balls && opposing && !D_800B7818);
+                    verifyDomes();verifyLaunchers();verifyTanks();
                 }
                 break;
             }
         }
-        MsgWaitForMultipleObjects(0,NULL,FALSE,12,QS_ALLINPUT);
+        if(!proof && !saveTest)MsgWaitForMultipleObjects(0,NULL,FALSE,12,QS_ALLINPUT);
     }
 done:
     free(inputs);
     closeAudio();
     freeStatusArt();
-    wglMakeCurrent(NULL,NULL);wglDeleteContext(rc);ReleaseDC(hwnd,dc);DestroyWindow(hwnd);
     free(waves);freeCrates();free(active);freeModels();free(mesh);free(contacts);freeSurfaces();free(file);
-    free(halos);
+    free(halos);free(squad);free(tankPilots);
+cleanupWindow:
+    freeUnits();
+    wglMakeCurrent(NULL,NULL);wglDeleteContext(rc);ReleaseDC(hwnd,dc);DestroyWindow(hwnd);
     return 0;
 }

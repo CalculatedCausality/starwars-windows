@@ -13,8 +13,26 @@ for unit in "${units[@]}"; do
         source=src/$unit.c
         if [[ $unit == main ]]; then
             # The original reads a freed shot after leaving the world.
-            sed '495s/func_80024850(s);.*/func_80024850(s); s = NULL;/' "$source" > build/main-native.c
+            sed -e '495s/func_80024850(s);.*/func_80024850(s); s = NULL;/' \
+                -e '687i\        extern void saberReturn(void*,void*); saberReturn(s,by);' "$source" > build/main-native.c
             source=build/main-native.c
+        elif [[ $unit == actor6 ]]; then
+            # Keep collision, motion, landing and animation setup in the game.
+            sed -e '294,332c\    extern int saberNext(int); int strike=saberNext(0); if(strike<0)return 0; func_800494B8(strike);' \
+                -e '347c\    extern int saberSpeed(int); func_80045AF4(saberSpeed(D_8007A378[p->strike].speed),0,64);' \
+                -e '348,401c\    if(anim_marks(p,MARK_ENDED) || (p->strike>=12 && p->strike<=17 && anim_marks(p,MARK_PASSED))){\
+        extern int saberNext(int); int strike=saberNext(1);\
+        if(strike>=0)func_800494B8(strike); else then=ENDS;\
+    }' "$source" >build/actor6-native.c
+            source=build/actor6-native.c
+        elif [[ $unit == actor3 ]]; then
+            # Reserve the unused body word for the shooter's spawn index.
+            sed -E -e '/if \(actor->spawn->what == WHAT_TANK\) \{/a\        extern int nativeTankControls(Actor*); if(nativeTankControls(actor)) return;' \
+                -e 's/func_8002A814\((actor->shot|s)->body, actor->target\);/\1->body->unk80=actor->number; &/' "$source" >build/actor3-native.c
+            source=build/actor3-native.c
+        elif [[ $unit == actor2 ]]; then
+            sed '/actor->health -= damage;/i\    extern int saberDamage(void*,void*,int); damage=saberDamage(actor,by,damage);' "$source" >build/actor2-native.c
+            source=build/actor2-native.c
         elif [[ $unit == level ]]; then
             # One slot per possible live spawn. Guard indices before forming
             # pointers; the original tests the slot past the end when full.
@@ -42,7 +60,8 @@ s32 crateVisible(s32 n) {\
         elif [[ $unit == object1 ]]; then
             # OpenGL replaces ACT_FRAME packet writes. Preserve homing before
             # the lightning draw, use a local grenade vector and wrap trail indices.
-            sed -e '353,360d' -e '387c\    SVec scatter, *v = \&scatter;' \
+            sed -e '143a\    s->body->unk80=-1;' \
+                -e '353,360d' -e '387c\    SVec scatter, *v = \&scatter;' \
                 -e '457s/at\[count\]/at[count \& 7]/' \
                 -e '386,1100{ /^s32 func_8002.*(Shot\* s, s32 what) {/a\    if (what == ACT_FRAME) return 0;
                 }' "$source" >build/shots-native.c
@@ -65,7 +84,7 @@ for f in $(sed -n 's/^PLAYER(\([0-9A-F]*\)).*/\1/p' player-functions.inc); do
     roots+=,func_800$f
 done
 roots+=,func_80035048,func_80043600,func_800471FC,func_80046BCC,func_800470C4,func_8004837C,func_80029F10,func_8002AAC8,func_8002ADF0,func_80029FC4,func_8002ABD8,func_8004479C,func_8004B63C,func_8004C4BC
-roots+=,func_800241D0,func_80024918,func_80024734,func_80024D1C,func_8004C55C,func_8004CE50,func_8004C360,func_8004C60C
+roots+=,func_800241D0,func_80024918,func_80024734,func_80024850,func_80024D1C,func_8004C55C,func_8004CE50,func_8004C360,func_8004C60C
 # Keep camera, effects and linked-list storage on the Windows side.
 host=()
 for f in 28238 28E78 2995C 29974 29980 4DFDC 4E424 4E44C 4E498 4E4F8 4E50C 4E53C 4EB80 4ED1C 4ECE8 4FCE8 578F0 57A48 58E78 58E88 59AD4; do

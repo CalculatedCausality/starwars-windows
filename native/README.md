@@ -26,7 +26,8 @@ same level files and game version. Changed level data is rejected, and
 restoration checks position, health, actor count and kills before resuming.
 
 Run `nice -n 10 python3 -IB modding/tools/build_pack.py` to regenerate
-six changed LVLs and GARDEN.VRM under `modding/built/`. Keep the scripts
+six changed campaign LVLs, the original GARDEN.VRM and the standalone
+BATTLE.LVL, BATTLE.VRM and BATTLE.VRJ under `modding/built/`. Keep the scripts
 and original files; the ignored output is disposable. Bare level names
 prefer built data and use extracted files for unchanged assets.
 `--original` forces extracted data. Explicit paths select files directly.
@@ -38,14 +39,23 @@ Using the interact button can shorten the interval.
 
 ```
 nice -n 10 native/build/level.exe FEDSHIP
-nice -n 10 native/build/level.exe GARDEN --battle
+nice -n 10 native/build/level.exe BATTLE
 nice -n 10 native/build/level.exe GARDEN --original
 ```
 
-`GARDEN --battle --capture` checks for fire from both sides over 180 ticks.
-Rebuild the custom pack after changing `gungans.py`. `GARDEN --battle --test-shields`
-checks the two deployed destroyers and tests infantry spacing each frame.
-Custom GARDEN riflemen try alternate headings before taking a step into a squadmate.
+`--battle` also selects BATTLE. `--battle --capture` checks for fire from
+both sides over 180 ticks. With Pillow installed, run `nice -n 10 python3 -IB modding/tools/check_battle.py native/build/level.exe /tmp/opencode/show/phantom`
+to run the player into each edge and capture the views in `battle-level.png`.
+Rebuild the custom pack after changing `gungans.py`. `BATTLE --test-shields`
+checks the two deployed destroyers, two more that roll forward and raise
+shields, and infantry spacing each frame. `TPM_SQUAD_TRACE=1` logs positions,
+orders, last sightings and shield handles every 30 ticks. In WSL prefix
+the command with `env WSLENV="TPM_SQUAD_TRACE:$WSLENV" TPM_SQUAD_TRACE=1`.
+`squad.h` steers pack riflemen and free-roaming destroyer patrols. It leaves
+weapons, recorded shouts and mission events to the scripts. Set the Windows
+environment variable `TPM_CLASSIC_SQUADS=1` for the previous campaign
+movement. Keep the same setting when replaying saves.
+BATTLE riflemen try alternate headings before taking a step into a squadmate.
 The carrier uses a generated armour detail layer over the disc paint. The tank
 round and missiles use a new finned mesh with the disc model's +Y axis and
 100-unit length; the original has 16 untextured body triangles and four fins.
@@ -55,7 +65,7 @@ The renderer uses picture 6 and fades actor bubbles with health. The recovered
 shot handler skips the shock effect for halos (the shock effect itself is still
 stubbed). Actor defense handles shot blocks and saber clashes. Player protection
 uses the recovered shield timer.
-`--test-exit` starts within the scripted gate radius on FEDSHIP or GARDEN;
+`--test-exit` starts within the scripted gate radius on FEDSHIP;
 `FEDSHIP --test-return` checks the hangar gate. Teleports skip the fade.
 Use `--original` for the original `--fight` scenarios below.
 
@@ -96,7 +106,7 @@ items and campaign flags. Version 2 saves include the level's starting state.
 and buffers returned by Windows. Other encounter checks mix silently.
 `--test-menu` exercises title, level selection, pause and saving in
 `native/build/menu-test.sav`. Follow with `--test-load` to verify restoration.
-Use `GARDEN --battle --test-menu` then `--test-load` for the custom battle.
+Use `BATTLE --test-menu` then `--test-load` for the custom battle.
 
 Status bars use FRONT.VRM and recovered HUD routines. The native menus use
 the disc title picture. Projectile sprites, weapon meshes and blade geometry
@@ -124,18 +134,22 @@ Append `--route-frame N` to capture a frame instead of testing completion.
 `--test-transition` checks the handoff after a route win, including a
 test save, replay and restart in the next level. It uses `native/build/menu-test.sav`.
 
+The route results below predate native squad steering. Changes in combat
+and collision can invalidate recorded routes; verify again with the intended
+squad setting before relying on them.
+
 | Mission | Finish verified? | Evidence or missing check |
 | --- | --- | --- |
 | FEDSHIP | Yes | Won at tick 8,581 with 65 health, using switches 18–20 and the lift. |
 | SWAMP | Yes | Won at tick 11,039 with 36 health after moving the crate, crossing the vine and escorting Jar Jar to Qui-Gon. |
 | GUNGA | Yes | Won at tick 16,563 with 100 health. Waiting nearby lets Jar Jar reach waypoint 15 in the bongo bay. |
-| GARDEN | Yes | Won at tick 1,568 with 70 health via the custom battlefield and jumping Force pushes on levers 123 and 122. |
+| GARDEN | Yes | Won at tick 1,916 with 45 health after jumping across the collapsing bridge and using Force Push on levers 123 and 122. Transition to QUEEN, save, replay and restart passed. |
 | QUEEN | Yes | Won at tick 21,444 with 9 health after opening both gates, escorting the Queen to Qui-Gon and boarding the ship. |
-| ESPA | Pending | Entrance-to-win run. |
+| ESPA | Yes | Won at tick 18,109 with 1 health after escorting Anakin, freeing Jar Jar, defeating Teemto for the servo and trading two fuel converters for the mass coupler. Transition to RACE, save, replay and restart passed. |
 | RACE | Yes | Won at tick 15,874 with 3 health after the arena, Watto's wager, the capacitor chase and race commentary. |
 | MAUL | Yes | Won at tick 2,689 with 76 health after the encounter, Anakin's escape and ship departure. |
 | BIGCITY | Yes | Won at tick 27,985 with 55 health after rescuing the Queen, crossing the rotating bridges, defeating the mercenary and reaching Palpatine. |
-| ASSAULT | Pending | Entrance-to-win run. |
+| ASSAULT | Yes | Won at tick 21,635 with 30 health. Escorted Panaka, opened the gates with R2 and the generators, fought Maul twice and jumped to the exit. Transition to FINAL, save, replay and restart passed. |
 | FINAL | Pending | Final fight and ending. |
 
 ## Whole-source compile inventory
@@ -150,3 +164,10 @@ Like upstream `recomp/rv/names.sh`, this selects `NON_MATCHING` C and
 `TPM_PORT` layout checks. `rt_gte.h` supplies declarations only. No psyz,
 translated code, BIOS or memory image is linked. `bridge.h` replaces upstream
 pointer and callback macros for the gameplay build.
+
+## Geonosis
+
+`level.exe GEONOSIS`, or Level select. One AT-AT and two AT-STs (`walkers.h`
+draws them over hidden tank actors and fires from their cannons) against a clone
+line, with battle droids and droidekas. `GEONOSIS --tour` writes a filmed run as
+raw 1280x720 RGB24 on standard output (bottom row first).

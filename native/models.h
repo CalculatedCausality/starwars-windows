@@ -255,11 +255,15 @@ static u32 modelTint(Body *b){
     }
     return tint;
 }
+static int walkerBody(Body *b);
+static void drawWalkers(void);
 static void drawModels(void){
     for(ListNode *n=bodies.first;n;n=n->next){
         Body *b=(Body*)(n+1);
         Skeleton *s=b->skeleton;
         if(!s || !(b->flags&BODY_THERE))continue;
+        if(battlefield>=2 && troopSlot(b)>=0)continue;
+        if(battlefield==4 && walkerBody(b))continue;
         u32 tint=modelTint(b);
         Model *model=&b->kind->model;
         for(int j=0;j<model->boneCount;j++){
@@ -303,6 +307,8 @@ static void drawModels(void){
         glPopAttrib();
     }
     glPopAttrib();
+    if(battlefield>=2)drawTroopers();
+    if(battlefield==4)drawWalkers();
 }
 static void freeModels(void){
     while(actors.first)func_8004E53C(&actors,actors.first+1);

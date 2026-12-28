@@ -8,6 +8,32 @@ static const char *const campaignLevels[]={
 };
 enum { campaignCount=sizeof campaignLevels/sizeof campaignLevels[0] };
 
+/* SaveHeader.battle uses these stable indices; zero is the campaign. */
+static const char *const customLevels[]={NULL,"BATTLE","CANYON","RELAY","GEONOSIS"};
+enum { customCount=sizeof customLevels/sizeof customLevels[0]-1 };
+static int menuBattle;
+static int customLevelId(const char *base){
+    for(int id=1;id<=customCount;id++)
+        if(!_stricmp(base,customLevels[id]))return id;
+    return 0;
+}
+static const char *customLevelName(int id){
+    return (unsigned)id<=customCount?customLevels[id]:NULL;
+}
+static int customLevelReady(int id){
+    const char *name=customLevelName(id);
+    if(!name)return 0;
+    if(id>=2 && !unitsReady(id==4?UNIT_COUNT:3))return 0;
+    static const char *const extensions[]={"LVL","VRM","VRJ"};
+    for(unsigned i=0;i<sizeof extensions/sizeof extensions[0];i++){
+        char path[MAX_PATH];
+        snprintf(path,sizeof path,"modding/built/%s.%s",name,extensions[i]);
+        DWORD attr=GetFileAttributesA(path);
+        if(attr==INVALID_FILE_ATTRIBUTES || (attr&FILE_ATTRIBUTE_DIRECTORY))return 0;
+    }
+    return 1;
+}
+
 /* Recovered actor code indexes lighting tables with D_800B6AD4. Keep
    its default index for custom maps and track membership separately. */
 static int campaignMap;
@@ -59,14 +85,32 @@ static DWORD launchGame(const char *next,int original,const char *option){
     return launchWithCarry(next,original,option,NULL);
 }
 static DWORD restartGame(int original,int battle){
+    if(battle){
+        if(!customLevelReady(battle))return ERROR_FILE_NOT_FOUND;
+        return launchGame(customLevelName(battle),0,"");
+    }
     return launchWithCarry(campaignLevels[D_800B6AD4],original,
-                           transitionTest?" --capture --test-restart":battle?" --battle":"",
+                           transitionTest?" --capture --test-restart":"",
                            initialCarry.level?&initialCarry:NULL);
 }
 
 /* After runTick in interactive play: true means leave via viewer cleanup. */
 static int progressionAfterTick(HWND hwnd,int original){
     if(D_800B6AD8!=3)return 0; /* OVER_WON, set by src/hud.c script action 1 */
+    if(menuBattle==2){
+        if(MessageBoxA(hwnd,"Canyon assault complete. Play Relay defence?","Clone Wars",
+                       MB_YESNO|MB_ICONQUESTION)==IDYES){
+            if(!customLevelReady(3))
+                MessageBoxA(hwnd,"Relay defence files are missing. Rebuild the level pack.","Clone Wars",MB_ICONERROR);
+            else if(launchGame(customLevelName(3),0,""))
+                MessageBoxA(hwnd,"Windows could not start Relay defence.","Clone Wars",MB_ICONERROR);
+        }
+        return 1;
+    }
+    if(menuBattle==3){
+        MessageBoxA(hwnd,"Relay defence complete!","Clone Wars",MB_OK|MB_ICONINFORMATION);
+        return 1;
+    }
     if(!campaignMap || (unsigned)D_800B6AD4>=campaignCount-1){
         MessageBoxW(hwnd,D_800B6AD4==campaignCount-1?L"Campaign complete!":L"Level complete!",
                     L"Native",MB_OK|MB_ICONINFORMATION);

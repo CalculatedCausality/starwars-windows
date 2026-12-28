@@ -2,20 +2,24 @@
 // the disc artwork, text and mouse hit targets use the same coordinates.
 enum { PLAYING, ROOT_MENU, LEVELS, LOADING };
 enum { MENU_W=1280,MENU_HEIGHT=720 };
-static int menuPage,menuRow,menuEnabled,titleScreen,menuOriginal,menuBattle,saveSuccess;
+static int menuPage,menuRow,menuEnabled,titleScreen,menuOriginal,saveSuccess;
 static int menuDirty,hasSave;
+static int openGallery;
 static const char *menuNotice;
+static const char missingPack[]="Files missing. Rebuild the level pack.";
 static GLuint menuTexture;
 static const char *levelNames[]={
     "The Trade Federation Ship","Swamps of Naboo","Otoh Gunga","Gardens of Theed",
     "Escape from Theed","Mos Espa","Mos Espa Arena","Encounter in the Desert",
-    "Coruscant","Assault on Theed","The Final Battle","Gungan battle","Back"
+    "Coruscant","Assault on Theed","The Final Battle","Gungan battle",
+    "Clone Wars: Canyon assault","Clone Wars: Relay defence","Clone Wars: Geonosis","Model viewer","Back"
 };
+_Static_assert(sizeof levelNames/sizeof levelNames[0]==campaignCount+customCount+2,"level menu");
 static const char *titleOptions[]={"New game","Level select","Load game","Quit"};
 static const char *pauseOptions[]={"Resume","Save game","Load game","Restart level","Level select","Quit"};
-static int menuRows(void){return menuPage==LEVELS?campaignCount+2:titleScreen?4:6;}
+static int menuRows(void){return menuPage==LEVELS?campaignCount+customCount+2:titleScreen?4:6;}
 static int rowTop(void){return menuPage==LEVELS?89:titleScreen?252:195;}
-static int rowStep(void){return menuPage==LEVELS?44:56;}
+static int rowStep(void){return menuPage==LEVELS?33:56;}
 static void menuShow(int page){
     menuPage=page;menuRow=0;menuDirty=1;menuNotice=NULL;
     resetMouse();
@@ -41,17 +45,23 @@ static void menuLaunch(HWND hwnd,const char *level,int original,const char *opti
 }
 static void menuChoose(HWND hwnd){
     if(menuPage==LEVELS){
-        if(menuRow==campaignCount+1){menuShow(ROOT_MENU);return;}
-        if(menuRow==campaignCount){
-            if(GetFileAttributesA("modding/built/GARDEN.LVL")==INVALID_FILE_ATTRIBUTES){
-                menuNotice="GARDEN pack missing";menuDirty=1;return;
+        if(menuRow==menuRows()-1){menuShow(ROOT_MENU);return;}
+        if(menuRow==menuRows()-2){
+            if(!unitsReady(UNIT_COUNT)){menuNotice=missingPack;menuDirty=1;return;}
+            openGallery=1;
+        }
+        else if(menuRow>=campaignCount){
+            int id=menuRow-campaignCount+1;
+            if(!customLevelReady(id)){
+                menuNotice=missingPack;menuDirty=1;return;
             }
-            menuLaunch(hwnd,"GARDEN",0," --battle");
+            menuLaunch(hwnd,customLevelName(id),0,"");
         }else menuLaunch(hwnd,campaignLevels[menuRow],menuOriginal,"");
     }else if(!menuRow)resumeGame();
     else if(menuRow==2){
-        if(readSave(0))menuLaunch(hwnd,"",0," --load");
-        else {menuNotice="No readable save";menuDirty=1;}
+        if(!readSave(0)){menuNotice="No readable save";menuDirty=1;}
+        else if(missingSaveFiles){menuNotice=missingPack;menuDirty=1;}
+        else menuLaunch(hwnd,"",0," --load");
     }else if(menuRow==menuRows()-1)PostQuitMessage(0);
     else if(!titleScreen && menuRow==1){
         if(hasSave && !saveTest && MessageBoxA(hwnd,"Replace your saved game?","Save game",
@@ -60,8 +70,11 @@ static void menuChoose(HWND hwnd){
         menuNotice=saveSuccess?"Game saved":D_8007A7A8->dead?"Cannot save after death":"Could not save";
         hasSave=readSave(0);menuDirty=1;
     }else if(!titleScreen && menuRow==3){
-        if(campaignMap){
-            if(restartGame(menuOriginal,menuBattle))
+        if(campaignMap || menuBattle){
+            DWORD error=restartGame(menuOriginal,menuBattle);
+            if(menuBattle && error==ERROR_FILE_NOT_FOUND){
+                menuNotice=missingPack;menuDirty=1;
+            }else if(error)
                 MessageBoxA(hwnd,"Windows could not restart the level.","Restart",MB_ICONERROR);
             else PostQuitMessage(0);
         }
@@ -134,14 +147,16 @@ static void menuImage(void){
     }
     SetBkMode(dc,TRANSPARENT);
     HFONT heading=CreateFontA(-47,0,0,0,FW_BOLD,0,0,0,ANSI_CHARSET,0,0,ANTIALIASED_QUALITY,0,"Georgia");
-    HFONT item=CreateFontA(-29,0,0,0,FW_NORMAL,0,0,0,ANSI_CHARSET,0,0,ANTIALIASED_QUALITY,0,"Segoe UI");
+    HFONT item=CreateFontA(menuPage==LEVELS?-25:-29,0,0,0,FW_NORMAL,0,0,0,ANSI_CHARSET,0,0,ANTIALIASED_QUALITY,0,"Segoe UI");
     HFONT hint=CreateFontA(-22,0,0,0,FW_NORMAL,0,0,0,ANSI_CHARSET,0,0,ANTIALIASED_QUALITY,0,"Segoe UI");
     HGDIOBJ prev=SelectObject(dc,heading);
     const char *label=menuPage==LOADING?"Restoring game":menuPage==LEVELS?"Level select":titleScreen?"Main menu":"Paused";
     SetTextColor(dc,RGB(170,226,250));TextOutA(dc,850,rowTop()-74,label,strlen(label));
     SelectObject(dc,item);
+    TEXTMETRICA metrics;
+    CHECK(GetTextMetricsA(dc,&metrics));
     for(int i=0;menuPage!=LOADING && i<menuRows();i++){
-        int y=rowTop()+i*rowStep()+(rowStep()-36)/2;
+        int y=rowTop()+i*rowStep()+(rowStep()-metrics.tmHeight)/2;
         const char *s=menuPage==LEVELS?levelNames[i]:titleScreen?titleOptions[i]:pauseOptions[i];
         if(i==menuRow){
             SetTextColor(dc,RGB(255,220,108));TextOutA(dc,827,y,">",1);
@@ -151,7 +166,7 @@ static void menuImage(void){
     }
     SelectObject(dc,hint);
     char progress[60];
-    snprintf(progress,sizeof progress,"Loading %s  %u%%",campaignLevels[D_800B6AD4],
+    snprintf(progress,sizeof progress,"Loading %s  %u%%",menuBattle?customLevelName(menuBattle):campaignLevels[D_800B6AD4],
         saved.count?100*ticks/saved.count:0);
     const char *hintText=menuPage==LOADING?progress:menuNotice?menuNotice:
         menuPage==LEVELS?"Esc to go back":titleScreen?"Click or use arrows and Enter":"Esc to resume";
