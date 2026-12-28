@@ -2,6 +2,9 @@
 #include "file.h"
 #include "snd.h"
 #include "game.h"
+#ifdef TPM_PORT
+#include "target.h"
+#endif
 
 #ifndef NON_MATCHING
 INCLUDE_ASM("asm/us/nonmatchings/actor3", moveActorTowardGoal);
@@ -484,6 +487,9 @@ extern s32 D_800B8208;    /* and how far (distanceTo) */
  * that is FAR_AWAY, `at` is the place found before (the original does not set it, and what the stack has there goes to
  * D_800B7810: include/target.h), and the body is the one found before. */
 static inline s32 findNearest(Actor* actor, SVec* at, Body** b, s32 whom, s32 what, s32 what2) {
+#ifdef TPM_PORT
+    return nearestForKey(actor, whom, what, what2, at, b);
+#else
     List copy;
     List* list;
     Actor* other;
@@ -528,6 +534,7 @@ static inline s32 findNearest(Actor* actor, SVec* at, Body** b, s32 whom, s32 wh
         *b = D_8007A1BC;
     }
     return nearest;
+#endif
 }
 /* where he is (WHOM_); 0: he is not there. (actor->target: his body) */
 s32 resolveActorTarget(Actor* actor, SVec* at, s32 whom) {

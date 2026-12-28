@@ -52,27 +52,46 @@ static inline s32 targetSpawned(s32 n, SVec* at, Body** body) {
  * goes into D_800B7810. It matters for WHO_NEAREST_1 if the player is not to be found either, as he is dying, but somebody
  * of another kind was. In most scripts his place is still there; that is what `at` always is here. Only in level QUEEN's
  * script 17, step 8, the original aims at whatever the actor before has left on the stack.) */
+#ifdef TPM_PORT
+static inline s32 nearestForKey(Actor* a, s32 key, s32 what, s32 orWhat, SVec* at, Body** body) {
+#else
 static inline s32 targetNearest(Actor* a, s32 what, s32 orWhat, SVec* at, Body** body) {
+    const s32 key = what;
+#endif
     List copy;
+#ifndef TPM_PORT
     List* list;
+#endif
     Actor* other;
     s32 nearest;
-    if (D_8007A1B8 == what) {
+    if (D_8007A1B8 == key) {
         at->x = D_800B7810.x;
         at->y = D_800B7810.y;
         at->z = D_800B7810.z;
-        *body = D_8007A1BC;
+        if (body != NULL) {
+            *body = D_8007A1BC;
+        }
         return D_800B8208;
     }
     at->x = D_800B7810.x;
     at->y = D_800B7810.y;
     at->z = D_800B7810.z;
+    nearest = FAR_AWAY;
+#ifdef TPM_PORT
+    /* runtime.h stores each actor immediately after its node. No callbacks
+     * during this walk; start from the live head on every cache miss. */
+    copy = *D_8007A144;
+    for (ListNode* node = copy.first; node != NULL; node = node->next) {
+        other = (Actor*)(node + 1);
+        if ((other->what == what || other->what == orWhat) && other != a &&
+            other->state == ACTOR_ACTS && other->stateBefore == 0 && other->health > 0) {
+#else
     list = copyListCursor(D_8007A144, &copy);
     firstListItem(list);
-    nearest = FAR_AWAY;
     while ((other = nextListItem(list)) != NULL) {
         if (other != a && other->state == ACTOR_ACTS && other->stateBefore == 0 && other->health > 0 &&
             (other->what == what || other->what == orWhat)) {
+#endif
             s32 far = SQUARE_DISTANCE(a->at, other->at);
             if (far < nearest) {
                 at->x = other->at.x;
@@ -83,8 +102,10 @@ static inline s32 targetNearest(Actor* a, s32 what, s32 orWhat, SVec* at, Body**
             }
         }
     }
+#ifndef TPM_PORT
     releaseObjectList(list);
-    D_8007A1B8 = what;
+#endif
+    D_8007A1B8 = key;
     D_800B8208 = nearest;
     D_800B7810.x = at->x;
     D_800B7810.y = at->y;
@@ -94,6 +115,12 @@ static inline s32 targetNearest(Actor* a, s32 what, s32 orWhat, SVec* at, Body**
     }
     return nearest;
 }
+
+#ifdef TPM_PORT
+static inline s32 targetNearest(Actor* a, s32 what, s32 orWhat, SVec* at, Body** body) {
+    return nearestForKey(a, what, what, orWhat, at, body);
+}
+#endif
 
 /* where he is; a->target is his body. 0: there is nobody */
 static inline s32 targetFind(Actor* a, s32 who, SVec* at) {
