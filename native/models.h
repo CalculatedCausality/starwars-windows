@@ -117,9 +117,10 @@ static Vec transform(const Matrix *m,int x,int y,int z){
     p.z=m->t[2]+(x*m->m[0][2]+y*m->m[1][2]+z*m->m[2][2])/4096.f;
     return p;
 }
-static void reserveFace(Material *m){
-    if(m->count+6<=m->capacity)return;
-    m->capacity=m->capacity?2*m->capacity:256;
+static void reserveVertices(Material *m,unsigned count){
+    if(m->count+count<=m->capacity)return;
+    do m->capacity=m->capacity?2*m->capacity:256;
+    while(m->count+count>m->capacity);
     m->triangles=realloc(m->triangles,sizeof *m->triangles*m->capacity);
     CHECK(m->triangles);
 }
@@ -152,7 +153,7 @@ static void shinyPart(ModelPart *part,Matrix *matrix,Vec *point,u8 uv[][2],u32 t
     const u32 *faces=D_8009A9A0->modelFaces+part->firstFace;
     span((const u8*)faces-file,part->faces*4);
     for(int i=0;i<part->faces;i++){
-        reserveFace(m);
+        reserveVertices(m,6);
         static const int order[]={0,1,2,2,1,3};
         for(int k=0;k<(faces[i]>>31?6:3);k++){
             int a=order[k],j=(faces[i]>>(8*a))&(a==3?127:255);
@@ -160,7 +161,67 @@ static void shinyPart(ModelPart *part,Matrix *matrix,Vec *point,u8 uv[][2],u32 t
         }
     }
 }
-static void addPart(Model *model,int index,Matrix *matrix,u32 tint,int armour){
+// Level geometry and material sizes are immutable. Record ordinary parts on
+// first use, retaining the original order even when a material recurs.
+typedef struct {unsigned point;float u,v;} ModelCorner;
+typedef struct {Material *material;unsigned count;} ModelRun;
+typedef struct {
+    const s16 *xy;
+    ModelCorner *corners;
+    ModelRun *runs;
+    unsigned runCount;
+} PartBatch;
+typedef struct ModelBatch {
+    struct ModelBatch *next;
+    Model *model;
+    PartBatch parts[];
+} ModelBatch;
+static ModelBatch *modelBatches;
+
+static ModelBatch *batchFor(Model *model){
+    for(ModelBatch *b=modelBatches;b;b=b->next)
+        if(b->model==model)return b;
+    ModelBatch *b=calloc(1,sizeof *b+model->unk0*sizeof *b->parts);
+    CHECK(b);
+    b->model=model;
+    b->next=modelBatches;
+    return modelBatches=b;
+}
+static void freeBatches(void){
+    while(modelBatches){
+        ModelBatch *b=modelBatches;
+        modelBatches=b->next;
+        for(int i=0;i<b->model->unk0;i++){
+            free(b->parts[i].corners);
+            free(b->parts[i].runs);
+        }
+        free(b);
+    }
+}
+static void emitBatch(const PartBatch *batch,const ModelPart *part,Matrix *matrix,u32 tint){
+    Vec point[257];
+    point[256]=(Vec){0}; // Unwritten slots in the original zeroed point array.
+    const s16 *xy=batch->xy;
+    int n=part->pointCount;
+    for(int i=0;i<n;i++)
+        point[i]=transform(matrix,xy[2*i],xy[2*i+1],xy[2*n+i]);
+    const ModelCorner *c=batch->corners;
+    for(unsigned r=0;r<batch->runCount;r++){
+        ModelRun run=batch->runs[r];
+        Material *m=run.material;
+        reserveVertices(m,run.count);
+        ModelVertex *out=m->triangles+m->count;
+        m->count+=run.count;
+        for(unsigned k=0;k<run.count;k++,c++)
+            out[k]=(ModelVertex){{point[c->point],c->u,c->v},tint};
+    }
+}
+static void addPart(Model *model,int index,Matrix *matrix,u32 tint,int armour,PartBatch *batch){
+    ModelCorner *corner=NULL;
+    if(batch && batch->xy){
+        emitBatch(batch,model->parts+index,matrix,tint);
+        return;
+    }
     // A continuation may refer to points from the preceding part.
     Vec point[256]={0};
     Vec local[256];
@@ -177,6 +238,12 @@ static void addPart(Model *model,int index,Matrix *matrix,u32 tint,int armour){
         }
         const s16 *xy=(s16*)(D_8009A9A0->modelPoints+part->points);
         span((u8*)xy-file,n*6);
+        if(batch){
+            batch->xy=xy;
+            batch->runs=malloc(part->faces*sizeof *batch->runs);
+            corner=batch->corners=malloc(6*part->faces*sizeof *corner);
+            CHECK(!part->faces || (batch->runs && corner));
+        }
         for(int i=0;i<n;i++){
             if(armour)local[base+i]=(Vec){xy[2*i],xy[2*i+1],xy[2*n+i]};
             point[base+i]=transform(matrix,xy[2*i],xy[2*i+1],xy[2*n+i]);
@@ -188,9 +255,14 @@ static void addPart(Model *model,int index,Matrix *matrix,u32 tint,int armour){
             CHECK(tex<materialCount);
             if(quad) span((u8*)face-file,16);
             Material *m=materials+tex;
-            reserveFace(m);
+            reserveVertices(m,6);
             const u8 *ids=(const u8*)(face+1);
             static const int order[]={0,1,2,2,1,3};
+            if(batch){
+                if(!batch->runCount || batch->runs[batch->runCount-1].material!=m)
+                    batch->runs[batch->runCount++]=(ModelRun){m,0};
+                batch->runs[batch->runCount-1].count+=quad?6:3;
+            }
             int axis=0;
             if(armour){
                 Vec a=local[ids[0]],b=local[ids[1]],c=local[ids[2]];
@@ -198,7 +270,7 @@ static void addPart(Model *model,int index,Matrix *matrix,u32 tint,int armour){
                 float y=fabsf((b.z-a.z)*(c.x-a.x)-(b.x-a.x)*(c.z-a.z));
                 float z=fabsf((b.x-a.x)*(c.y-a.y)-(b.y-a.y)*(c.x-a.x));
                 axis=z>max(x,y)?2:y>x?1:0;
-                reserveFace(&hull);
+                reserveVertices(&hull,6);
             }
             for(int k=0;k<(quad?6:3);k++){
                 int v=order[k];
@@ -208,8 +280,12 @@ static void addPart(Model *model,int index,Matrix *matrix,u32 tint,int armour){
                         (axis==0?p.y:p.x)/384.f,(axis==2?p.y:p.z)/384.f},0xffffffff};
                 }
                 const u8 *uv=(const u8*)face+(!quad && v==2?0:8+2*v);
-                m->triangles[m->count++]=(ModelVertex){{point[ids[v]],
-                    (uv[0]+.5f)/m->width,(uv[1]+.5f)/m->height},tint};
+                float u=(uv[0]+.5f)/m->width,t=(uv[1]+.5f)/m->height;
+                if(batch){
+                    unsigned id=ids[v]-base;
+                    *corner++=(ModelCorner){id<(unsigned)n?id:256,u,t};
+                }
+                m->triangles[m->count++]=(ModelVertex){{point[ids[v]],u,t},tint};
             }
             face+=quad?4+((what>>29)&1):3;
         }
@@ -268,16 +344,21 @@ static void drawModels(void){
         if(battlefield==4 && (walkerBody(b) || assaultBody(b)))continue;
         u32 tint=modelTint(b);
         Model *model=&b->kind->model;
+        int armour=!_stricmp(b->kind->name,"mtt.baf");
+        ModelBatch *batch=armour?NULL:batchFor(model);
         for(int j=0;j<model->boneCount;j++){
             if(j<32 && !(s->drawn&(1u<<j)))continue;
             ModelBone *bone=model->bones+j;
             if(bone->part<0)continue;
+            CHECK(bone->part<model->unk0);
+            ModelPart *part=model->parts+bone->part;
+            PartBatch *cached=batch && part->at>=0 && !part->center.pad?batch->parts+bone->part:NULL;
             Player *p=D_8007A7A8;
             if(b==p->body && IS_JEDI(p) && j==p->bladeBone){
                 Matrix blade=s->bones[j];
                 for(int k=0;k<3;k++)blade.m[2][k]=blade.m[2][k]*p->bladeOut/4096;
-                if(p->bladeOut>0)addPart(model,bone->part,&blade,0xffffffff,0);
-            }else addPart(model,bone->part,s->bones+j,tint,!_stricmp(b->kind->name,"mtt.baf"));
+                if(p->bladeOut>0)addPart(model,bone->part,&blade,0xffffffff,0,cached);
+            }else addPart(model,bone->part,s->bones+j,tint,armour,cached);
         }
     }
     glPushAttrib(GL_TEXTURE_BIT|GL_CURRENT_BIT);
@@ -313,6 +394,7 @@ static void drawModels(void){
     if(battlefield==4){drawWalkers();drawAssault();}
 }
 static void freeModels(void){
+    freeBatches();
     while(actors.first)removeListItem(&actors,actors.first+1);
     while(bodies.first){
         Body *b=(Body*)(bodies.first+1);

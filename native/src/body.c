@@ -1112,7 +1112,22 @@ s32 resolveBodyMovementCollisions(Body* b, SVec* to) {
     top = z + b->height;
     radius = b->radius;
     firstListItem(D_8007A094);
+#ifdef TPM_PORT
+    /* Mirror runtime.h's nextListItem, including the extra advance when
+     * bumps stops and the rewind on NULL. Rejected bodies call no code
+     * that can observe the cursor, so publish it only on a hit or exit. */
+    ListNode* next = D_8007A094->at;
+    for (;;) {
+        ListNode* node = next;
+        next = node ? node->next : D_8007A094->first;
+        if (!node || !b->bumps) {
+            D_8007A094->at = next;
+            break;
+        }
+        other = (Body*)(node + 1);
+#else
     while ((other = nextListItem(D_8007A094)) != NULL && b->bumps) {
+#endif
         SVec from, side;
         s32 weight, weight2, speed, angle, sine, cosine, push, push2;
         if (other->kind == NULL || other == b || !WALKS(other)) {
@@ -1124,6 +1139,9 @@ s32 resolveBodyMovementCollisions(Body* b, SVec* to) {
         if (APART_2(*to, *other) >= (radius + other->radius) * (radius + other->radius)) {
             continue;
         }
+#ifdef TPM_PORT
+        D_8007A094->at = next;
+#endif
         weight = b->weight;
         weight2 = other->weight;
         speed = (SquareRoot0(step.x * step.x + step.y * step.y + step.z * step.z) << 12) / D_800B7780;
@@ -1151,6 +1169,10 @@ s32 resolveBodyMovementCollisions(Body* b, SVec* to) {
         touch(b, other, BODY_BUMP, 0, 0);
         touches = 1;
         b->bumpedInto = other;
+#ifdef TPM_PORT
+        /* Either callback can unlink nodes or start another traversal. */
+        next = D_8007A094->at;
+#endif
     }
     b->bumped = b->bumps;
     return touches;
