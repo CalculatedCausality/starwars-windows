@@ -5,6 +5,7 @@ sys.dont_write_bytecode = True
 from characters import actors
 from level import Level
 import droids
+import models
 
 ext, pack, out = sys.argv[1:]
 VERSION = '0.5.0'
@@ -204,6 +205,8 @@ for name in DROID_LEVELS:
     original = read(name)
     level = Level(original)
     report = droids.upgrade(level, original, brain)
+    if name == 'GARDEN':
+        models.add_guard(level, read('GUNGA'), pos=(-7560, -10150, -24450))
     if name == 'FEDSHIP':
         quest(level)
         exits(level)

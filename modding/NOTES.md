@@ -84,6 +84,11 @@ Gungans against the Federation army on the open ground at Theed (owner: not the 
 - First experiment: one silent standing guard with a borrowed GARDEN texture.
 - Sources: tpm-decomp `load.c:134-279`, `include/game.h:154-374`, `draw.c:267-337`, `actor4.c:1001-1018`.
 
+### Proven in the test build (28 Dec 2026)
+
+- Room edits work: zeroing 38 floor blocks near the ship start made the player fall through. `map.py` reads the right data.
+- `models.py` puts a Gungan soldier into Theed Gardens (borrowed texture, idle, silent); drawn, alive on the floor. Place it slightly above the floor, or it falls through and dies. Not in the playable copy yet: next are its real colours.
+
 ## Squad droid findings (28 Dec 2026)
 
 - `SHOOT kind width target anim` must run every frame and sets that animation itself: playing another animation in the same spell resets it and the droid never fires. Animation 9 in the game's scripts is the aim-while-blocked pose.
