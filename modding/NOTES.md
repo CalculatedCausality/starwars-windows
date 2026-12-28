@@ -67,6 +67,11 @@ Port commit 6c9283a, test build. Intro movies, title screen, new game, first lev
 - Project (this repository): `C:\Users\mauco\Documents\GitHub\starwars-windows`. Game and build tools: `...\GitHub\PhantomMenace` (never publish it).
 - The old `/mnt/dev/starwars-windows` was emptied; delete the bare folder once nothing has it open.
 
+## Playable copy now runs pack 0.4.0 (28 Dec 2026)
+
+- Squad droids and extra droids on six levels, 72-character limit, bigger pool. All 11 levels loaded in the test build; 50 fps at start-up in the playable copy (not measured in a fight).
+- Roll back: `PhantomMenace\build-tools\previous\pack-0.3.0` and `saves-before-0.4.0`.
+
 ## Squad droid findings (28 Dec 2026)
 
 - `SHOOT kind width target anim` must run every frame and sets that animation itself: playing another animation in the same spell resets it and the droid never fires. Animation 9 in the game's scripts is the aim-while-blocked pose.
