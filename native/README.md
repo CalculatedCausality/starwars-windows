@@ -360,6 +360,14 @@ generated `.MIS.sha256` beside its `.MIS` so the builder can recognise
 its own output. Use the same Python platform when rebuilding an override:
 line endings count towards the saved fingerprint.
 
+**Rolling back the Otoh Gunga puzzle and Theed hoist fix (`26734d6`):**
+Back up your edits and the two current scripts if you need to replay their
+saves. Before rebuilding on the earlier revision, move `modding/built/GUNGA.MIS`
+and its `GUNGA.MIS.sha256` out of `built/` together. The previous builder
+would leave that script active as a standalone edit. Rebuild the pack,
+restore any pre-puzzle standalone GUNGA script you kept, then regenerate
+the editors.
+
 **Other maps:** Keep your exported script separately and copy it to
 `modding/built/NAME.MIS`, for example `modding/built/RACE.MIS`. Back up
 any existing script first. The builder leaves these files alone. Move the
