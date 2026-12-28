@@ -1155,6 +1155,18 @@ s32 resolveBodyMovementCollisions(Body* b, SVec* to) {
     s32 remaining = D_8007A094->count;
     ListNode* next = NULL;
     for (;;) {
+        if (remaining && b->bumps) {
+            /* Skip distant bodies in index order until the first possible
+             * contact. The last node still supplies the live tail link. */
+            while (remaining > 1) {
+                ListNode* node = D_8007A094->nodes[remaining - 1];
+                if (!node) break;
+                other = (Body*)(node + 1);
+                s32 reach = radius + other->radius;
+                if (APART_2(*to, *other) < reach * reach) break;
+                --remaining;
+            }
+        }
         ListNode* node = remaining ? D_8007A094->nodes[--remaining] : next;
         if (!node || !b->bumps) {
             D_8007A094->at = node ? node->next : D_8007A094->first;

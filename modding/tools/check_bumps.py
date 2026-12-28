@@ -225,7 +225,7 @@ def main():
         work = Path(directory)
         (work/"cursor.c").write_text(HEAD + cursors)
         (work/"bumps.c").write_text(code)
-        flags = (["-fsanitize=address,undefined", "-fno-sanitize-recover=all",
+        flags = (["-no-pie", "-fsanitize=address,undefined", "-fno-sanitize-recover=all",
                   "-DCHECK_ONLY"] if args.sanitize else [])
         subprocess.run(["clang", "-O2", "-fwrapv", "-fno-strict-aliasing", *flags,
                         "-I"+str(ROOT/"native/include"), "-Wno-int-to-void-pointer-cast",
