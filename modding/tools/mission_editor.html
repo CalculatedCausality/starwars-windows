@@ -87,6 +87,7 @@ textarea{height:50dvh;white-space:pre;font:14px monospace;margin:12px 0}
     <button data-tool="pan">Pan</button>
     <button data-tool="solid">+ Solid</button>
     <button data-tool="switch">+ Switch</button>
+    <button data-tool="pit">+ Pit</button>
    </div>
    <div class="row">
     <label>Snap <select id="snap"><option>1</option><option>16</option><option>32</option><option selected>64</option><option>128</option><option>256</option></select></label>
@@ -143,7 +144,7 @@ function replaceToken(line, index, value) {
 // Keep source lines as the model, including whitespace, unknown records and line endings.
 function parse(lines) {
   const pieces = new Map(), buttons = new Set(), groups = new Set(), zones = [], rules = [];
-  const pits=[], members=new Map();
+  const pits=[], returns=[], members=new Map(), shown=new Set(), plates=new Set();
   let floor = null, actions = 0;
   lines.forEach((line,i) => {
     const t = tokens(line), [op,name,verb,target] = t;
@@ -154,8 +155,8 @@ function parse(lines) {
         fail(`Use whole numbers from ${min} to ${max}.`);
       return a.map(Number);
     }
-    function box() {
-      const [l,r,b,h] = numbers(2,4);
+    function box(start=2) {
+      const [l,r,b,h] = numbers(start,4);
       if (l>=r || b>=h) fail("Each maximum must exceed its minimum.");
       return {i,name,l,r,b,h};
     }
@@ -164,7 +165,10 @@ function parse(lines) {
       return pieces.get(id);
     }
     if (op==="floor") floor = numbers(1,1)[0];
-    if (op==="pit") pits.push(numbers(1,5));
+    if (op==="pit") {
+      if(t.length!==6) fail("Enter four pit bounds and a floor Z.");
+      pits.push({...box(1),pit:true,z:numbers(5,1)[0],name:`Pit ${pits.length+1}`});
+    }
     if (op==="group" && name) {
       groups.add(name);
       members.set(name,t.slice(2).map(Number));
@@ -175,7 +179,7 @@ function parse(lines) {
       if (low>=high) fail("Top Z must exceed base Z.");
       numbers(8,2,1,data.limit ?? 4095);
       numbers(10,3,0,1);
-      pieces.set(name, {...box(),hidden:+t[10],moves:[]});
+      pieces.set(name, {...box(),solid:true,hidden:+t[10],moves:[]});
     }
     if (op==="button") {
       if (buttons.has(name)) fail("Duplicate switch.");
@@ -183,6 +187,7 @@ function parse(lines) {
       piece(name).button = true;
     }
     if (op==="shuttle") {
+      if (rules.length || t.length!==8) fail("Define the shuttle before the first rule.");
       numbers(2,3); numbers(5,1,1); numbers(6,1,0); numbers(7,1,0,1);
       piece(name).shuttle = i;
     }
@@ -195,7 +200,11 @@ function parse(lines) {
         if (rule.conditions.length>4) fail("A rule can have four conditions.");
         if (name==="press" && !buttons.has(verb)) fail(`Missing switch: ${verb}`);
         if (name==="dead" && !groups.has(verb)) fail(`Missing group: ${verb}`);
-        if (name==="stand") piece(verb);
+        if (name==="stand") {
+          if(t.length!==3 || rule.plate) fail("Use one pressure plate per rule.");
+          rule.plate=piece(verb);
+          plates.add(rule.plate);
+        }
         if (name==="enter") zones.push({...box(),zone:true,name:`Trigger ${zones.length+1}`});
       } else {
         rule.actions.push(i);
@@ -203,6 +212,19 @@ function parse(lines) {
         numbers(1,1,0,2147483647);
         if (verb==="wake" && !groups.has(target)) fail(`Missing group: ${target}`);
         if (["move","fall","show","hide","run"].includes(verb)) piece(target);
+        if (verb==="run" && (t.length!==4 || piece(target).shuttle==null))
+          fail("Choose a shuttle with a positive trip time.");
+        if (verb==="show" && rule.plate?.name!==target) shown.add(target);
+        if (verb==="fall") {
+          if(t.length!==5) fail("Enter a fall delay.");
+          numbers(4,1,0);
+        }
+        if (verb==="checkpoint" || verb==="checkpoint3") {
+          const count=verb==="checkpoint"?3:4;
+          if(t.length!==3+count) fail("Check the return coordinates and angle.");
+          const [x,y,z]=numbers(3,count);
+          returns.push({i,l:x,r:x,b:y,h:y,point:true,z:count===4?z:null,name:`Return ${returns.length+1}`});
+        }
         if (verb==="move") {
           numbers(4,3); numbers(7,1,1);
           piece(target).moves.push(i);
@@ -212,12 +234,15 @@ function parse(lines) {
       }
     }
   });
-  if (pieces.size>192 || buttons.size>24 || rules.length>128 || actions>256)
-    throw Error("Mission limit: 192 pieces, 24 switches, 128 rules and 256 actions.");
+  if (pieces.size>192 || buttons.size>24 || pits.length>128 || rules.length>128 || actions>256)
+    throw Error("Mission limit: 192 pieces, 24 switches, 128 pits, 128 rules and 256 actions.");
+  if(floor!==null && pits.some(p=>p.z>=floor)) throw Error(`Set the pit floor below ${floor}.`);
+  for(const p of plates) if(p.hidden && !shown.has(p.name))
+    throw Error(`Show ${p.name} in another rule before using it as a pressure plate.`);
   for(const o of pieces.values()) {
     if(o.shuttle!=null && o.moves.length) throw Error(`Edit the shuttle path for ${o.name} instead of using move.`);
   }
-  return {floor,pits,members,buttons,groups,pieces,zones,rules,objects:[...pieces.values(),...zones]};
+  return {floor,pits,returns,members,buttons,groups,pieces,zones,rules,objects:[...pieces.values(),...pits,...returns,...zones]};
 }
 
 function place(lines,model,type,x,y,z,kind) {
@@ -225,17 +250,22 @@ function place(lines,model,type,x,y,z,kind) {
   let n = 1;
   while (model.pieces.has(type+n)) n++;
   const id = type+n;
-  const sample = model.objects.find(o => !o.zone && !!o.button===button) || model.pieces.values().next().value;
+  const sample = model.objects.find(o => o.solid && !!o.button===button) || model.pieces.values().next().value;
   const kinds = sample ? tokens(lines[sample.i]).slice(8,10).join(" ") : `${kind} ${kind}`;
   const at = model.rules[0]?.i ?? lines.length;
   if (at && !lines[at-1].endsWith("\n")) lines[at-1]+=eol;
+  if(type==="pit") {
+    lines.splice(at,0,`pit ${x-256} ${x+256} ${y-256} ${y+256} ${z-768}${eol}`);
+    return at;
+  }
   lines.splice(at,0,`piece ${id} ${x-size} ${x+size} ${y-size} ${y+size} ${z} ${z+(button?160:256)} ${kinds} 0 0 0${eol}`);
   if (button) lines.splice(at+1,0,`button ${id}${eol}`);
   return at;
 }
 function translate(lines,o,dx,dy) {
-  [o.l+dx,o.r+dx,o.b+dy,o.h+dy].forEach((v,k) => {
-    lines[o.i] = replaceToken(lines[o.i],2+k,v);
+  const coords=o.point?[o.l+dx,o.b+dy]:[o.l+dx,o.r+dx,o.b+dy,o.h+dy];
+  coords.forEach((v,k) => {
+    lines[o.i] = replaceToken(lines[o.i],(o.point?3:o.pit?1:2)+k,v);
   });
 }
 </script>
@@ -258,6 +288,7 @@ function commit(edit,inline=false) {
     if (past.length>150) past.shift();
     future.length=0;
     lines=next; model=parsed;
+    mode("select");
     if (pick!=null) selected=pick;
     $("status").textContent="";
     if (inline) refresh();
@@ -285,15 +316,16 @@ function choose(i) {
   const o=current();
   const linked=model.rules.findIndex(r=>r.conditions.includes(i) ||
     r.conditions.some(j=>["press","stand"].includes(tokens(lines[j])[1]) && tokens(lines[j])[2]===o.name) ||
-    r.actions.some(j=>o.moves?.includes(j)));
+    r.actions.includes(i) || r.actions.some(j=>o.moves?.includes(j)));
   if (linked>=0) ruleIndex=linked;
   $("status").textContent="";
   render();
   document.querySelector("aside").scrollTop=0;
 }
-function addRule(condition,action) {
+function addRule(condition,action,restore=null) {
   const index=model.rules.length;
   if (commit(next=>{
+    if(restore) next[restore.i]=replaceToken(next[restore.i],11,1);
     if (next.length && !next.at(-1).endsWith("\n")) next[next.length-1]+=eol;
     next.push("when"+eol,`if ${condition}${eol}`,`do 0 ${action}${eol}`);
     if (condition.startsWith("enter ")) return next.length-2;
@@ -389,7 +421,7 @@ function refresh() {
   $("undo").disabled=!past.length; $("redo").disabled=!future.length;
   $("title").textContent=data.name+(lines.join("")===data.source?"":" •");
   const o=current();
-  if (o && !o.zone) {
+  if (o?.solid) {
     const [x,y]=[(o.l+o.r)/2,(o.b+o.h)/2];
     const ground=placement(x,y);
     $("height").textContent=`${ground.label}: ${ground.z} · Height: ${tokens(lines[o.i])[7]-tokens(lines[o.i])[6]}`;
@@ -413,14 +445,32 @@ function render() {
   options($("object"),model.objects.map(a=>[a.i,(a.button?"Switch: ":"")+a.name]),selected);
   $("focus").disabled=!o;
   $("groups").hidden=!model.groups.size;
-  $("link").hidden=!o || (o.shuttle!=null && !o.button);
+  $("link").hidden=!(o?.solid || o?.zone) || (o.shuttle!=null && !o.button);
   if (o) $("link").textContent=o.zone?`Activate in ${o.name}’s rule`:
     o.button?`Activate when ${o.name} is pressed`:`Lower ${o.name} after group defeat`;
   fields.replaceChildren();
-  if (o) {
-    node(fields,"h2",o.zone?"Trigger bounds":o.button?"Switch bounds":"Solid bounds");
-    pair(fields,o.i,2,["Min X","Max X","Min Y","Max Y"]);
-    if (!o.zone) {
+  if (o?.point) {
+    node(fields,"h2",o.name);
+    pair(fields,o.i,3,["Return X","Return Y"]);
+    if(o.z!==null) pair(fields,o.i,5,["Return Z","Angle"]);
+    else {
+      field(fields,"Angle",o.i,5);
+      node(fields,"small",model.floor===null?"Uses the player’s height when triggered.":`Uses floor Z ${model.floor}.`);
+      node(fields,"button","Set a fixed Z").onclick=()=>commit(next=>{
+        const z=placement(o.l,o.b).z;
+        next[o.i]=replaceToken(replaceToken(next[o.i],2,"checkpoint3"),5,`${z} ${tokens(next[o.i])[5]}`);
+      });
+    }
+    field(fields,"Return point delay (ticks)",o.i,1);
+    node(fields,"small","Angle: 4096 units per turn. Moving the marker keeps its height.");
+  } else if (o) {
+    node(fields,"h2",o.pit?"Pit bounds":o.zone?"Trigger bounds":o.button?"Switch bounds":"Solid bounds");
+    pair(fields,o.i,o.pit?1:2,["Min X","Max X","Min Y","Max Y"]);
+    if(o.pit) {
+      field(fields,"Pit floor Z",o.i,5);
+      node(fields,"small","Match the lower room’s floor. Falling more than 220 units below it sends the player back. This leaves the terrain intact.");
+    }
+    if (o.solid) {
       node(fields,"small").id="height";
       if(model.floor===null || model.pits.length) {
         const surface=node(fields,"select");
@@ -469,6 +519,28 @@ function render() {
         target.onchange=()=>hide.disabled=move.disabled=!target.value;
         hide.onclick=()=>addRule(`press ${o.name}`,`hide ${target.value}`);
         move.onclick=()=>addRule(`press ${o.name}`,`move ${target.value} 0 0 256 30`);
+      } else {
+        const plate=node(fields,"details");
+        node(plate,"summary","Use as a pressure plate");
+        node(plate,"small","The player must be standing on this visible piece when all conditions are met.");
+        const trigger=action=>{if(addRule(`stand ${o.name}`,action)) showRule(ruleIndex)};
+        if(o.shuttle==null) {
+          node(plate,"button","Collapse and restore on return").onclick=()=>{
+            if(addRule(`stand ${o.name}`,`fall ${o.name} 24`,o)) showRule(ruleIndex);
+          };
+        }
+        const target=node(node(plate,"label","Move or start"),"select");
+        const solids=Array.from(model.pieces.values()).filter(p=>!p.button);
+        options(target,solids.map(p=>[p.name,p.name]),o.name);
+        const move=node(plate,"button");
+        target.onchange=()=>move.textContent=model.pieces.get(target.value).shuttle!=null?"Start shuttle":"Move selected solid";
+        target.onchange();
+        move.onclick=()=>trigger(model.pieces.get(target.value).shuttle!=null?`run ${target.value}`:`move ${target.value} 0 0 256 30`);
+        if(model.groups.size) {
+          const group=node(node(plate,"label","Spawn group"),"select");
+          options(group,Array.from(model.groups,g=>[g,g]),model.groups.values().next().value);
+          node(plate,"button","Activate on contact").onclick=()=>trigger(`wake ${group.value}`);
+        }
       }
     }
   }
@@ -477,9 +549,17 @@ function render() {
   const rule=model.rules[ruleIndex];
   for (const i of rule?.conditions || []) {
     if (tokens(lines[i])[1]==="press") field(actions,"Press switch",i,2,model.buttons);
+    if (tokens(lines[i])[1]==="stand") {
+      field(actions,"Stand on",i,2,model.pieces.keys());
+      node(actions,"small","Requires contact with the visible piece when the rule fires.");
+    }
     if (tokens(lines[i])[1]==="dead") field(actions,"Defeated group",i,2,model.groups);
     if (tokens(lines[i])[1]==="enter") node(actions,"button","Locate trigger").onclick=()=>{choose(i);locate()};
   }
+  if(rule && !rule.plate && rule.conditions.length<4 && o?.solid)
+    node(actions,"button",`Also require standing on ${o.name}`).onclick=()=>commit(next=>{
+      next.splice(rule.actions[0],0,`if stand ${o.name}${eol}`);
+    });
   for (const i of rule?.actions || []) {
     const [,delay,verb,id]=tokens(lines[i]);
     if (verb==="say") field(actions,`Objective after ${delay} ticks`,i,null);
@@ -487,8 +567,23 @@ function render() {
       field(actions,"Activate group",i,3,model.groups);
       field(actions,"Activation delay (ticks)",i,1);
     }
-    else if (["move","show","hide","run","fall"].includes(verb)) {
-      const targets=Array.from(model.pieces.values()).filter(p=>verb!=="move" || p.shuttle==null);
+    else if (verb==="checkpoint" || verb==="checkpoint3") {
+      const point=model.returns.find(p=>p.i===i);
+      node(actions,"button",`Locate ${point.name}`).onclick=()=>{choose(i);locate()};
+    }
+    else if (verb==="fall") {
+      field(actions,"Falling piece",i,3,model.pieces.keys());
+      field(actions,"Action delay (ticks)",i,1);
+      field(actions,"Wait before falling (ticks)",i,4);
+      node(actions,"small","30 ticks = 1 second. The wait starts after the action delay.");
+      const piece=model.pieces.get(id);
+      const restore=node(node(actions,"label","Restore on return"),"input");
+      restore.type="checkbox";restore.checked=+tokens(lines[piece.i])[11];
+      restore.onchange=()=>commit(next=>{next[piece.i]=replaceToken(next[piece.i],11,+restore.checked)});
+    }
+    else if (["move","show","hide","run"].includes(verb)) {
+      const targets=Array.from(model.pieces.values()).filter(p=>
+        verb==="run" ? p.shuttle!=null : verb!=="move" || p.shuttle==null);
       field(actions,verb==="move"?"Move solid":`${verb} after ${delay} ticks`,i,3,targets.map(p=>p.name));
       if (verb==="move") {
         field(actions,"Delay (ticks)",i,1);
@@ -496,10 +591,12 @@ function render() {
       }
     } else node(actions,"p",describe(i));
   }
+  if(rule && !rule.actions.some(i=>model.returns.some(p=>p.i===i)))
+    node(actions,"button","Mark return point").onclick=()=>{triggerTarget=rule;mode("return")};
   refresh();
 }
 $("object").onchange=e=>choose(+e.target.value);
-$("rules").onchange=e=>{ruleIndex=+e.target.value;render()};
+$("rules").onchange=e=>{mode("select");ruleIndex=+e.target.value;render()};
 
 const X=x=>w/2+(x-cx)*scale, Y=y=>h/2-(y-cy)*scale;
 const snap=v=>Math.round(v/+$("snap").value)*+$("snap").value;
@@ -538,10 +635,10 @@ function surfacesAt(x,y) {
   return Array.from(hits.values()).sort((a,b)=>Math.abs(a.z-layer)-Math.abs(b.z-layer));
 }
 function placement(x,y) {
-  const pit=model.pits.find(([l,r,b,t])=>x>=l && x<r && y>=b && y<t);
-  if(model.floor!==null) return {z:pit?.[4]??model.floor,kind:1,label:pit?"Pit Z":"Floor Z"};
+  const pit=model.pits.find(({l,r,b,h})=>x>=l && x<r && y>=b && y<h);
+  if(model.floor!==null) return {z:pit?.z??model.floor,kind:1,label:pit?"Pit Z":"Floor Z"};
   const hits=surfacesAt(x,y);
-  if(pit && layer===entryZ) hits.sort((a,b)=>Math.abs(a.z-pit[4])-Math.abs(b.z-pit[4]));
+  if(pit && layer===entryZ) hits.sort((a,b)=>Math.abs(a.z-pit.z)-Math.abs(b.z-pit.z));
   return hits[0] ?? {z:entryZ,kind:1,label:data.entry?"No ground · entry Z":"No LVL · fallback Z",fallback:true};
 }
 function setLayer(z) {
@@ -576,7 +673,6 @@ function fit() {
   for (const o of model.objects) {include(o.l,o.b);include(o.r,o.h)}
   for (const id of positions()) include(...data.spawns[id]);
   if(data.entry) include(...data.entry);
-  for(const [x0,x1,y0,y1] of model.pits){include(x0,y0);include(x1,y1)}
   if (!isFinite(l)) {include(-2048,-2048);include(2048,2048)}
   cx=(l+r)/2;cy=(b+t)/2;
   scale=fitScale=Math.min(w/(r-l+512),h/(t-b+512))*.94;
@@ -586,7 +682,7 @@ function locate() {
   const o=current();
   cx=(o.l+o.r)/2;cy=(o.b+o.h)/2;
   scale=Math.min(.5,w/(o.r-o.l+768),h/(o.h-o.b+768));
-  if(model.floor===null && !o.zone) setLayer(+tokens(lines[o.i])[6]);
+  if(model.floor===null && (o.solid || o.z!=null)) setLayer(o.z ?? +tokens(lines[o.i])[6]);
   else draw();
 }
 function draw() {
@@ -608,36 +704,39 @@ function draw() {
   for(let u=X(0)%(step*scale);u<w;u+=step*scale){ctx.moveTo(u,0);ctx.lineTo(u,h)}
   for(let v=Y(0)%(step*scale);v<h;v+=step*scale){ctx.moveTo(0,v);ctx.lineTo(w,v)}
   ctx.stroke();
-  for(const [l,r,b,t,z] of model.pits) {
-    ctx.strokeStyle="#ff998c";ctx.setLineDash([7,4]);
-    ctx.strokeRect(X(l),Y(t),(r-l)*scale,(t-b)*scale);
-    ctx.setLineDash([]);
-    ctx.fillStyle="#ffd4c8";ctx.font="13px monospace";
-    ctx.fillText(`Pit ${z}`,X(l)+3,Y(t)-4);
-  }
   if(data.entry) {
     const [x,y]=data.entry;
     ctx.fillStyle="#fff";ctx.font="bold 14px system-ui";
     ctx.fillText("✚",X(x)-6,Y(y)+5);
   }
   const active=current(),labels=[];
-  for(const o of [...model.zones,...model.pieces.values()].filter(o=>o!==active).concat(active)) {
+  for(const o of [...model.pits,...model.zones,...model.pieces.values(),...model.returns].filter(o=>o!==active).concat(active)) {
     if (!o) continue;
     const dx=o===active && drag?.object ? drag.dx : 0, dy=o===active && drag?.object ? drag.dy : 0;
     const a=X(o.l+dx),b=Y(o.h+dy),width=(o.r-o.l)*scale,height=(o.h-o.b)*scale;
-    const color=o.zone?"#ade6a0":o.button?"#ffbf54":"#70ceef";
-    ctx.fillStyle=color+(o.zone?"22":o.hidden?"55":"cc");
+    const color=o.pit?"#ff998c":o.zone?"#ade6a0":o.button?"#ffbf54":"#70ceef";
+    ctx.fillStyle=color+(o.pit?"12":o.zone?"22":o.hidden?"55":"cc");
     ctx.strokeStyle=o===active?"white":color;
-    ctx.setLineDash(o.zone||o.hidden?[4,3]:[]);
-    ctx.fillRect(a,b,width,height);ctx.strokeRect(a,b,width,height);
+    ctx.setLineDash(o.zone||o.hidden||o.pit?[4,3]:[]);
+    if(o.point) {
+      ctx.fillStyle="#fff";ctx.strokeStyle="#10171e";
+      ctx.beginPath();ctx.moveTo(a,b);ctx.lineTo(a,b-16);ctx.lineTo(a+12,b-11);ctx.lineTo(a+2,b-7);ctx.lineTo(a+2,b);ctx.closePath();
+      ctx.fill();ctx.stroke();
+    } else {
+      ctx.fillRect(a,b,width,height);ctx.strokeRect(a,b,width,height);
+    }
     ctx.setLineDash([]);
+    if(o.pit && o!==active && width>90) {
+      ctx.fillStyle="#ffd4c8";ctx.font="13px monospace";
+      ctx.fillText(`Pit ${o.z}`,a+3,b-4);
+    }
     if(o.button){ctx.fillStyle=color;ctx.beginPath();ctx.arc(a+width/2,b+height/2,5,0,Math.PI*2);ctx.fill()}
     if(o===active && a+width>=0 && b+height>=0 && a<=w && b<=h) {
       ctx.strokeRect(a-3,b-3,width+6,height+6);
       ctx.font="bold 14px system-ui";
       const len=ctx.measureText(o.name).width+14;
       const left=Math.min(w-len-6,Math.max(6,a+width/2-len/2));
-      const top=b>=36?b-30:b+height<h-36?b+height+6:8;
+      const top=o.point && b<h-36?b+8:b>=36?b-30:b+height<h-36?b+height+6:8;
       labels.push([left,top,len,24]);
       ctx.fillStyle="#10171e";ctx.fillRect(left,top,len,24);
       ctx.fillStyle="white";ctx.fillText(o.name,left+7,top+17);
@@ -682,6 +781,7 @@ function mode(value) {
   canvas.style.cursor=tool==="pan"?"grab":"crosshair";
   $("hint").textContent=tool==="select"?"":tool==="pan"?"Drag anywhere to pan. Choose Select to edit.":
     tool==="activate"?`Place a trigger to activate ${triggerTarget}. Select cancels.`:
+    tool==="return"?`Tap the map to set the return point for rule ${ruleIndex+1}. Select cancels.`:
     tool==="trigger"?`Place a trigger on the map. Entering it moves ${triggerTarget} up 256 units. Select cancels.`:
     `Tap the map to place a ${tool}. Select cancels.`;
 }
@@ -690,18 +790,29 @@ canvas.onpointerdown=e=>{
   if(drag || !e.isPrimary || e.button>1) return;
   const x=cx+(e.offsetX-w/2)/scale,y=cy-(e.offsetY-h/2)/scale;
   if(tool!=="select" && tool!=="pan" && !e.button) {
-    if(tool==="trigger" || tool==="activate") {
+    if(tool==="return") {
+      const at=triggerTarget.actions.at(-1)+1, ground=placement(snap(x),snap(y));
+      if(commit(next=>{
+        if(!next[at-1].endsWith("\n")) next[at-1]+=eol;
+        next.splice(at,0,`do 0 checkpoint3 ${snap(x)} ${snap(y)} ${ground.z} 0${eol}`);
+        return at;
+      })) {
+        document.querySelector("aside").scrollTop=0;
+        if(ground.fallback) $("status").textContent=`${ground.label} ${ground.z} used. Check Return Z.`;
+      }
+    } else if(tool==="trigger" || tool==="activate") {
+      const activate=tool==="activate";
       const action=tool==="activate"?`wake ${triggerTarget}`:`move ${triggerTarget} 0 0 256 30`;
       if(addRule(`enter ${snap(x)-256} ${snap(x)+256} ${snap(y)-256} ${snap(y)+256}`,action)) {
         $("groups").open=false;
-        if(tool==="activate") $("rules").scrollIntoView({block:"start"});
+        if(activate) $("rules").scrollIntoView({block:"start"});
       }
     }
     else {
       const ground=placement(snap(x),snap(y));
       if(commit(next=>place(next,model,tool,snap(x),snap(y),ground.z,ground.kind))) {
         document.querySelector("aside").scrollTop=0;
-        if(ground.fallback) $("status").textContent=`${ground.label} ${ground.z} used. Check Base Z.`;
+        if(ground.fallback) $("status").textContent=`${ground.label} ${ground.z} used. Check the height.`;
       }
     }
     mode("select");return;
@@ -709,7 +820,9 @@ canvas.onpointerdown=e=>{
   const pad=4/scale;
   const hit=o=>x>=o.l-pad && x<=o.r+pad && y>=o.b-pad && y<=o.h+pad;
   const object=tool==="select" && !e.button && !e.shiftKey &&
-    ( [current(),...model.objects].find(o=>o && !o.zone && hit(o)) || model.zones.find(hit) );
+    ( [current()].find(o=>(o?.solid || o?.point) && hit(o)) ||
+      model.returns.find(o=>hit(o) || (x>=o.l && x<=o.l+12/scale && y>=o.b && y<=o.b+16/scale)) ||
+      Array.from(model.pieces.values()).find(hit) || model.zones.find(hit) || model.pits.find(hit) );
   if(object) choose(object.i);
   canvas.setPointerCapture(e.pointerId);
   drag={object,cx,cy,x:e.offsetX,y:e.offsetY,dx:0,dy:0,id:e.pointerId};

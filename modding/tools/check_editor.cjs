@@ -97,7 +97,18 @@ async function check(browser, width) {
     if (original.includes(`run ${shuttle}`)) {
       const rule=original.split(/^when\s*$/m).findIndex(s=>s.includes(`run ${shuttle}`))-1;
       await page.locator('#rules').selectOption(String(rule));
-      assert((await page.getByRole('combobox',{name:/run after/}).locator('option').allTextContents()).includes(shuttle));
+      const runTargets=await page.getByRole('combobox',{name:/run after/}).first().locator('option').allTextContents();
+      assert.deepEqual(runTargets.sort(),[...original.matchAll(/^shuttle\s+(\S+)/gm)].map(m=>m[1]).sort());
+      const rejected=await page.evaluate(()=>{
+        const plain=Array.from(model.pieces.values()).find(p=>p.shuttle==null);
+        const trip=Array.from(model.pieces.values()).find(p=>p.shuttle!=null).shuttle;
+        return [[...lines,`do 0 run ${plain.name}\n`],
+          lines.map((line,i)=>i===trip?replaceToken(line,5,0):line)].map(candidate=>{
+            try {parse(candidate);return false} catch(e) {return e.message}
+          });
+      });
+      assert.match(rejected[0],/Choose a shuttle/);
+      assert.match(rejected[1],/whole numbers from 1/);
     }
   }
   if (data.entry && !/^floor\s/m.test(original)) {
@@ -154,9 +165,10 @@ async function check(browser, width) {
   if(await page.locator('#rules option').count()) await page.locator('#rules').selectOption('0');
   if (await page.getByLabel(/^Objective after/).count()) {
     const objective = page.getByLabel(/^Objective after/).first();
-    await objective.fill('Check the gate');
+    const revised=(await objective.inputValue()).slice(0,-1);
+    await objective.fill(revised);
     await objective.press('Enter');
-    assert((await exportText()).includes(' say Check the gate\n'));
+    assert((await exportText()).includes(` say ${revised}\n`));
     await click('Undo');
     assert.equal(await exportText(),original);
   }
@@ -227,13 +239,60 @@ async function check(browser, width) {
     await shot('gate');
     const gate = `if dead ${b}\ndo 0 move ${name} 0 0 -448 45\n`;
     assert((await exportText()).endsWith(gate));
-    const zone=await page.locator('#object option').last().innerText();
+    const zone=await page.locator('#object option').filter({hasText:/^Trigger /}).last().innerText();
     await page.locator('#object').selectOption({label:zone});
     await openGroups();
     await page.locator('#group').selectOption(b);
     await click(`Activate in ${zone}’s rule`);
     const linked=await download(true);
     assert(linked.replaceAll('\r\n','\n').endsWith(`do 0 wake ${a}\ndo 0 wake ${b}\nwhen\n${gate}`));
+  }
+  const beforePlate=await download();
+  await page.locator('#object').selectOption({label:name});
+  await click('Locate');
+  await page.getByText('Use as a pressure plate').click();
+  await click('Collapse and restore on return');
+  await edit('Action delay (ticks)',3);
+  await edit('Wait before falling (ticks)',21);
+  const restore=page.getByLabel('Restore on return',{exact:true});
+  assert(await restore.isChecked());
+  await restore.uncheck();
+  assert(!await page.getByLabel('Restores',{exact:true}).isChecked());
+  await restore.check();
+  await page.locator('#rules').evaluate(el=>el.scrollIntoView({block:'start'}));
+  await shot('plate');
+  await place('Mark return point',.72,.32);
+  await edit('Return Z',-25344);
+  await edit('Angle',3072);
+  const x=+await page.getByLabel('Return X').inputValue();
+  await map.focus();await page.keyboard.press('ArrowLeft');
+  assert.equal(+await page.getByLabel('Return X').inputValue(),x-64);
+  await shot('return');
+  await place('+ Pit',.5,.5);
+  await edit('Pit floor Z',-25344);
+  await click('Locate');
+  await shot('pit');
+  const authored=await download();
+  assert(authored.replaceAll('\r\n','\n').endsWith(`if stand ${name}\ndo 3 fall ${name} 21\ndo 0 checkpoint3 ${x-64} ${await page.evaluate(()=>model.returns.at(-1).b)} -25344 3072\n`));
+  assert(authored.match(/^pit .* -25344\r?$/m));
+  if(output && !phone) fs.writeFileSync(path.join(output,'plate-edited.MIS'),authored);
+  await page.evaluate(()=>{while(past.length && model.rules.at(-1)?.plate) $('undo').click()});
+  assert.equal(await download(),beforePlate);
+  if(shuttle) {
+    await page.getByText('Use as a pressure plate').click();
+    await page.getByLabel('Move or start').selectOption(shuttle);
+    await click('Start shuttle');
+    assert((await exportText()).endsWith(`if stand ${name}\ndo 0 run ${shuttle}\n`));
+    await page.getByLabel('Hidden',{exact:true}).click();
+    assert.match(await page.locator('#status').innerText(),/Show .* in another rule/);
+    await click('Undo');
+  }
+  if(/^do \d+ checkpoint /m.test(original)) {
+    const point=await page.evaluate(()=>model.returns.find(p=>p.z===null));
+    await page.locator('#object').selectOption({label:point.name});
+    await click('Set a fixed Z');
+    await edit('Return Z',-25344);
+    assert.equal(await download(),beforePlate.replace(/checkpoint (-?\d+) (-?\d+) /, 'checkpoint3 $1 $2 -25344 '));
   }
   // Exercise byte preservation independently of textarea newline normalisation.
   const source='floor -1000\r\npit -256 256 -512 512 -2048\r\nfuture  untouched  \r\n'+
@@ -259,7 +318,7 @@ async function check(browser, width) {
 }
 
 (async () => {
-  const browser = await chromium.launch({headless:true});
+  const browser = await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH});
   try {
     for (const width of [1440,390]) await check(browser,width);
   } finally { await browser.close(); }

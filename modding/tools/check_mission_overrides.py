@@ -59,7 +59,10 @@ def check(root):
     assert mission.read_bytes() == first
     assert 'does not match' in cli('--keep', editor, exported, fails=True)
     cli('--out', editor)
-    second = first + b'\r\nwhen\r\nif enter 0 64 0 64\r\ndo 9 wake g\r\n'
+    second = (first.replace(b'-2000', b'-2100').replace(b'0 0 -1000 90', b'0 0 -2100 90')
+              .replace(b'1 2 0 0 0', b'1 2 0 1 0', 1)
+              + b'\r\nwhen\r\nif enter 0 64 0 64\r\nif stand gate\r\ndo 9 wake g\r\n'
+              + b'do 2 fall gate 24\r\ndo 0 checkpoint3 32 32 -2100 3072\r\n')
     exported.write_bytes(second)
     cli('--keep', editor, exported)
     mission.write_bytes(base)
@@ -70,7 +73,27 @@ def check(root):
     exported.write_bytes(second.replace(b'move gate', b'move lift'))
     assert 'shuttle path' in cli('--keep', editor, exported, fails=True)
     assert saved.read_bytes() == kept
+    checkpoint = b'do 0 checkpoint3 0 0 -2100 90\r\n'
+    stand = b'if stand gate\r\n'
+    legacy = second.replace(checkpoint, b'do 0 checkpoint 64 0 90\r\n')
+    appended = b'when\r\nif stand gate\r\ndo 0 run lift\r\n'
+    edit_mission.validate_export(legacy.decode(), (second + appended).decode(), 7)
+    edit_mission.validate_export(second.decode(), second.replace(
+        b'do 20 move', b'do 0 checkpoint3 0 0 -1500 90\r\ndo 20 move').decode(), 7)
     for bad in (b'', second.replace(b'move gate', b'move missing'),
+                second + b'do 0 run gate\r\n',
+                (second + appended).replace(b'256 30 10 1', b'256 0 10 1'),
+                second.replace(checkpoint, b'').replace(b'do 20 move', checkpoint + b'do 20 move'),
+                second.replace(stand, b'').replace(b'if dead g', stand + b'if dead g'),
+                second.replace(b'when\r\n', appended + b'when\r\n', 1),
+                second.replace(b'stand gate', b'stand missing'),
+                second.replace(b'1 2 0 1 0', b'1 2 1 1 0'),
+                second.replace(b'fall gate 24', b'fall gate -1'),
+                second.replace(b'-2100 3072', b'-32769 3072'),
+                second.replace(b'-2100 3072', b'3072'),
+                second.replace(b'pit -128', b'pit 128'),
+                second.replace(b'-2100\r\n', b'-1000\r\n'),
+                second + b'pit 0 1 0 1 -2000\r\n'*128,
                 second.replace(b'gate 0 64', b'gate 64 0'), second + b'invalid\n',
                 second.replace(b'1 2 0 0 0', b'1 99 0 0 0')):
         exported.write_bytes(bad)

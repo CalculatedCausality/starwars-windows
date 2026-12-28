@@ -1,5 +1,6 @@
 """Build a standalone, offline editor for one authored MIS and its adjacent LVL."""
 import argparse
+from collections import Counter
 from hashlib import sha256
 import json
 from pathlib import Path
@@ -68,8 +69,16 @@ def validate_export(original, edited, limit):
     """Allow the editor's changes only. Leave all other authored records intact."""
     def scan(text):
         fixed, pieces, buttons, groups = [], set(), set(), set()
-        shuttles = set(re.findall(r'^[ \t]*shuttle[ \t]+(\S+)', text, re.M))
+        shuttles = set()
+        # The editor appends rules. Within a rule it can add conditions/actions
+        # and edit their arguments, but cannot transfer them to another rule.
+        membership = Counter()
         rules = actions = conditions = 0
+        pits = []
+        plate = None
+        visible = set()
+        plates = set()
+        floor = None
         in_actions = False
         for i, line in enumerate(text.split('\n'), 1):
             line = line.removesuffix('\r')
@@ -88,35 +97,52 @@ def validate_export(original, edited, limit):
 
             check(len(line.encode()) <= 509 and not re.search(r'[\x00-\x08\x0a-\x1f]', line))
             op = t[0]
-            if op == 'piece':
+            if op == 'floor':
+                check(floor is None)
+                floor, = numbers(t[1:], 1)
+                fixed.append(line)
+            elif op == 'pit':
+                x, X, y, Y, z = numbers(t[1:], 5)
+                pits.append(z)
+                check(x < X and y < Y and len(pits) <= 128)
+            elif op == 'piece':
                 check(not rules and len(t) == 13 and len(t[1].encode()) <= 23 and t[1] not in pieces)
                 x, X, y, Y, z, Z = numbers(t[2:8], 6)
                 check(x < X and y < Y and z < Z)
                 numbers(t[8:10], 2, 1, limit)
-                numbers(t[10:], 3, 0, 1)
+                hidden, _, _ = numbers(t[10:], 3, 0, 1)
+                if not hidden:
+                    visible.add(t[1])
                 pieces.add(t[1])
             elif op == 'button':
                 check(not rules and len(t) == 2 and t[1] in pieces and t[1] not in buttons)
                 buttons.add(t[1])
             elif op == 'shuttle':
-                check(len(t) == 8 and t[1] in pieces)
+                check(not rules and len(t) == 8 and t[1] in pieces)
                 numbers(t[2:5], 3)
                 numbers(t[5:6], 1, 1)
                 numbers(t[6:7], 1, 0)
                 numbers(t[7:], 1, 0, 1)
+                shuttles.add(t[1])
                 fixed.append(tuple(t[:2]))
             elif op == 'when':
                 check(len(t) == 1 and (not rules or in_actions))
                 rules += 1
+                plate = None
                 conditions = 0
                 in_actions = False
             elif op == 'if':
                 check(rules and not in_actions and len(t) >= 2)
                 conditions += 1
                 check(conditions <= 4)
+                membership[rules, op, t[1]] += 1
                 if t[1] == 'enter':
                     x, X, y, Y = numbers(t[2:], 4)
                     check(x < X and y < Y)
+                elif t[1] == 'stand':
+                    check(len(t) == 3 and t[2] in pieces and plate is None)
+                    plate = t[2]
+                    plates.add(t[2])
                 elif t[1] in ('press', 'dead'):
                     check(len(t) == 3 and t[2] in (buttons if t[1] == 'press' else groups))
                 else:
@@ -127,10 +153,15 @@ def validate_export(original, edited, limit):
                 actions += 1
                 numbers(t[1:2], 1, 0, 2147483647)
                 verb = t[2]
+                membership[rules, op, 'checkpoint' if verb == 'checkpoint3' else verb] += 1
                 if verb == 'say':
                     check(len(t) > 3 and len(line.split(None, 3)[3].encode()) <= 63)
+                elif verb in ('checkpoint', 'checkpoint3'):
+                    numbers(t[3:], 4 if verb == 'checkpoint3' else 3)
                 elif verb in ('move', 'fall', 'hide', 'show', 'run', 'wake'):
                     check(len(t) >= 4 and t[3] in (groups if verb == 'wake' else pieces))
+                    if verb == 'run':
+                        check(t[3] in shuttles)
                     if verb == 'move':
                         if t[3] in shuttles:
                             raise ValueError(f'Line {i}: edit the shuttle path for {t[3]} instead of using move.')
@@ -138,6 +169,8 @@ def validate_export(original, edited, limit):
                         numbers(t[7:], 1, 1)
                     else:
                         numbers(t[4:], int(verb == 'fall'), 0)
+                        if verb == 'show' and t[3] != plate:
+                            visible.add(t[3])
                 else:
                     fixed.append(line)
             else:
@@ -147,7 +180,11 @@ def validate_export(original, edited, limit):
                 fixed.append(line)
         if (rules and not in_actions) or len(pieces) > 192 or len(buttons) > 24 or rules > 128 or actions > 256:
             raise ValueError('Incomplete rule or mission capacity exceeded')
-        return fixed, pieces, buttons, rules, actions
+        if not plates <= visible:
+            raise ValueError('A pressure plate must be visible or have a show action')
+        if floor is not None and any(z >= floor for z in pits):
+            raise ValueError('Pit floor must be below the mission floor')
+        return fixed, pieces, buttons, rules, actions, len(pits), membership
 
     before, after = scan(original), scan(edited)
     if (not edited.strip() or before[0] != after[0]
