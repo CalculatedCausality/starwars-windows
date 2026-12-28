@@ -599,23 +599,36 @@ static inline s32 model_radius(Body* b) {
 #ifdef TPM_PORT
 /* One bit per list position. Within this square even the longest diagonal
  * fits in signed squared distance. Outside it, wrapped misses can be hits.
- * Swept balls can move during the pass; always visit them and striking parts. */
+ * Always visit striking parts, even on a miss, for the bone queries. */
 extern void* calloc(__SIZE_TYPE__, __SIZE_TYPE__);
 extern void free(void*);
 typedef struct {
     ListNode* node[32];
-    u32 x[64], y[64], special, team[3];
+    u32 x[32], y[32], special, balls, team[4];
 } ContactBlock;
 
-static inline s32 ordinaryContact(Body* b) {
-    return b->kind != BODY_BALL && !HITS(b) && (u32)(b->radius + 128) <= 256 &&
-           (u32)(b->x + 16384) < 32768 && (u32)(b->y + 16384) < 32768;
+/* The swept test first compares distance from lastX/Y with the square of
+ * the Manhattan step plus both radii. Bound its magnitude by 384+128,
+ * including negative radii. Ball vs ball uses current XY instead, so it
+ * must bypass this filter. */
+static inline s32 contactCenter(Body* b, s32* x, s32* y) {
+    if (HITS(b)) return 0;
+    *x = b->x;
+    *y = b->y;
+    if (b->kind == BODY_BALL) {
+        *x = b->lastX;
+        *y = b->lastY;
+        if (ABS(b->x - *x) + ABS(b->y - *y) + ABS(b->radius) > 384) return 0;
+    } else if ((u32)(b->radius + 128) > 256) return 0;
+    return (u32)(*x + 16384) < 32768 && (u32)(*y + 16384) < 32768;
 }
 
-/* Expand each interval by the largest possible absolute sum of radii.
+/* Expand each interval by 512, half a cell in either direction.
  * Masking the cell index at either boundary only adds false positives. */
-static void indexContacts(ContactBlock* blocks, ListNode* node) {
-    for (u32 i = 0; node; i++, node = node->next) {
+static u32 indexContacts(ContactBlock* blocks, ListNode* node, u32 capacity) {
+    u32 i = 0;
+    for (; node; i++, node = node->next) {
+        if (i == capacity) return 0;
         ContactBlock* block = blocks + (i >> 5);
         Body* b = (Body*)(node + 1);
         u32 bit = 1u << (i & 31);
@@ -623,27 +636,32 @@ static void indexContacts(ContactBlock* blocks, ListNode* node) {
         if (!b->what) continue;
         /* Common equal-what exclusions, including crowded cells. */
         if (b->what == 1 || b->what == 2) block->team[b->what] |= bit;
-        if (!ordinaryContact(b)) {
+        if (b->what >= BODY_SHOT && b->what < BODY_SHOTS_END) block->team[3] |= bit;
+        if (b->kind == BODY_BALL) block->balls |= bit;
+        s32 x, y;
+        if (!contactCenter(b, &x, &y)) {
             block->special |= bit;
             continue;
         }
-        u32 x = (b->x + 16384 + 256) >> 9;
-        u32 y = (b->y + 16384 + 256) >> 9;
-        block->x[x & 63] |= bit;
-        block->x[(x - 1) & 63] |= bit;
-        block->y[y & 63] |= bit;
-        block->y[(y - 1) & 63] |= bit;
+        x = (x + 16384 + 512) >> 10;
+        y = (y + 16384 + 512) >> 10;
+        block->x[x & 31] |= bit;
+        block->x[(x - 1) & 31] |= bit;
+        block->y[y & 31] |= bit;
+        block->y[(y - 1) & 31] |= bit;
     }
+    return (i + 31) >> 5;
 }
 
 typedef struct {
     ContactBlock *block, *end;
-    u32 mask, x, y, team;
+    u32 mask, x, y, team, ball;
 } ContactScan;
 
 static inline __attribute__((always_inline)) u32 contactMask(ContactScan* scan) {
     ContactBlock* block = scan->block;
-    return (block->special | (block->x[scan->x] & block->y[scan->y])) & ~block->team[scan->team];
+    return (block->special | (scan->ball & block->balls) |
+            (block->x[scan->x] & block->y[scan->y])) & ~block->team[scan->team];
 }
 
 static inline __attribute__((always_inline)) ListNode* nextContact(ContactScan* scan) {
@@ -673,7 +691,7 @@ s32 processBodyContacts(void) {
 #ifdef TPM_PORT
     ContactBlock* blocks = NULL;
     u32 start = 0, count = 0;
-    s32 indexed = 0, builds = 0;
+    s32 indexed = 0, cooldown = 0, interval = 0;
 #endif
     D_800B77C4.unk18 = 0;
     firstListItem(D_8007A094);
@@ -699,27 +717,35 @@ s32 processBodyContacts(void) {
         /* with those behind it in the list */
         rest = copyListCursor(D_8007A094, &copy);
 #ifdef TPM_PORT
-        if (!indexed && builds < 3 && rest->count >= 96 && rest->at) {
+        if (cooldown > 0) cooldown--;
+        if (!indexed && !cooldown && rest->count >= 96 && rest->at) {
             free(blocks);
             count = ((u32)rest->count + 31) >> 5;
             blocks = calloc(count, sizeof(*blocks));
             if (blocks) {
-                indexContacts(blocks, rest->at);
-                indexed = 1;
+                count = indexContacts(blocks, rest->at, rest->count);
+                indexed = count != 0;
+                /* Back off in crowds if the last index barely survived. */
+                if (start >= 4 || !interval) interval = 8;
+                else if (interval < 128) interval *= 2;
+                cooldown = interval;
                 start = 0;
-                builds++;
             } else {
-                builds = 3;
+                cooldown = -1;
             }
         }
         ContactScan scan;
-        s32 scanning = indexed && rest->at && ordinaryContact(a);
+        s32 x, y;
+        s32 scanning = indexed && rest->at && contactCenter(a, &x, &y);
         if (scanning) {
             scan.block = blocks + (start >> 5);
             scan.end = blocks + count;
-            scan.x = (a->x + 16384) >> 9;
-            scan.y = (a->y + 16384) >> 9;
+            scan.ball = a->kind == BODY_BALL ? ~0u : 0;
+            scan.x = (x + 16384) >> 10;
+            scan.y = (y + 16384) >> 10;
             scan.team = a->what == 1 || a->what == 2 ? a->what : 0;
+            if (a->what >= BODY_SHOT && a->what < BODY_SHOTS_END && a->what != BODY_FORCE)
+                scan.team = 3;
             scan.mask = contactMask(&scan) & (~0u << (start & 31));
         }
         ListNode* next;
@@ -761,6 +787,9 @@ s32 processBodyContacts(void) {
                 how = 1;
             } else {
                 how = checkBodyPairContact(a, b);
+                /* A swept hit can move either ball even without a callback. */
+                if (how > 0 && (a->kind == BODY_BALL || b->kind == BODY_BALL))
+                    indexed = scanning = 0;
             }
 #else
             how = checkBodyPairContact(a, b);

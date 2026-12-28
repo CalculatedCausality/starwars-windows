@@ -1,4 +1,4 @@
-"""Host differential test of Windows contacts against 06f27d0. Requires clang and git history."""
+"""Check against 06f27d0 and time against 374d889. Requires clang and git history."""
 import os
 from pathlib import Path
 import subprocess
@@ -7,7 +7,7 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[2]
 SOURCE = "native/src/body.c"
-TEMP = Path("/tmp/opencode/show/phantom/performance/contacts")
+TEMP = Path("/tmp/opencode/show/phantom/performance/contacts-extra")
 
 
 def contacts(source, name):
@@ -21,7 +21,8 @@ def contacts(source, name):
             trace = trace*53 + what*8 + part*2 + byPart;
             D_800B77C4.by = by;""")
         text = text.replace("blocks = calloc(", "blocks = failAllocation ? NULL : calloc(")
-    for symbol in ("tell(", "touch(", "model_radius(", "checkBodyPairContact"):
+    for symbol in ("tell(", "touch(", "model_radius(", "checkBodyPairContact",
+                   "ContactBlock", "ContactScan", "indexContacts", "contactMask", "nextContact"):
         text = text.replace(symbol, name + symbol)
     return text.replace("processBodyContacts", name) + "\n"
 
@@ -57,9 +58,10 @@ int getBoneBoundingSphere(Body *b, int bone, SVec *at) {
 """
 
 FIXTURES = r"""
-enum { SPARSE, WOUNDED, SHOTS, CROWD, MIXED, EDGE, MUTATE, RELINK, BOUNDARY, MODES };
+enum { SPARSE, WOUNDED, SHOTS, CROWD, MIXED, EDGE, MUTATE, RELINK, BOUNDARY, BATTLE, MODES,
+       WRAP, SWEEP };
 const char *names[] = {"sparse","wounded","projectiles","crowded","mixed","extremes",
-                       "callbacks","relink","cell boundaries"};
+                       "callbacks","relink","cell boundaries","battle"};
 typedef struct { ListNode node; Body b; } Entry;
 Entry e[4097], saved[4097];
 int events, parts, forces, shots, mode, n;
@@ -81,7 +83,13 @@ void callback(void) {
         e[n-3].node.next = &e[n-1].node;
         e[n].node.next = bodies.first;
         bodies.first = &e[n].node;
-        e[n-1].b = (Body){.what=3,.radius=128,.unk80=n-1,.process=&proc};
+        bodies.at = &e[5].node;
+        Body *last = &e[n-1].b;
+        memset(last,0,sizeof(*last));
+        last->what = 3;
+        last->radius = 128;
+        last->unk80 = n-1;
+        last->process = &proc;
     }
     if (mode == MUTATE && events%3 == 1) {
         Body *other = &e[(events*17)%n].b;
@@ -96,8 +104,10 @@ void setup(int size, int scenario, int seed) {
     n = size;
     srand(seed);
     proc.touched = callback;
-    bodies = (List){.first=n ? &e->node : NULL,.count=n};
-    D_800B77C4 = (Touch){0};
+    memset(&bodies,0,sizeof bodies);
+    bodies.first = n ? &e->node : NULL;
+    bodies.count = n;
+    memset(&D_800B77C4,0,sizeof D_800B77C4);
     events = trace = 0;
     memset(e,0,(n+1)*sizeof(*e));
     for (int i=0; i<n; i++) {
@@ -115,16 +125,62 @@ void setup(int size, int scenario, int seed) {
         }
         if (mode == RELINK && i<2) { x=y=0; w=i+1; }
         e[i].node.next = i+1<n ? &e[i+1].node : NULL;
-        e[i].b = (Body){.what=w,.side=w>=32?2:w,.kind=w>=32?BODY_BALL:NULL,
-            .x=x,.y=y,.z=mode==MIXED?rand()%200:0,.lastX=x-150,.lastY=y,
-            .radius=radius,.height=145,.scaleZ=4096,.unk80=i,.weapon=i+1,
-            .part=mode==MIXED && i%3==0?28:0,.partWhat=9,.reach=80,
-            .process=(mode==MUTATE || mode==RELINK || (mode>=MIXED && seed%2))?&proc:NULL};
+        /* Keep padding zero for byte comparisons under ASan on 64-bit hosts. */
+        Body *b = &e[i].b;
+        b->what=w; b->side=w>=32?2:w; b->kind=w>=32?BODY_BALL:NULL;
+        b->x=x; b->y=y; b->z=mode==MIXED?rand()%200:0; b->lastX=x-150; b->lastY=y;
+        b->radius=radius; b->height=145; b->scaleZ=4096; b->unk80=i; b->weapon=i+1;
+        b->part=mode==MIXED && i%3==0?28:0; b->partWhat=9; b->reach=80;
+        b->process=(mode==MUTATE || mode==RELINK || (mode>=MIXED && seed%2))?&proc:NULL;
+        if (mode == BATTLE) {
+            b->process = &proc;
+            if (i%3 == 0) {
+                b->what = BODY_SHOT;
+                b->kind = BODY_BALL;
+                b->radius = 12;
+                b->lastX = x + (w == 1 ? -1 : 1)*(100+rand()%180);
+                b->lastY = y + rand()%121-60;
+                b->z = 85;
+            }
+        }
+        if (mode == WRAP || mode == SWEEP) {
+            b->what = i<2 ? i+1 : 0;
+            b->side = 0;
+            b->process = NULL;
+            if (mode == WRAP) {
+                b->x = b->y = i ? 16383 : -16385;
+                b->lastX = b->x;
+                b->lastY = b->y;
+            } else {
+                b->x = i ? 1000 : 1300;
+                b->y = b->lastY = 0;
+                b->lastX = 960;
+                b->radius = i ? 64 : 12;
+            }
+            if (i == 0 && (mode == SWEEP || seed & 2)) b->kind = BODY_BALL;
+        }
+    }
+    if ((mode == WRAP || mode == SWEEP) && seed%2) {
+        Body tmp = e[0].b; e[0].b = e[1].b; e[1].b = tmp;
+    }
+    if (mode == SWEEP && seed & 2) {
+        /* First hit lengthens the sweep enough to reach a second target
+         * beyond the original index window, without a touched callback. */
+        Body *target = &e[1-seed%2].b;
+        target->x = 1410;
+        target->radius = 128;
+        e[2].b = *target;
+        e[2].b.x = 1540;
+        e[2].b.unk80 = 2;
     }
 }
 void compare(int size, int scenario, int seed) {
     setup(size,scenario,seed);
+    int before = shots;
     baseline();
+    if (scenario == BATTLE && size == 1536) CHECK(shots > before);
+    if (scenario == WRAP || scenario == SWEEP) CHECK(D_800B77C4.by);
+    if (scenario == SWEEP) CHECK(e[seed%2].b.x == (seed & 2 ? 1540 : 1000));
     memcpy(saved,e,(n+1)*sizeof(*e));
     Touch t = D_800B77C4;
     List l = bodies;
@@ -132,17 +188,27 @@ void compare(int size, int scenario, int seed) {
     int count = events;
     setup(size,scenario,seed);
     candidate();
+    if (h!=trace || events!=count || memcmp(saved,e,(n+1)*sizeof(*e))) {
+        fprintf(stderr,"mode %d n %d seed %d trace %llu/%llu events %d/%d\n",
+                scenario,size,seed,h,trace,count,events);
+        for (size_t i=0;i<(n+1)*sizeof(*e);i++)
+            if (((unsigned char*)saved)[i]!=((unsigned char*)e)[i]) {
+                fprintf(stderr,"entry %zu byte %zu\n",i/sizeof(*e),i%sizeof(*e));
+                break;
+            }
+    }
     CHECK(h==trace && events==count && !memcmp(saved,e,(n+1)*sizeof(*e)));
     CHECK(!memcmp(&t,&D_800B77C4,sizeof t) && !memcmp(&l,&bodies,sizeof l) && !D_800B7790);
 }
 void bench(int scenario) {
+    int size = scenario == BATTLE ? 1536 : 1024;
     double times[2][7];
     for (int r=0; r<7; r++) for (int j=0; j<2; j++) {
         int k = (r+j)%2;
-        int (*f)(void) = k ? candidate : baseline;
+        int (*f)(void) = k ? candidate : previous;
         double total = 0;
         for (int i=0; i<7; i++) {
-            setup(1024,scenario,43+i);
+            setup(size,scenario,43+i);
             clock_t start = clock();
             f();
             total += (double)(clock()-start);
@@ -153,7 +219,7 @@ void bench(int scenario) {
         if (times[k][j]>times[k][i]) {
             double t=times[k][j]; times[k][j]=times[k][i]; times[k][i]=t;
         }
-    printf("%s 1024 median ms %.3f -> %.3f %.2fx\n",names[scenario],
+    printf("%s %d median ms %.3f -> %.3f %.2fx\n",names[scenario],size,
            times[0][3],times[1][3],times[0][3]/times[1][3]);
 }
 int main(void) {
@@ -164,6 +230,15 @@ int main(void) {
         tests++;
     }
     compare(4096,SPARSE,1);
+    for (int seed=0;seed<4;seed++) {
+        compare(129,WRAP,seed);
+        compare(129,SWEEP,seed);
+        tests += 2;
+    }
+    for (int seed=43;seed<50;seed++) {
+        compare(1536,BATTLE,seed);
+        tests++;
+    }
     CHECK(parts && forces && shots);
 #ifdef SANITIZE
     failAllocation = 1;
@@ -174,7 +249,7 @@ int main(void) {
 #endif
     printf("%d matched; both runs: parts=%d force-shot=%d shots=%d\n",tests+1,parts,forces,shots);
 #ifndef SANITIZE
-    bench(SPARSE); bench(WOUNDED); bench(SHOTS); bench(CROWD); bench(MUTATE);
+    bench(BATTLE); bench(SPARSE); bench(WOUNDED); bench(SHOTS); bench(CROWD); bench(MUTATE);
 #endif
 }
 """
@@ -182,14 +257,16 @@ int main(void) {
 
 def main():
     old = subprocess.check_output(["git", "show", "06f27d0:"+SOURCE], cwd=ROOT, text=True)
+    previous = subprocess.check_output(["git", "show", "374d889:"+SOURCE], cwd=ROOT, text=True)
     runtime = (ROOT/"native/runtime.h").read_text()
     cursors = runtime[runtime.index("void *firstListItem"):runtime.index('#include "halos.h"')]
     code = (PRELUDE + cursors + contacts(old, "baseline")
+            + contacts(previous, "previous")
             + contacts((ROOT/SOURCE).read_text(), "candidate") + FIXTURES)
     TEMP.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=TEMP) as work:
         exe = Path(work)/"contacts"
-        flags = (["-DSANITIZE", "-fsanitize=address,undefined", "-fno-sanitize-recover=all"]
+        flags = (["-DSANITIZE", "-no-pie", "-fsanitize=address,undefined", "-fno-sanitize-recover=all"]
                  if "--sanitize" in sys.argv else [])
         subprocess.run(["clang", *flags, "-O2", "-fwrapv", "-fno-inline", "-fno-strict-aliasing",
                         "-I"+str(ROOT/"native/include"), "-Wno-int-to-void-pointer-cast",
