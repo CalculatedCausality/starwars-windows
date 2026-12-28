@@ -64,6 +64,10 @@ static int infantry(Actor *a){
     const char *name=a->body->kind->name;
     return !_stricmp(name,"baron.baf") || !_stricmp(name,"baroncom.baf");
 }
+static int blocksStep(int x,int y,int gap,int dx,int dy){
+    int next=(x+dx)*(x+dx)+(y+dy)*(y+dy);
+    return next<gap*gap && next<=x*x+y*y;
+}
 // Choose a clear step before the recovered wall, ground and body checks.
 // Keep a lane between riflemen; let troops leave a crowded deployment rack.
 void steerSquad(Actor *a){
@@ -74,19 +78,32 @@ void steerSquad(Actor *a){
        (a->flags&(ACTOR_FALLING|ACTOR_JUMPING|ACTOR_PUSHED|ACTOR_FLIES)))return;
     static const float turns[][2]={{1,0},{.866f,.5f},{.866f,-.5f},{.5f,.866f},
         {.5f,-.866f},{0,1},{0,-1}};
+    // Remember nearby infantry only for this move. If the buffer fills,
+    // resume the live list after the last recorded neighbour on every turn.
+    struct Neighbour { int x,y,gap; } nearBy[16];
+    unsigned count=0;
+    ListNode *resume=actors.first;
     for(unsigned k=0;k<sizeof turns/sizeof *turns;k++){
         int vx=lroundf(a->v.x*turns[k][0]-a->v.y*turns[k][1]);
         int vy=lroundf(a->v.y*turns[k][0]+a->v.x*turns[k][1]);
         int dx=vx*D_800B7780>>12,dy=vy*D_800B7780>>12;
         int clear=1;
-        for(ListNode *n=actors.first;n;n=n->next){
+        for(unsigned i=0;i<count;i++){
+            int x=nearBy[i].x,y=nearBy[i].y,gap=nearBy[i].gap;
+            if(blocksStep(x,y,gap,dx,dy)){clear=0;break;}
+        }
+        if(!clear)continue;
+        for(ListNode *n=resume;n;n=n->next){
             Actor *b=(Actor*)(n+1);
             if(a==b || abs(a->at.z-b->at.z)>128)continue;
             int x=a->at.x-b->at.x,y=a->at.y-b->at.y;
             if(abs(x)>256 || abs(y)>256 || !infantry(b))continue;
             int gap=a->body->radius+b->body->radius+80;
-            int next=(x+dx)*(x+dx)+(y+dy)*(y+dy);
-            if(next<gap*gap && next<=x*x+y*y){clear=0;break;}
+            if(count<sizeof nearBy/sizeof *nearBy){
+                nearBy[count++]=(struct Neighbour){x,y,gap};
+                resume=n->next;
+            }
+            if(blocksStep(x,y,gap,dx,dy)){clear=0;break;}
         }
         if(clear){a->v.x=vx;a->v.y=vy;return;}
     }
