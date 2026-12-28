@@ -2,6 +2,7 @@
 
 Run from the repository root. The executable, disc audio, pack and test save
 live in a temporary fixture. Use --through LEVEL to stop after a particular win.
+--entries DIR keeps a copy of each verified handoff for record_route.py.
 """
 import argparse
 from pathlib import Path
@@ -18,6 +19,12 @@ from campaign_missions import AUTHORS
 from check_menu_load import fingerprint
 from check_population import EXE, benchmark_env
 from level_names import CAMPAIGN, PACKED_CAMPAIGN
+
+# Spawn, original combat script and its STEP_DEAD destination, starting health.
+DEFEATS = {'RACE': (32, 34, 8, 180), 'FINAL': (132, 86, 42, 300)}
+# SaveHeader (including CampaignCarry), 100 InputFrames, checksum.
+HEADER_SIZE = 1612
+ENTRY_SIZE = HEADER_SIZE + 100*8 + 4
 
 
 def snapshot(root, levels):
@@ -42,27 +49,59 @@ def snapshot(root, levels):
     print('Native build:', digest, flush=True)
 
 
-def entry(slot, index):
+def entry(slot, index, *, check_level=False):
     # The child saved after playing 100 ticks. Resume testing from that
     # level's entry, not the child's later position or remaining inventory.
-    raw = slot.read_bytes()
-    if (len(raw) != 1612 + 100*8 + 4 or
+    if not 0 < index < len(CAMPAIGN):
+        raise ValueError('Expected a campaign destination after FEDSHIP')
+    with slot.open('rb') as src:
+        raw = src.read(ENTRY_SIZE + 1)
+    if (len(raw) != ENTRY_SIZE or
             unpack_from('<5I', raw) != (0x504d0002, index, 0, 0, 100) or
             unpack_from('<I', raw, 52)[0] != index or
-            unpack_from('<I', raw, len(raw)-4)[0] != (fingerprint(raw[:1612]) ^ fingerprint(raw[1612:-4]))):
+            unpack_from('<I', raw, len(raw)-4)[0] != (fingerprint(raw[:HEADER_SIZE]) ^ fingerprint(raw[HEADER_SIZE:-4]))):
         raise ValueError(f'Bad campaign test save for {CAMPAIGN[index]}')
-    return raw[52:1612]
+    if check_level:
+        name = CAMPAIGN[index]
+        files = {p.suffix: p for p in pack_files(name)}
+        if '.LVL' not in files:
+            raise ValueError(f'Missing level file for {name}')
+        level = files['.LVL'].read_bytes()
+        expected = fingerprint(level)
+        # Only standalone overlays extend the level hash in missionOpen().
+        if name not in PACKED_CAMPAIGN and '.MIS' in files and files['.MIS'].stat().st_size:
+            hashed = fingerprint(level + files['.MIS'].read_bytes())
+            expected = hashed if hashed != expected else expected ^ 0xffffffff
+        if unpack_from('<I', raw, 20)[0] != expected:
+            raise ValueError(f'Campaign entry does not match the current {name} level')
+    return raw[52:HEADER_SIZE]
 
 
-def play(root, levels):
+def defeat_args(target):
+    return ['--require-defeat', *map(str, target[:3])]
+
+
+def verify_defeat(target, log, finish):
+    actor, script, label, health = target
+    death = re.search(rf'^Defeated actor {actor} script {script} label {label}: '
+                      rf'health {health} at tick (\d+) to (-?\d+) at tick (\d+)$', log, re.M)
+    if not death or int(death[2]) > 0 or not 0 < int(death[1]) < int(death[3]) <= finish:
+        raise ValueError(f'Missing live actor and scripted defeat for spawn {actor}')
+    print('  ', death[0], flush=True)
+
+
+def play(root, levels, entries=None):
     slot = root / EXE.with_name('menu-test.sav')
     carry = None
     for index, level in enumerate(levels):
         cmd = [str(root / EXE), level, '--route', f'native/routes/{level}.txt']
         if carry is not None:
             cmd.append('--carry=' + carry.hex())
+        if level in DEFEATS:
+            cmd.extend(defeat_args(DEFEATS[level]))
         advance = index + 1 < len(levels)
         if advance:
+            slot.unlink(missing_ok=True)
             cmd.append('--test-transition')
         source = 'built' if level in PACKED_CAMPAIGN else 'extracted'
         path = f'modding/{source}/{level}.LVL'
@@ -80,6 +119,8 @@ def play(root, levels):
                 'EU disc image unavailable' in log or 'Failed line ' in log or
                 (index and f'Campaign entry {index} ' not in log[:win.start()])):
             raise RuntimeError(log[-2200:])
+        if level in DEFEATS:
+            verify_defeat(DEFEATS[level], log[:win.start()], int(win[1]))
         if advance:
             after = log[win.end():]
             for message in (f'Campaign entry {index+1} ', 'Restored 100 ticks:',
@@ -87,6 +128,9 @@ def play(root, levels):
                 if message not in after:
                     raise RuntimeError(f'Missing {message!r} after {level}\n{after[-1600:]}')
             carry = entry(slot, index+1)
+            if entries is not None:
+                with (entries / f'{levels[index+1]}.sav').open('xb') as out:
+                    out.write(slot.read_bytes())
             print('  ', next(line for line in after.splitlines() if line.startswith('Campaign entry ')),
                   'save, replay and restart passed', flush=True)
 
@@ -94,9 +138,12 @@ def play(root, levels):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--through', choices=CAMPAIGN, default=CAMPAIGN[-1])
+    parser.add_argument('--entries', type=Path, help='new directory for verified transition test saves')
     args = parser.parse_args()
     levels = CAMPAIGN[:CAMPAIGN.index(args.through)+1]
     with TemporaryDirectory(dir='native/build', prefix='story-') as tmp:
         root = Path(tmp).resolve()
         snapshot(root, levels)
-        play(root, levels)
+        if args.entries is not None:
+            args.entries.mkdir(mode=0o700)
+        play(root, levels, args.entries)

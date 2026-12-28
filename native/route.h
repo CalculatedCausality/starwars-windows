@@ -4,6 +4,44 @@
 // A scripted retreat can end combat while the opponent is still alive.
 static FILE *route;
 static unsigned routeLine,routeUntil;
+// Observe a scripted defeat independently of movement. A C waypoint can
+// finish on a retreat or a missing spawn. Neither proves a fight was won.
+static struct {
+    int id,script,label,health,done;
+    unsigned first;
+    uintptr_t actor;
+} defeat={.id=-1};
+
+static int routeNumber(const char *text){
+    CHECK(*text && !text[strspn(text,"0123456789")]);
+    unsigned long n=strtoul(text,NULL,10);
+    CHECK(n<=32767);
+    return (int)n;
+}
+
+static void observeDefeat(void){
+    if(defeat.id<0 || defeat.done)return;
+    Spawn *s=D_8009A9A0->spawns[defeat.id];
+    Actor *a=s->actor;
+    if(!a || a->spawn!=s || a->number!=defeat.id || a->scriptNumber!=defeat.script){
+        defeat.health=0;
+        return;
+    }
+    if(defeat.actor!=(uintptr_t)a)defeat.health=0;
+    if(!defeat.health && a->health>0 && !a->unk11F){
+        defeat.actor=(uintptr_t)a;
+        defeat.first=ticks;
+        defeat.health=a->health;
+    }
+    // STEP_DEAD sets unk11F. Sample every tick before the script can
+    // remove the actor while its victory dialogue is still playing.
+    if(defeat.health && a->health<=0 && a->unk11F && a->label==defeat.label){
+        printf("Defeated actor %d script %d label %d: health %d at tick %u to %d at tick %u\n",
+               defeat.id,defeat.script,defeat.label,defeat.health,defeat.first,a->health,ticks);
+        defeat.done=1;
+    }
+}
+
 static void routeInput(Player *p,int *actions,int *buttons,int *block){
     static int x,y,r;
     static char keys[32];

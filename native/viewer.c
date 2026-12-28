@@ -415,6 +415,12 @@ int main(int argc,char **argv){
         else if(!strcmp(argv[i],"--test-carry"))testCarry=1;
         else if(!strcmp(argv[i],"--test-restart"))testCarry=2;
         else if(!strcmp(argv[i],"--test-transition"))testTransition=1;
+        else if(!strcmp(argv[i],"--require-defeat") && i+3<argc){
+            CHECK(defeat.id<0);
+            defeat.id=routeNumber(argv[++i]);
+            defeat.script=routeNumber(argv[++i]);
+            defeat.label=routeNumber(argv[++i]);
+        }
         else if((!strcmp(argv[i],"--benchmark") || !strcmp(argv[i],"--benchmark-frames") ||
                  !strcmp(argv[i],"--benchmark-visible")) && i+1<argc){
             renderBench.visible=!strcmp(argv[i],"--benchmark-visible");
@@ -464,6 +470,7 @@ int main(int argc,char **argv){
     CHECK(!initialCarry.level || !(load || saveTest==2 || battle || scenario));
     CHECK(!testTransition || (route && !routeFrame));
     CHECK(!routeFrame || route);
+    CHECK(defeat.id<0 || (route && !tour));
     CHECK(!testCarry || (captureProof && initialCarry.level));
     CHECK(!modelReel || modelsOnly);
     CHECK(!(benchmark || renderFrames) || ((name || battle) && !title && !load && !saveTest && !route &&
@@ -472,7 +479,7 @@ int main(int argc,char **argv){
     CHECK(!modelsOnly || !(name || route || load || saveTest || original || battle || scenario ||
                            walkProof || fight || initialCarry.level || exitProof || movie>=0));
     CHECK(!tour || (route && !routeFrame && !testTransition && !load && !saveTest));
-    if(tourLast){
+    if(tourLast || defeat.id>=0){
         const char *safe=getenv("TPM_ROUTE_SAFE");
         CHECK(!safe || strcmp(safe,"1"));
     }
@@ -637,9 +644,11 @@ int main(int argc,char **argv){
     }
     if(route && !tour){
         CHECK(campaignMap || battle);
+        CHECK(defeat.id<0 || (defeat.id<D_8009A9A0->spawnCount && defeat.script<D_8009A9A0->unk20));
         while(D_800B6AD8!=3 && (!routeFrame || ticks<routeFrame)){
             advanceMoving();runTick(0,0,0);audioTick();
             CHECK(!D_800B7818 && !D_8007A7A8->dead);
+            observeDefeat();
             if(battle){
                 SVec p=D_8007A7A8->at;
                 if(battle==1)CHECK(p.x>=-11264 && p.x<=5120 && p.y>=-16384 && p.y<=-4096 && p.z>=-24576);
@@ -654,6 +663,11 @@ int main(int argc,char **argv){
         }
         fclose(route);
         route=NULL;
+        if(defeat.id>=0 && !defeat.done){
+            fprintf(stderr,"No confirmed defeat for actor %d script %d label %d by tick %u\n",
+                    defeat.id,defeat.script,defeat.label,ticks);
+            return 1;
+        }
         if(!routeFrame){
             printf("Route won %s at tick %u health %d\n",base,ticks,D_800B2F10->health);
             if(testTransition)testCampaignTransition(hwnd,original);

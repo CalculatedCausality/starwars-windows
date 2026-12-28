@@ -8,6 +8,10 @@ modding/characters.tsv
 modding/script-text/
 native/build/
 # your disc, save files and the Windows compiler: never commit
+*.sav
+*.sav.tmp
+*.mp4
+*.fmv
 disc/
 saves/
 PhantomMenaceNative/

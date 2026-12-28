@@ -2,6 +2,7 @@
 
 Run from the repository root in WSL. Ticks start at 1 and include both ends.
 Example: python3 -IB modding/tools/record_route.py GEONOSIS native/routes/GEONOSIS.txt 3407 4507 native/build/pens.mp4
+For a connected campaign use --entry FILE from check_story.py --entries.
 """
 import argparse
 import os
@@ -34,7 +35,7 @@ def split_frames(stream, video, audio, count):
         raise ValueError('Unexpected data after the last frame')
 
 
-def record(level, route, first, last, output):
+def record(level, route, first, last, output, *, entry_save=None):
     if level not in LEVELS:
         raise ValueError(f'Unknown level: {level}')
     if not 1 <= first <= last <= 180000:
@@ -43,6 +44,12 @@ def record(level, route, first, last, output):
         raise ValueError('Choose a new .mp4 file')
     if not route.is_file():
         raise ValueError(f'Expected a route file: {route}')
+    carry = None
+    if entry_save is not None:
+        if level not in CAMPAIGN[1:]:
+            raise ValueError('Only a campaign level after FEDSHIP can take a handoff')
+        from check_story import entry
+        carry = entry(entry_save, CAMPAIGN.index(level), check_level=True)
     ffmpeg = shutil.which('ffmpeg')
     if not ffmpeg:
         raise RuntimeError('ffmpeg is required for recording')
@@ -51,6 +58,8 @@ def record(level, route, first, last, output):
         raise ValueError('Rebuild the Windows executable with native/build.sh')
     path = route.resolve(strict=True).relative_to(ROOT).as_posix()
     command = [exe, level, '--route', path, '--tour-clip', str(first), str(last)]
+    if carry is not None:
+        command.append('--carry=' + carry.hex())
     encode = [ffmpeg, '-nostdin', '-v', 'error', '-n']
     with TemporaryDirectory(dir=output.parent, prefix='route-') as tmp:
         video = Path(tmp) / 'video.mp4'
@@ -83,8 +92,9 @@ if __name__ == '__main__':
     parser.add_argument('first', type=int)
     parser.add_argument('last', type=int)
     parser.add_argument('output', type=Path)
+    parser.add_argument('--entry', type=Path, help='matching transition test save from check_story.py')
     args = parser.parse_args()
     try:
-        record(args.level, args.route, args.first, args.last, args.output)
+        record(args.level, args.route, args.first, args.last, args.output, entry_save=args.entry)
     except (ValueError, OSError, RuntimeError, subprocess.CalledProcessError) as exc:
         parser.exit(1, f'Recording failed: {exc}\n')

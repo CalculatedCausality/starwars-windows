@@ -3,15 +3,18 @@ from array import array
 from io import BytesIO
 import json
 from pathlib import Path
+from struct import pack, pack_into
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
 
 from PIL import Image, ImageChops, ImageStat
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from record_route import ROOT, EXE, RGB_BYTES, PCM_BYTES, benchmark_env, record, split_frames
+from check_story import CAMPAIGN, entry, fingerprint
 
 ROUTE = Path('native/routes/GEONOSIS.txt')
 FIRST, LAST = 31, 60
@@ -35,6 +38,34 @@ class Recording(unittest.TestCase):
             with self.assertRaises((ValueError, FileExistsError)):
                 record('GEONOSIS', ROOT / ROUTE, 1, 1, out)
             self.assertEqual(out.read_bytes(), b'keep')
+
+    def test_entry(self):
+        with TemporaryDirectory() as tmp:
+            level, script, save, out = (Path(tmp) / name for name in
+                                        ('RACE.LVL', 'RACE.MIS', 'RACE.sav', 'clip.mp4'))
+            level.write_bytes(b'level')
+            script.write_bytes(b'script')
+            index = CAMPAIGN.index('RACE')
+            header, frames = bytearray(1612), bytes(800)
+            pack_into('<6I', header, 0, 0x504d0002, index, 0, 0, 100, fingerprint(b'levelscript'))
+            pack_into('<2I', header, 52, index, 63)
+            raw = header + frames + pack('<I', fingerprint(header) ^ fingerprint(frames))
+            save.write_bytes(raw)
+            with patch('check_story.pack_files', return_value=[level, script]):
+                self.assertEqual(entry(save, index, check_level=True), header[52:])
+                script.write_bytes(b'edited')
+                with self.assertRaisesRegex(ValueError, 'current RACE'):
+                    record('RACE', ROOT / 'native/routes/RACE.txt', 1, 2, out, entry_save=save)
+            for other in ('FEDSHIP', 'GEONOSIS', 'FINAL'):
+                with self.assertRaises(ValueError):
+                    record(other, ROOT / ROUTE, 1, 2, out, entry_save=save)
+            self.assertEqual(save.read_bytes(), raw)
+            for bad in (raw[:-1], raw + b'x', raw[:52] + bytes(1560) + raw[1612:],
+                        raw[:56] + b'\0' + raw[57:]):
+                save.write_bytes(bad)
+                with self.assertRaises(ValueError):
+                    entry(save, index)
+            self.assertFalse(out.exists())
 
     def test_clip(self):
         with TemporaryDirectory() as tmp:
