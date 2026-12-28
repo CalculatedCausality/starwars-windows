@@ -1,19 +1,9 @@
-// A native instance for each placement. Only the animation data and mesh
-// descriptions are shared. The transform palette belongs to the instance.
+// Only live bodies own a skeleton. Poses are also used for collision.
 #define func_8008470C memset
 #include "build/animation.inc"
 #undef func_8008470C
 SinCos D_800828E4[1024];
 
-typedef struct {
-    BodyKind *kind;
-    Vec position;
-    int heading, clip;
-    Skeleton skeleton;
-    AnimState state;
-    int changed;
-} Instance;
-static Instance *instances;
 typedef struct {
     GLuint id;
     unsigned width,height,count,capacity;
@@ -67,21 +57,6 @@ static void readMaterials(const char *name){
     free(data);
 }
 
-static void playClip(Instance *obj,int clip){
-    CHECK(clip>=0 && clip<obj->kind->animCount);
-    obj->clip=clip;
-    AnimSounds *desc=&obj->kind->anims[clip];
-    AnimSeq *seq=desc->anim;
-    span((u8*)seq-file,12);
-    CHECK(seq->length>0 && seq->bones==obj->kind->model.boneCount);
-    memset(&obj->state,0,sizeof obj->state);
-    obj->state.skeleton=&obj->skeleton;
-    CHECK(func_8002FD44(&obj->state,seq,1,1)==0);
-    func_8002FFC8(&obj->state,0);
-    AnimTrack *track=obj->state.tracks;
-    track->from=desc->from;
-    track->marks=desc->marks&MARK_FROM;
-}
 static void loadModels(const char *name){
     readMaterials(name);
     for(int i=0;i<1024;i++){
@@ -89,26 +64,15 @@ static void loadModels(const char *name){
         D_800828E4[i]=(SinCos){lround(sin(rad)*4096),lround(cos(rad)*4096)};
     }
     Level *level=D_8009A9A0;
-    instances=calloc(level->spawnCount,sizeof *instances);
-    CHECK(instances);
-    for(int i=0;i<level->spawnCount;i++){
-        Spawn *spawn=level->spawns[i];
-        CHECK(spawn->kind<level->unk18);
-        Instance *obj=instances+i;
-        obj->kind=level->unk1C[spawn->kind];
-        obj->position=(Vec){spawn->x,spawn->y,spawn->z};
-        obj->heading=spawn->around;
-        Model *model=&obj->kind->model;
+    for(int i=0;i<level->unk18;i++){
+        BodyKind *kind=level->unk1C[i];
+        Model *model=&kind->model;
         int count=model->boneCount;
         CHECK(count>0 && count<256 && model->unk0>=0 && model->unk0<256);
         span((u8*)model->parts-file,sizeof(ModelPart)*model->unk0);
         span((u8*)model->bones-file,sizeof(ModelBone)*count);
-        obj->skeleton=(Skeleton){.model=(u32)model,.anim=&obj->state,
-            .bones=calloc(count,sizeof(Matrix)),.unkC=calloc(count,sizeof(SVec))};
-        CHECK(obj->skeleton.bones && obj->skeleton.unkC);
-        if(obj->kind->animCount) playClip(obj,0);
     }
-    printf("%d model instances, %u VRM materials\n",level->spawnCount,materialCount);
+    printf("%d kinds, %u VRM materials\n",level->unk18,materialCount);
 }
 static Vec transform(const Matrix *m,int x,int y,int z){
     Vec p;
@@ -154,38 +118,40 @@ static void addPart(Model *model,int index,Matrix *matrix){
         if(part->at>=0) break;
     }
 }
-static void drawModels(int elapsed,int frame){
-    int moving=0;
-    for(int i=0;i<D_8009A9A0->spawnCount;i++){
-        Instance *obj=instances+i;
-        BodyKind *kind=obj->kind;
-        Model *model=&kind->model;
-        Skeleton *s=&obj->skeleton;
+static void poses(int elapsed){
+    for(ListNode *n=bodies.first;n;n=n->next){
+        Body *b=(Body*)(n+1);
+        Skeleton *s=b->skeleton;
+        if(!s)continue;
         Matrix root;
-        SVec angles={0,obj->heading,0};
-        s16 scale[]={kind->scale,kind->scale,kind->scale};
-        func_80059AC8(&root,&angles);
+        s16 scale[]={b->scaleX,b->scaleY,b->scaleZ};
+        func_80059AC8(&root,&b->angles);
         func_80059D6C(&root,scale);
-        root.t[0]=lroundf(obj->position.x)+kind->x;
-        root.t[1]=lroundf(obj->position.y)+kind->y;
-        root.t[2]=lroundf(obj->position.z)+kind->z;
-        func_80030228(&obj->state,elapsed,0,0);
-        size_t bytes=model->boneCount*sizeof(Matrix);
-        Matrix before[model->boneCount];
-        memcpy(before,s->bones,bytes);
+        root.t[0]=b->x+b->offsetX;
+        root.t[1]=b->y+b->offsetY;
+        root.t[2]=b->z+b->offsetZ;
+        for(int track=0;track<4;track++)func_80030228(s->anim,elapsed,track,0);
         func_80059084(s,&root);
-        if(frame && memcmp(before,s->bones,bytes)) obj->changed=1;
-        moving+=obj->changed;
+        s->drawn=~(s->hidden|s->flags);
+        Model *model=&b->kind->model;
+        for(int j=0;j<model->boneCount && j<32;j++){
+            int parent=model->bones[j].unk4;
+            if(parent>=0 && parent<32 && !(s->drawn&(1u<<parent)))s->drawn&=~(1u<<j);
+        }
+    }
+}
+static void drawModels(void){
+    for(ListNode *n=bodies.first;n;n=n->next){
+        Body *b=(Body*)(n+1);
+        Skeleton *s=b->skeleton;
+        if(!s || !(b->flags&BODY_THERE))continue;
+        Model *model=&b->kind->model;
         for(int j=0;j<model->boneCount;j++){
+            if(j<32 && !(s->drawn&(1u<<j)))continue;
             ModelBone *bone=model->bones+j;
-            // The weapon socket also holds four alternate guns. The default
-            // stance uses the blade (8/9), never all five weapons together.
-            if(bone->unk4>=0 && model->bones[bone->unk4].kind==7 &&
-               bone->kind>=15 && bone->kind<=18) continue;
             if(bone->part>=0) addPart(model,bone->part,s->bones+j);
         }
     }
-    unsigned total=0;
     for(unsigned i=0;i<materialCount;i++){
         Material *m=materials+i;
         if(!m->count)continue;
@@ -193,16 +159,21 @@ static void drawModels(int elapsed,int frame){
         glVertexPointer(3,GL_FLOAT,sizeof(Vertex),m->triangles);
         glTexCoordPointer(2,GL_FLOAT,sizeof(Vertex),&m->triangles[0].u);
         glDrawArrays(GL_TRIANGLES,0,m->count);
-        total+=m->count;
         m->count=0;
     }
-    if(frame==30)printf("%u model triangles, %d instances changed pose since first frame\n",total/3,moving);
 }
 static void freeModels(void){
-    for(int i=0;i<D_8009A9A0->spawnCount;i++){
-        free(instances[i].skeleton.bones);
-        free(instances[i].skeleton.unkC);
+    while(actors.first)func_8004E53C(&actors,actors.first+1);
+    while(bodies.first){
+        Body *b=(Body*)(bodies.first+1);
+        func_8003054C(b->skeleton);
+        func_8004E53C(&bodies,b);
+    }
+    while(D_800B6DDC){
+        Shot *s=D_800B6DDC;
+        D_800B6DDC=s->next;
+        free(s);
     }
     for(unsigned i=0;i<materialCount;i++) free(materials[i].triangles);
-    free(instances);free(materials);
+    free(materials);
 }

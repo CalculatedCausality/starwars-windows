@@ -67,7 +67,7 @@ static void relocate(const char *name){
     printf("%s: %d spawns, %d scripts\n",name,l->spawnCount,l->unk20);
 }
 
-#include "ticks.h"
+#include "runtime.h"
 
 typedef struct {float x,y,z;} Vec;
 typedef struct {Vec p; float u,v;} Vertex;
@@ -206,12 +206,17 @@ static void capture(int w,int h){
     fwrite(&header,sizeof header,1,f);fwrite(&info,sizeof info,1,f);fwrite(rgb,1,bytes,f);
     fclose(f);free(rgb);
 }
-#include "walk.h"
+#include "world.h"
+static int following=1;
+static void follow(void){
+    Player *p=D_8007A7A8;
+    float d=480*cosf(pitch);
+    eye=(Vec){p->at.x-d*sinf(yaw),p->at.y-d*cosf(yaw),p->at.z+125-480*sinf(pitch)};
+}
 static LRESULT CALLBACK proc(HWND hwnd,UINT msg,WPARAM w,LPARAM l){
-    if(msg==WM_KEYDOWN && w=='F' && !(l&(1L<<30)) && hero){
+    if(msg==WM_KEYDOWN && w=='F' && !(l&(1L<<30))){
         following=!following;
-        if(following){pitch=-.44f;yaw=-hero->heading*(6.2831853f/4096);follow();}
-        else walk(0,0);
+        if(following){pitch=-.44f;yaw=-D_8007A7A8->around/651.89865f;follow();}
         return 0;
     }
     if(msg==WM_CLOSE || (msg==WM_KEYDOWN && w==VK_ESCAPE)){PostQuitMessage(0);return 0;}
@@ -220,12 +225,9 @@ static LRESULT CALLBACK proc(HWND hwnd,UINT msg,WPARAM w,LPARAM l){
 static int down(int key){return (GetAsyncKeyState(key)&0x8000)!=0;}
 static void move(float dt){
     yaw+=dt*1.6f*(down(VK_RIGHT)-down(VK_LEFT));
-    pitch=fmaxf(-1.55f,fminf(1.55f,pitch+dt*1.6f*(down(VK_UP)-down(VK_DOWN))));
+    if(!D_800B84F4.asks)pitch=fmaxf(-1.55f,fminf(1.55f,pitch+dt*1.6f*(down(VK_UP)-down(VK_DOWN))));
     if(following){
         pitch=fmaxf(-1.35f,fminf(-.08f,pitch));
-        float a=down('W')-down('S'),r=down('D')-down('A');
-        float step=dt*(down(VK_SHIFT)?590:290)/fmaxf(1,hypotf(a,r));
-        walk(step*(a*sinf(yaw)+r*cosf(yaw)),step*(a*cosf(yaw)-r*sinf(yaw)));
         follow();
         return;
     }
@@ -235,11 +237,23 @@ static void move(float dt){
     eye.y+=a*cosf(yaw)-r*sinf(yaw);
     eye.z+=d*(down('E')-down('Q'));
 }
+#include "play.h"
 int main(int argc,char **argv){
+    setvbuf(stdout,NULL,_IONBF,0);
     const char *name=argc>1?argv[1]:"modding/extracted/GARDEN";
-    int garden=!strcmp(name,"modding/extracted/GARDEN");
-    int walkProof=garden && argc>2 && !strcmp(argv[2],"--walk");
-    int proof=walkProof || (argc>2 && !strcmp(argv[2],"--capture"));
+    const char *base=strrchr(name,'/');
+    if(!base)base=strrchr(name,'\\');
+    base=base?base+1:name;
+    int garden=!_stricmp(base,"GARDEN");
+    char path[MAX_PATH];
+    if(base==name){
+        CHECK(snprintf(path,sizeof path,"modding/extracted/%s",name)<MAX_PATH);
+        name=path;
+    }
+    int walkProof=argc>2 && !strcmp(argv[2],"--walk");
+    int fight=argc>2 && !strcmp(argv[2],"--fight");
+    int proof=fight || walkProof || (argc>2 && !strcmp(argv[2],"--capture"));
+    CHECK(!fight || garden || !_stricmp(base,"FEDSHIP"));
     relocate(name);
     SVec a=D_8009A9A0->cameraFrom,b=D_8009A9A0->cameraAt;
     eye=(Vec){a.x,a.y,a.z};
@@ -249,7 +263,7 @@ int main(int argc,char **argv){
     wc.style=CS_OWNDC;wc.lpfnWndProc=proc;wc.hInstance=GetModuleHandle(NULL);
     wc.hCursor=LoadCursor(NULL,IDC_ARROW);wc.lpszClassName="LevelView";
     CHECK(RegisterClassA(&wc));
-    HWND hwnd=CreateWindowA(wc.lpszClassName,"Native level | WASD move   F free/follow   Q/E height   Arrows look   Shift fast   Esc close",
+    HWND hwnd=CreateWindowA(wc.lpszClassName,"Native | W/S move   A/D turn   Shift run   Space jump   Ctrl attack   B block   E use   F free camera",
         WS_OVERLAPPEDWINDOW,CW_USEDEFAULT,CW_USEDEFAULT,1280,800,NULL,NULL,wc.hInstance,NULL);
     CHECK(hwnd);
     HDC dc=GetDC(hwnd);
@@ -262,16 +276,8 @@ int main(int argc,char **argv){
     CHECK(rc && wglMakeCurrent(dc,rc));
     printf("%s %s\n",glGetString(GL_VERSION),glGetString(GL_RENDERER));
     textures(name);cells();loadModels(name);
-    if(garden){
-        CHECK(D_8009A9A0->spawnCount>126);
-        hero=instances+126;
-        CHECK(hero->kind->animCount>8);
-        buildSurfaces();
-        eye=(Vec){-7430,-14204,-25362};
-        yaw=2.94f; pitch=-.35f;
-        if(proof)testWalk();
-        if(!proof || walkProof){following=1;yaw=0;pitch=-.44f;follow();}
-    }
+    buildSurfaces();
+    startGame(dc,fight?(garden?10:15):-1);
     glEnable(GL_DEPTH_TEST);glEnable(GL_TEXTURE_2D);
     glEnable(GL_ALPHA_TEST);glAlphaFunc(GL_GREATER,.45f);
     glEnableClientState(GL_VERTEX_ARRAY);glEnableClientState(GL_TEXTURE_COORD_ARRAY);
@@ -290,11 +296,11 @@ int main(int argc,char **argv){
         float dt=proof?1.f/30:fminf(.1f,(now-prev)*.001f);
         pending+=dt;
         while(pending>=1.f/30){
-            if(garden && ticks<31) runTick();
+            runTick(!proof && following && GetForegroundWindow()==hwnd,walkProof,fight);
             pending-=1.f/30;
         }
-        if(walkProof){walk(0,dt*440);follow();}
-        else if(!proof && GetForegroundWindow()==hwnd) move(dt);
+        if(!proof && GetForegroundWindow()==hwnd) move(dt);
+        if(following)follow();
         prev=now;
         RECT r;GetClientRect(hwnd,&r);
         int w=r.right,h=r.bottom;
@@ -311,15 +317,19 @@ int main(int argc,char **argv){
             glVertexPointer(3,GL_FLOAT,sizeof(Vertex),mesh);
             glTexCoordPointer(2,GL_FLOAT,sizeof(Vertex),&mesh[0].u);
             glDrawArrays(GL_TRIANGLES,0,vertices);
-            drawModels(lroundf(dt*4096),frames);
-            if(frames==30 && proof) capture(w,h);
+            drawModels();
+            overlay(w,h);
+            if(proof && (fight?frames==41:frames==30)) capture(w,h);
             CHECK(glGetError()==GL_NO_ERROR && SwapBuffers(dc));
-            if(++frames==31 && proof)break;
+            if(++frames==(fight?(garden?330:150):31) && proof){
+                if(fight)checkFight(garden);
+                break;
+            }
         }
         MsgWaitForMultipleObjects(0,NULL,FALSE,12,QS_ALLINPUT);
     }
 done:
     wglMakeCurrent(NULL,NULL);wglDeleteContext(rc);ReleaseDC(hwnd,dc);DestroyWindow(hwnd);
-    freeModels();free(mesh);free(faceFlags);free(surfaces);free(file);
+    freeModels();free(mesh);free(faceFlags);freeSurfaces();free(file);
     return 0;
 }

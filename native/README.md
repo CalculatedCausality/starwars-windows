@@ -1,37 +1,44 @@
-# Native Windows level proof
+# Native Windows gameplay port
 
 `src/`, `include/` and `LICENSE` are unchanged from [tpm-decomp, US Rev 1](https://github.com/esp-cpp/tpm-decomp/tree/5131699afed0a9bb4b8889b2acf4c96c1882534d)
 at `5131699afed0a9bb4b8889b2acf4c96c1882534d` (MIT).
 
-From the repository root in WSL, run `bash native/build.sh` (uses
-`toolchain/bin/i686-w64-mingw32-clang.exe`), then
-`nice -n 10 native/build/level.exe`. Keep the repository root as the working
-directory. WASD walks, arrows orbit, Shift accelerates and F switches between
-the follow camera and free flight (Q/E lowers/raises). Esc closes.
-The Win32 window uses OpenGL compatibility calls.
+Build from the repository root in WSL with `bash native/build.sh`. This requires
+Clang and LLVM 14 in WSL and `toolchain/bin/i686-w64-mingw32-clang.exe`.
+Keep the repository root as the working directory. Use only trusted,
+unmodified EU files: `disc/SLES_020.34` for game data tables and the
+`.LVL`, `.VRJ` and `.VRM` files in `modding/extracted/` for each level.
 
-The tested input is the original EU `modding/extracted/GARDEN`
-(`.LVL`, `.VRJ` and `.VRM`). Use trusted, unmodified files only. For a bounded test use
-`nice -n 10 native/build/level.exe modding/extracted/GARDEN --capture`;
-it writes `native/build/level.bmp` and exits after 31 frames. Replace
-`--capture` with `--walk` to follow the hero up the first steps.
+```
+nice -n 10 native/build/level.exe FEDSHIP
+nice -n 10 native/build/level.exe GARDEN
+```
 
-`models.h` uses recovered animation timing, interpolation and skeleton
-transforms with native model pointers. Every placement starts on clip 0,
-including normally inactive spawns. `walk.h` controls GARDEN spawn 126
-using clip 8 and collision against static level triangles. The controller
-does not handle other actors, moving platforms, jumps or camera obstructions.
-Other levels are unverified and reflective model parts are unsupported.
+W/S move, A/D turn, Shift runs, Space jumps, Ctrl or left click draws
+and attacks, B or right click attempts a block with the saber equipped.
+E interacts, arrows and Enter select replies. F toggles free flight
+(WASD, Q/E, arrows). Esc exits. Free flight leaves the game running.
 
-`build.sh` selects C ranges from the pinned source. Recheck ranges when
-updating upstream. The loader runs the nine relocation functions using
-native pointers. The renderer reads cell faces and near texture palettes;
-it skips sprites and lighting. `ticks.h` runs the recovered
-script loop with a subset of cases for spawn 7, script 9, through its
-first countdown. A moving test cylinder crosses the actor's body and the
-recovered collision code calls a contact counter. This separate test stops
-after 31 ticks; walking and animations continue. Unsupported operations
-abort. No full AI, sound, skeleton contacts or projectiles yet.
+Append `--capture` to run 31 ticks from the level start, or `--walk` for
+forward input. `--fight` stages the player near an existing enemy (FEDSHIP
+15 or GARDEN 10) and feeds timed actions. Scripts choose enemy behaviour.
+It checks shooting, damage, blocks, swings, jump and landing, plus speech
+on FEDSHIP (150 ticks) and enemy and player death on GARDEN (330 ticks).
+Each test overwrites `native/build/level.bmp`. These are encounter checks;
+they do not establish that either mission can be completed.
+
+`recovered.sh` compiles the complete actor units including `func_8003289C`,
+links the player state callbacks and removes unreachable code. `runtime.h`
+maps EU records onto native objects and functions. `play.h` advances those
+processes at 30 Hz. `models.h` renders live skeletons and advances all four
+animation tracks. `world.h` indexes static triangles for ground and sight
+queries. Recheck source ranges and generated adaptations when changing
+upstream. Build output is disposable; keep original disc files separately.
+
+Still incomplete: moving level geometry, buttons, crates, water, camera
+cuts, sound, effects, lighting, menu and campaign flow, saving and loading.
+The Windows camera, HUD, surface queries and bolt rendering are provisional.
+Other levels, special weapons and branching conversations remain unverified.
 
 ## Whole-source compile inventory
 
@@ -43,6 +50,5 @@ Address-only SDK identifications follow upstream comments and are provisional.
 
 Like upstream `recomp/rv/names.sh`, this selects `NON_MATCHING` C and
 `TPM_PORT` layout checks. `rt_gte.h` supplies declarations only. No psyz,
-translated code, BIOS or memory image is linked. Upstream's `FN`, `OR_RAM`,
-`ADDR24`, `SCRATCH` and `WAITS` still assume its runtime; replace those
-uses with native callbacks, checked pointers, local storage and host timing.
+translated code, BIOS or memory image is linked. `bridge.h` replaces upstream
+pointer and callback macros for the gameplay build.
