@@ -501,9 +501,9 @@ int main(int argc,char **argv){
     textures(name);cells();loadModels(name);
     initCrates(D_8009A9A0);
     initMoving();
-    if(useBuilt || battle==4)missionLoad(name);
+    if(useBuilt || battle>=2)missionLoad(name);
     if(battle==1)cameraDistance=950;
-    if(battle>=2){loadUnits(battle==4?UNIT_COUNT:3);cameraDistance=battle==4?900:680;}
+    if(battle>=2){loadUnits(battle==4?SCOUT+1:LEADER+1);cameraDistance=battle==4?900:680;}
     if(scenario==DOOR)cameraDistance=380;
     initAudio(battle?"GARDEN":base,(!proof && !saveTest) || scenario==AUDIO);
     recording=(campaignMap || battle) && !proof && (name==path || base==name);
@@ -555,7 +555,13 @@ int main(int argc,char **argv){
             if(battle){
                 SVec p=D_8007A7A8->at;
                 if(battle==1)CHECK(p.x>=-11264 && p.x<=5120 && p.y>=-16384 && p.y<=-4096 && p.z>=-24576);
-                else if(battle!=4)CHECK(abs(p.x)<=5120 && abs(p.y)<=3072 && p.z>=-24576);
+                else if(battle!=4){
+                    int inside=abs(p.x)<=5120 && abs(p.y)<=3072 && p.z>=-24576;
+                    if(!inside)
+                        fprintf(stderr,"Outside %s at tick %u: %d %d %d, ground %d, falling %d\n",
+                                base,ticks,p.x,p.y,p.z,D_8007A7A8->hero.under.distance,D_8007A7A8->state==STATE_FALL);
+                    CHECK(inside);
+                }
             }
         }
         fclose(route);

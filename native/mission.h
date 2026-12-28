@@ -53,7 +53,7 @@ static void missionLoad(const char *level){
     // Explicit level paths select their own sidecar, just like LVL/VRJ/VRM.
     CHECK(snprintf(path,sizeof path,"%s%s.MIS",useBuilt?"modding/built/":"",level)<MAX_PATH);
     FILE *f=fopen(path,"r");
-    if(!f){CHECK(battlefield!=4);return;}
+    if(!f){CHECK(battlefield<2);return;}
     mission.on=1;
     MissionRule *rule=NULL;
     while(fgets(line,sizeof line,f)){

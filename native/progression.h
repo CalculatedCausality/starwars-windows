@@ -23,10 +23,12 @@ static const char *customLevelName(int id){
 static int customLevelReady(int id){
     const char *name=customLevelName(id);
     if(!name)return 0;
-    if(id>=2 && !unitsReady(id==4?UNIT_COUNT:3))return 0;
+    // Earlier Geonosis packs contain only the squad and two walkers.
+    // Check optional reinforcements against the actual spawn scripts on load.
+    if(id>=2 && !unitsReady(id==4?SCOUT+1:LEADER+1))return 0;
     static const char *const extensions[]={"LVL","VRM","VRJ","MIS"};
     for(unsigned i=0;i<sizeof extensions/sizeof extensions[0];i++){
-        if(i==3 && id!=4)continue;
+        if(i==3 && id==1)continue;
         char path[MAX_PATH];
         snprintf(path,sizeof path,"modding/built/%s.%s",name,extensions[i]);
         DWORD attr=GetFileAttributesA(path);

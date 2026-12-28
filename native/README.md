@@ -1,13 +1,15 @@
 # Native Windows gameplay port
 
-`src/`, `include/` and `LICENSE` are unchanged from [tpm-decomp, US Rev 1](https://github.com/esp-cpp/tpm-decomp/tree/5131699afed0a9bb4b8889b2acf4c96c1882534d)
-at `5131699afed0a9bb4b8889b2acf4c96c1882534d` (MIT).
+`src/` and `include/` are based on [tpm-decomp, US Rev 1](https://github.com/esp-cpp/tpm-decomp/tree/5131699afed0a9bb4b8889b2acf4c96c1882534d)
+at `5131699afed0a9bb4b8889b2acf4c96c1882534d` (MIT, see `LICENSE`).
+The local code uses descriptive names for the recovered functions.
 
 Build from the repository root in WSL with `bash native/build.sh`. This requires
 Clang and LLVM 14 in WSL and `toolchain/bin/i686-w64-mingw32-clang.exe`.
 Double-click `native/build/level.exe` to start. The game locates the repository
 from the executable. Click a menu item or use arrows and Enter. Level select
-includes all eleven levels and the custom Gungan battle. Esc pauses or goes back.
+includes all eleven campaign levels, four custom missions and the model viewer.
+Esc pauses or goes back.
 
 Use only trusted,
 unmodified EU files: `disc/SLES_020.34` for game data tables and the
@@ -26,8 +28,8 @@ same level files and game version. Changed level data is rejected, and
 restoration checks position, health, actor count and kills before resuming.
 
 Run `nice -n 10 python3 -IB modding/tools/build_pack.py` to regenerate
-six changed campaign LVLs, the original GARDEN.VRM and the standalone
-BATTLE.LVL, BATTLE.VRM and BATTLE.VRJ under `modding/built/`. Keep the scripts
+six changed campaign LVLs, the original GARDEN.VRM, the custom units and the
+standalone maps under `modding/built/`. Keep the scripts
 and original files; the ignored output is disposable. Bare level names
 prefer built data and use extracted files for unchanged assets.
 `--original` forces extracted data. Explicit paths select files directly.
@@ -165,7 +167,20 @@ Like upstream `recomp/rv/names.sh`, this selects `NON_MATCHING` C and
 translated code, BIOS or memory image is linked. `bridge.h` replaces upstream
 pointer and callback macros for the gameplay build.
 
-## Geonosis
+## Model viewer
+
+Choose **Level select → Model viewer**. Use 0 for the squad, 1–3 for an
+individual soldier, 4–5 for the walkers, 6 to compare scale and 7 for the B2.
+Enter changes the animation, Space pauses, S shows the side and C follows the
+helmet on 1–3. Drag to turn, scroll to zoom and press Home to reset the view.
+`level.exe --models --capture` saves stills under `native/build/`.
+
+## Custom missions
+
+In **Canyon assault** (`CANYON`), use E on the north and south switches to
+lower the two gates, then stand on the lit exit. **Relay defence** (`RELAY`)
+has three successive waves. Each cleared wave raises a signal bar. Each map
+needs its matching `.MIS` file, including when launching with an explicit path.
 
 `level.exe GEONOSIS`, or Level select. A four-stage mission: two consoles drop a
 shield gate; a gorge with a rockfall, a breaking bridge and an ambush; a droid

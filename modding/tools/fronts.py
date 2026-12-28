@@ -6,7 +6,50 @@ import droids
 import front_terrain as terrain
 from field import FLOOR
 from level import Level
+from mission import Mission, after, dead, move, press, say, shake, stand, start, wake, win
 from scripts import Level as Decoded
+
+
+def canyon_mission(m):
+    # Each lock sinks into the sand to form the next section of walkway.
+    m.when(start(), then=[say('Use the north gate switch')])
+    for name, x, y, gate, objective in (
+            ('north', -1024, 640, -384, 'Cross to the south gate switch'),
+            ('south', 1792, -640, 2944, 'Reach the lit exit pad')):
+        m.console(name, x, y)
+        for suffix, lo, hi in (('left', 512, terrain.Y), ('right', -terrain.Y, -512)):
+            m.piece(name+suffix, (gate, gate+256, lo, hi), 0, 1536, 'rock3', 'rock1')
+        door = m.piece(name+'gate', (gate, gate+256, -512, 512), 0, 1024, 'lane', 'hazard')
+        m.when(press(name), then=[move(name, z=-176, ticks=12), shake(8),
+                                  move(door, z=-1012, ticks=36), say(objective)])
+        for side in (-1, 1):
+            m.smoke(gate-32, side*512, 40, 22, 96, 0x506884)
+            m.embers(gate-16, side*512, 256, 30)
+
+    pad = m.piece('exit', (3328, 3840, -256, 256), 0, 12, 'lamp', 'beam')
+    m.when(press('north'), press('south'), stand(pad), then=[say('Pass secured'), win()])
+    for x, y in ((-3100, 560), (-1920, -960), (640, 960), (2016, -1320)):
+        m.smoke(x, y, 24, 42, 210, 0x506884)
+
+
+def relay_mission(m):
+    # The first six slots belong to the escort. Only the first wave starts awake.
+    for i in range(3):
+        m.group(f'wave{i+1}', range(6+i*6, 12+i*6))
+    m.when(start(), then=[say('Defend the uplink: wave 1 of 3')])
+    for i in range(1, 4):
+        # Raise one signal bar per cleared wave, clear of the approach lanes.
+        x = (i-2)*192
+        bar = m.piece(f'signal{i}', (x-64, x+64, -1920, -1792), -512, 544, 'beam', 'lamp')
+        actions = [move(bar, z=128*i, ticks=24)]
+        if i < 3:
+            actions += [say(f'Defend the uplink: wave {i+1} of 3'), after(60, wake(f'wave{i+1}'))]
+        else:
+            actions += [say('Uplink secure'), after(30, win())]
+        m.when(dead(f'wave{i}'), then=actions)
+    for x, y in ((-1152, 1920), (1152, 1920), (2176, -640), (2176, 640)):
+        m.smoke(x, y, 16, 18, 124, 0x989080)
+        m.embers(x, y, 48, 26)
 
 
 def populate(level, original, pack, brain, relay, start):
@@ -121,6 +164,9 @@ def build(ext, pack, out, brain):
         b.extend(scene.encode(original))
         result = level.finish()
         verify(result, relay, start)
+        mission = Mission(scene.paint.ids)
+        (relay_mission if relay else canyon_mission)(mission)
+        (out/f'{name}.MIS').write_text(mission.text(), newline='\n')
         (out/f'{name}.LVL').write_bytes(result)
         (out/f'{name}.VRJ').write_bytes(scene.paint.vrj())
         (out/f'{name}.VRM').write_bytes(vrm)

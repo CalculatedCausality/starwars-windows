@@ -116,6 +116,22 @@ static void text(int x,int y,const char *s){
 #include "effects.h"
 #include "domes.h"
 #include "launchers.h"
+// A frame that starts falling may end standing, with the last gap applied
+// by both land() and grounded movement. Stop at the surface actually crossed
+// under the new XY. Never create ground where there is a pit.
+static void stopAtDeck(Player *p,int beforeZ){
+    if(p->at.z>=beforeZ || p->mode!=PLAYER_PLAYS || p->dead)return;
+    SVec from=p->at;
+    from.z=beforeZ;
+    FaceHit hit={0};
+    findGroundFaceAtPoint(&from,&hit);
+    if(!hit.face || (((Face*)hit.face)->flags&FACE_NO_STAND) || hit.distance>0)return;
+    int floor=beforeZ+hit.distance;
+    if(p->at.z>=floor)return;
+    p->fallen=max(0,p->fallen-(floor-p->at.z));
+    p->body->z=p->to.z=p->at.z=floor;
+    findGroundFaceAtPoint(&p->at,&p->hero.under);
+}
 static void runTick(int keys,int walk,int fight){
     Player *p=D_8007A7A8;
     int actions=0,block=0;
@@ -183,7 +199,9 @@ static void runTick(int keys,int walk,int fight){
     saberInput(p,block);
     if(block && p->mode==PLAYER_PLAYS && p->state==STATE_STAND && p->weapon==WEAPON_SABER)
         if(!tryBeginPlayerShotBlock())tryBeginPlayerMeleeBlock();
+    int beforeZ=p->at.z,falling=p->state==STATE_FALL;
     updatePlayerProcess();
+    if(battlefield>=2 && falling)stopAtDeck(p,beforeZ);
     // No video fade yet. Complete the recovered transition before a scene
     // can take the old body during PLAYER_FADES.
     if(p->mode==PLAYER_FADES){
