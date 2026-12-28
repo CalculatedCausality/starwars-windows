@@ -35,35 +35,25 @@ def _height(x, y):
     return FLOOR + 4 * round(rise / 4)
 
 
-def _shade(x, y):
-    # Broad swathes of warm sunlight, with cooler shadows on reverse slopes.
-    slope = _height(x+1, y) - _height(x-1, y)
-    light = 8 + 4*sin(.44*x + .29*y) + 3*cos(.65*y - .22*x) - slope/24
-    return 3 + min(16, max(0, round(light)))
-
-
 def _materials(world):
     # Add local texture descriptors instead of editing the VRJ or changing
     # other rooms. Texture 18 has a tan border from V=61 (far: 30).
     textures = bytearray(bytes(-(world.kinds - world.textures) % 24))
     kinds = bytearray()
     first = (world.rows - world.kinds) // 8
-    for source in (18, 555, 97):
-        for turn in range(8):
-            tex = (world.kinds - world.textures + len(textures)) // 24
-            kinds.extend(pack('<II', FLAGS, tex))
-            for far in (0, 1):
-                page, *uv = unpack_from('<I8B', world.data, world.textures + source*24 + far*12)
-                u, v = max(uv[::2]), max(uv[1::2])
-                if source == 18:
-                    v = 28 if far else 57
-                # Same winding as the original grass, with eight UV orientations.
-                textures.extend(pack('<I', page))
-                for i in (1, 3, 0, 2):
-                    a, b = CORNERS[i ^ (turn & 3)]
-                    if turn & 4:
-                        a, b = b, a
-                    textures.extend((a*u, b*v))
+    for turn in range(8):
+        tex = (world.kinds - world.textures + len(textures)) // 24
+        kinds.extend(pack('<II', FLAGS, tex))
+        for far in (0, 1):
+            page = world.word(world.textures + 18*24 + far*12)
+            u, v = (31, 28) if far else (63, 57)
+            # Same winding as the original grass, with eight UV orientations.
+            textures.extend(pack('<I', page))
+            for i in (1, 3, 0, 2):
+                a, b = CORNERS[i ^ (turn & 3)]
+                if turn & 4:
+                    a, b = b, a
+                textures.extend((a*u, b*v))
     return first, textures, kinds
 
 
@@ -73,9 +63,7 @@ def _tile(x, y, heights, first):
     seed = ((x*73856093 ^ y*19349663) * 2654435761) & 0xffffffff
     bush = (x, y) in FRINGE or (x >= -25 and (y >= -34 or y < -46 or x >= -2)
                                and seed % 11 < 2 and sin(.72*x + .27*y) + cos(.83*y) > .72)
-    patch = sin(.53*x + .39*y) + cos(.58*y - .21*x)
-    material = 2 if bush else int(patch > 1.38)
-    kind = first + 8*material + (seed >> 29)
+    kind = first + (seed >> 29)
     top = ((max(heights) + 255) // 256) * 256
     points = []
     ids = []
@@ -108,19 +96,24 @@ def _tile(x, y, heights, first):
 
 def _check(data, expected, first):
     world = World(data)
+    for kind in range(first, first+8):
+        tex = world.word(world.kinds + kind*8 + 4) & 0xfff
+        for far in (0, 1):
+            page, *uv = unpack_from('<I8B', data, world.textures + tex*24 + far*12)
+            if (page != world.word(world.textures + 18*24 + far*12)
+                    or max(uv[::2]) > (63 >> far) or max(uv[1::2]) > (57 >> far)):
+                raise ValueError(f'non-grass UVs for kind {kind}')
     seen = set()
+    peak = FLOOR
     for x, y, z, start, count in world.columns():
         xy = x, y
         if xy in seen:
             raise ValueError(f'duplicate column {xy}')
         seen.add(xy)
         if xy in expected:
-            low, slot, n, top, corners, shades = expected[xy]
+            low, slot, n, top, corners = expected[xy]
             cell = world.base + 8*((y//256+128-world.first)*256 + x//256+128)
-            lights = world.base + 4*((world.word(cell) & 0x3ffff) - 128)
-            if ((z, start, count, lights) != (low, slot, n, shades)
-                    or shades + 4*(n+1) > world.textures
-                    or max(data[shades:shades+4*(n+1)]) > 19):
+            if (z, start, count, world.word(cell) & 0x3ffff) != (low, slot, n, 1):
                 raise ValueError(f'wrong grass stack at {xy}')
         for i in range(count):
             height = z + 256*i
@@ -134,9 +127,12 @@ def _check(data, expected, first):
                 continue
             if ({p for *_, pts in faces for p in pts} != corners or
                     sorted(len(f[3]) for f in faces) not in ([4], [3, 3]) or
-                    any(flags != FLAGS or not first <= kind < first+24
+                    any(flags != FLAGS or not first <= kind < first+8
                         for kind, flags, _, _ in faces)):
                 raise ValueError(f'invalid grass floor at {xy}')
+            peak = max(peak, max(h for *_, pts in faces for _, _, h in pts))
+    if peak < FLOOR + 512:
+        raise ValueError('missing grass ridges')
     if not expected.keys() <= seen:
         raise ValueError('field extends outside the map')
 
@@ -151,11 +147,6 @@ def lay(original):
     columns = {(x, y): (z, n) for x, y, z, _, n in world.columns()}
     data = bytearray(original)
     first, textures, kinds = _materials(world)
-    for i in range(17):
-        at = world.lights + (3+i)*4
-        if world.word(at):
-            raise ValueError('occupied lighting slot')
-        pack_into('<4B', data, at, 120+5*i, 148+4*i, 122-i, 0x2c)
 
     pool = bytearray()
     geometry = {}
@@ -185,13 +176,12 @@ def lay(original):
             raise ValueError(f'oversized offset or moving object mark at {xy}')
         pool.extend(bytes(4*count))
         pack_into('<I', pool, start-world.textures + 4*((top-low)//256-1), geometry[tile] << 11)
-        shades = world.textures + len(pool)
-        pool.extend(bytes(_shade(*v) for v in vertices) * (count+1))
-        colors = (shades-world.base)//4 + 128
-        colors |= (low//256 + 128) << 18 | (high//256 + 128) << 25
+        # hand1.c:804-810: values below 128 are direct light indices.
+        # Use the original grass strip's light 1 throughout.
+        colors = 1 | (low//256 + 128) << 18 | (high//256 + 128) << 25
         pack_into('<II', data, cell, colors, offset)
         corners = {(a*256, b*256, h) for (a, b), h in zip(vertices, heights)}
-        expected[xy] = low, start, count, top, corners, shades
+        expected[xy] = low, start, count, top, corners
 
     # Insert from the end backwards so all source offsets remain valid.
     data[world.rows:world.rows] = kinds
