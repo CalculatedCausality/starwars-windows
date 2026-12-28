@@ -7,7 +7,7 @@ from level import Level
 import droids
 
 ext, pack, out = sys.argv[1:]
-VERSION = '0.4.1'
+VERSION = '0.4.2'
 DISC = 'f5fcb2c83ccf2425c393bfc4f132b73f7e8c132aa2919b988d79170ef5d45d6c'
 SHIP_SECTOR = 23 + 4389      # FEDSHIP.LVL on the disc
 PADDING, PADDING_BYTES = 272687, 29360128   # ZANZIBAR.000: 28 MB of zeros, where longer levels go
@@ -191,12 +191,22 @@ def quest(level):
     level.add(89, [(-1900, 7150, -22004), (-1900, 7000, -22004), (-1900, 7400, -22004)])
 
 
+def exits(level):
+    """A custom exit on the ship: an astromech near the start sends you to the far hangar rooms, another brings you back."""
+    script = level.add_script(open(pack + '/exit.script').read(), {})
+    there = level.add(89, [(3712, 12928, -22016)], here=False, facing=2048)   # spots, never made into characters
+    back = level.add(89, [(-1400, 6700, -22016)], here=False, facing=2048)
+    level.add(89, [(-1200, 7250, -22004)], script=script, others=[there], health=999)
+    level.add(89, [(3712, 13500, -22016)], script=script, others=[back], health=999)
+
+
 for name in DROID_LEVELS:
     original = read(name)
     level = Level(original)
     report = droids.upgrade(level, original, brain)
     if name == 'FEDSHIP':
         quest(level)
+        exits(level)
     print(name, report)
     relocate(name, level, original)
 
