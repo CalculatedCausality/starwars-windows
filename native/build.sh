@@ -2,6 +2,8 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 mkdir -p build
+# Invalidate the previous receipt even if compilation fails before linking.
+: >build/level.exe.sha256
 {
     sed -n '415,417p;428,449p;768,810p;843,851p;857,861p;869,877p;883,888p' src/sound.c
     sed -n '248,276p' src/body.c
@@ -48,3 +50,4 @@ export WSLENV="TEMP:TMP:${WSLENV:-}"
 flags=(-O2 -std=gnu11 -fwrapv -fno-strict-aliasing -ffunction-sections -fdata-sections -Iinclude -I. -DNON_MATCHING -DTPM_PORT)
 nice -n 10 "$cc" "${flags[@]}" -c viewer.c -o build/viewer.o
 nice -n 10 "$cc" build/viewer.o build/game.o -o build/level.exe -lopengl32 -lgdi32 -luser32 -lwinmm -Wl,--gc-sections,-Map,build/level.map
+sha256sum build/level.exe >build/level.exe.sha256

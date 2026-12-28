@@ -38,7 +38,7 @@ def pack_files(level):
         yield from sorted(built.glob("*.unit"))
 
 
-def parse_result(stdout, ticks):
+def parse_result(stdout, ticks, *, disc_audio=True):
     lines = [s[10:] for s in stdout.splitlines() if s.startswith("BENCHMARK ")]
     if len(lines) != 1:
         raise ValueError("expected one BENCHMARK line")
@@ -54,8 +54,8 @@ def parse_result(stdout, ticks):
         start, peak, end = data[key]
         if min(start, end) < 0 or peak < max(start, end):
             raise ValueError(f"inconsistent {key} counts")
-    if not data["audio_disc"] or data["trace"]:
-        raise ValueError("comparison requires disc audio and tracing off")
+    if data["audio_disc"] != int(disc_audio) or data["trace"]:
+        raise ValueError(f"comparison requires disc audio {int(disc_audio)} and tracing off")
     return data
 
 
