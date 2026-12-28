@@ -18,10 +18,18 @@ from map import World
 from campaign_missions import AUTHORS
 
 
-def terrain(data):
+def terrain(data, level_name):
     world = World(data)
+    city = level_name.upper() == 'BIGCITY'
     surfaces = []
     for x, y, z, _, block in world.blocks():
+        # native/viewer.c cells(): split the mirrored city by block origin.
+        if city:
+            if z >= -0x4000:
+                y -= 0x4600
+                z += 0xa00
+            else:
+                z -= 0xa00
         for kind, flags, _, points in world.faces(x, y, z, block):
             # Ground search excludes flags 1 and 8. Also skip decoration,
             # fall-through faces and vertical walls. Ground material varies.
@@ -370,7 +378,7 @@ def generate(mission, out, strict=False):
     entry, spawns = None, {}
     try:
         level = level_path(mission).read_bytes()
-        faces, limit = terrain(level)
+        faces, limit = terrain(level, mission.stem)
         entry = struct.unpack_from('<3h', level, 0x2c)
         spawns = spawn_points(level, source)
         fingerprint = digest(level)
