@@ -10,4 +10,5 @@ native/build/
 # your disc, save files and the Windows compiler: never commit
 disc/
 saves/
+PhantomMenaceNative/
 toolchain/
