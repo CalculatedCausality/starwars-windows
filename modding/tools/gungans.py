@@ -85,7 +85,7 @@ def battle(level, gate, pack=Path(__file__).resolve().parents[1] / 'packs' / 'fi
     cargo = []
     for wave in range(3):
         for lane in (-156, -52, 52, 156):
-            i = level.add(trooper, [(-1361, centre + lane, z)], script=mounted,
+            i = level.add(trooper, [(128 - carrier.RELEASE, centre + lane, z)], script=mounted,
                           here=False, facing=1024, health=20)
             assert i < 256
             pack_into('<hh', level.g, level.record(i) + 0x14, 0, 8192)
@@ -97,7 +97,7 @@ def battle(level, gate, pack=Path(__file__).resolve().parents[1] / 'packs' / 'fi
     level.g[at + 5] = 0
     level.g[at + 0x18] = 2
     deploy(i)
-    for x, gap in ((-2304, 160), (-1984, 272)):
+    for x, gap in ((-2304, 368), (-1984, 480)):
         for flank in (-1, 1):
             for rank in range(4):
                 command = x == -2304 and rank == 0

@@ -3,6 +3,14 @@ from struct import pack, pack_into, unpack_from
 
 from models import END, kinds, word
 
+# Local +Y faces west at heading 1024. The rack slides from Y=1025
+# to Y=1985; parent and child translations share the signed-byte travel.
+RELEASE = 1985
+TRAVEL = 120
+DECK = 68
+EXTEND = 52
+LOWER = 74
+
 
 def track(keys):
     # Each key: time, forward, up, pitch. Signed bytes, 4 units or 1/256 turn.
@@ -35,13 +43,16 @@ def rig(level):
     assert b[mtt:mtt + 8] == b'mtt.baf\0' and b[droid:droid + 10] == b'baron.baf\0'
     parts, bones = word(b, mtt + 68), word(b, mtt + 80)
     assert bones == parts + 7 * 24 and word(b, mtt + 76) == 8
-    # Use the tail of the pool freed by add_guard. The two crossbars use
-    # the hatch material, with their top faces at the droids' feet.
+    # Bone 5 is the single nose hatch. Its local X axle is already at
+    # the upper seam. The toe at (Y=312,Z=-697) swings forward and up.
+    assert unpack_from('<b3h', b, bones + 5 * 24 + 7) == (4, -5, 1007, 415)
+    # Use the tail of the pool freed by add_guard for a central slide
+    # reaching back into the hull and a transverse cradle on its end.
     points = bytearray()
     faces = bytearray()
     heights = []
-    for y in (-92, 8):
-        vertices = [(x, y + dy, z) for z in (-24, 0) for dy in (0, 48) for x in (-224, 224)]
+    for width, rear, front, bottom in ((82, -960, -72, -44), (224, -72, 104, -32)):
+        vertices = [(x, y, z) for z in (bottom, 0) for y in (rear, front) for x in (-width, width)]
         base = 2 + len(heights)
         heights.extend(z for _, _, z in vertices)
         points.extend(b''.join(pack('<hh', x, v) for x, v, _ in vertices))
@@ -56,29 +67,47 @@ def rig(level):
     new = len(b)
     b.extend(b[parts:bones])
     b.extend(pack('<HBBHBB8h', (END - word(b, 0)) // 4, 16, 2,
-                  (END + len(points) - word(b, 4)) // 4, 12, 12, 0, -18, -12, 0, 224, 74, 12, 240))
+                  (END + len(points) - word(b, 4)) // 4, 12, 12, 0, -428, -22, 0, 224, 532, 22, 580))
     root = len(b)
     b.extend(b[bones:bones + 8 * 24])
     b[root + 7 * 24 + 6] = 8
     # Only bone 1 gains a direct child; hang() walks exactly this many siblings.
     b[root + 24 + 3] += 1
-    b.extend(pack('<8b8h', 0, 1, -1, 0, 1, -1, -1, 7, 0, 1152, -112, 0, 0, 0, 0, 0))
+    # Hull origin relative to the body: Y=-167, Z=564.
+    assert [unpack_from('<2h', b, bones + 24*i + 10) for i in (0, 1)] == [(-10, 199), (-157, 365)]
+    b.extend(pack('<8b8h', 0, 1, -1, 0, 1, -1, -1, 7,
+                  0, RELEASE - 4*TRAVEL + 167, 4*DECK - 564, 0, 0, 0, 0, 0))
     pack_into('<5I', b, mtt + 64, 8, new, 0, 9, root)
+    # 19/256 turn leaves the toe at Z=497, below the roof and
+    # above the folded passengers. Ease at both limits of the hinge.
+    open_ = (0, 0, 0, 19)
+    parked = (0, -TRAVEL, 0, 0)
     for i in range(2):
-        seq = word(b, word(b, mtt + 60) + 36 * i + 32)
+        at = word(b, mtt + 60) + 36 * i + 32
+        seq = word(b, at)
         assert word(b, seq + 4) == 0
-        b[seq] = 9
-    shut, open_ = (0, 0, 0, 0), (0, 0, 0, 66)
+        pack_into('<I', b, at, len(b))
+        b.extend(pack('<4BIHHHH', 9, 0, 30, 255, 1 << 8, 0, 2, 4, 0) + track([parked]))
+
+    def hinge(start, reverse=False):
+        initial = [(0, 0, 0, 19 if reverse else 0)]
+        if start:
+            initial.append((start, 0, 0, 0))
+        return track(initial + [
+            (start + t, 0, 0, 19 - angle if reverse else angle)
+            for t, angle in ((8, 2), (32, 17), (40, 19))])
+
     append_clip(b, mtt, 2, 120, {
         0: track([(0, -126, 0, 0), (52, -22, 0, 0), (76, 0, 0, 0)]),
-        5: track([shut, (76, 0, 0, 0), (116, 0, 0, 66)])})
+        5: hinge(76),
+        8: track([parked])})
     append_clip(b, mtt, 3, 168, {
         5: track([open_]),
-        8: track([shut, (40, 126, 0, 0), (74, 126, -113, 0),
-                  (100, 126, -113, 0), (134, 0, -113, 0), (166, 0, 0, 0)])})
-    append_clip(b, mtt, 4, 48, {5: track([open_, (46, 0, 0, 0)])})
-    append_clip(b, mtt, 5, 48, {5: track([open_])})
-    append_clip(b, mtt, 6, 48, {5: track([shut, (46, 0, 0, 66)])})
+        8: track([parked, (EXTEND, TRAVEL, 0, 0), (LOWER, TRAVEL, -DECK, 0),
+                  (100, TRAVEL, -DECK, 0), (144, -TRAVEL, -DECK, 0), (166, -TRAVEL, 0, 0)])})
+    append_clip(b, mtt, 4, 48, {5: hinge(0, True), 8: track([parked])})
+    append_clip(b, mtt, 5, 48, {5: track([open_]), 8: track([parked])})
+    append_clip(b, mtt, 6, 48, {5: hinge(0), 8: track([parked])})
 
     # Clip 12 rises from one knee. Tuck both legs, spine and neck for
     # transport, then unfold into its first key before playing it unmodified.
@@ -86,7 +115,7 @@ def rig(level):
     mask = word(b, stand + 4)
     offsets = iter(unpack_from(f'<{mask.bit_count()}H', b, stand + 12))
     assert not mask & 1
-    pose = {0: track([(0, -126, 113, 0), (40, 0, 113, 0), (74, 0, 0, 0)])}
+    pose = {0: track([(0, -TRAVEL, DECK, 0), (EXTEND, 0, DECK, 0), (LOWER, 0, 0, 0)])}
     folded = {1: (0, 0, -24, 0, 0, 0), 4: (0, 0, 0, -42, 0, 0),
               13: (0, 0, 0, -52, 0, 0), 14: (0, 0, 0, 12, 0, 0),
               15: (0, 0, 0, 77, -4, 0), 18: (0, 0, 0, 77, 4, 0),
@@ -99,8 +128,10 @@ def rig(level):
                 initial = pack('<6b', *folded[j])
                 xyz, rot = initial[:3], initial[3:]
                 end = 98 if j in (13, 14) else 92
-                pose[j] = (pack('<B3sB3s', 131, xyz, 192, rot)
-                           + pack('<B3sB3s', 74, xyz, 74, rot)
+                start = pack('<3b', 0, -TRAVEL, -24) if j == 1 else xyz
+                pose[j] = (pack('<B3sB3s', 132, start, 192, rot)
+                           + pack('<B3sB3s', EXTEND, xyz, EXTEND, rot)
+                           + pack('<B3sB3s', LOWER, xyz, LOWER, rot)
                            + pack('<B3sB3s', end, place, end, angles))
             else:
                 pose[j] = b'\x81' + place + b'\0' + angles
