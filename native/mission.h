@@ -9,12 +9,16 @@ enum { EMITTERS=64, PIECES=192, RULES=128, CONDITIONS=4, ACTIONS=256, GROUPS=32,
 typedef struct {
     char name[24];
     float min[3],max[3],at[3],from[3],to[3],swing[3];
-    int top,side,hidden,restores,crushes,button,pressed;
+    int top,side,hidden,restores,crushes,button,pressed,held,activated;
     int time,length,period,pause,phase,running,delay,falls;
     float speed;
 } MissionPiece;
-enum { WHEN_START, WHEN_ENTER, WHEN_PRESS, WHEN_DEAD, WHEN_STAND };
-typedef struct {int type,index,met;float box[4];} MissionCondition;
+enum { WHEN_START, WHEN_ENTER, WHEN_PRESS, WHEN_DEAD, WHEN_STAND, WHEN_SEQUENCE };
+typedef struct {
+    int type,index,met;
+    float box[4];
+    int second,limit,left;
+} MissionCondition;
 enum { DO_SAY, DO_CHECKPOINT, DO_MOVE, DO_FALL, DO_SHOW, DO_HIDE, DO_RUN, DO_WAKE,
        DO_CAMERA, DO_BLAST, DO_SHAKE, DO_CHECKPOINT3, DO_WIN };
 typedef struct {int type,delay,index,due;float v[7];char text[64];} MissionAction;
@@ -25,7 +29,7 @@ typedef struct {int x0,x1,y0,y1,floor;} MissionPit;
 typedef struct {int embers,period,size;unsigned colour;SVec at;} MissionEmitter;
 static struct {
     int on,floor,pieces,rules,actions,groups,switches,emitters,shake,cameraTime,falls,done;
-    int pits,hasFloor,checkpointZ;
+    int pits,hasFloor,checkpointZ,countdown,retry;
     MissionPit pit[RULES];
     float camera[6],checkpoint[3];
     char objective[64];
@@ -141,6 +145,16 @@ static void missionLoad(const char *level,FILE *f){
             else if(!strcmp(a,"enter")){
                 c->type=WHEN_ENTER;
                 CHECK(sscanf(rest,"%f %f %f %f",c->box,c->box+1,c->box+2,c->box+3)==4);
+            }else if(!strcmp(a,"sequence")){
+                char second[24],duration[512],extra;
+                CHECK(sscanf(rest,"%23s%*[ \t]%23s%*[ \t]%511s %c",b,second,duration,&extra)==3);
+                CHECK(strspn(duration,"0123456789")==strlen(duration));
+                unsigned long limit=strtoul(duration,NULL,10);
+                CHECK(limit>=1 && limit<=32767);
+                c->type=WHEN_SEQUENCE;
+                c->index=missionPiece(b);c->second=missionPiece(second);c->limit=(int)limit;
+                CHECK(c->index!=c->second && mission.piece[c->index].button>=0 &&
+                      mission.piece[c->second].button>=0);
             }else{
                 CHECK(sscanf(rest,"%23s",b)==1);
                 c->type=!strcmp(a,"press")?WHEN_PRESS:!strcmp(a,"dead")?WHEN_DEAD:WHEN_STAND;
@@ -225,6 +239,38 @@ static void missionEmit(void){
         missionFace((Vec){x0,y1,z1},(Vec){w,0,0},(Vec){0,0,-h},p->side,side);
     }
 }
+static void fxFlash(SVec *at,int size,int delay,int duration,u32 colour,int smoke);
+
+// Only a new press counts. Each pair owns its clock, even when two rules
+// share a switch. The last tick is playable and pressing the first re-arms it.
+static void missionSequence(MissionCondition *c){
+    const MissionPiece *first=mission.piece+c->index,*second=mission.piece+c->second;
+    if(first->activated){
+        c->left=c->limit;
+        mission.retry=0;
+        printf("Switch pair %s %s armed at %u\n",first->name,second->name,ticks);
+    }else if(!c->left)return;
+    else if(second->activated){
+        c->met=1;c->left=0;
+        mission.retry=0;
+        printf("Switch pair %s %s completed at %u\n",first->name,second->name,ticks);
+        return;
+    }else if(!--c->left){
+        mission.retry=60;
+        printf("Switch pair %s %s expired at %u\n",first->name,second->name,ticks);
+        return;
+    }
+    if(!mission.countdown || c->left<mission.countdown)mission.countdown=c->left;
+    if(!second->hidden && (c->limit-c->left)%10==0){
+        float x=(missionAt(second,0,0)+missionAt(second,0,1))/2;
+        float y=(missionAt(second,1,0)+missionAt(second,1,1))/2;
+        float z=missionAt(second,2,1)+36;
+        if(x>=-32768 && x<=32767 && y>=-32768 && y<=32767 && z>=-32768 && z<=32767){
+            SVec lamp={x,y,z};
+            fxFlash(&lamp,56,0,10,0x68eaff,0);
+        }
+    }
+}
 static int missionMet(MissionCondition *c,const Player *p){
     if(c->type==WHEN_START)return 1;
     if(c->type==WHEN_STAND){
@@ -240,6 +286,7 @@ static int missionMet(MissionCondition *c,const Player *p){
     if(c->type==WHEN_ENTER)
         c->met=p->at.x>=c->box[0] && p->at.x<c->box[1] && p->at.y>=c->box[2] && p->at.y<c->box[3];
     else if(c->type==WHEN_PRESS)c->met=mission.piece[c->index].pressed;
+    else if(c->type==WHEN_SEQUENCE)missionSequence(c);
     else{
         const MissionGroup *g=mission.group+c->index;
         c->met=g->woken;
@@ -306,7 +353,6 @@ static void missionReturn(Player *p){
         }
     }
 }
-static void fxFlash(SVec *at,int size,int delay,int duration,u32 colour,int smoke);
 void spawnSparkBurst(int lists,SVec *at,int gravity,int narrow,int aging,int blend,int streak,u32 colour,u32 tail,int drag);
 static void missionAir(const Player *p){
     for(int i=0;i<mission.emitters;i++){
@@ -329,9 +375,16 @@ static int missionBelowFloor(SVec at){
 static void missionTick(Player *p){
     if(!mission.on)return;
     missionAir(p);
+    mission.countdown=0;
+    if(mission.retry)mission.retry--;
     for(int i=0;i<mission.pieces;i++){
         MissionPiece *q=mission.piece+i;
-        if(q->button>=0 && mission.states[mission.first+q->button]){
+        // The press animation repeats MARK_PASSED for several frames.
+        // A new activation starts only after the mover signal drops.
+        int signal=q->button>=0 && mission.states[mission.first+q->button];
+        q->activated=signal && !q->held;
+        q->held=signal;
+        if(signal){
             q->pressed=1;mission.states[mission.first+q->button]=0;
         }
         if(q->length){

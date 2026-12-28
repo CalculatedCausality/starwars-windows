@@ -328,6 +328,15 @@ static void overlay(int w,int h){
         glColor3f(1,.86f,.45f);text(x,34,mission.objective);
         glColor3f(1,1,1);
     }
+    if(mission.countdown || mission.retry){
+        char line[64]="Time's up. Try the first switch again.";
+        int tenths=(mission.countdown+2)/3;
+        if(tenths)snprintf(line,sizeof line,"Press the flashing switch: %d.%d s",tenths/10,tenths%10);
+        int x=max(12,w/2-(int)strlen(line)*5),y=mission.objective[0]?62:34;
+        glColor3f(0,0,0);text(x+2,y+2,line);
+        glColor3f(1,.86f,.45f);text(x,y,line);
+        glColor3f(1,1,1);
+    }
     Talk *t=&D_800B84F4;
     if(t->on && !t->wait && t->text>=0 && t->end>D_8009A9A0->time){
         int count=t->answersNow?t->count:0;

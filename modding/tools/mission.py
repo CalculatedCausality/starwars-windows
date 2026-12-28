@@ -4,8 +4,8 @@ A Mission writes NAME.MIS, which native/mission.h runs for any level, disc level
 included, and draws a top-down map of the layout for checking it.
 
 Rules read as `when(conditions..., then=[actions...])`. Conditions are `start()`,
-`enter(box)`, `press(piece)`, `dead(group)` and `stand(piece)`; all must have
-happened. An action may be delayed by `after(ticks, action)`; 30 ticks a second.
+`enter(box)`, `press(piece)`, `sequence(first, second, ticks)`, `dead(group)`
+and `stand(piece)`. An action may be delayed by `after(ticks, action)`; 30 ticks a second.
 """
 from field import FLOOR
 from front_terrain import GROUND
@@ -15,6 +15,12 @@ enter = lambda box: 'enter ' + ' '.join(map(str, box))
 press = lambda piece: f'press {piece}'
 dead = lambda group: f'dead {group}'
 stand = lambda piece: f'stand {piece}'
+
+
+def sequence(first, second, ticks):
+    """Press the second switch within this many ticks of pressing the first."""
+    assert first != second and type(ticks) is int and 1 <= ticks <= 32767
+    return f'sequence {first} {second} {ticks}'
 
 
 def _do(verb, *args):
@@ -101,6 +107,10 @@ class Mission:
         for condition in conditions:
             kind, *rest = condition.split()
             assert kind not in ('press', 'stand') or rest[0] in self.pieces, condition
+            if kind == 'sequence':
+                first, second, ticks = rest
+                assert condition == sequence(first, second, int(ticks))
+                assert all(f'button {name}' in self.lines for name in (first, second)), condition
             assert kind != 'dead' or rest[0] in self.groups, condition
         for _, action in then:
             verb, *rest = action.split()
