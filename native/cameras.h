@@ -147,6 +147,30 @@ static void cameraTick(void){
     cameraPlace(v);
 }
 
+// A ground camera can sit above a low roof (FEDSHIP's core). Keep the
+// authored bearing and pitch, but lower the eye below solid overhead faces.
+// Read the static grid directly: gameplay owns the face search and hit state.
+static void cameraBelowRoof(const Viewer *v){
+    const Bucket *b=&grid[cell(eye.y)][cell(eye.x)];
+    float ceiling=eye.z+64;
+    for(unsigned i=0;i<b->fixed;i++){
+        const Surface *s=surfaces+b->items[i];
+        if(!(s->contact.kind->flags&FACE_NO_WAY) || s->u.z || s->v.z)continue;
+        float roof=s->a.z;
+        if(roof<=v->at[2]+256 || roof>=ceiling)continue;
+        Vec r=sub(eye,s->a);
+        float det=cross(s->u,s->v).z;
+        float u=cross(r,s->v).z/det,w=cross(s->u,r).z/det;
+        if(u>=0 && w>=0 && u+w<=1.00001f)ceiling=roof;
+    }
+    if(ceiling>=eye.z+64)return;
+    // Tight overhead views also need to see through the doorway beneath
+    // the roof. Keep room for the player even when passing under its lintel.
+    float reach=hypotf(eye.x-v->at[0],eye.y-v->at[1]);
+    eye.z=fminf(eye.z,v->at[2]+fmaxf(352,2*reach));
+    eye.z=fminf(eye.z,ceiling-64);
+}
+
 // Scope to rendering (including billboards and effects); saveGame and
 // keyboard orbit always see the original manual view.
 typedef struct {Vec eye;float yaw,pitch;} CameraView;
@@ -155,6 +179,8 @@ static CameraView cameraBegin(void){
     if(following && shotCamera.active){
         Viewer *v=&shotCamera.view;
         eye=(Vec){v->x,v->y,v->z};
+        if(!v->mode && shotCamera.fixed<0 && !shotCamera.actorTarget)
+            cameraBelowRoof(v);
         yaw=-v->unk1C[1]/651.89865f;
         pitch=(((v->unk1C[0]+2048)&4095)-2048)/651.89865f;
     }
