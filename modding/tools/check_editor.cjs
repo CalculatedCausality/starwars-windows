@@ -81,6 +81,130 @@ async function check(browser, width) {
   await page.waitForFunction(() => document.querySelector('#view').textContent==='100%');
   assert.equal(await exportText(),original);
   await shot('map');
+  const activate=async name=>phone?button(name).tap():button(name).press('Enter');
+  const checkOrder=async (first,second)=>{
+    const labels=await page.evaluate(()=>{
+      const text=[],paint=ctx.fillText;
+      ctx.fillText=(label,x,y,...args)=>{
+        if(/^[12]\. /.test(label)) {
+          const width=ctx.measureText(label).width;
+          for(const id of positions()) {
+            const [u,v]=data.spawns[id];
+            if(X(u)>x-12 && X(u)<x+width+12 && Y(v)>y-22 && Y(v)<y+12)
+              throw Error(`Spawn ${id} overlaps ${label}`);
+          }
+        }
+        text.push(label);paint.call(ctx,label,x,y,...args);
+      };
+      try {draw()} finally {ctx.fillText=paint}
+      return text;
+    });
+    assert(labels.includes(`1. ${first}`) && labels.includes(`2. ${second}`),JSON.stringify(labels));
+  };
+  if(data.name==='QUEEN.MIS' && original) {
+    const condition='if sequence east north 150';
+    assert(original.includes(condition));
+    await page.locator('#object').selectOption({label:'Switch: north'});
+    const rules=page.locator('#rules');
+    await rules.selectOption({label:'1. east then north'});
+    await activate('Locate both switches');
+    assert(await page.evaluate(()=>{
+      const [a,b]=sequencePieces(model.rules[0].conditions[0]);
+      return a.name==="east" && b.name==="north" && layer===a.low &&
+        [a,b].every(o=>X(o.l)>0 && X(o.r)<w && Y(o.h)>0 && Y(o.b)<h) &&
+        Math.hypot(X(a.l)-X(b.l),Y(a.b)-Y(b.b))>48;
+    }));
+    await checkOrder('east','north');
+    assert(await button('Undo').isDisabled());
+    await rules.evaluate(el=>el.scrollIntoView({block:'start'}));
+    await shot('queen-original');
+    await activate('Swap switches');
+    await checkOrder('north','east');
+    await edit('Limit (ticks)',90);
+    const revised=data.source.replace(condition,'if sequence north east 90');
+    assert.equal(await download(),revised);
+    await shot('queen-edited');
+    await edit('Limit (ticks)','2.5');
+    assert.match(await page.locator('#status').innerText(),/whole numbers from 1 to 32767/);
+    assert.equal(await download(),revised);
+    await activate('Undo');
+    assert.equal(await download(),data.source.replace(condition,'if sequence north east 150'));
+    await activate('Undo');
+    assert.equal(await download(),data.source);
+    await page.locator('#object').selectOption({index:0});
+  }
+  if(data.name==='GEONOSIS.MIS') {
+    const selectSwitch=id=>page.locator('#object').selectOption({label:`Switch: ${id}`});
+    const second=page.getByRole('combobox',{name:'Second switch',exact:true});
+    const limit=page.getByLabel('Time limit (ticks)',{exact:true});
+    const target=page.getByLabel('Target solid');
+    const align=()=>page.getByText('When pressed',{exact:true}).evaluate(e=>e.scrollIntoView({block:'start'}));
+    await selectSwitch('power-north');
+    await target.selectOption('gate1');
+    assert(await limit.isDisabled());
+    assert(!(await second.locator('option').allTextContents()).includes('power-north'));
+    await align();
+    await shot('after');
+    await second.selectOption('power-south');
+    await limit.fill('0');
+    await activate('Move solid');
+    assert.match(await page.locator('#status').innerText(),/32767/);
+    assert.equal(await download(),data.source);
+    await limit.fill('120');
+    await activate('Move solid');
+    const moved=await download();
+    const condition='if sequence power-north power-south 120';
+    assert(moved.replaceAll('\r\n','\n').endsWith(`when\n${condition}\ndo 0 move gate1 0 0 256 30\n`));
+    await activate('Locate both switches');
+    await checkOrder('power-north','power-south');
+    await shot('sequence-rule');
+    await activate('Swap switches');
+    await checkOrder('power-south','power-north');
+    await shot('sequence-swapped');
+    const reversed=moved.replace(/if sequence power-north power-south 120(?=\r?\ndo 0 move gate1 0 0 256 30\r?\n$)/,
+      'if sequence power-south power-north 120');
+    assert.equal(await download(),reversed);
+    await click('Undo');
+    assert.equal(await download(),moved);
+    await click('Redo');
+    assert.equal(await download(),reversed);
+    await page.getByRole('combobox',{name:'Press first'}).selectOption('bridge-power');
+    await page.getByRole('combobox',{name:'Press second'}).selectOption('ferry-power');
+    await edit('Limit (ticks)',32767);
+    const changed=await download();
+    assert(changed.replaceAll('\r\n','\n').endsWith('if sequence bridge-power ferry-power 32767\ndo 0 move gate1 0 0 256 30\n'));
+    await edit('Limit (ticks)',32768);
+    assert.match(await page.locator('#status').innerText(),/whole numbers from 1 to 32767/);
+    assert.equal(await download(),changed);
+    await page.evaluate(()=>{
+      const i=model.rules.at(-1).conditions[0];
+      parse(lines.toSpliced(i,1,'if sequence power-north power-south 1\n'));
+      for(const args of ['power-north power-south','power-north power-south 1 extra',
+          'power-north power-north 1','Power-north power-south 1','power-north gate1 1',
+          'power-north power-south 0','power-north power-south 1.5','power-north power-south 32768']) {
+        try {parse(lines.toSpliced(i,1,`if sequence ${args}\n`))}
+        catch {continue}
+        throw Error(`Accepted sequence: ${args}`);
+      }
+    });
+    for(let i=0;i<5;i++) await click('Undo');
+    assert.equal(await download(),data.source);
+    await target.selectOption('gate1');
+    await second.selectOption('power-south');
+    await align();
+    await shot('sequence-create');
+    await activate('Hide solid');
+    assert((await exportText()).endsWith('if sequence power-north power-south 150\ndo 0 hide gate1\n'));
+    await click('Undo');
+    assert.equal(await download(),data.source);
+    await second.selectOption('power-south');
+    await page.getByLabel('Waiting shuttle').selectOption('ferry');
+    await activate('Start shuttle');
+    assert((await exportText()).endsWith('if sequence power-north power-south 150\ndo 0 run ferry\n'));
+    await click('Undo');
+    assert.equal(await download(),data.source);
+    await page.locator('#object').selectOption({index:0});
+  }
   if(data.entry) {
     if(!original) await click('Entry');
     else await page.evaluate(()=>focusPoints([data.entry]));

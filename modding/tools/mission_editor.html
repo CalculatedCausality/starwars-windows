@@ -13,7 +13,7 @@ strong{font-size:18px;margin-right:auto}
 button,select,input,textarea{font:inherit;border:1px solid #506272;background:#223240;color:inherit;padding:6px 10px;border-radius:4px;min-width:0}
 button,select{cursor:pointer}
 button:hover:enabled{background:#354d60;color:white}
-button:disabled{opacity:.48;cursor:default}
+button:disabled,input:disabled{opacity:.48;cursor:default}
 button[aria-pressed=true],#export{background:#9ce8dc;color:#09212a;border-color:transparent}
 :focus-visible{outline:2px solid #ffc26a;outline-offset:1px}
 main{display:grid;grid-template-columns:1fr 340px;min-height:0;flex:1}
@@ -208,6 +208,12 @@ function parse(lines,readingSource=false) {
         rule.conditions.push(i);
         if (rule.conditions.length>4) fail("A rule can have four conditions.");
         if (name==="press" && !buttons.has(verb)) fail(`Missing switch: ${verb}`);
+        if (name==="sequence") {
+          if(t.length!==5) fail("Enter two switches and a time limit in ticks.");
+          for(const id of [verb,target]) if(!buttons.has(id)) fail(`Missing switch: ${id}`);
+          if(verb===target) fail("Choose two different switches.");
+          numbers(4,1,1);
+        }
         if (name==="dead" && !groups.has(verb)) fail(`Missing group: ${verb}`);
         if (name==="stand") {
           if(t.length!==3 || rule.plate) fail("Use one pressure plate per rule.");
@@ -339,7 +345,11 @@ function choose(i) {
   selected=i;
   const o=current();
   const linked=model.rules.findIndex(r=>r.conditions.includes(i) ||
-    r.conditions.some(j=>["press","stand"].includes(tokens(lines[j])[1]) && tokens(lines[j])[2]===o.name) ||
+    r.conditions.some(j=>{
+      const [,kind,first,second]=tokens(lines[j]);
+      return kind==="sequence" ? first===o.name || second===o.name :
+        ["press","stand"].includes(kind) && first===o.name;
+    }) ||
     r.actions.includes(i) || r.actions.some(j=>o.moves?.includes(j)));
   if (linked>=0) ruleIndex=linked;
   $("status").textContent="";
@@ -489,7 +499,11 @@ function refresh() {
       $("surface").hidden=!heights.length;
     }
   }
-  const describe=i=>model.zones.find(z=>z.i===i)?.name ?? tokens(lines[i]).slice(1).join(" ");
+  const describe=i=>{
+    const [,kind,first,second]=tokens(lines[i]);
+    if(kind==="sequence") return `${first} then ${second}`;
+    return model.zones.find(z=>z.i===i)?.name ?? tokens(lines[i]).slice(1).join(" ");
+  };
   options($("rules"),model.rules.map((r,n)=>{
     const parts=r.conditions.map(describe);
     const switches=parts.length>1 && parts.every(s=>s.startsWith("press "));
@@ -576,6 +590,30 @@ function render() {
       }
       if (o.button) {
         node(fields,"h2","When pressed");
+        const timing=node(fields,"div"); timing.className="pair";
+        const second=node(node(timing,"label","Second switch"),"select");
+        const others=[...model.buttons].filter(id=>id!==o.name);
+        options(second,[["","None"],...others.map(id=>[id,id])],"");
+        const limit=node(node(timing,"label","Time limit (ticks)"),"input");
+        Object.assign(limit,{type:"number",min:1,max:32767,value:150,disabled:true});
+        const hint=node(fields,"small");
+        hint.style.display="block";
+        hint.style.marginBottom="7px";
+        timing.hidden=!others.length;
+        if(!others.length) hint.textContent="Add another switch to set a time limit.";
+        second.onchange=()=>{
+          limit.disabled=!second.value;
+          hint.textContent=second.value?`Press ${o.name} first. 30 ticks = 1 second. If time runs out, start again.`:"";
+        };
+        const trigger=(action,show=false)=>{
+          if(second.value && (!/^\d+$/.test(limit.value) || !limit.checkValidity())) {
+            $("status").textContent="Enter a time limit from 1 to 32767 whole ticks.";
+            limit.focus();
+            return;
+          }
+          const condition=second.value?`sequence ${o.name} ${second.value} ${limit.value}`:`press ${o.name}`;
+          if(addRule(condition,action) && (second.value || show)) showRule(ruleIndex);
+        };
         const target=node(fields,"select");
         target.setAttribute("aria-label","Target solid");
         options(target,[["","Choose a solid…"],...Array.from(model.pieces.values()).filter(p=>!p.button && p.shuttle==null).map(p=>[p.name,p.name])],"");
@@ -583,15 +621,13 @@ function render() {
         const hide=node(buttons,"button","Hide solid"),move=node(buttons,"button","Move solid");
         hide.disabled=move.disabled=true;
         target.onchange=()=>hide.disabled=move.disabled=!target.value;
-        hide.onclick=()=>addRule(`press ${o.name}`,`hide ${target.value}`);
-        move.onclick=()=>addRule(`press ${o.name}`,`move ${target.value} 0 0 256 30`);
+        hide.onclick=()=>trigger(`hide ${target.value}`);
+        move.onclick=()=>trigger(`move ${target.value} 0 0 256 30`);
         const waiting=Array.from(model.pieces.values()).filter(p=>p.shuttle!=null && !+tokens(lines[p.shuttle])[7]);
         if(waiting.length) {
           const shuttle=node(node(fields,"label","Waiting shuttle"),"select");
           options(shuttle,waiting.map(p=>[p.name,p.name]),waiting[0].name);
-          node(fields,"button","Start shuttle").onclick=()=>{
-            if(addRule(`press ${o.name}`,`run ${shuttle.value}`)) showRule(ruleIndex);
-          };
+          node(fields,"button","Start shuttle").onclick=()=>trigger(`run ${shuttle.value}`,true);
         }
       } else {
         const plate=node(fields,"details");
@@ -623,6 +659,25 @@ function render() {
   const rule=model.rules[ruleIndex];
   for (const i of rule?.conditions || []) {
     if (tokens(lines[i])[1]==="press") field(actions,"Press switch",i,2,model.buttons);
+    if (tokens(lines[i])[1]==="sequence") {
+      const [,,first,second]=tokens(lines[i]);
+      const order=node(actions,"div"); order.className="pair";
+      field(order,"Press first",i,2,[...model.buttons].filter(id=>id!==second));
+      field(order,"Press second",i,3,[...model.buttons].filter(id=>id!==first));
+      const timing=node(actions,"div"); timing.className="pair";
+      timing.style.alignItems="end";
+      field(timing,"Limit (ticks)",i,4);
+      const swap=node(timing,"button","Swap switches");
+      swap.style.marginBottom="7px";
+      swap.onclick=()=>commit(next=>{
+        next[i]=replaceToken(replaceToken(next[i],2,second),3,first);
+      });
+      node(actions,"button","Locate both switches").onclick=()=>{
+        mode("select");
+        focusPoints(sequencePieces(i).flatMap(o=>[[o.l,o.b,o.low],[o.r,o.h,o.low]]));
+      };
+      node(actions,"p","30 ticks = 1 second. If time runs out, press the first switch again.");
+    }
     if (tokens(lines[i])[1]==="stand") {
       field(actions,"Stand on",i,2,model.pieces.keys());
       node(actions,"small","Requires contact with the visible piece when the rule fires.");
@@ -759,6 +814,30 @@ function locate() {
   if(model.floor===null && (o.solid || o.z!=null)) setLayer(o.z ?? +tokens(lines[o.i])[6]);
   else draw();
 }
+function sequencePieces(i) {
+  return tokens(lines[i]).slice(2,4).map(id=>model.pieces.get(id));
+}
+function drawSequence(i,ends) {
+  const pair=sequencePieces(i);
+  const [[x,y],[u,v]]=pair.map(o=>{
+    const d=drag?.object?.i===o.i?drag:null;
+    return [X((o.l+o.r)/2+(d?.dx??0)),Y((o.b+o.h)/2+(d?.dy??0))];
+  });
+  const length=Math.hypot(u-x,v-y);
+  if(length<48) return;
+  ends.set(pair[0],{order:1,below:y>v});
+  ends.set(pair[1],{order:2,below:v>y});
+  ctx.save();
+  ctx.translate((x+u)/2,(y+v)/2);
+  ctx.rotate(Math.atan2(v-y,u-x));
+  ctx.beginPath();
+  ctx.moveTo(-length/2,0);ctx.lineTo(length/2,0);
+  ctx.moveTo(-7,-8);ctx.lineTo(5,0);ctx.lineTo(-7,8);
+  ctx.lineJoin="round";
+  ctx.strokeStyle="#10171e";ctx.lineWidth=5;ctx.stroke();
+  ctx.strokeStyle="#ffcf75";ctx.lineWidth=2;ctx.stroke();
+  ctx.restore();
+}
 function draw() {
   if (!scale) return;
   ctx.clearRect(0,0,w,h);
@@ -783,7 +862,17 @@ function draw() {
     ctx.fillStyle="#fff";ctx.font="bold 14px system-ui";
     ctx.fillText("✚",X(x)-6,Y(y)+5);
   }
-  const active=current(),labels=[];
+  const ends=new Map();
+  for(const i of model.rules[ruleIndex]?.conditions??[]) {
+    if(tokens(lines[i])[1]==="sequence") drawSequence(i,ends);
+  }
+  const dots=positions().map(id=>[id,X(data.spawns[id][0]),Y(data.spawns[id][1])]);
+  const labels=[],active=current();
+  function clearLabel(left,top,len,height) {
+    return left>=0 && top>=0 && left+len<=w && top+height<=h &&
+      !labels.some(([u,v,a,b])=>left<u+a+1 && left+len+1>u && top<v+b+1 && top+height+1>v) &&
+      !dots.some(([,u,v])=>u>left-5 && u<left+len+5 && v>top-5 && v<top+height+5);
+  }
   for(const o of [...model.pits,...model.zones,...model.pieces.values(),...model.returns].filter(o=>o!==active).concat(active)) {
     if (!o) continue;
     const dx=o===active && drag?.object ? drag.dx : 0, dy=o===active && drag?.object ? drag.dy : 0;
@@ -815,20 +904,23 @@ function draw() {
       ctx.fillText(`Pit ${o.z}`,a+3,b-4);
     }
     if(o.button){ctx.fillStyle=color;ctx.beginPath();ctx.arc(a+width/2,b+height/2,5,0,Math.PI*2);ctx.fill()}
-    if(o===active && a+width>=0 && b+height>=0 && a<=w && b<=h) {
-      ctx.strokeRect(a-3,b-3,width+6,height+6);
+    const end=ends.get(o);
+    if((o===active || end) && a+width>=0 && b+height>=0 && a<=w && b<=h) {
+      if(o===active) ctx.strokeRect(a-3,b-3,width+6,height+6);
       ctx.font="bold 14px system-ui";
-      const len=ctx.measureText(o.name).width+14;
+      const name=end?`${end.order}. ${o.name}`:o.name;
+      const len=ctx.measureText(name).width+14;
       const left=Math.min(w-len-6,Math.max(6,a+width/2-len/2));
-      const top=o.point && b<h-36?b+8:b>=36?b-30:b+height<h-36?b+height+6:8;
-      labels.push([left,top,len,24]);
-      ctx.fillStyle="#10171e";ctx.fillRect(left,top,len,24);
-      ctx.fillStyle="white";ctx.fillText(o.name,left+7,top+17);
+      const below=end?.below && b+height<h-36;
+      const top=o.point && b<h-36?b+8:!below && b>=36?b-30:b+height<h-36?b+height+6:8;
+      const mid=b+height/2-12;
+      const options=[[left,top],[a+width+10,mid],[a-len-10,mid],[left,b-30],[left,b+height+6]];
+      const pos=options.find(([x,y])=>clearLabel(x,y,len,24))??options[0];
+      labels.push([...pos,len,24,name]);
     }
   }
   $("view").textContent=`${Math.round(scale/fitScale*100)}%`;
   const highlight=$("group").value;
-  const dots=positions().map(id=>[id,X(data.spawns[id][0]),Y(data.spawns[id][1])]);
   for(const [id,px,py] of dots) {
     if(px<0||px>w||py<0||py>h) continue;
     const active=!highlight || model.members.get(highlight)?.includes(id);
@@ -838,15 +930,20 @@ function draw() {
       ctx.font="bold 13px monospace";
       const len=ctx.measureText(`#${id}`).width+6;
       for(const [left,top] of [[px+6,py-19],[px-len-6,py-19],[px+6,py+3],[px-len-6,py+3]]) {
-        if(left<0 || top<0 || left+len>w || top+17>h) continue;
-        if(labels.some(([u,v,a,b])=>left<u+a+1 && left+len+1>u && top<v+b+1 && top+18>v)) continue;
-        if(dots.some(([,u,v])=>u>left-5 && u<left+len+5 && v>top-5 && v<top+22)) continue;
+        if(!clearLabel(left,top,len,17)) continue;
         labels.push([left,top,len,17]);
         ctx.fillStyle="#221b2a";ctx.fillRect(left,top,len,17);
         ctx.fillStyle="#ffbaf3";ctx.fillText(`#${id}`,left+3,top+13);
         break;
       }
     }
+  }
+  // At crowded zoom levels the selected rule must still be readable.
+  ctx.font="bold 14px system-ui";
+  for(const [left,top,len,height,name] of labels) {
+    if(!name) continue;
+    ctx.fillStyle="#10171e";ctx.fillRect(left,top,len,height);
+    ctx.fillStyle="white";ctx.fillText(name,left+7,top+17);
   }
   $("coords").textContent=`X ${Math.round(cx)}  Y ${Math.round(cy)} · Grid ${step}`;
 }
