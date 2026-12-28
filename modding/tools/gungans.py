@@ -2,6 +2,7 @@
 from math import dist
 from pathlib import Path
 from struct import pack_into, unpack_from
+import carrier
 
 
 def army(level, positions, pack=Path(__file__).resolve().parents[1] / 'packs' / 'first-pack'):
@@ -78,6 +79,24 @@ def battle(level, gate, pack=Path(__file__).resolve().parents[1] / 'packs' / 'fi
                     and level.g[level.record(a['id']) + 64] != a['script'])
 
     trooper, officer = upgraded('baron'), upgraded('baroncom')
+    carrier.rig(level)
+    # MAKE uses byte references. Reserve the cargo before the independent ranks.
+    mounted = level.add_script((Path(pack) / 'rack.script').read_text(encoding='utf-8'), {})
+    cargo = []
+    for wave in range(3):
+        for lane in (-156, -52, 52, 156):
+            i = level.add(trooper, [(-1361, centre + lane, z)], script=mounted,
+                          here=False, facing=1024, health=20)
+            assert i < 256
+            pack_into('<hh', level.g, level.record(i) + 0x14, 0, 8192)
+            cargo.append(i)
+    transport = level.add_script((Path(pack) / 'carrier.script').read_text(encoding='utf-8'), {})
+    i = level.add(40, [(128, centre, z)], script=transport, others=cargo, facing=1024, health=600)
+    at = level.record(i)
+    pack_into('<I', level.g, at, 0x21)
+    level.g[at + 5] = 0
+    level.g[at + 0x18] = 2
+    deploy(i)
     for x, gap in ((-2304, 160), (-1984, 272)):
         for flank in (-1, 1):
             for rank in range(4):
@@ -91,7 +110,6 @@ def battle(level, gate, pack=Path(__file__).resolve().parents[1] / 'packs' / 'fi
     # scripts have no weapons, so give them ordinary Federation bolts.
     source = (Path(pack) / 'battery.script').read_text(encoding='utf-8')
     for src, model, x, offsets, hp, shot, anim, reach in (
-        (40, 'mtt', 128, (0,), 600, 1, 0, 4608),
         (1, 'tank', -576, (-960, 960), 250, 8, 1, 4096),
         (128, 'stap', -1408, (-1312, 1312), 55, 1, 0, 3072),
         (118, 'destroyr', -1584, (-640, 640), 75, 2, 1, 2304),

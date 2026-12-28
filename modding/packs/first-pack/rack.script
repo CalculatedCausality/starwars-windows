@@ -1,0 +1,38 @@
+DEAD else live
+STATE {state.di}
+:live
+RUN_STATE
+
+state on
+SPEED 0
+ANIM 0 23 0
+STATE {state.up}
+END
+
+state up
+ANIM 0 12 0
+SPEED 384
+STATE {state.go}
+END
+
+state go
+GO 1 1 700
+STATE {state.fi}
+END
+
+state fi
+NEAR 1 2 2048 else chase
+CLEAR_SHOT 1 else chase
+SPEED 0
+SHOOT 1 0 1 4
+ANIM 0 9 0
+END
+:chase
+SPEED 512
+GO 1 2 512
+END
+
+state di
+ANIM 0 6 0
+DIE 5
+END

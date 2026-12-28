@@ -6,7 +6,7 @@ from map import World
 
 
 FLOOR = -24576
-FLAGS = 0x28004000  # original walkable grass, kind 16
+FLAGS = 0x28000000  # walkable grass, camera slot 0: keep the MTT in the follow view
 CORNERS = ((0, 0), (1, 0), (0, 1), (1, 1))
 # Small foreground groups frame the two sides of the fight.
 FRINGE = {(-23, -44), (-23, -43), (-19, -34), (-18, -34), (-13, -33),

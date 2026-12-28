@@ -1,0 +1,109 @@
+DEAD else live
+STATE {state.di}
+:live
+RUN_STATE
+
+state in
+SPEED 0
+ANIM 0 2 0
+STATE {state.w1}
+END
+
+state w1
+MAKE 0 -1
+MAKE 1 -1
+MAKE 2 -1
+MAKE 3 -1
+STATE {state.a1}
+END
+state a1
+ANIM 0 3 0
+STATE {state.p1}
+END
+
+state p1
+ANIM 0 5 0
+STATE {state.w2}
+END
+
+state w2
+SIDE_IS 4 1 0 else check5
+END
+:check5
+SIDE_IS 5 1 0 else check6
+END
+:check6
+SIDE_IS 6 1 0 else check7
+END
+:check7
+SIDE_IS 7 1 0 else load2
+END
+:load2
+MAKE 4 -1
+MAKE 5 -1
+MAKE 6 -1
+MAKE 7 -1
+STATE {state.a2}
+END
+state a2
+ANIM 0 3 0
+STATE {state.p2}
+END
+
+state p2
+ANIM 0 5 0
+STATE {state.w3}
+END
+
+state w3
+SIDE_IS 8 1 0 else check9
+END
+:check9
+SIDE_IS 9 1 0 else check10
+END
+:check10
+SIDE_IS 10 1 0 else check11
+END
+:check11
+SIDE_IS 11 1 0 else load3
+END
+:load3
+MAKE 8 -1
+MAKE 9 -1
+MAKE 10 -1
+MAKE 11 -1
+STATE {state.a3}
+END
+state a3
+ANIM 0 3 0
+STATE {state.cl}
+END
+
+state cl
+ANIM 0 4 0
+STATE {state.wa}
+END
+
+state wa
+-- SIDE_IS >= 0 succeeds for any live body. Never give two actors the
+-- same spawn. A cleared first rank starts another cycle without driving.
+SIDE_IS 0 1 0 else check1
+END
+:check1
+SIDE_IS 1 1 0 else check2
+END
+:check2
+SIDE_IS 2 1 0 else check3
+END
+:check3
+SIDE_IS 3 1 0 else reopen
+END
+:reopen
+ANIM 0 6 0
+STATE {state.w1}
+END
+
+state di
+EFFECT 20 1 2
+DIE 6
+END
