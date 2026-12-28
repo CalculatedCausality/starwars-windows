@@ -1,6 +1,7 @@
 // Input is sampled after recording/replay, in simulation ticks. A tap keeps
 // its direction even if the player releases the movement key before contact.
 enum SaberMove { STILL, ADVANCE, RETREAT, LEFT_CUT, RIGHT_CUT, DASH };
+int nativeMeleeGuard(void){return !restoring || inputs[ticks].block==NATIVE_GUARD;}
 typedef struct {unsigned until; int move;} SaberTap;
 static struct {
     SaberTap taps[3];

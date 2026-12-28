@@ -360,6 +360,7 @@ static void move(float dt){
 #include "play.h"
 #include "frontend.h"
 #include "cinema_checks.h"
+#include "failure_checks.h"
 #include "gallery.h"
 #include "tour.h"
 #include "benchmark.h"
@@ -384,7 +385,7 @@ int main(int argc,char **argv){
     *wcsrchr(root,L'\\')=0;
     CHECK(SetCurrentDirectoryW(root) && SetCurrentDirectoryW(L"..\\.."));
     int title=argc==1,load=0,testCarry=0,testTransition=0;
-    int endCredits=0,cinemaTest=0;
+    int endCredits=0,cinemaTest=0,returnTitle=0,failureTest=0;
     HANDLE restored=NULL;
     int movie=-1,modelsOnly=0,modelReel=0,rollTest=0,carrierTest=0;
     unsigned routeFrame=0,benchmark=0,renderFrames=0;
@@ -411,6 +412,7 @@ int main(int argc,char **argv){
         else if(!strcmp(argv[i],"--models"))modelsOnly=1;
         else if(!strcmp(argv[i],"--reel"))modelReel=1;
         else if(!strcmp(argv[i],"--credits"))endCredits=1;
+        else if(!strcmp(argv[i],"--title"))returnTitle=1;
         else if(!strcmp(argv[i],"--test-cinema"))cinemaTest=1;
         else if(!strcmp(argv[i],"--movie") && i+1<argc){
             CHECK(argc==3);
@@ -444,6 +446,12 @@ int main(int argc,char **argv){
         else if(!strcmp(argv[i],"--test-load")){CHECK(!saveTest);saveTest=2;load=1;}
         else if(!strcmp(argv[i],"--test-route-save")){CHECK(!saveTest);saveTest=3;}
         else if(!strcmp(argv[i],"--test-menu-load")){CHECK(!saveTest);saveTest=4;}
+        else if(!strcmp(argv[i],"--test-failure") && i+1<argc){
+            CHECK(!saveTest);
+            saveTest=5;
+            failureTest=routeNumber(argv[++i]);
+            CHECK(failureTest>=5 && failureTest<=13);
+        }
         else if(!strcmp(argv[i],"--original"))original=1;
         else if(!strcmp(argv[i],"--battle"))battle=1;
         else if(!strcmp(argv[i],"--capture"))captureProof=1;
@@ -469,10 +477,11 @@ int main(int argc,char **argv){
         else if(!name && argv[i][0]!='-')name=argv[i];
         else {fprintf(stderr,"Unexpected argument: %s\n",argv[i]);return 2;}
     }
-    if(endCredits || cinemaTest){
-        CHECK(argc==1+endCredits+cinemaTest+original);
+    if(endCredits || cinemaTest || returnTitle){
+        CHECK(endCredits+returnTitle<=1 && argc==1+endCredits+cinemaTest+returnTitle+original);
         title=1;
     }
+    CHECK(!failureTest || (name && !title && !load && !route));
     CHECK(!(saveTest || load) || !(walkProof || fight || captureProof || exitProof || scenario));
     CHECK(!load || (!title && (!saveTest || saveTest==2)));
     CHECK(!restored || load);
@@ -637,7 +646,7 @@ int main(int argc,char **argv){
     if(!proof && !saveTest && !cinemaTest)ShowWindow(hwnd,SW_SHOW);
     if(renderBench.visible)ShowWindow(hwnd,SW_SHOWNOACTIVATE);
     if(renderFrames)checkBenchmarkWindow(hwnd);
-    if(title && !saveTest && !endCredits && !cinemaTest){
+    if(title && !saveTest && !endCredits && !cinemaTest && !returnTitle){
         int result=playMovie(hwnd,dc,2);
         if(result<0 || (result!=2 && playMovie(hwnd,dc,0)<0))goto done;
     }
@@ -647,7 +656,8 @@ int main(int argc,char **argv){
     if(endCredits)openCredits(1);
     if(cinemaTest){
         CHECK(intro==3 && campaignMap && !D_800B6AD4 && !initialCarry.level);
-        checkCinema(hwnd,dc,endCredits);
+        if(returnTitle)checkFreshTitle(hwnd,dc);
+        else checkCinema(hwnd,dc,endCredits);
         goto done;
     }
     if(battle)setFallbackMusicTrack(110);
@@ -670,7 +680,7 @@ int main(int argc,char **argv){
         CHECK(defeat.id<0 || (defeat.id<D_8009A9A0->spawnCount && defeat.script<D_8009A9A0->unk20));
         while(D_800B6AD8!=3 && (!routeFrame || ticks<routeFrame)){
             advanceMoving();runTick(0,0,0);audioTick();
-            CHECK(!D_800B7818 && !D_8007A7A8->dead);
+            CHECK(!D_800B7818 && !D_8007A7A8->dead && !levelFailed());
             observeDefeat();
             if(battle){
                 SVec p=D_8007A7A8->at;
@@ -722,7 +732,7 @@ int main(int argc,char **argv){
             advanceMoving();runTick(0,0,0);audioTick();
         }
         Player *p=D_8007A7A8;
-        if(p->at.x!=saved.at.x || p->at.y!=saved.at.y || p->at.z!=saved.at.z ||
+        if(levelFailed() || p->dead || p->at.x!=saved.at.x || p->at.y!=saved.at.y || p->at.z!=saved.at.z ||
            D_800B2F10->health!=saved.health || actors.count!=saved.actors || D_800B88A0[2]!=saved.kills){
             const char *message="Could not reproduce the saved game.";
             fprintf(stderr,"%s\n",message);
@@ -761,7 +771,14 @@ int main(int argc,char **argv){
             if(loadWait[0]){
                 int result=menuLoadResult();
                 if(result>0){
-                    if(saveTest==4)puts("Menu received replay confirmation");
+                    if(saveTest==4 || failureTest)puts("Menu received replay confirmation");
+                    goto done;
+                }
+                if(result<0 && failureTest){
+                    CHECK(menuPage==LOSS_MENU && D_800B6AD8==failureTest && menuNotice);
+                    cinemaKey(hwnd,VK_ESCAPE);
+                    CHECK(menuPage==LOSS_MENU && !loadWait[0]);
+                    puts("Failed load: failure menu still available");
                     goto done;
                 }
                 if(result<0 && saveTest==4){
@@ -791,7 +808,9 @@ int main(int argc,char **argv){
             }
             if(menuPage==CREDITS)advanceCredits(now);
             if(titleScreen)pumpAudio();
+            if(failureTest && !loadWait[0])cinemaCapture="native/build/failure.bmp";
             drawMenu(hwnd,dc);
+            if(failureTest && !loadWait[0])checkFailureMenu(hwnd,failureTest);
             if(saveTest==1){
                 if(!ticks){
                     SendMessageA(hwnd,WM_KEYDOWN,VK_DOWN,0);
@@ -839,10 +858,13 @@ int main(int argc,char **argv){
             runTick(!proof && !saveTest && following && GetForegroundWindow()==hwnd,walkProof || (saveTest && ticks<55),fight);
             audioTick();
             if(scenario)checkStep(frames);
+            if(failureTest)stageFailure(failureTest);
             if((!proof || scenario==FINISH) && progressionAfterTick(hwnd,original))goto done;
+            if(menuPage){pending=0;break;}
             pending-=1.f/30;
         }
-        if(saveTest && ticks>=100)SendMessageA(hwnd,WM_KEYDOWN,VK_ESCAPE,0);
+        if(menuPage){prev=now;continue;}
+        if(saveTest && !failureTest && ticks>=100)SendMessageA(hwnd,WM_KEYDOWN,VK_ESCAPE,0);
         if(!proof && GetForegroundWindow()==hwnd) move(dt);
         if(following)follow();
         prev=now;
@@ -883,7 +905,7 @@ int main(int argc,char **argv){
                 continue;
             }
             if(tour){
-                CHECK(!D_800B7818 && !D_8007A7A8->dead && glGetError()==GL_NO_ERROR);
+                CHECK(!D_800B7818 && !D_8007A7A8->dead && !levelFailed() && glGetError()==GL_NO_ERROR);
                 if(ticks>=tourFirst)tourWrite(w,h);
                 if(!tourLast && tourFrames++%150==75){
                     char path[64];snprintf(path,sizeof path,"native/build/tour-%u.bmp",tourFrames/150);

@@ -1,6 +1,6 @@
 // A paused game and the title share one menu. Keep a fixed aspect ratio so
 // the disc artwork, text and mouse hit targets use the same coordinates.
-enum { PLAYING, ROOT_MENU, LEVELS, ARMIES, LOADING, MOVIES, CREDITS };
+enum { PLAYING, ROOT_MENU, LEVELS, ARMIES, LOADING, MOVIES, CREDITS, LOSS_MENU };
 enum { MENU_W=1280,MENU_HEIGHT=720 };
 static int menuPage,menuRow,menuEnabled,titleScreen,menuOriginal,saveSuccess;
 static int menuDirty,hasSave;
@@ -20,8 +20,42 @@ enum { levelRows=sizeof levelNames/sizeof levelNames[0] };
 _Static_assert(levelRows==campaignCount+customCount-(armyCount-1)+2,"level menu");
 static const char *armyOptions[]={"Standard (271)","Large (512)","Massive (1,024)","Back"};
 _Static_assert(sizeof armyOptions/sizeof *armyOptions==armyCount+1,"battle sizes");
+static const char *currentLevelName(void){
+    if(!menuBattle)return campaignMap?levelNames[D_800B6AD4]:NULL;
+    for(int i=0;i<armyCount;i++)if(battleIds[i]==menuBattle){
+        static char name[64];
+        snprintf(name,sizeof name,"%s: %s",levelNames[campaignCount],armyOptions[i]);
+        return name;
+    }
+    return levelNames[campaignCount+menuBattle-1];
+}
 static const char *titleOptions[]={"New game","Level select","Load game","Movies","Credits","Quit"};
 static const char *pauseOptions[]={"Resume","Save game","Load game","Restart level","Level select","Quit"};
+static const char *lossOptions[]={"Load game","Restart level","Main menu"};
+static WCHAR failureReason[64];
+// The EU menu's string pointers refer to Latin-1 data. Resolve only the
+// requested label, keeping file offsets and CPU addresses out of the UI.
+static int discLabel(unsigned index,WCHAR text[64]){
+    text[0]=0;
+    FILE *f=fopen("disc/SLES_020.34","rb");
+    if(!f)return 0;
+    u32 address;
+    int n=0;
+    if(index<=TEXT_LOAD_GAME && !fseek(f,0x68844+index*4,SEEK_SET) &&
+       fread(&address,sizeof address,1,f)==1 && address>=0x8000f800 &&
+       !fseek(f,address-0x8000f800,SEEK_SET)){
+        for(;n<64;n++){
+            int c=fgetc(f);
+            if(c==0)break;
+            if(c<32){n=0;break;}
+            text[n]=(WCHAR)c;
+        }
+    }
+    fclose(f);
+    if(n==64)n=0;
+    text[n]=0;
+    return n;
+}
 // The original title menu plays the behind-the-scenes reel. Also let the
 // player revisit individual campaign clips in story order.
 static const struct {int id,level;const char *name;} movieRows[]={
@@ -31,14 +65,19 @@ static const struct {int id,level;const char *name;} movieRows[]={
 };
 _Static_assert(sizeof movieRows/sizeof *movieRows==MOVIE_COUNT+1,"movie menu");
 static int menuRows(void){
+    if(menuPage==LOSS_MENU)return sizeof lossOptions/sizeof *lossOptions;
     if(menuPage==LEVELS)return levelRows;
     if(menuPage==ARMIES)return armyCount+1;
     if(menuPage==MOVIES)return MOVIE_COUNT+1;
     return titleScreen?sizeof titleOptions/sizeof *titleOptions:sizeof pauseOptions/sizeof *pauseOptions;
 }
-static int rowTop(void){return menuPage==LEVELS?89:menuPage==MOVIES?127:menuPage==ARMIES || titleScreen?252:195;}
+static int rowTop(void){
+    if(menuPage==LOSS_MENU)return 310;
+    return menuPage==LEVELS?89:menuPage==MOVIES?127:menuPage==ARMIES || titleScreen?252:195;
+}
 static int rowStep(void){return menuPage==LEVELS?33:menuPage==MOVIES?40:56;}
 static const char *menuText(int i){
+    if(menuPage==LOSS_MENU)return lossOptions[i];
     if(menuPage==MOVIES)return movieRows[i].name?movieRows[i].name:levelNames[movieRows[i].level];
     if(menuPage==LEVELS)return levelNames[i];
     if(menuPage==ARMIES)return armyOptions[i];
@@ -48,6 +87,15 @@ static void menuShow(int page){
     menuPage=page;menuRow=0;menuDirty=1;menuNotice=NULL;
     resetMouse();
     if(page==ROOT_MENU)hasSave=readSave(0);
+}
+static void openFailure(HWND hwnd){
+    if(device)waveOutPause(device);
+    if(GetCapture()==hwnd)ReleaseCapture();
+    menuShow(LOSS_MENU);
+    failureReason[0]=0;
+    if(D_800B6AD8>=6)discLabel(TEXT_KILLED+D_800B6AD8-6,failureReason);
+    hasSave=readSave(0) && !missingSaveFiles;
+    if(!hasSave)menuRow=campaignMap || menuBattle?1:2;
 }
 #include "credits.h"
 static void backToBattleRow(void){
@@ -112,12 +160,32 @@ static int menuLoadResult(void){
     if(result==WAIT_TIMEOUT)return 0;
     closeLoadWait();
     if(result==WAIT_OBJECT_0)return 1;
-    menuNotice=titleScreen?"Could not load the saved game.":"Load failed. Your game is still paused.";
+    menuNotice=titleScreen || menuPage==LOSS_MENU?"Could not load the saved game.":"Load failed. Your game is still paused.";
     menuDirty=1;
     return -1;
 }
+static void chooseLoad(void){
+    if(!readSave(0)){menuNotice="No readable save";menuDirty=1;}
+    else if(missingSaveFiles){menuNotice=missingPack;menuDirty=1;}
+    else menuLoad();
+}
+static void chooseRestart(void){
+    if(!campaignMap && !menuBattle){
+        menuNotice="This map has no restart point.";menuDirty=1;return;
+    }
+    DWORD error=restartGame(menuOriginal,menuBattle);
+    if(!error){PostQuitMessage(0);return;}
+    menuNotice=menuBattle && error==ERROR_FILE_NOT_FOUND?missingPack:"Windows could not restart the level.";
+    menuDirty=1;
+}
 static void menuChoose(HWND hwnd){
-    if(menuPage==MOVIES){
+    if(menuPage==LOSS_MENU){
+        if(menuRow==0)chooseLoad();
+        else if(menuRow==1)chooseRestart();
+        else if(launchGame("",menuOriginal,transitionTest?" --title --test-cinema":" --title")){
+            menuNotice="Windows could not open the main menu.";menuDirty=1;
+        }else PostQuitMessage(0);
+    }else if(menuPage==MOVIES){
         if(menuRow==MOVIE_COUNT)backToMoviesRow();
         else openMovie=movieRows[menuRow].id;
     }else if(menuPage==LEVELS || menuPage==ARMIES){
@@ -138,11 +206,8 @@ static void menuChoose(HWND hwnd){
         if(!customLevelReady(id)){menuNotice=missingPack;menuDirty=1;return;}
         menuLaunch(hwnd,customLevelName(id),0,"");
     }else if(!menuRow)resumeGame();
-    else if(menuRow==2){
-        if(!readSave(0)){menuNotice="No readable save";menuDirty=1;}
-        else if(missingSaveFiles){menuNotice=missingPack;menuDirty=1;}
-        else menuLoad();
-    }else if(menuRow==menuRows()-1)PostQuitMessage(0);
+    else if(menuRow==2)chooseLoad();
+    else if(menuRow==menuRows()-1)PostQuitMessage(0);
     else if(titleScreen && menuRow==3)menuShow(MOVIES);
     else if(titleScreen && menuRow==4)openCredits(0);
     else if(!titleScreen && menuRow==1){
@@ -151,16 +216,8 @@ static void menuChoose(HWND hwnd){
         saveSuccess=saveGame(ticks,menuOriginal,menuBattle);
         menuNotice=saveSuccess?"Game saved":D_8007A7A8->dead?"Cannot save after death":"Could not save";
         hasSave=readSave(0);menuDirty=1;
-    }else if(!titleScreen && menuRow==3){
-        if(campaignMap || menuBattle){
-            DWORD error=restartGame(menuOriginal,menuBattle);
-            if(menuBattle && error==ERROR_FILE_NOT_FOUND){
-                menuNotice=missingPack;menuDirty=1;
-            }else if(error)
-                MessageBoxA(hwnd,"Windows could not restart the level.","Restart",MB_ICONERROR);
-            else PostQuitMessage(0);
-        }
-    }else menuShow(LEVELS);
+    }else if(!titleScreen && menuRow==3)chooseRestart();
+    else menuShow(LEVELS);
 }
 static RECT menuBounds(HWND hwnd){
     RECT r;GetClientRect(hwnd,&r);
@@ -222,8 +279,18 @@ static void drawOptions(HDC dc,u32 *pixels,const u16 art[240][320]){
     HFONT hint=CreateFontA(-22,0,0,0,FW_NORMAL,0,0,0,ANSI_CHARSET,0,0,ANTIALIASED_QUALITY,0,"Segoe UI");
     HGDIOBJ prev=SelectObject(dc,heading);
     const char *label=menuPage==LOADING?"Restoring game":menuPage==LEVELS?"Level select":menuPage==MOVIES?"Movies":
-        menuPage==ARMIES?"Gungan battle":titleScreen?"Main menu":"Paused";
-    SetTextColor(dc,RGB(170,226,250));TextOutA(dc,850,rowTop()-74,label,strlen(label));
+        menuPage==ARMIES?"Gungan battle":menuPage==LOSS_MENU?"Mission failed":titleScreen?"Main menu":"Paused";
+    SetTextColor(dc,RGB(170,226,250));
+    TextOutA(dc,850,rowTop()-(menuPage==LOSS_MENU?131:74),label,strlen(label));
+    if(menuPage==LOSS_MENU){
+        SelectObject(dc,hint);
+        SetTextColor(dc,RGB(218,230,240));
+        if(failureReason[0])TextOutW(dc,855,rowTop()-65,failureReason,lstrlenW(failureReason));
+        else{
+            const char *level=currentLevelName();
+            if(level)TextOutA(dc,855,rowTop()-65,level,strlen(level));
+        }
+    }
     SelectObject(dc,item);
     TEXTMETRICA metrics;
     CHECK(GetTextMetricsA(dc,&metrics));
@@ -233,7 +300,8 @@ static void drawOptions(HDC dc,u32 *pixels,const u16 art[240][320]){
         if(i==menuRow){
             SetTextColor(dc,RGB(255,220,108));TextOutA(dc,827,y,">",1);
         }else SetTextColor(dc,RGB(218,230,240));
-        if(menuPage==ROOT_MENU && i==2 && !hasSave)SetTextColor(dc,RGB(136,150,166));
+        if(!hasSave && ((menuPage==ROOT_MENU && i==2) || (menuPage==LOSS_MENU && i==0)))
+            SetTextColor(dc,RGB(136,150,166));
         TextOutA(dc,860,y,s,strlen(s));
     }
     SelectObject(dc,hint);
@@ -242,7 +310,7 @@ static void drawOptions(HDC dc,u32 *pixels,const u16 art[240][320]){
         saved.count?100*ticks/saved.count:0);
     const char *hintText=menuPage==LOADING?progress:menuNotice?menuNotice:
         menuPage==ARMIES?"Counts include reinforcements":menuPage==LEVELS || menuPage==MOVIES?"Esc to go back":
-        titleScreen?"Click or use arrows and Enter":"Esc to resume";
+        titleScreen || menuPage==LOSS_MENU?"Click or use arrows and Enter":"Esc to resume";
     SetTextColor(dc,RGB(155,204,228));TextOutA(dc,850,670,hintText,strlen(hintText));
     SelectObject(dc,prev);
     DeleteObject(heading);DeleteObject(item);DeleteObject(hint);

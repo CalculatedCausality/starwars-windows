@@ -1,6 +1,9 @@
 // Re-run the recovered game from a clean level, never serialise pointers.
 #include <stddef.h>
 typedef struct {s8 x,y;u8 actions,block;u16 buttons;u8 combo,pad;} InputFrame;
+// Older frames sent 1 to block. Keep their original close-range behaviour
+// when replaying, even after saving again with extra native guard inputs.
+enum { NATIVE_GUARD=2 };
 typedef struct {
     unsigned version,level,original,battle,count,levelHash;
     SVec at;
@@ -45,11 +48,11 @@ static void recordInput(unsigned tick,int *actions,int *buttons,int *block,Playe
             if(!more){recording=0;return;}
             inputs=more;inputCapacity=n;
         }
-        inputs[tick]=(InputFrame){stickX/4096,stickY/4096,*actions,*block,*buttons,p->attackIdle==1,0};
+        inputs[tick]=(InputFrame){stickX/4096,stickY/4096,*actions,*block?NATIVE_GUARD:0,*buttons,p->attackIdle==1,0};
     }
 }
 static int saveGame(unsigned count,int original,int battle){
-    if(!recording || !savePath[0] || !count || count>2000000 || D_8007A7A8->dead)return 0;
+    if(!recording || !savePath[0] || !count || count>2000000 || D_8007A7A8->dead || levelFailed())return 0;
     if(battle && (!customLevelName(battle) || original || D_800B6AD4!=3 || initialCarry.level))return 0;
     SaveHeader h={0x504d0002,D_800B6AD4,original,battle,count,levelHash,
         D_8007A7A8->at,D_800B2F10->health,actors.count,D_800B88A0[2],yaw,pitch,initialCarry};

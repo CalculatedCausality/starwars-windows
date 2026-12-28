@@ -4,6 +4,16 @@ static void cinemaKey(HWND hwnd,int key){
     SendMessageA(hwnd,WM_KEYDOWN,key,0);
     SendMessageA(hwnd,WM_KEYUP,key,0);
 }
+static void checkFreshTitle(HWND hwnd,HDC dc){
+    CHECK(!IsWindowVisible(hwnd) && !ticks && !savePath[0] && !device && !restoring);
+    CHECK(titleScreen && menuPage==ROOT_MENU && !menuRow && D_800B2F10->health==100);
+    drawMenu(hwnd,dc);
+    cinemaKey(hwnd,VK_RETURN);
+    CHECK(!titleScreen && !menuPage);
+    advanceMoving();runTick(0,0,0);audioTick();
+    CHECK(ticks==1 && !D_800B7818 && !D_8007A7A8->dead && D_800B6AD8==2);
+    puts("Fresh FEDSHIP title and first tick passed");
+}
 static void checkCinema(HWND hwnd,HDC dc,int ending){
     CHECK(!IsWindowVisible(hwnd) && titleScreen && !ticks && !savePath[0]);
     CHECK(!device && !restoring && D_800B2F10->health==100);
@@ -13,12 +23,7 @@ static void checkCinema(HWND hwnd,HDC dc,int ending){
         CHECK(credits.position==320);
         drawMenu(hwnd,dc);
         advanceCredits(credits.start+300000);
-        CHECK(titleScreen && menuPage==ROOT_MENU && !menuRow);
-        drawMenu(hwnd,dc);
-        cinemaKey(hwnd,VK_RETURN);
-        CHECK(!titleScreen && !menuPage);
-        advanceMoving();runTick(0,0,0);audioTick();
-        CHECK(ticks==1 && !D_800B7818 && !D_8007A7A8->dead && D_800B6AD8!=3);
+        checkFreshTitle(hwnd,dc);
         puts("Credits returned to a fresh FEDSHIP title");
         return;
     }

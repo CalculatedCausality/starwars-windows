@@ -100,6 +100,42 @@ static void checkStep(int frame){
         }
     }
 }
+static void checkMeleeAfterShot(Player *p){
+    extern int tryBeginPlayerMeleeBlock(void);
+    Body *b=p->body;
+    // Final proof frame: isolate one attacker at ordinary fighting distance.
+    struct {ListNode node; Body body;} attacker={.body={
+        .kind=b->kind,.flags=BODY_THERE,.unk3C=1,.x=b->x,.y=b->y-240,.z=b->z
+    }};
+    List threats={.first=&attacker.node,.count=1};
+    List *world=D_8007A094;
+    D_8007A094=&threats;
+    p->around=0;
+    p->action=NULL;
+    p->blocked=1; // State left by updatePlayerShotBlock after contact.
+    CHECK(!tryBeginPlayerMeleeBlock()); // behind
+    attacker.body.y=b->y+384;
+    CHECK(!tryBeginPlayerMeleeBlock()); // out of reach
+    attacker.body.y=b->y+240;
+    CHECK(tryBeginPlayerMeleeBlock());
+    D_8007A094=world;
+    CHECK(b->anim2==94 && (unsigned)b->track2<4);
+    AnimState *anim=b->skeleton->anim;
+    AnimTrack *overlay=&anim->tracks[b->track2];
+    int steps=0;
+    while(!(overlay->marks&MARK_ENDED)){
+        CHECK(steps<120 && p->action==updatePlayerMeleeBlock);
+        p->action();
+        CHECK(!p->blocked && p->action==updatePlayerMeleeBlock);
+        CHECK(b->part==p->bladeBone && b->partWhat==TOUCH_DEFENCE && b->reach==64);
+        updateAnimationTrackAndBlend(anim,136,b->track2,0);
+        steps++;
+    }
+    CHECK(steps>0 && p->action==updatePlayerMeleeBlock);
+    p->action();
+    CHECK(!p->action && !b->part && !b->partWhat && !b->reach);
+    printf("Melee guard after shot: reach 64 for %d updates, then cleared\n",steps);
+}
 static void checkWorld(void){
     Player *p=D_8007A7A8;
     printf("World: pos %d %d %d ground %x owner %d water %d swim %d crates %d pushed %d hp %d\n",
@@ -118,7 +154,10 @@ static void checkWorld(void){
     if(scenario==CRATE)CHECK(pushed);
     if(scenario==PICKUP)CHECK(D_800B2F10->health>40);
     if(scenario==MOUSE)CHECK(chain==2 && !mouse.clicks);
-    if(scenario==GUARD)CHECK(guarded);
+    if(scenario==GUARD){
+        CHECK(guarded);
+        checkMeleeAfterShot(p);
+    }
     if(scenario==AUDIO){
         printf("Played blocks: music %u speech %u effects %u returned %u\n",audible[0],audible[1],audible[2],returned);
         CHECK(audible[0] && audible[1] && audible[2] && returned>120);

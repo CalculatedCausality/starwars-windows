@@ -1056,7 +1056,15 @@ s32 tryBeginPlayerMeleeBlock(void) {
     if (p->action != NULL) {
         return 0;
     }
-    enemy = findNearestMatchingBody(p->body, 0, p->around, 0x400, 0x180, FIND_4);
+    s32 range = 0x180;
+#ifdef TPM_PORT
+    /* FIND_4 already compares squared distances. Without the square the
+     * attacker must be less than 20 units away, inside the player. */
+    extern int nativeMeleeGuard(void);
+    int improved = nativeMeleeGuard();
+    if (improved) range *= range;
+#endif
+    enemy = findNearestMatchingBody(p->body, 0, p->around, 0x400, range, FIND_4);
     if (enemy == NULL) {
         return 0;
     }
@@ -1079,6 +1087,10 @@ s32 tryBeginPlayerMeleeBlock(void) {
     p->body->partWhat = BODY_BLADE;
     meleeTrailStartHook(p->body);
     p->action = FN(updatePlayerMeleeBlock);
+#ifdef TPM_PORT
+    /* A completed shot block leaves its contact flag set. */
+    if (improved) p->blocked = 0;
+#endif
     p->hits = 0;
     return 1;
 }

@@ -141,12 +141,21 @@ static DWORD restartGame(int original,int battle){
         return launchGame(customLevelName(battle),0,transitionTest?" --capture":"");
     }
     return launchWithCarry(campaignLevels[D_800B6AD4],original,
-                           transitionTest?" --capture --test-restart":"",
+                           transitionTest?(initialCarry.level?" --capture --test-restart":" --capture"):"",
                            initialCarry.level?&initialCarry:NULL);
 }
 
+// actor6.c finishes the death animation with outcome 5. The script
+// action in hud.c can fail a mission while the player is still alive.
+static int levelFailed(void){return D_800B6AD8>=5 && D_800B6AD8<=13;}
+static void openFailure(HWND hwnd);
+
 /* After runTick in interactive play: true means leave via viewer cleanup. */
 static int progressionAfterTick(HWND hwnd,int original){
+    if(levelFailed()){
+        openFailure(hwnd);
+        return 0;
+    }
     if(D_800B6AD8!=3)return 0; /* OVER_WON, set by src/hud.c script action 1 */
     if(menuBattle==2){
         if(MessageBoxA(hwnd,"Canyon assault complete. Play Relay defence?","Clone Wars",

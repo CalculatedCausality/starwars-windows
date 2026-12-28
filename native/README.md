@@ -80,7 +80,9 @@ Use `--original` for the original `--fight` scenarios below.
 W/S move, A/D turn, Shift runs, Space jumps. Left click or Ctrl attacks.
 Tap repeatedly to chain strikes, or hold for a sustained attack. The click
 that focuses the window counts. Hold right mouse or B with the saber drawn
-to block incoming shots or nearby blows.
+to block incoming shots or nearby blows. Face a melee attacker to catch
+the strike. A successful deflection no longer cuts the next guard short.
+Older saves replay their recorded blocks at the old range.
 Q uses Force Push. X/Z cycle weapons. E interacts, arrows and Enter select replies. F toggles free flight
 (WASD, Q/E, arrows). Free flight leaves the game running. Use Esc then Quit to exit.
 
@@ -101,7 +103,10 @@ queries. Recheck source ranges and generated adaptations when changing
 upstream. Build output is disposable; keep original disc files separately.
 
 `FEDSHIP --test-mouse` sends three quick clicks through the window procedure.
-`GARDEN --original --test-guard` checks a right-button block under fire.
+`GARDEN --original --test-guard` checks a right-button block under fire,
+then the reach and duration of a melee block after a deflection.
+`nice -n 10 python3 -IB modding/tools/check_guard.py` also checks both
+versions of saved input and the left-button chain.
 `FEDSHIP --test-door` checks closed and open collision, then advances movers
 alone after leaving the plate to check the return without further triggers.
 `FEDSHIP --test-lift` and `GARDEN --test-platform` activate movers directly
@@ -115,6 +120,16 @@ and buffers returned by Windows. Other encounter checks mix silently.
 `--test-menu` exercises title, level selection, pause and saving in
 `native/build/menu-test.sav`. Follow with `--test-load` to verify restoration.
 Use `BATTLE --test-menu` then `--test-load` for the custom battle.
+
+After death or a failed objective, choose **Load game**, **Restart level**
+or **Main menu**. Restart keeps the inventory you brought into the level
+or the army size you selected. If a save cannot be replayed, the same
+choices stay available. `nice -n 10 python3 -IB modding/tools/check_failure.py`
+checks these paths, including the eight failure messages from the EU disc.
+
+To undo the failure menu and guard changes, keep your current save, rebuild
+`3048097` with `bash native/build.sh` and use a save made before the change.
+The older executable may miss a block in a newer replay. The pack is unchanged.
 
 Status bars use FRONT.VRM and recovered HUD routines. The native menus use
 the disc title picture. Projectile sprites, weapon meshes and blade geometry
@@ -174,9 +189,8 @@ the verified transition saves in a new directory for recording.
 | ASSAULT | 20,179 | 52 | Escort Panaka, open the gates and reach the generators. |
 | FINAL | 28,027 | 37 | Defeat Maul on the upper walkway and reach the ending. |
 
-The connected run on `c2a6197` used default squad steering. The new lift
-route was checked from that run's Mos Espa entry through Mos Espa Arena.
-It reached MAUL with identical inventory, health and flags.
+The connected run on `26734d6` used default squad steering and included
+the freight lift, Otoh Gunga staircase and retractable hoist in the pack.
 Each tick count starts at the level entrance. The game can switch
 characters between levels, so health can change at a handoff. The checker
 observed the cage creature, the pit creature and Maul alive, then verified
