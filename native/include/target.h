@@ -78,20 +78,24 @@ static inline s32 targetNearest(Actor* a, s32 what, s32 orWhat, SVec* at, Body**
     at->z = D_800B7810.z;
     nearest = FAR_AWAY;
 #ifdef TPM_PORT
-    /* No callbacks here. Scan the live index newest first for tie order. */
+    /* No callbacks can change the index. Scan newest first for ties, checking
+     * eligibility only when the wrapped distance could improve the result. */
+    ListNode** nodes = D_8007A144->nodes;
     for (s32 i = D_8007A144->count; i > 0;) {
-        other = (Actor*)(D_8007A144->nodes[--i] + 1);
-        if ((other->what == what || other->what == orWhat) && other != a &&
-            other->state == ACTOR_ACTS && other->stateBefore == 0 && other->health > 0) {
+        other = (Actor*)(nodes[--i] + 1);
+        if (other->what == what || other->what == orWhat) {
+            s32 far = SQUARE_DISTANCE(a->at, other->at);
+            if (far < nearest && other != a && other->state == ACTOR_ACTS &&
+                other->stateBefore == 0 && other->health > 0) {
 #else
     list = copyListCursor(D_8007A144, &copy);
     firstListItem(list);
     while ((other = nextListItem(list)) != NULL) {
         if (other != a && other->state == ACTOR_ACTS && other->stateBefore == 0 && other->health > 0 &&
             (other->what == what || other->what == orWhat)) {
-#endif
             s32 far = SQUARE_DISTANCE(a->at, other->at);
             if (far < nearest) {
+#endif
                 at->x = other->at.x;
                 at->y = other->at.y;
                 at->z = other->at.z;
