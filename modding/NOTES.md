@@ -110,7 +110,7 @@ Gungans against the Federation army on the open ground at Theed (owner: not the 
 
 ## Limits (owner, 28 Dec 2026: "you shouldn't be limited by the same kind of things that the original version of them")
 
-- `[timing] guest_cycle_scale = 3` in every `game.toml` (the build copy of `port` too, or a rebuild loses it). 3 held full speed at start-up; 8 and 2 did not. Not measured in a fight.
+- Do not set `[timing] guest_cycle_scale`: any value tried (2, 3, 8) left the game stuck on the start-up screen, which shows a steady 60 fps. A boot is proven by `bios phase: end=game_entry` in the log, never by frame rate.
 - Next ceilings: the memory pool (16-bit block sizes, so 128 KB at most: replace the allocator with our own code), then characters (72) and bodies (112), then the drawing buffer (0x1b800; raising it by patching garbled the screen).
 - Native code: `modding/plugins/*.c` is copied to the build's `src/plugins/` by `build.ps1`; `port/CMakeLists.txt` compiles whatever is there. `battle_pool.c` (pack 0.7.0) replaces the pool patches: 1.9 MB pool, 320 characters, 512 bodies. Not yet run in game. Still limiting: script references to characters are one byte (ids above 255), saves truncate at 16 KiB.
 
@@ -122,4 +122,4 @@ Owner: "it shouldn't even be a simulated PS1", "removing the PS1 element complet
 - Intended shortcut (untested): build first as 32-bit x86, so the game's 32-bit pointers and file offsets work unchanged.
 - First proof: a Windows program that loads an EU level and runs the recovered actor scripts and collisions with no translated instructions.
 
-- 28 Dec 2026: the game moved to `game/` inside the project (ignored by Git). A folder move breaks the relative disc path: `game/game.toml` now gives it in full (do the same for a build-test run with `--disc`). Bigger battle (pack 0.7.0) still does not load level 3; playable copy stays on 0.6.0.
+- 28 Dec 2026: the game moved to `game/` inside the project (ignored by Git). A folder move breaks the relative disc path: `game/game.toml` now gives it in full (do the same for a build-test run with `--disc`). Pack 0.7.0 (bigger battle, new pool) runs in the test build; playable copy stays on 0.6.0 until the field colours are fixed and build-play is rebuilt.
