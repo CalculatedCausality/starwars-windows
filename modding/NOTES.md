@@ -87,7 +87,7 @@ Gungans against the Federation army on the open ground at Theed (owner: not the 
 ### Proven in the test build (28 Dec 2026)
 
 - Room edits work: zeroing 38 floor blocks near the ship start made the player fall through. `map.py` reads the right data.
-- `models.py` puts a Gungan soldier into Theed Gardens in its real colours (idle, silent); drawn, alive on the floor. Place it slightly above the floor, or it falls through and dies. Not in the playable copy yet.
+- `models.py` puts a Gungan soldier into Theed Gardens in its real colours (idle, silent); drawn, alive on the floor. Place it slightly above the floor, or it falls through and dies. In the playable copy since 0.6.0.
 
 ## Squad droid findings (28 Dec 2026)
 

@@ -6,9 +6,11 @@ from characters import actors
 from level import Level
 import droids
 import models
+import field
+import gungans
 
 ext, pack, out = sys.argv[1:]
-VERSION = '0.5.0'
+VERSION = '0.6.0'
 DISC = 'f5fcb2c83ccf2425c393bfc4f132b73f7e8c132aa2919b988d79170ef5d45d6c'
 SHIP_SECTOR = 23 + 4389      # FEDSHIP.LVL on the disc
 PADDING, PADDING_BYTES = 272687, 29360128   # ZANZIBAR.000: 28 MB of zeros, where longer levels go
@@ -203,11 +205,14 @@ def exits(level):
 
 for name in DROID_LEVELS:
     original = read(name)
-    level = Level(original)
+    level = Level(field.lay(original) if name == 'GARDEN' else original)
     report = droids.upgrade(level, original, brain)
     if name == 'GARDEN':
-        models.add_guard(level, read('GUNGA'), pos=(-7560, -10150, -24450))
+        gungan_spots = [(-4608, -10240, -24450), (-4608, -9728, -24450), (-4608, -10752, -24450), (-4096, -10240, -24450), (-4096, -9728, -24450)]
+        models.add_guard(level, read('GUNGA'), pos=gungan_spots[0])
         models.write_guard_vrm(level, ext, overlay, patch)
+        gungans.army(level, gungan_spots, pack)
+        gungans.battle(level, (-7560, -10150, -24450), pack)
     if name == 'FEDSHIP':
         quest(level)
         exits(level)

@@ -1,0 +1,62 @@
+-- GUNGA guard: throw from slot 0 (energy ball), then break formation.
+-- v0 counts throwing frames, v1 limits a sidestep, v2 chooses its direction.
+DEAD else live
+STATE {state.di}
+:live
+RUN_STATE
+
+state go
+-- Regroup if the player moves on. GO uses goals, unlike NEAR and SHOOT:
+-- 3 follows the player and 4 pursues the nearest side-2 actor.
+NEAR 0 2 2816 else follow
+NEAR 2 2 2560 else follow
+NEAR 2 2 1408 else advance
+CLEAR_SHOT 2 else spread
+SPEED 0
+IF 0 0 0 else throwing
+CALC 0 3 36
+CALC 0 1 60
+:throwing
+SHOOT 8 0 2 16
+LESS1 0
+IF 0 0 0 else done
+:spread
+CALC 2 3 2
+SET 1 32
+STATE {state.ss}
+END
+:advance
+SPEED 448
+GO 4 2 768
+END
+:follow
+SET 0 0
+NEAR 0 2 512 else run
+SPEED 0
+ANIM 0 0 0
+END
+:run
+SPEED 512
+GO 3 2 448
+:done
+END
+
+state ss
+LESS1 1
+IF 1 4 0 else resume
+IF 2 0 0 else right
+SIDESTEP 2 -384 else moving
+STATE {state.go}
+END
+:right
+SIDESTEP 2 384 else moving
+:resume
+STATE {state.go}
+:moving
+END
+
+state di
+SPEED 0
+ANIM 0 13 0
+DIE 5
+END
