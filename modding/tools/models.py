@@ -95,11 +95,11 @@ def add_guard(garden, gunga, pos=(13824, 1536, -24576)):
     # finish appends the spawn table. Keep the real Level open for build_pack.
     trial = copy(level)
     trial.g = b.copy()
-    check_guard(trial.finish(), i)
+    check_guard(trial.finish(), i, start)
     return level
 
 
-def check_guard(b, i):
+def check_guard(b, i, start):
     """Re-read the finished LVL, including moved tables and bone key streams."""
     ks = kinds(b)
     assert len(ks) == 36 and all(440 <= k <= len(b) - 116 for k in ks)
@@ -108,7 +108,7 @@ def check_guard(b, i):
     assert (count, np, nb) == (20, 19, 20)
     assert bones == parts + 456 and bones + 480 == anim - 8072 and anim + 720 == k
     cursor = parts - (100480 - POINTS)
-    assert cursor >= 672612
+    assert cursor == start and start >= 341016  # end of Garden's model and sound pools
     for model in ks[:7]:
         n, p, _, m, q = unpack_from('<5I', b, model + 64)
         assert p == cursor and q == p + 24 * n
@@ -225,4 +225,4 @@ def write_guard_vrm(level, ext, out):
         texture = original >> 16 & 1023
         assert 16 <= texture <= 32 and what == (original & ~0x3ff0000) | (18 << 16)
         pack_into('<I', b, p, (original & ~0x3ff0000) | ((297 + texture - 16) << 16))
-    (out / 'GARDEN.VRM').write_bytes(data)
+    (out / 'BATTLE.VRM').write_bytes(data)

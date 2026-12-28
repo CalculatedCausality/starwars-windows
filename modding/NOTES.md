@@ -129,3 +129,7 @@ Gungans against the Federation army on the open ground at Theed (owner: not the 
 - Next ceilings: the memory pool (16-bit block sizes, so 128 KB at most: replace the allocator with our own code), then characters (72) and bodies (112), then the drawing buffer (0x1b800; raising it by patching garbled the screen).
 - Native code: `modding/plugins/*.c` is copied to the build's `src/plugins/` by `build.ps1`; `port/CMakeLists.txt` compiles whatever is there. `battle_pool.c` (pack 0.7.0) replaces the pool patches: 1.9 MB pool, 320 characters, 512 bodies. Not yet run in game. Still limiting: script references to characters are one byte (ids above 255), saves truncate at 16 KiB.
 
+
+## Wish: Clone Wars levels (owner, 29 Dec 2026)
+
+After the lightsaber, squad AI and missions work. Separate levels like BATTLE. Use what the disc has (Jedi, battle droids, droidekas, tanks, desert and palace textures). The disc has no clone troopers: our soldiers must be an original design, not a copy of the films' characters. No invented or cloned dialogue.

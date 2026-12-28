@@ -1,0 +1,44 @@
+-- Goal 5 is waypoint 1 (the uplink). Keep pushing between volleys,
+-- including when the squad is behind cover or has left the platform.
+DEAD else live
+STATE {state.di}
+:live
+RUN_STATE
+
+state go
+SPEED 512
+MORE1 0
+IF 0 1 42 else advance
+NEAR 1 2 1152 else advance
+CLEAR_SHOT 1 else advance
+STATE {state.fi}
+END
+:advance
+GO 5 2 224 else moving
+STATE {state.fi}
+:moving
+END
+
+state fi
+SPEED 0
+IF 1 0 0 else fire
+CALC 1 3 24
+CALC 1 1 40
+:fire
+LESS1 1
+IF 1 4 0 else resume
+CLEAR_SHOT 1 else resume
+SHOOT 1 0 1 4
+END
+:resume
+SET 0 0
+SET 1 0
+STATE {state.go}
+END
+
+state di
+SPEED 0
+ANIM 0 6 0 else falling
+DIE 5
+:falling
+END

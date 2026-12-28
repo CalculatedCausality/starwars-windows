@@ -1,5 +1,6 @@
 """Build the changed native level files from modding/extracted."""
 from pathlib import Path
+from struct import pack_into
 import sys
 
 sys.dont_write_bytecode = True
@@ -9,6 +10,8 @@ import droids
 import models
 import field
 import gungans
+import fronts
+import units
 
 root = Path(__file__).resolve().parents[1]
 ext = root / 'extracted'
@@ -38,27 +41,62 @@ def exits(level):
     level.add(89, [(3712, 13500, -22016)], script=script, others=[back], health=999)
 
 
+def battle(original, brain):
+    level = Level(original)
+    b = level.g
+    # Keep the fixed-address model and audio pools. Drop the entire Garden
+    # text and map tail. add_guard validates the original script table.
+    del b[level.u32(3):]
+    models.add_guard(level, (ext / 'GUNGA.LVL').read_bytes(), pos=field.START)
+    models.write_guard_vrm(level, ext, out)
+    pack_into('<3I', b, 8, 0, len(b), len(b))
+    level.text_end = len(b)
+    pack_into('<2I', b, 0x20, 0, 0)
+    brains = droids.upgrade(level, original, brain, reinforcements=False)
+    squad = gungans.army(level, [field.START], pack)
+    gungans.battle(level, squad, brains, pack)
+    # Erase donor spawns, scripts, triggers and ambient emitters in the
+    # fixed-offset prefix. The two retained audio tables straddle emitters.
+    for start, end in ((level.u32(84), level.u32(107)), (level.u32(109), level.u32(89))):
+        b[start:end] = bytes(end-start)
+    for at in (0x158, 0x1b0):
+        pack_into('<2I', b, at, 0, 0)
+    b[0x2c:0x14c] = bytes(0x120)
+    pack_into('<3h', b, 0x2c, *field.START)
+    pack_into('<h', b, 0x36, 3072)
+    pack_into('<3h', b, 0x3c, -6310, -10240, field.FLOOR+397)
+    level.pad()
+    pack_into('<I', b, 0x14, len(b))
+    b.extend(field.world_bytes(original))
+    result = level.finish()
+    field.check(result)
+    verified = Level(result)
+    assert len(verified.table) == 271 and verified.u32(86) == verified.u32(108) == 0
+    assert all(a['script'] < verified.u32(8) for a in verified.actors)
+    (out / 'BATTLE.VRJ').write_bytes(field.vrj((ext / 'GARDEN.VRJ').read_bytes()))
+    (out / 'BATTLE.LVL').write_bytes(result)
+    print('BATTLE', len(verified.table), 'spawns')
+
+
 def build():
     out.mkdir(exist_ok=True)
     brain = droids.brain_source(pack)
     for name in ('FEDSHIP', 'SWAMP', 'GARDEN', 'QUEEN', 'ASSAULT', 'FINAL'):
         original = (ext / f'{name}.LVL').read_bytes()
-        level = Level(field.lay(original) if name == 'GARDEN' else original)
+        level = Level(original)
         # FEDSHIP script 3 sets world[3] = 2 on proximity, releasing
         # Qui-Gon's gas-room wait even before the commander has a clear shot.
         report = droids.upgrade(level, original, brain, preserve=(3,) if name == 'FEDSHIP' else ())
         if name == 'GARDEN':
-            spots = [(-4608, -10240, -24450), (-4608, -9728, -24450), (-4608, -10752, -24450),
-                     (-4096, -10240, -24450), (-4096, -9728, -24450)]
-            models.add_guard(level, (ext / 'GUNGA.LVL').read_bytes(), pos=spots[0])
-            models.write_guard_vrm(level, ext, out)
-            gungans.army(level, spots, pack)
-            gungans.battle(level, (-7560, -10150, -24450), pack)
+            battle(original, brain)
+            (out / 'GARDEN.VRM').write_bytes((ext / 'GARDEN.VRM').read_bytes())
         elif name == 'FEDSHIP':
             quest(level)
             exits(level)
         (out / f'{name}.LVL').write_bytes(level.finish())
         print(name, report, len(level.table), 'spawns')
+    fronts.build(ext, pack, out, brain)
+    units.build(out)
 
 
 if __name__ == '__main__':

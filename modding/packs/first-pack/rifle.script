@@ -1,0 +1,59 @@
+-- GARDEN rifle rig. Target 2 is the nearest droid; movement uses goal 4.
+DEAD else live
+STATE {state.di}
+:live
+RUN_STATE
+
+state go
+NEAR 0 2 2304 else follow
+NEAR 2 2 2560 else follow
+NEAR 2 2 1536 else close
+CLEAR_SHOT 2 else spread
+SPEED 0
+IF 0 0 0 else fire
+CALC 0 3 32
+CALC 0 1 40
+:fire
+SHOOT 1 0 2 4
+LESS1 0
+IF 0 0 0 else done
+:spread
+CALC 2 3 2
+SET 1 26
+STATE {state.ss}
+END
+:close
+SPEED 448
+GO 4 2 864
+END
+:follow
+NEAR 0 2 560 else run
+SPEED 0
+ANIM 0 0 0
+END
+:run
+SPEED 576
+GO 3 2 480
+:done
+END
+
+state ss
+LESS1 1
+IF 1 4 0 else resume
+IF 2 0 0 else right
+SIDESTEP 2 -352 else moving
+STATE {state.go}
+END
+:right
+SIDESTEP 2 352 else moving
+:resume
+STATE {state.go}
+:moving
+END
+
+state di
+SPEED 0
+ANIM 0 6 0 else falling
+DIE 5
+:falling
+END

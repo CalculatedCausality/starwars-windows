@@ -34,5 +34,7 @@ END
 
 state di
 ANIM 0 6 0
-DIE 5
+-- Retire the actor after the death clip. DIE 5 leaves an unlinked body
+-- that can later clear the replacement's spawn pointer.
+DIE 0
 END

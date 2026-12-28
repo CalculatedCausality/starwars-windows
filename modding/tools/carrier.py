@@ -10,6 +10,8 @@ LANES = (-156, -52, 52, 156)
 RELEASE = 1980
 STROKE = 120
 PARK = RELEASE - 8 * STROKE
+STOP = 128
+APPROACH = 504
 # Material number and UV rectangle, all sampled from the original MTT.
 ARMOUR = (7, 0, 2, 26, 23)
 EDGE = (3, 0, 8, 14, 29)
@@ -27,7 +29,7 @@ def load(level, pack, trooper, centre, z):
     for wave in range(2):
         for script, (offset, _, _) in zip(scripts, ROWS):
             for lane in LANES:
-                pos = (128-RELEASE-offset, centre+lane, z)
+                pos = (STOP-RELEASE-offset, centre+lane, z)
                 # GO 1 walks to way[place+1]. Give each rank an actual
                 # destination and leave the second wave room to deploy.
                 line = (-3060-offset+wave*400, centre+lane*2, z)
@@ -37,15 +39,11 @@ def load(level, pack, trooper, centre, z):
                 cargo.append(i)
     assert len(cargo) == 16
     source = (pack / 'carrier.script').read_text(encoding='utf-8')
-    for group, first in enumerate((0, 8)):
-        slots = range(first, first+8)
-        # SIDE_IS >= 0 succeeds for any live body. Reuse a wave only once
-        # every passenger is gone, so no two actors share the same spawn.
-        checks = '\n'.join(f'SIDE_IS {i} 1 0 else free{i}\nEND\n:free{i}' for i in slots)
-        source = source.replace(f'CHECK_GROUP_{group}', checks)
-        source = source.replace(f'LOAD_GROUP_{group}', '\n'.join(f'MAKE {i} -1' for i in slots))
     script = level.add_script(source, {})
-    i = level.add(40, [(128, centre, z)], script=script, others=cargo, facing=1024, health=600)
+    # Native movement follows the old translation keys, including the slowdown
+    # at frame 52. Store the destination explicitly so collision uses it too.
+    route = [(STOP+APPROACH, centre, z), (STOP, centre, z)]
+    i = level.add(40, route, script=script, others=cargo, facing=1024, health=600)
     at = level.record(i)
     pack_into('<I', level.g, at, 0x21)
     level.g[at+5] = 0
@@ -321,8 +319,7 @@ def rig(level):
     for index in (0, 1):
         clip(index, 2, swing([(0, 0)]))
     opening = [(0, 0), (10, 3), (46, 37), (58, 40)]
-    clip(2, 140, {0: move((0, -126, 0), (52, -22, 0), (76, 0, 0)),
-                  **swing([(0, 0)] + [(76+t, a) for t, a in opening])})
+    clip(2, 140, swing([(0, 0)] + [(76+t, a) for t, a in opening]))
     # Both sleeves extend in sequence. Only the hanging frames descend.
     unload = swing([(0, 40)])
     unload[sleeve] = move((0, 0, 0), (36, STROKE, 0), (200, STROKE, 0), (236, 0, 0))

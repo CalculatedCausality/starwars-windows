@@ -6,44 +6,28 @@ RUN_STATE
 state in
 SPEED 0
 ANIM 0 2 0
-STATE {state.w1}
+STATE {state.ld}
 END
 
-state w1
-LOAD_GROUP_0
-STATE {state.a1}
+-- Keep one staging tick between the opening and the rack stroke.
+state ld
+STATE {state.go}
 END
-state a1
+state go
 ANIM 0 3 0
-STATE {state.c1}
+STATE {state.cl}
 END
-state c1
+state cl
 ANIM 0 4 0
-STATE {state.p2}
+STATE {state.wa}
 END
 
-state p2
-CHECK_GROUP_1
+-- Native code checks both records for each seat and the landing area.
+state wa
+IF 0 0 1 else wait
 ANIM 0 5 0
-STATE {state.w2}
-END
-state w2
-LOAD_GROUP_1
-STATE {state.a2}
-END
-state a2
-ANIM 0 3 0
-STATE {state.c2}
-END
-state c2
-ANIM 0 4 0
-STATE {state.p1}
-END
-
-state p1
-CHECK_GROUP_0
-ANIM 0 5 0
-STATE {state.w1}
+STATE {state.ld}
+:wait
 END
 
 state di

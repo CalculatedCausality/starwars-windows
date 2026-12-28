@@ -1,8 +1,9 @@
 """Arm the guard imported by models.add_guard and reuse its model for the squad."""
-from math import dist
 from pathlib import Path
-from struct import pack_into, unpack_from
+from struct import pack_into
 import carrier
+import droids
+import field
 
 
 def army(level, positions, pack=Path(__file__).resolve().parents[1] / 'packs' / 'first-pack'):
@@ -25,49 +26,34 @@ def army(level, positions, pack=Path(__file__).resolve().parents[1] / 'packs' / 
     return [first] + [level.add(first, [pos]) for pos in positions[1:]]
 
 
-def battle(level, gate, pack=Path(__file__).resolve().parents[1] / 'packs' / 'first-pack'):
-    """The battle on the grass field (tools/field.py). A Gungan at `gate` sends the player there.
-    Call after army(): the squad already stands on the field."""
-    z = -24576
-    centre = -10240
-    landing = (-5400, centre, -24450)
-    guard = len(level.table) - 1                                # the last of the squad
-    squad = []
-    while guard - len(squad) >= 0 and level.g[level.record(guard - len(squad)) + 65] == 35:
-        squad.append(guard - len(squad))
-    if not 1 <= len(squad) <= 12 or len(level.table) > 255:
-        raise ValueError('Expected up to 12 guards and a byte-addressable landing spot')
-    arrive = level.add(guard, [landing], here=False)
-    exit_ = level.add_script((Path(pack) / 'exit.script').read_text(encoding='utf-8'), {})
-    level.add(guard, [gate], script=exit_, others=[arrive], health=999)
-
-    # The gate and the carrier's passengers need byte-sized references.
+def battle(level, squad, brains, pack):
+    """Populate the standalone battlefield, using Garden records only as templates."""
+    z = field.FLOOR
+    centre = field.START[1]
+    guard = squad[-1]
+    first = squad[0]
     fighters = []
 
     def deploy(i):
-        # Wake up together at the landing, not while the player approaches
-        # the gate. Keep a margin for turning back during the fight.
-        at = level.record(i)
-        pos = unpack_from('<3h', level.g, at + 0x44)
-        radius = int(dist(landing, pos)) + 256
-        # The pursuing guards regroup at 4352; don't unload them first.
-        far = 4864 if level.g[at + 65] == 35 else radius + 512
-        pack_into('<hh', level.g, at + 0x14, radius, far)
+        pack_into('<hh', level.g, level.record(i) + 0x14, 20000, 24000)
         fighters.append(i)
 
     def upgraded(name):
         return next(a['id'] for a in level.actors if a['name'] == name
-                    and level.g[level.record(a['id']) + 64] != a['script'])
+                    and level.g[level.record(a['id']) + 64] == brains[name])
 
     trooper, officer = upgraded('baron'), upgraded('baroncom')
-    deploy(carrier.load(level, Path(pack), trooper, centre, z))
+    transport = carrier.load(level, Path(pack), trooper, centre, z)
+    deploy(transport)
 
     # Leave a central aisle for the player. Re-form the existing squad
     # and its single-point routes before cloning the remaining spearmen.
-    for x, gap in ((-4416, 320), (-3968, 192)):
+    for row in range(7):
+        x = -3480 - 150 * row
+        gap = 224 + 96 * (row % 2)
         for flank in (-1, 1):
-            for rank in range(3):
-                pos = (x, centre + flank * (gap + 416 * rank), z)
+            for rank in range(8):
+                pos = (x, centre + flank * (gap + 192 * rank), z)
                 if squad:
                     i = squad.pop()
                     at = level.record(i)
@@ -78,38 +64,66 @@ def battle(level, gate, pack=Path(__file__).resolve().parents[1] / 'packs' / 'fi
                     i = level.add(guard, [pos], facing=3072)
                 deploy(i)
 
-    # Two staggered ranks, a command droid leading each wing. Use the
-    # upgraded scripts, never the originals that advance the level.
-    for x, gap in ((-2304, 368), (-1984, 480)):
-        for flank in (-1, 1):
-            for rank in range(4):
-                command = x == -2304 and rank == 0
-                pos = (x, centre + flank * (gap + 304 * rank), z)
-                deploy(level.add(officer if command else trooper, [pos], facing=1024,
-                                 health=35 if command else 20))
+    # Each 4x4 platoon has its own two firing turns. Keep the seven states
+    # and v4 timers used by squad.h. Only the first wing leader can shout.
+    quiet = '\n'.join(line for line in droids.brain_source(pack).splitlines()
+                      if not line.lstrip().startswith('SAY '))
+    kit = dict(k0=1, k1=0, k2=1, k3=4, aim=9, death=6)  # both Garden rifles
+    for wing, flank in enumerate((-1, 1)):
+        for block in range(4):
+            flag = 972 + wing * 8 + block * 2
+            script = level.add_script(quiet.replace('970', str(flag)).replace('971', str(flag+1)), kit)
+            if block == 0:
+                lead = (-2976, centre + flank * 1008, z)
+                deploy(level.add(officer, [lead], script=script if wing else brains['baroncom'],
+                                 facing=1024, health=35))
+            for row in range(4):
+                depth = 4 * (block // 2) + row
+                x = -2832 + depth * 144
+                for column in range(4):
+                    lane = 4 * (block % 2) + column
+                    # Leave the carrier's fan-out (up to +/-312) and
+                    # the rolling destroyers' outside lanes clear.
+                    dy = 464 + lane * 150 + (depth % 2) * 75
+                    command = row == 1 and column == 1
+                    pos = (x, centre + flank * dy, z)
+                    deploy(level.add(officer if command else trooper, [pos], script=script,
+                                     facing=1024, health=35 if command else 20))
 
     # Hold the centre with a transport; leave its long nose a clear lane.
     # GARDEN 1 uses shot slot 0 = 9 (turret). The fly-by STAP and MTT
     # scripts have no weapons, so give them ordinary Federation bolts.
     source = (Path(pack) / 'battery.script').read_text(encoding='utf-8')
+    rollers = level.add_script((Path(pack) / 'destroyer.script').read_text(), dict(reach=2304))
     for src, model, x, offsets, hp, shot, anim, reach in (
         (1, 'tank', -576, (-960, 960), 250, 8, 1, 4096),
         (128, 'stap', -1408, (-1312, 1312), 55, 1, 0, 3072),
         (118, 'destroyr', -1584, (-640, 640), 75, 2, 1, 2304),
+        (118, 'destroyr', -1152, (-1696, 1696), 55, 2, 1, 2304),
     ):
         assert level.actors[src]['name'] == model
-        gun = source
-        if model == 'destroyr':
-            # Already deployed, unlike the rolling ship patrols. Use the
-            # original GARDEN destroyer's SPECIAL 2 colour and drop it on death.
-            gun = gun.replace('state wa\n', 'state wa\nSPECIAL 2 0 0 else armed\n:armed\n')
-            gun = gun.replace('state di\n', 'state di\nSPECIAL 3 0 0 else down\n:down\n')
-        script = level.add_script(gun, dict(shot=shot, anim=anim, reach=reach))
-        for dy in offsets:
-            i = level.add(src, [(x, centre + dy, z)], script=script, facing=1024, health=hp)
+        script = rollers if model == 'destroyr' else level.add_script(
+            source, dict(shot=shot, anim=anim, reach=reach))
+        positions = [(x, centre + dy, z) for dy in offsets]
+        if model == 'destroyr' and x == -1152:
+            positions.extend((rear, centre + dy, z) for rear in (-736, -320) for dy in offsets)
+        for pos in positions:
+            i = level.add(src, [pos], script=script, facing=1024, health=hp)
             at = level.record(i)
             pack_into('<I', level.g, at, 0x21)  # present and firm
+            if model == 'destroyr':
+                level.g[at + 4] = int(x == -1152)  # wa: two sentries; mo: six outriders
             level.g[at + 5] = 0
             level.g[at + 0x18] = 8 if model == 'tank' else 2
             deploy(i)
-    return fighters
+    # Only the transport references other spawns. Rebase its passenger
+    # slots before discarding the templates, and clear inherited links.
+    for i in range(first, len(level.table)):
+        at = level.record(i)
+        level.g[at+0x1c:at+0x24] = bytes(8)
+        level.g[at+0x50:at+0x62] = bytes(18)
+        links = level.g[at+0x24:at+0x34]
+        level.g[at+0x24:at+0x34] = bytes(j-first for j in links) if i == transport else bytes(16)
+        if i not in fighters:
+            pack_into('<hh', level.g, at+0x14, 0, 24000)
+    level.table = level.table[first:]

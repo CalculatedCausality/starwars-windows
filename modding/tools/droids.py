@@ -32,7 +32,7 @@ def kit(dec, scripts):
     return shot, aim if aim is not None else 9, death if death is not None else 6
 
 
-def upgrade(level, data, brain, *, preserve=()):
+def upgrade(level, data, brain, *, preserve=(), reinforcements=True):
     """level: a level.Level being built from `data`. Returns a short report."""
     dec = Decoded(data)
     droids = [a for a in level.actors if battle(a['name'])]
@@ -67,6 +67,8 @@ def upgrade(level, data, brain, *, preserve=()):
         if a['script'] in plain:
             level.set_script(a['id'], brains[a['name']])
             rewired += 1
+    if not reinforcements:
+        return brains
     for a in level.actors:
         wheel = a['name'].startswith('destroyr')
         if not (battle(a['name']) or wheel) or not a['flags'] & 1 or a['flags'] & 0x2000:
