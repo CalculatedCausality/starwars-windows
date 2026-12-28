@@ -133,8 +133,14 @@ textarea{height:50dvh;white-space:pre;font:14px monospace;margin:12px 0}
 "use strict";
 const data = /*MISSION*/;
 const eol = data.source.match(/\r?\n/)?.[0] || "\n";
-const split = text => text.split(/(?<=\n)/);
+const split = text => text ? text.split(/(?<=\n)/) : [];
 const tokens = line => line.match(/\S+/g) || [];
+const authored=new Set(), authoredPaths=[], legacyPaths=new Map();
+for(const line of split(data.source)) {
+  const [op,name]=tokens(line);
+  if(op==="piece") authored.add(name);
+  if(op==="shuttle") authoredPaths.push(name);
+}
 const message = line => line.replace(/^\s*do\s+\S+\s+say[ \t]*/, "").replace(/\r?\n$/, "");
 function replaceToken(line, index, value) {
   let n = 0;
@@ -142,10 +148,10 @@ function replaceToken(line, index, value) {
 }
 
 // Keep source lines as the model, including whitespace, unknown records and line endings.
-function parse(lines) {
+function parse(lines,readingSource=false) {
   const pieces = new Map(), buttons = new Set(), groups = new Set(), zones = [], rules = [];
   const pits=[], returns=[], members=new Map(), shown=new Set(), plates=new Set();
-  let floor = null, actions = 0;
+  let floor = null, actions = 0, paths = 0;
   lines.forEach((line,i) => {
     const t = tokens(line), [op,name,verb,target] = t;
     const fail = reason => {throw Error(`Line ${i+1}: ${reason}`)};
@@ -179,7 +185,7 @@ function parse(lines) {
       if (low>=high) fail("Top Z must exceed base Z.");
       numbers(8,2,1,data.limit ?? 4095);
       numbers(10,3,0,1);
-      pieces.set(name, {...box(),solid:true,hidden:+t[10],moves:[]});
+      pieces.set(name, {...box(),low,high,solid:true,hidden:+t[10],moves:[],falls:0});
     }
     if (op==="button") {
       if (buttons.has(name)) fail("Duplicate switch.");
@@ -188,7 +194,10 @@ function parse(lines) {
     }
     if (op==="shuttle") {
       if (rules.length || t.length!==8) fail("Define the shuttle before the first rule.");
-      numbers(2,3); numbers(5,1,1); numbers(6,1,0); numbers(7,1,0,1);
+      if(piece(name).shuttle!=null) fail(`Duplicate shuttle: ${name}.`);
+      if(authored.has(name) && authoredPaths[paths++]!==name) fail("Add a new solid for this shuttle.");
+      piece(name).travel=numbers(2,3);
+      numbers(5,1,1); numbers(6,1,0); numbers(7,1,0,1);
       piece(name).shuttle = i;
     }
     if (op==="when") rules.push({i,conditions:[],actions:[]});
@@ -216,6 +225,7 @@ function parse(lines) {
           fail("Choose a shuttle with a positive trip time.");
         if (verb==="show" && rule.plate?.name!==target) shown.add(target);
         if (verb==="fall") {
+          piece(target).falls++;
           if(t.length!==5) fail("Enter a fall delay.");
           numbers(4,1,0);
         }
@@ -234,13 +244,27 @@ function parse(lines) {
       }
     }
   });
+  if(paths!==authoredPaths.length) throw Error("Keep the original shuttle definitions.");
   if (pieces.size>192 || buttons.size>24 || pits.length>128 || rules.length>128 || actions>256)
     throw Error("Mission limit: 192 pieces, 24 switches, 128 pits, 128 rules and 256 actions.");
   if(floor!==null && pits.some(p=>p.z>=floor)) throw Error(`Set the pit floor below ${floor}.`);
   for(const p of plates) if(p.hidden && !shown.has(p.name))
     throw Error(`Show ${p.name} in another rule before using it as a pressure plate.`);
   for(const o of pieces.values()) {
-    if(o.shuttle!=null && o.moves.length) throw Error(`Edit the shuttle path for ${o.name} instead of using move.`);
+    if(o.shuttle==null) continue;
+    // Older editors allowed stationary paths and fall actions. Preserve those
+    // particular cases without allowing a new shuttle to inherit them.
+    if(readingSource) legacyPaths.set(o.name,o);
+    const prior=legacyPaths.get(o.name);
+    if(o.moves.length || o.falls>(prior?.falls??0) || (o.button && !prior?.button))
+      throw Error(`Edit the shuttle path for ${o.name}. A shuttle cannot move by rule, fall or act as a switch.`);
+    if(!o.travel.some(Boolean) && (!prior || prior.travel.some(Boolean)))
+      throw Error(`Set travel on at least one axis for ${o.name}.`);
+    for(const [axis,min,max] of [[0,"l","r"],[1,"b","h"],[2,"low","high"]]) {
+      if(prior && prior[min]===o[min] && prior[max]===o[max] && prior.travel[axis]===o.travel[axis]) continue;
+      if(o[min]+o.travel[axis]<-32768 || o[max]+o.travel[axis]>32767)
+        throw Error(`Keep the destination of ${o.name} within -32768 to 32767 on ${"XYZ"[axis]}. Shorten the trip or move the platform.`);
+    }
   }
   return {floor,pits,returns,members,buttons,groups,pieces,zones,rules,objects:[...pieces.values(),...pits,...returns,...zones]};
 }
@@ -273,7 +297,7 @@ function translate(lines,o,dx,dy) {
 const $ = id => document.getElementById(id);
 const canvas = document.querySelector("canvas"), ctx = canvas.getContext("2d");
 const dialog = document.querySelector("dialog"), preview = document.querySelector("textarea");
-let lines = split(data.source), model = parse(lines), selected = model.objects[0]?.i, ruleIndex = 0;
+let lines = split(data.source), model = parse(lines,true), selected = model.objects[0]?.i, ruleIndex = 0;
 let tool, drag, scale, cx, cy, w, h, fitScale, triggerTarget;
 const past = [], future = [];
 const current = () => model.objects.find(o=>o.i===selected);
@@ -322,12 +346,15 @@ function choose(i) {
   render();
   document.querySelector("aside").scrollTop=0;
 }
+function appendRule(next,condition,action) {
+  if (next.length && !next.at(-1).endsWith("\n")) next[next.length-1]+=eol;
+  next.push("when"+eol,`if ${condition}${eol}`,`do 0 ${action}${eol}`);
+}
 function addRule(condition,action,restore=null) {
   const index=model.rules.length;
   if (commit(next=>{
     if(restore) next[restore.i]=replaceToken(next[restore.i],11,1);
-    if (next.length && !next.at(-1).endsWith("\n")) next[next.length-1]+=eol;
-    next.push("when"+eol,`if ${condition}${eol}`,`do 0 ${action}${eol}`);
+    appendRule(next,condition,action);
     if (condition.startsWith("enter ")) return next.length-2;
   })) {
     ruleIndex=index;
@@ -398,7 +425,7 @@ function field(parent,title,i,k,choices=null) {
   const label=node(parent,"label",title+" ");
   const el=node(label,choices?"select":"input");
   const v=tokens(lines[i])[k];
-  if (choices) options(el,Array.from(choices,s=>[s,s]),v);
+  if (choices) options(el,Array.from(choices,s=>Array.isArray(s)?s:[s,s]),v);
   else if (k===null) el.value=message(lines[i]);
   else { el.type="number"; el.value=v; }
   el.onkeydown=e=>{if(e.key==="Enter") el.blur()};
@@ -416,6 +443,37 @@ function pair(parent,i,start,titles) {
   const grid=node(parent,"div");
   grid.className="pair";
   titles.forEach((title,j)=>field(grid,title,i,start+j));
+}
+function shuttleControls(fields,o) {
+  const panel=node(fields,"details");
+  node(panel,"summary","Make a lift or ferry");
+  const start=node(node(panel,"label","Start moving"),"select");
+  const choices=[[`stand ${o.name}`,"When you step aboard"],["auto","At mission start"],["wait","Wait for a rule"]];
+  for(const p of model.pieces.values()) if(p!==o && !p.hidden)
+    choices.push(p.button?[`press ${p.name}`,`Press ${p.name}`]:[`stand ${p.name}`,`Stand on ${p.name}`]);
+  options(start,choices,choices[0][0]);
+  const t=tokens(lines[o.i]);
+  const low=node(node(panel,"label","Set deck 16 units above base "),"input");
+  low.type="checkbox"; low.checked=t[7]-t[6]===256;
+  node(panel,"small","The platform travels back and forth. Adjust distance and timing after creation.");
+  const row=node(panel,"div"); row.className="row";
+  for(const [label,path] of [["Lift +256 Z","0 0 256"],["Ferry +512 X","512 0 0"]]) {
+    node(row,"button",label).onclick=()=>{
+      const condition=start.value, linked=condition!=="auto" && condition!=="wait";
+      if(commit(next=>{
+        if(low.checked) next[o.i]=replaceToken(next[o.i],7,+tokens(next[o.i])[6]+16);
+        const at=model.rules[0]?.i ?? next.length;
+        if(!next[at-1].endsWith("\n")) next[at-1]+=eol;
+        next.splice(at,0,`shuttle ${o.name} ${path} 60 15 ${+(condition==="auto")}${eol}`);
+        if(linked) appendRule(next,condition,`run ${o.name}`);
+      })) {
+        if(linked) {ruleIndex=model.rules.length-1;render()}
+        $("shuttle").tabIndex=-1;
+        $("shuttle").focus({preventScroll:true});
+        $("shuttle").scrollIntoView({block:"start"});
+      }
+    };
+  }
 }
 function refresh() {
   $("undo").disabled=!past.length; $("redo").disabled=!future.length;
@@ -493,15 +551,23 @@ function render() {
         box.type="checkbox"; box.checked=+tokens(lines[o.i])[10+k];
         box.onchange=()=>commit(next=>{next[o.i]=replaceToken(next[o.i],10+k,+box.checked)});
       });
+      if (!authored.has(o.name) && !o.button && !o.hidden && o.shuttle==null && !o.moves.length && !o.falls)
+        shuttleControls(fields,o);
       if (!o.button && o.shuttle==null) node(fields,"button",`Place trigger to move ${o.name}`).onclick=()=>{
         triggerTarget=o.name;
         mode("trigger");
       };
       if (o.shuttle!=null) {
-        node(fields,"h2","Shuttle");
-        node(fields,"small","Edit travel here. A running shuttle overrides move actions.");
+        node(fields,"h2",`Shuttle: ${o.name}`).id="shuttle";
+        node(fields,"small","Travel is measured from the starting position. 30 ticks = 1 second.");
         pair(fields,o.shuttle,2,["Travel X","Travel Y","Travel Z","Trip (ticks)","Pause (ticks)"]);
-        field(fields,"Running at start (1 = yes)",o.shuttle,7,["0","1"]);
+        field(fields,"Start moving",o.shuttle,7,[["0","When a rule fires"],["1","At mission start"]]);
+        const starts=model.rules.flatMap((r,n)=>r.actions.some(i=>{
+          const t=tokens(lines[i]);return t[2]==="run" && t[3]===o.name;
+        })?[n]:[]);
+        for(const n of starts) node(fields,"button",`Edit start in rule ${n+1}`).onclick=()=>showRule(n);
+        if(!starts.length && !+tokens(lines[o.shuttle])[7])
+          node(fields,"small","Waiting for a rule. Select a switch or pressure plate and choose Start shuttle.");
       }
       for (const i of o.moves) {
         if (model.rules[ruleIndex]?.actions.includes(i)) continue;
@@ -519,6 +585,14 @@ function render() {
         target.onchange=()=>hide.disabled=move.disabled=!target.value;
         hide.onclick=()=>addRule(`press ${o.name}`,`hide ${target.value}`);
         move.onclick=()=>addRule(`press ${o.name}`,`move ${target.value} 0 0 256 30`);
+        const waiting=Array.from(model.pieces.values()).filter(p=>p.shuttle!=null && !+tokens(lines[p.shuttle])[7]);
+        if(waiting.length) {
+          const shuttle=node(node(fields,"label","Waiting shuttle"),"select");
+          options(shuttle,waiting.map(p=>[p.name,p.name]),waiting[0].name);
+          node(fields,"button","Start shuttle").onclick=()=>{
+            if(addRule(`press ${o.name}`,`run ${shuttle.value}`)) showRule(ruleIndex);
+          };
+        }
       } else {
         const plate=node(fields,"details");
         node(plate,"summary","Use as a pressure plate");
@@ -572,7 +646,7 @@ function render() {
       node(actions,"button",`Locate ${point.name}`).onclick=()=>{choose(i);locate()};
     }
     else if (verb==="fall") {
-      field(actions,"Falling piece",i,3,model.pieces.keys());
+      field(actions,"Falling piece",i,3,Array.from(model.pieces.values()).filter(p=>p.shuttle==null || p.name===id).map(p=>p.name));
       field(actions,"Action delay (ticks)",i,1);
       field(actions,"Wait before falling (ticks)",i,4);
       node(actions,"small","30 ticks = 1 second. The wait starts after the action delay.");
@@ -726,6 +800,16 @@ function draw() {
       ctx.fillRect(a,b,width,height);ctx.strokeRect(a,b,width,height);
     }
     ctx.setLineDash([]);
+    if(o===active && o.shuttle!=null) {
+      const [u,v]=tokens(lines[o.shuttle]).slice(2,4).map(n=>n*scale);
+      if(u || v) {
+        ctx.setLineDash([6,4]);
+        ctx.strokeRect(a+u,b-v,width,height);
+        ctx.beginPath();ctx.moveTo(a+width/2,b+height/2);
+        ctx.lineTo(a+width/2+u,b+height/2-v);ctx.stroke();
+        ctx.setLineDash([]);
+      }
+    }
     if(o.pit && o!==active && width>90) {
       ctx.fillStyle="#ffd4c8";ctx.font="13px monospace";
       ctx.fillText(`Pit ${o.z}`,a+3,b-4);

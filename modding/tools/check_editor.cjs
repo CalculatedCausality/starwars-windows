@@ -81,6 +81,104 @@ async function check(browser, width) {
   await page.waitForFunction(() => document.querySelector('#view').textContent==='100%');
   assert.equal(await exportText(),original);
   await shot('map');
+  if(data.entry) {
+    if(!original) await click('Entry');
+    else await page.evaluate(()=>focusPoints([data.entry]));
+    const [x,y]=await page.evaluate(()=>[X(data.entry[0]+256)/w,Y(data.entry[1]-64)/h]);
+    await place('+ Solid',x,y);
+    const id=await page.locator('#object option:checked').innerText();
+    const solid=await download();
+    const open=async()=>{
+      const summary=page.getByText('Make a lift or ferry');
+      if(phone) await summary.tap(); else await summary.press('Enter');
+      await summary.evaluate(e=>e.scrollIntoView({block:'start'}));
+    };
+    await open();
+    await shot('create');
+    if(phone) await button('Lift +256 Z').tap(); else await button('Lift +256 Z').press('Enter');
+    const lift=await download();
+    assert(lift.includes(`shuttle ${id} 0 0 256 60 15 0`));
+    assert(lift.replaceAll('\r\n','\n').endsWith(`when\nif stand ${id}\ndo 0 run ${id}\n`));
+    assert(lift.indexOf(`shuttle ${id}`)<lift.indexOf('when'));
+    assert.equal(+await page.getByLabel('Top Z').inputValue()-await page.getByLabel('Base Z').inputValue(),16);
+    assert.equal(await page.getByText('Make a lift or ferry').count(),0);
+    if(output && !phone) fs.writeFileSync(path.join(output,data.name.slice(0,-4)+'-lift.MIS'),lift);
+    await shot('lift');
+    const rejected=await page.evaluate(id=>{
+      const at=model.pieces.get(id).shuttle;
+      return [lines.toSpliced(at,0,lines[at]),lines.toSpliced(at,0,`button ${id}\n`),
+        [...lines,`do 0 fall ${id} 10\n`],[...lines,`do 0 move ${id} 0 0 64 30\n`],
+        lines.toSpliced(at,1,replaceToken(lines[at],4,0))].map(candidate=>{
+          try {parse(candidate);return false} catch(e) {return e.message}
+        });
+    },id);
+    assert(rejected.every(Boolean),JSON.stringify(rejected));
+    // Move each pair of bounds right up to the signed limit, then one past it.
+    await page.evaluate(id=>{
+      const {i,shuttle}=model.pieces.get(id);
+      for(let axis=0;axis<3;axis++) for(const sign of [-1,1]) {
+        const next=lines.slice(), k=2+axis*2;
+        next[i]=replaceToken(replaceToken(next[i],k,-100),k+1,100);
+        for(const extra of [0,1]) {
+          const delta=[0,0,0];
+          delta[axis]=(sign===1?32767:-32768)+sign*(extra-100);
+          next[shuttle]=`shuttle ${id} ${delta.join(' ')} 60 15 0\n`;
+          try {parse(next)} catch(error) {
+            if(extra && error.message.includes(`destination of ${id} within -32768 to 32767 on ${"XYZ"[axis]}`)) continue;
+            throw error;
+          }
+          if(extra) throw Error(`Accepted out-of-range destination: ${delta}`);
+        }
+      }
+    },id);
+    await edit('Top Z',32767);
+    assert.match(await page.locator('#status').innerText(),/destination .* on Z/);
+    assert.equal(await download(),lift);
+    await click('Undo');
+    assert.equal(await download(),solid);
+    await click('Redo');
+    assert.equal(await download(),lift);
+    await click('Undo');
+    const base=Number(await page.getByLabel('Base Z').inputValue())+64;
+    await edit('Base Z',base);
+    await open();
+    await click('Lift +256 Z');
+    assert.equal(Number(await page.getByLabel('Top Z').inputValue()),base+16);
+    await click('Undo');
+    await click('Undo');
+    assert.equal(await download(),solid);
+    await open();
+    await page.getByLabel('Start moving').selectOption('auto');
+    await page.getByLabel('Set deck 16 units above base').uncheck();
+    await click('Ferry +512 X');
+    const automatic=await download();
+    assert.equal(automatic.replace(`shuttle ${id} 512 0 0 60 15 1`+(data.source.match(/\r?\n/)?.[0]||'\n'),''),solid);
+    await click('Undo');
+    await place('+ Switch',.4,.5);
+    const lever=await page.evaluate(()=>current().name);
+    await page.locator('#object').selectOption({label:id});
+    await open();
+    await page.getByLabel('Start moving').selectOption(`press ${lever}`);
+    await click('Lift +256 Z');
+    assert((await exportText()).endsWith(`if press ${lever}\ndo 0 run ${id}\n`));
+    await click('Undo');
+    await click('Undo');
+    await open();
+    await page.getByLabel('Start moving').selectOption('wait');
+    await click('Ferry +512 X');
+    await edit('Travel X',-384);
+    await shot('ferry');
+    await place('+ Switch',.4,.5);
+    const sw=await page.evaluate(()=>current().name);
+    await page.getByLabel('Waiting shuttle').selectOption(id);
+    await click('Start shuttle');
+    const linked=await exportText();
+    assert(linked.includes(`shuttle ${id} -384 0 0 60 15 0`));
+    assert(linked.endsWith(`if press ${sw}\ndo 0 run ${id}\n`));
+    for(let i=0;i<5;i++) await click('Undo');
+    assert.equal(await download(),data.source);
+    await click('Fit map');
+  }
   if (!original && data.entry) {
     assert(await button('Locate').isDisabled());
     assert.equal(await page.locator('#rules option').count(),0);
@@ -97,7 +195,7 @@ async function check(browser, width) {
     if(output && !phone) fs.writeFileSync(path.join(output,data.name.slice(0,-4)+'-edited.MIS'),first);
     assert.deepEqual(errors,[]);
     await page.close();
-    console.log(`${data.name} ${width}px: blank map placement, export and undo passed`);
+    console.log(`${data.name} ${width}px: blank map, lift, ferry, switch, export and undo passed`);
     return;
   }
   const groups = [...original.matchAll(/^group\s+(\S+)/gm)].map(m=>m[1]);
@@ -106,7 +204,7 @@ async function check(browser, width) {
     await page.locator('#object').selectOption({label:shuttle});
     assert.equal(await button(`Place trigger to move ${shuttle}`).count(),0);
     assert(await page.locator('#link').isHidden());
-    assert.match(await page.locator('#fields').innerText(),/overrides move/);
+    assert.match(await page.locator('#fields').innerText(),/Travel is measured/);
     const invalid=await page.evaluate(name=>{
       try { parse([...lines,'when\n','if start\n',`do 0 move ${name} 0 0 64 30\n`]); }
       catch(e) {return e.message}
@@ -323,6 +421,16 @@ async function check(browser, width) {
   assert.equal(await download(),source);
   await edit('Travel Z',-320);
   assert.equal(await download(),source.replace('-256 30','-320 30'));
+  const legacy='piece deck 0 64 0 64 -1000 -984 1 1 0 0 0\r\nshuttle deck 0 0 0 60 15 0\r\n'+
+    'when\r\nif stand deck\r\ndo 0 fall deck 12\r\n';
+  await page.goto('about:blank');
+  await page.setContent(template.replace('/*MISSION*/',()=>JSON.stringify({name:data.name,source:legacy,faces:[]})));
+  assert.equal(await download(),legacy);
+  assert.equal(await page.getByLabel('Falling piece').inputValue(),'deck');
+  await edit('Trip (ticks)',75);
+  assert.equal(await download(),legacy.replace('60 15','75 15'));
+  await click('Undo');
+  assert.equal(await download(),legacy);
   const slope={name:data.name,source:'future  untouched\r\n',limit:4,entry:[0,0,-1800],
     faces:[[-1400,2,[-128,-128,-1600],[128,-128,-1400],[128,128,-1400],[-128,128,-1600]]]};
   await page.goto('about:blank');

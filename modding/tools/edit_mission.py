@@ -102,11 +102,13 @@ def material_limit(level):
     return (world.rows - world.kinds) // 8 - 1
 
 
-def validate_export(original, edited, limit):
+def validate_export(original, edited, limit, *, replay=False):
     """Allow the editor's changes only. Leave all other authored records intact."""
-    def scan(text):
+    prior = {}
+
+    def scan(text, authored=None):
         fixed, pieces, buttons, groups = [], set(), set(), set()
-        shuttles = set()
+        bounds, shuttles, falls = {}, {}, Counter()
         # The editor appends rules. Within a rule it can add conditions/actions
         # and edit their arguments, but cannot transfer them to another rule.
         membership = Counter()
@@ -146,6 +148,7 @@ def validate_export(original, edited, limit):
                 check(not rules and len(t) == 13 and len(t[1].encode()) <= 23 and t[1] not in pieces)
                 x, X, y, Y, z, Z = numbers(t[2:8], 6)
                 check(x < X and y < Y and z < Z)
+                bounds[t[1]] = ((x, X), (y, Y), (z, Z))
                 numbers(t[8:10], 2, 1, limit)
                 hidden, _, _ = numbers(t[10:], 3, 0, 1)
                 if not hidden:
@@ -155,13 +158,15 @@ def validate_export(original, edited, limit):
                 check(not rules and len(t) == 2 and t[1] in pieces and t[1] not in buttons)
                 buttons.add(t[1])
             elif op == 'shuttle':
-                check(not rules and len(t) == 8 and t[1] in pieces)
-                numbers(t[2:5], 3)
+                check(not rules and len(t) == 8 and t[1] in pieces and t[1] not in shuttles)
+                shuttles[t[1]] = numbers(t[2:5], 3)
                 numbers(t[5:6], 1, 1)
                 numbers(t[6:7], 1, 0)
                 numbers(t[7:], 1, 0, 1)
-                shuttles.add(t[1])
-                fixed.append(tuple(t[:2]))
+                # Only new pieces may gain a path. Keep authored path identities
+                # and order fixed while allowing edits to travel and timing.
+                if authored is None or t[1] in authored:
+                    fixed.append(tuple(t[:2]))
             elif op == 'when':
                 check(len(t) == 1 and (not rules or in_actions))
                 rules += 1
@@ -199,9 +204,11 @@ def validate_export(original, edited, limit):
                     check(len(t) >= 4 and t[3] in (groups if verb == 'wake' else pieces))
                     if verb == 'run':
                         check(t[3] in shuttles)
+                    if verb == 'fall':
+                        falls[t[3]] += 1
+                    if verb == 'move' and t[3] in shuttles:
+                        raise ValueError(f'Line {i}: edit the shuttle path for {t[3]} instead of using {verb}.')
                     if verb == 'move':
-                        if t[3] in shuttles:
-                            raise ValueError(f'Line {i}: edit the shuttle path for {t[3]} instead of using move.')
                         numbers(t[4:7], 3)
                         numbers(t[7:], 1, 1)
                     else:
@@ -217,13 +224,34 @@ def validate_export(original, edited, limit):
                 fixed.append(line)
         if (rules and not in_actions) or len(pieces) > 192 or len(buttons) > 24 or rules > 128 or actions > 256:
             raise ValueError('Incomplete rule or mission capacity exceeded')
+        for name, travel in shuttles.items():
+            if authored is None:
+                prior[name] = travel, bounds[name], falls[name], name in buttons
+                continue
+            # A rebuild compares an old saved edit with the generated base.
+            # Earlier versions allowed zero travel and falls on existing paths.
+            # They could never add paths, so new ones always get every check.
+            if replay and name in prior:
+                continue
+            old, box, count, switch = prior.get(name, (None, None, 0, False))
+            if falls[name] > count or (name in buttons and not switch):
+                raise ValueError(f'The shuttle path for {name} conflicts with a fall or switch')
+            if not any(travel) and (old is None or any(old)):
+                raise ValueError(f'Set travel on at least one axis for {name}')
+            for axis, (low, high) in enumerate(bounds[name]):
+                if old is not None and box[axis] == (low, high) and old[axis] == travel[axis]:
+                    continue
+                if low + travel[axis] < -32768 or high + travel[axis] > 32767:
+                    raise ValueError(f'Keep the destination of {name} within -32768 to 32767 on {"XYZ"[axis]}. '
+                                     'Shorten the trip or move the platform.')
         if not plates <= visible:
             raise ValueError('A pressure plate must be visible or have a show action')
         if floor is not None and any(z >= floor for z in pits):
             raise ValueError('Pit floor must be below the mission floor')
         return fixed, pieces, buttons, rules, actions, len(pits), membership
 
-    before, after = scan(original), scan(edited)
+    before = scan(original)
+    after = scan(edited, before[1])
     if (not edited.strip() or before[0] != after[0]
             or not all(a <= b for a, b in zip(before[1:], after[1:]))):
         raise ValueError('Export removed mission content or changed records outside the editor')
@@ -313,7 +341,7 @@ def apply_overrides(out):
             level = level_path(mission).read_bytes()
             if saved['base'] != digest(source) or saved['level'] != digest(level):
                 raise ValueError('authored MIS or LVL changed')
-            validate_export(source.decode(), saved['text'], material_limit(level))
+            validate_export(source.decode(), saved['text'], material_limit(level), replay=True)
             atomic_write(mission, saved['text'].encode())
         except (OSError, ValueError, IndexError, KeyError, struct.error) as error:
             print(f'Skipped {path}: {error}. Saved edit preserved.', file=sys.stderr)

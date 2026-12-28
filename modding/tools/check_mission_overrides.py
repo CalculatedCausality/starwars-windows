@@ -99,6 +99,61 @@ def check_blank(root):
     assert not mission.exists() and saved.read_bytes() == kept
 
 
+def check_paths(root):
+    built = root / 'built'
+    built.mkdir()
+    mission, level = built / 'TEST.MIS', built / 'TEST.LVL'
+    saved = root / 'mission-overrides' / 'TEST.json'
+    saved.parent.mkdir()
+    world = empty_world()
+    level.write_bytes(world)
+    base = ('piece lift 0 64 0 64 -1000 -984 1 2 0 0 0\nshuttle lift 0 0 256 60 15 0\n'
+            'when\nif stand lift\ndo 0 run lift\n')
+    legacy = base.replace('256 60', '0 60') + 'do 0 fall lift 12\n'
+
+    def replay(text):
+        mission.write_bytes(base.encode())
+        saved.write_text(json.dumps(dict(base=edit_mission.digest(base.encode()), level=edit_mission.digest(world),
+                                         edited=edit_mission.digest(text.encode()), text=text)))
+        with contextlib.redirect_stderr(io.StringIO()) as log:
+            edit_mission.apply_overrides(built)
+        return log.getvalue()
+
+    # Simulate a saved override from the editor that allowed these edits.
+    assert not replay(legacy)
+    assert mission.read_bytes() == legacy.encode()
+    editor, exported = root / 'TEST.html', root / 'TEST-edited.MIS'
+    cli(mission, '--out', editor)
+    revised = legacy.replace('60 15', '75 15')
+    exported.write_bytes(revised.encode())
+    cli(mission, '--keep', editor, exported)
+    mission.write_bytes(base.encode())
+    edit_mission.apply_overrides(built)
+    assert mission.read_bytes() == revised.encode()
+
+    def add(travel):
+        return base.replace('when\n', 'piece deck -100 100 -100 100 -100 100 1 2 0 0 0\n'
+                            f'shuttle deck {travel} 60 15 1\nwhen\n')
+
+    for axis in range(3):
+        for sign in (-1, 1):
+            delta = [0, 0, 0]
+            delta[axis] = 32667 if sign == 1 else -32668
+            edit_mission.validate_export(base, add(' '.join(map(str, delta))), 7)
+            delta[axis] += sign
+            bad = add(' '.join(map(str, delta)))
+            try:
+                edit_mission.validate_export(base, bad, 7)
+            except ValueError as exc:
+                assert f'destination of deck within -32768 to 32767 on {"XYZ"[axis]}' in str(exc)
+            else:
+                raise AssertionError(f'Accepted out-of-range destination: {delta}')
+    for invalid in (bad, add('0 0 0'), add('0 0 256') + 'do 0 fall deck 12\n',
+                    add('0 0 256').replace('when\n', 'button deck\nwhen\n')):
+        assert 'Skipped' in replay(invalid)
+        assert mission.read_bytes() == base.encode()
+
+
 def check(root):
     built = root / 'built'
     built.mkdir()
@@ -129,7 +184,26 @@ def check(root):
     run('--out', editor)
     edit_mission.apply_overrides(built)
     assert not saved.parent.exists()
-    first = base.replace(b'-256 30', b'-320 45')
+    deck = b'piece deck 256 512 0 256 -1000 -984 1 2 0 0 0\r\n'
+    path = b'shuttle deck 512 0 0 60 15 0\r\n'
+    switch = b'piece lever 512 640 0 128 -1000 -840 1 2 0 0 0\r\nbutton lever\r\n'
+    first = (base.replace(b'-256 30', b'-320 45')
+             .replace(b'when\r\n', deck + path + switch + b'when\r\n', 1)
+             + b'\r\nwhen\r\nif press lever\r\ndo 0 run deck')
+    for invalid in (first.replace(path, path * 2), first.replace(path, b''),
+                    first.replace(path, b'shuttle deck 0 0 0 60 15 0\r\n'),
+                    first.replace(path, b'button deck\r\n' + path),
+                    first.replace(path, path + b'shuttle gate 0 0 256 60 15 1\r\n'),
+                    first + b'\r\ndo 0 fall deck 12', first + b'\r\ndo 0 move deck 0 0 256 30',
+                    first.replace(b'shuttle lift 0 0 256 30 10 1\r\n', b'')):
+        exported.write_bytes(invalid)
+        run('--keep', editor, exported, fails=True)
+        assert not saved.exists()
+    # Even a stationary authored solid must remain free of new path definitions.
+    exported.write_bytes(first.replace(b'move gate 0 0 -320 45', b'move deck2 0 0 -320 45')
+                         .replace(path, path + deck.replace(b'deck', b'deck2') +
+                                  b'shuttle gate 0 0 256 60 15 1\r\n'))
+    assert 'outside the editor' in run('--keep', editor, exported, fails=True)
     exported.write_bytes(first)
     run('--keep', editor, exported)
     assert mission.read_bytes() == base
@@ -142,6 +216,7 @@ def check(root):
     assert 'does not match' in run('--keep', editor, exported, fails=True)
     run('--out', editor)
     second = (first.replace(b'-2000', b'-2100').replace(b'0 0 -1000 90', b'0 0 -2100 90')
+              .replace(path, b'shuttle deck 640 0 0 72 12 0\r\n')
               .replace(b'1 2 0 0 0', b'1 2 0 1 0', 1)
               + b'\r\nwhen\r\nif enter 0 64 0 64\r\nif stand gate\r\ndo 9 wake g\r\n'
               + b'do 2 fall gate 24\r\ndo 0 checkpoint3 32 32 -2100 3072\r\n')
@@ -197,6 +272,9 @@ def check(root):
 
 
 if __name__ == '__main__':
+    with TemporaryDirectory(dir=sys.argv[1]) as folder:
+        check_paths(Path(folder))
+    print('Legacy shuttle replay, repeat edits and new path limits passed')
     with TemporaryDirectory(dir=sys.argv[1]) as folder:
         check_blank(Path(folder))
     print('All levels, competing builders and standalone script preservation passed')
