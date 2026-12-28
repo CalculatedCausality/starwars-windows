@@ -133,3 +133,7 @@ Gungans against the Federation army on the open ground at Theed (owner: not the 
 ## Wish: Clone Wars levels (owner, 29 Dec 2026)
 
 After the lightsaber, squad AI and missions work. Separate levels like BATTLE. Use what the disc has (Jedi, battle droids, droidekas, tanks, desert and palace textures). The disc has no clone troopers: our soldiers must be an original design, not a copy of the films' characters. No invented or cloned dialogue.
+
+## Owner on levels (29 Dec 2026)
+
+"Not a proper diverse level": wants levels you travel through, with puzzles, switches and buttons, doors, dynamic walkways, things breaking when you get close, fully scripted events. "You should be making a level editor for yourself. The base game could be a lot richer." "Be creative." Build levels with `tools/mission.py` (see `native/README.md`); next candidates are extra events in the campaign levels.

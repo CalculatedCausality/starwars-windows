@@ -24,8 +24,9 @@ static int customLevelReady(int id){
     const char *name=customLevelName(id);
     if(!name)return 0;
     if(id>=2 && !unitsReady(id==4?UNIT_COUNT:3))return 0;
-    static const char *const extensions[]={"LVL","VRM","VRJ"};
+    static const char *const extensions[]={"LVL","VRM","VRJ","MIS"};
     for(unsigned i=0;i<sizeof extensions/sizeof extensions[0];i++){
+        if(i==3 && id!=4)continue;
         char path[MAX_PATH];
         snprintf(path,sizeof path,"modding/built/%s.%s",name,extensions[i]);
         DWORD attr=GetFileAttributesA(path);

@@ -6,6 +6,7 @@ pressed is in native/mission.h, which shares these coordinates.
 from random import Random
 from struct import pack_into
 
+import dressing
 import droids
 import front_terrain as terrain
 from field import FLOOR
@@ -102,6 +103,8 @@ def scene():
         rock(x, y, rng.randrange(200, 300, 4), 150)
     for x, y in ((-4608, 0), (-3072, 768)):
         s.barricade(x//256, y//256)
+    dressing.paint(s.paint)
+    dressing.geonosis(s)
     return s
 
 
@@ -146,7 +149,7 @@ def army(level, original, pack, brain):
     squad('foundry', 6144, -256, 1)
     deploy('boss', 1, gun, 13312, 0, 900, side=8)
     for y in (-1536, 1536):
-        deploy('boss', 118, rollers, 12288, y, 60)
+        deploy('guard', 118, rollers, 12288, y, 60)
     squad('guard', 11776, 0, 5)
     level.table = level.table[first:]
     return groups
@@ -169,13 +172,29 @@ def script(mission):
         camera((-3900, -600, 800), (-2368, 0, 300), 100),
         after(20, move('gate1', z=-800, ticks=60)), after(20, shake(60))])
 
+    # Smoke off the wrecks, dust off the open ground.
+    for x, y in ((-6400, 2500), (-4100, -2650)):
+        m.smoke(x, y, 260, 9, 150, 0x303438)
+        m.embers(x+120, y, 160, 24)
+    for x, y in ((-6800, -700), (-5200, 1100), (-3600, -2100), (-3000, 800)):
+        m.smoke(x, y, 20, 46, 260, 0x4a6890)
+    # Embers off the melt, steam from the pipe joints, fire in the furnaces.
+    for x in range(4736, 7680, 384):
+        m.embers(x, 900 if x//384 % 2 else -900, -1150, 16)
+        m.embers(x+190, 0, -1180, 22, 0x20a0ff)
+    for x, y in ((4140, 1360), (5400, -1360), (6650, 1360), (8120, -1360), (8800, 1360), (7300, -1360)):
+        m.smoke(x, y, 640, 8, 70, 0xb0b4b8)
+    for x in (4140, 8120, 8800):
+        for side in (-1, 1):
+            m.embers(x, side*1440, 120, 14)
+
     # 2. The gorge: rocks seal the way back, the bridge breaks, an ambush waits.
     rocks = []
     for i, (x, y, size) in enumerate(((-1920, -640, 512), (-1984, -128, 640), (-1856, 384, 384),
                                       (-1600, -704, 384), (-1664, 448, 320))):
         rocks.append(m.piece(f'rock{i}', (x, x+256, y, y+min(size, 768-y)), 1800+200*i, size, 'rock3', 'rock1'))
     m.when(enter((-1280, -768, -768, 768)), then=[
-        checkpoint(-1024, 0, east), say('Rockfall! Press on'), shake(75),
+        checkpoint(-1024, 0, east), say('Rockfall! Press on'), shake(75), wake('gorge'),
         camera((-500, -500, 600), (-1800, 0, 300), 75),
         *[after(6*i, move(r, z=-(1800+200*i), ticks=26)) for i, r in enumerate(rocks)],
         *[after(26+6*i, blast(-1850+90*i, -500+250*i, 60)) for i in range(5)],

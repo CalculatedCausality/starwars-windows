@@ -5,7 +5,7 @@
 // writes it). Pieces join the ground and wall queries, so whoever stands on one
 // is carried as on a disc lift. Everything advances with the 30 Hz ticks, so a
 // reloaded save replays it.
-enum { PIECES=192, RULES=128, CONDITIONS=4, ACTIONS=256, GROUPS=32, SWITCHES=24 };
+enum { EMITTERS=64, PIECES=192, RULES=128, CONDITIONS=4, ACTIONS=256, GROUPS=32, SWITCHES=24 };
 typedef struct {
     char name[24];
     float min[3],max[3],at[3],from[3],to[3],swing[3];
@@ -20,14 +20,17 @@ enum { DO_SAY, DO_CHECKPOINT, DO_MOVE, DO_FALL, DO_SHOW, DO_HIDE, DO_RUN, DO_WAK
 typedef struct {int type,delay,index,due;float v[7];char text[64];} MissionAction;
 typedef struct {int conditions,first,count,fired;MissionCondition when[CONDITIONS];} MissionRule;
 typedef struct {char name[24];int count,woken,bounded,ids[24];float box[4];} MissionGroup;
+// Steam, smoke and embers from fixed places; they never touch the game.
+typedef struct {int embers,period,size;unsigned colour;SVec at;} MissionEmitter;
 static struct {
-    int on,floor,pieces,rules,actions,groups,switches,shake,cameraTime,falls,done;
+    int on,floor,pieces,rules,actions,groups,switches,emitters,shake,cameraTime,falls,done;
     float camera[6],checkpoint[3];
     char objective[64];
     MissionPiece piece[PIECES];
     MissionRule rule[RULES];
     MissionAction action[ACTIONS];
     MissionGroup group[GROUPS];
+    MissionEmitter emitter[EMITTERS];
     u32 *states;
     unsigned first;
     Face buttons[SWITCHES];
@@ -35,6 +38,7 @@ static struct {
 // Ground that moves with whoever stands on it, and a wall solid from both sides.
 static Face missionFloor={.flags=0x10080000},missionWall={.flags=0x803};
 
+static int missionActive(void){return mission.on;}
 static int missionPiece(const char *name){
     for(int i=0;i<mission.pieces;i++)if(!strcmp(mission.piece[i].name,name))return i;
     fprintf(stderr,"Mission: no piece %s\n",name);exit(1);
@@ -48,7 +52,7 @@ static void missionLoad(const char *level){
     memset(&mission,0,sizeof mission);
     snprintf(path,sizeof path,"modding/built/%s.MIS",level);
     FILE *f=fopen(path,"r");
-    if(!f)return;
+    if(!f){CHECK(battlefield!=4);return;}
     mission.on=1;
     MissionRule *rule=NULL;
     while(fgets(line,sizeof line,f)){
@@ -81,6 +85,13 @@ static void missionLoad(const char *level){
                 g->ids[g->count++]=n;rest+=used;
                 if(D_8009A9A0->spawns[n]->flags&1)g->woken=1;
             }
+        }else if(!strcmp(word,"smoke") || !strcmp(word,"embers")){
+            CHECK(mission.emitters<EMITTERS);
+            MissionEmitter *e=mission.emitter+mission.emitters++;
+            int x,y,z;
+            e->embers=word[0]=='e';
+            CHECK(sscanf(rest,"%d %d %d %d %d %x",&x,&y,&z,&e->period,&e->size,&e->colour)==6 && e->period>0);
+            e->at=(SVec){x,y,z};
         }else if(!strcmp(word,"keep")){
             float box[4];
             CHECK(sscanf(rest,"%23s %f %f %f %f",a,box,box+1,box+2,box+3)==5);
@@ -201,7 +212,9 @@ static int missionMet(MissionCondition *c,const Player *p){
 static void missionDo(MissionAction *x){
     MissionPiece *p=(x->type>=DO_MOVE && x->type<=DO_RUN)?mission.piece+x->index:NULL;
     switch(x->type){
-    case DO_SAY:snprintf(mission.objective,sizeof mission.objective,"%s",x->text);break;
+    case DO_SAY:
+        snprintf(mission.objective,sizeof mission.objective,"%s",x->text);
+        printf("Mission %u: %s\n",ticks,x->text);break;
     case DO_CHECKPOINT:memcpy(mission.checkpoint,x->v,sizeof mission.checkpoint);break;
     case DO_MOVE:
         memcpy(p->from,p->at,sizeof p->at);memcpy(p->to,x->v,sizeof p->to);
@@ -227,6 +240,7 @@ static void missionReturn(Player *p){
     requestPlayerCharacterChange(p->who,&to,(int)mission.checkpoint[2]);
     if(D_800B2F10->health>15)decreasePlayerHealth(15);
     mission.falls++;
+    printf("Mission %u: back to the checkpoint from %d %d %d\n",ticks,p->at.x,p->at.y,p->at.z);
     // What broke under the player is whole again for the next try.
     for(int i=0;i<mission.pieces;i++){
         MissionPiece *q=mission.piece+i;
@@ -237,8 +251,19 @@ static void missionReturn(Player *p){
         for(int k=0;k<r->conditions;k++)if(r->when[k].type==WHEN_STAND)r->fired=0;
     }
 }
+static void fxFlash(SVec *at,int size,int delay,int duration,u32 colour,int smoke);
+void spawnSparkBurst(int lists,SVec *at,int gravity,int narrow,int aging,int blend,int streak,u32 colour,u32 tail,int drag);
+static void missionAir(const Player *p){
+    for(int i=0;i<mission.emitters;i++){
+        MissionEmitter *e=mission.emitter+i;
+        if((ticks+i*7)%e->period || abs(e->at.x-p->at.x)>3600 || abs(e->at.y-p->at.y)>3600)continue;
+        if(e->embers)spawnSparkBurst(1,&e->at,-5,3,70,1,0,e->colour,e->colour,3900);
+        else fxFlash(&e->at,e->size,0,45,e->colour,1);
+    }
+}
 static void missionTick(Player *p){
     if(!mission.on)return;
+    missionAir(p);
     for(int i=0;i<mission.pieces;i++){
         MissionPiece *q=mission.piece+i;
         if(q->button>=0 && mission.states[mission.first+q->button]){

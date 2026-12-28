@@ -8,6 +8,7 @@ Rules read as `when(conditions..., then=[actions...])`. Conditions are `start()`
 happened. An action may be delayed by `after(ticks, action)`; 30 ticks a second.
 """
 from field import FLOOR
+from front_terrain import GROUND
 
 start = lambda: 'start'
 enter = lambda box: 'enter ' + ' '.join(map(str, box))
@@ -54,7 +55,7 @@ class Mission:
     def piece(self, name, box, z, height, top, side=None, hidden=False, restores=False, crushes=False):
         """A solid block over box = (x0, x1, y0, y1), its bottom `z` above the deck."""
         assert name not in self.pieces and ' ' not in name and box[0] < box[1] and box[2] < box[3] and height > 0
-        kind = lambda material: next(k for (m, f), k in self.kinds.items() if m == material and f >> 28)
+        kind = lambda material: self.kinds[material, GROUND]
         self.pieces[name] = box
         self.lines.append(f'piece {name} {" ".join(map(str, box))} {FLOOR+z} {FLOOR+z+height} '
                           f'{kind(top)} {kind(side or top)} {int(hidden)} {int(restores)} {int(crushes)}')
@@ -70,6 +71,13 @@ class Mission:
         """Ping-pong by (x, y, z), resting `pause` ticks at each end."""
         assert piece in self.pieces
         self.lines.append(f'shuttle {piece} {x} {y} {z} {period} {pause} {int(running)}')
+
+    def smoke(self, x, y, z=0, period=14, size=90, colour=0x788088):
+        """A puff from a fixed place every `period` ticks; colour is 0xBBGGRR."""
+        self.lines.append(f'smoke {x} {y} {FLOOR+z} {period} {size} {colour:x}')
+
+    def embers(self, x, y, z=0, period=20, colour=0x1070ff):
+        self.lines.append(f'embers {x} {y} {FLOOR+z} {period} 0 {colour:x}')
 
     def group(self, name, ids, keep=None):
         self.groups[name] = list(ids)

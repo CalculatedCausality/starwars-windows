@@ -105,6 +105,9 @@ class Scene:
     def __init__(self, relay, red=False):
         self.paint = palette(relay, red)
         self.cells = defaultdict(lambda: defaultdict(list))
+
+    def shell(self, relay):
+        """The deck and boundary of the two walled fronts."""
         rng = Random(19)
         for x in range(-X, X, 256):
             for y in range(-Y, Y, 256):
@@ -213,6 +216,7 @@ class Scene:
 
 
 def canyon(scene):
+    scene.shell(False)
     rng = Random(61)
     # Successive ledges flare and recede behind the collision plane. The
     # skyline varies on both the scale of the pass and individual fractures.
@@ -275,6 +279,7 @@ def canyon(scene):
 
 
 def relay(scene):
+    scene.shell(True)
     # Ribbed buttresses standing clear of the three assault lanes.
     for sign in (-1, 1):
         for u, v in ((-11, 3), (-8, 8), (-3, 9), (2, 9), (7, 8), (10, 3)):

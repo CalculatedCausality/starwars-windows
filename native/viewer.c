@@ -210,7 +210,11 @@ static void block(int x,int y,int z,u32 b){
             if(!(w>>27)){take(&p);continue;}
             int ids[]={w>>27,(w>>22)&31,(w>>17)&31,(w>>12)&31};
             unsigned first=vertices;
-            polygon(points,ids,kind,(Contact){(Face*)(D_8009A994+8*kind),0,-1});
+            CHECK(kind<(D_80099128-D_8009A994)/8);
+            Face *face=(Face*)(D_8009A994+8*kind);
+            // Dressing is visual only, including for unfiltered sight rays.
+            if(battlefield && face->flags==0x80000000u)face=NULL;
+            polygon(points,ids,kind,(Contact){face,0,-1});
             if(ripples){
                 int order[]={0,1,2,2,1,3};
                 for(unsigned j=first;j<vertices;j++)
@@ -270,6 +274,7 @@ static void captureTo(const char *name,int w,int h){
 static void capture(int w,int h){captureTo("native/build/level.bmp",w,h);}
 #include "carrier.h"
 #include "world.h"
+static int missionActive(void);
 #include "horizon.h"
 #include "moving.h"
 static int following=1;
@@ -278,6 +283,15 @@ static void follow(void){
     Player *p=D_8007A7A8;
     float d=cameraDistance*cosf(pitch);
     eye=(Vec){p->at.x-d*sinf(yaw),p->at.y-d*cosf(yaw),p->at.z+125-cameraDistance*sinf(pitch)};
+    if(!missionActive())return;
+    // Narrow gorges and foundry walls: bring the camera in front of them.
+    SVec head={p->at.x,p->at.y,p->at.z+200},want={lroundf(eye.x),lroundf(eye.y),lroundf(eye.z)};
+    if(findSphereSweepHitFace(&head,&want,0,40,3,2,1)){
+        float x=nativeContact.x-head.x,y=nativeContact.y-head.y,z=nativeContact.z-head.z;
+        float len=sqrtf(x*x+y*y+z*z),keep=fmaxf(0,len-30)/fmaxf(1,len);
+        // Rise as the camera closes, to keep the player in view.
+        eye=(Vec){head.x+x*keep,head.y+y*keep,head.z+z*keep+fmaxf(0,300-len)*.6f};
+    }
 }
 static struct {int clicks,left,right,release,guard;} mouse;
 static void resetMouse(void){memset(&mouse,0,sizeof mouse);}
@@ -487,7 +501,7 @@ int main(int argc,char **argv){
     textures(name);cells();loadModels(name);
     initCrates(D_8009A9A0);
     initMoving();
-    missionLoad(base);
+    if(useBuilt)missionLoad(base);
     if(battle==1)cameraDistance=950;
     if(battle>=2){loadUnits(battle==4?UNIT_COUNT:3);cameraDistance=battle==4?900:680;}
     if(scenario==DOOR)cameraDistance=380;
@@ -690,7 +704,6 @@ int main(int argc,char **argv){
                     char path[64];snprintf(path,sizeof path,"native/build/tour-%u.bmp",tourFrames/150);
                     captureTo(path,w,h);
                 }
-                cameraEnd(view);
                 CHECK(SwapBuffers(dc));
                 if(D_800B6AD8==3){fflush(tourOut);break;}
                 frames++;
@@ -744,7 +757,7 @@ done:
     closeAudio();
     freeStatusArt();
     free(waves);freeCrates();free(active);freeModels();free(mesh);free(contacts);freeSurfaces();free(file);
-    free(halos);free(squad);free(tankPilots);
+    free(halos);free(squad);free(tankPilots);free(mission.states);
 cleanupWindow:
     freeUnits();
     wglMakeCurrent(NULL,NULL);wglDeleteContext(rc);ReleaseDC(hwnd,dc);DestroyWindow(hwnd);

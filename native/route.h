@@ -5,6 +5,12 @@ static unsigned routeLine,routeUntil;
 static void routeInput(Player *p,int *actions,int *buttons,int *block){
     static int x,y,r;
     static char keys[32];
+    // Mechanics runs: the scripted player cannot dodge.
+    const char *safe=getenv("TPM_ROUTE_SAFE");
+    if(safe && !strcmp(safe,"1")){
+        if(!ticks)puts("Mechanics test: holding player health at 100");
+        D_800B2F10->health=100;
+    }
     for(;;){
         int dx=x-p->at.x,dy=y-p->at.y;
         int combat=!!strchr(keys,'C'),escort=!!strchr(keys,'V');

@@ -167,7 +167,32 @@ pointer and callback macros for the gameplay build.
 
 ## Geonosis
 
-`level.exe GEONOSIS`, or Level select. One AT-AT and two AT-STs (`walkers.h`
-draws them over hidden tank actors and fires from their cannons) against a clone
-line, with battle droids and droidekas. `GEONOSIS --tour` writes a filmed run as
-raw 1280x720 RGB24 on standard output (bottom row first).
+`level.exe GEONOSIS`, or Level select. A four-stage mission: two consoles drop a
+shield gate; a gorge with a rockfall, a breaking bridge and an ambush; a droid
+foundry with a ferry, a sliding bridge and crushers; and an AT-AT in the arena.
+`walkers.h` draws the walkers over hidden tank actors and fires from their cannons.
+
+`native/routes/GEONOSIS.txt` plays it through; run it with `TPM_ROUTE_SAFE=1`
+(the scripted player cannot dodge, so its health is held). Add `--tour` to film
+any route as raw 1280x720 RGB24 on standard output, bottom row first.
+
+## Level editor
+
+A level is scripted in Python (`modding/tools/mission.py`; `geonosis.py` is the
+example). It writes `modding/built/NAME.MIS`, which `mission.h` runs for any
+level of that name, including a built campaign level:
+
+- `piece(name, box, z, height, top, side)`: a solid block that can be stood on.
+  `hidden`, `restores` (whole again after a fall) and `crushes`.
+- `console(name, x, y)`: a switch the player uses with the use key.
+- `shuttle(piece, x, y, z, period, pause)`: a lift, ferry or crusher.
+- `smoke(x, y, z, period, size, colour)` and `embers(x, y, z, period, colour)`:
+  local effects in ticks, with colour in `0xBBGGRR`. `dressing.Kit` builds
+  scenery from textured blocks and prisms. Its default is visual only, so
+  use `flags=WALL` for obstacles that should stop movement and shots.
+- `group(name, spawn_ids, keep=box)`: enemies to wake, watch or fence in.
+- `when(conditions, then=actions)`: `start`, `enter`, `press`, `dead`, `stand`
+  lead to `say`, `checkpoint`, `move`, `fall`, `show`, `hide`, `run`, `wake`,
+  `camera`, `blast`, `shake`, `win`, each optionally `after(ticks, ...)`.
+
+`Mission.draw` saves a top-down map (`modding/built/NAME-map.png`).
