@@ -1432,6 +1432,10 @@ void prepareActorFrame(Actor* actor) {
         Model* model = ADDR24(skeleton->model);
         SVec* turns = skeleton->unkC;
         for (i = 0; i < model->boneCount; i++) {
+            /* Most bones have neither offset. Test both in one branch. */
+            if (!(turns[i].x | turns[i].y)) {
+                continue;
+            }
             if (turns[i].y != 0) {
                 turns[i].y = turnsBack(turns[i].y, actor->turnSpeed);
             }
