@@ -1,0 +1,196 @@
+"""Read-only regression checks. Run with -B; --export DIR also checks existing GLBs."""
+import argparse
+from math import acos, degrees, dist, isfinite
+from pathlib import Path
+from struct import pack, unpack
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import units
+from units.rig import add, cross, dot, length, mul, rotate, sub, unit
+
+
+def check(condition, where):
+    if not condition:
+        raise ValueError(where)
+
+
+def geometry(rig):
+    points = {}
+    for i, part in enumerate(rig.parts):
+        check(part.name not in points and (-1 == part.parent if not i else 0 <= part.parent < i),
+              f'{part.name}: duplicate or invalid parent {part.parent}')
+        vertices = part.vertices
+        check(vertices and len(vertices) % 3 == 0, part.name)
+        points[part.name] = set()
+        for j in range(0, len(vertices), 3):
+            tri = vertices[j:j+3]
+            where = f'{part.name} triangle {j//3}'
+            a, b, c = tri
+            normal = cross(sub(b[:3], a[:3]), sub(c[:3], a[:3]))
+            check(length(normal) > 1e-9, where+' collapsed')
+            u, v = sub(b[6:], a[6:]), sub(c[6:], a[6:])
+            check(abs(u[0]*v[1]-u[1]*v[0]) > 1e-9 and
+                  len({(int(p[6]*8), int(p[7]*8)) for p in tri}) == 1, where+' UV')
+            for p in tri:
+                check(len(p) == 8 and all(map(isfinite, p)) and
+                      all(.5 <= x*256 <= 255.5 for x in p[6:]) and
+                      dist(unit(normal), p[3:6]) < 1e-5, where+' normal/UV/position')
+                points[part.name].add(p[:3])
+    return points
+
+
+def world_pose(parts, frame):
+    world = {}
+    for part, key in zip(parts, frame):
+        p, q = key[:3], key[3:]
+        if part.parent >= 0:
+            origin, base = world[parts[part.parent].name]
+            p, q = add(origin, rotate(base, p)), mul(base, q)
+        world[part.name] = p, q
+    return world
+
+
+def floor(points, at, q):
+    x, y, z, w = q
+    a, b, c = 2*(x*z-w*y), 2*(y*z+w*x), 1-2*(x*x+y*y)
+    return at[2]+min(a*i+b*j+c*k for i, j, k in points)
+
+
+def motion(model, rig, points, clip):
+    mode, keys, stride, loop = clip
+    large, small = model == 'atat', model == 'atst'
+    human = not (large or small)
+    run = mode == 'Run'
+    expected = (8.24 if large else 4.062 if small else 1.21) if mode == 'Walk' else 2.26 if run else 0
+    check(stride == expected and loop == (mode not in ('Fall', 'Kneel')), mode+' metadata')
+    frames = len(keys)-1
+    check(frames > 1 and all(len(k) == len(points) for k in keys), mode+' samples')
+    if loop:
+        check(max(map(dist, keys[0], keys[-1])) < 1e-5, mode+' seam')
+    # Distances in metres. Test serialized precision, including halfway between keys.
+    tracks = {p.name: [] for p in rig.parts if p.name.startswith(('Barrel', 'Cannon.'))}
+    feet = [name for name in points if name.startswith(('Foot.', 'Boot.'))]
+    check(len(feet) == (4 if large else 2) and len(tracks) == (1 if human else 2), mode+' limbs')
+    contact = .75 if large else .576 if small else .34 if run else .56
+    lift = 1.21 if large else .648 if small else .257 if run else .116
+    limits = {'ground m': .005 if human else .02, 'plant m': .005 if human else .02,
+              'turn deg/frame': 30, 'grip m': .01}
+    peaks = {}
+    yaw = []
+
+    def record(metric, value, name):
+        if value > peaks.get(metric, (0,))[0]:
+            peaks[metric] = value, name, frame
+
+    samples = [[unpack('<7f', pack('<7f', *k)) for k in row] for row in keys]
+    previous = None
+    for tick in range(2*frames+1):
+        frame = tick/2
+        row = samples[tick//2]
+        if tick % 2:
+            row = [(*((x+y)/2 for x, y in zip(a[:3], b[:3])), *unit(add(a[3:], b[3:])))
+                   for a, b in zip(row, samples[tick//2+1])]
+        world = world_pose(rig.parts, row)
+        if mode == 'Scan':
+            yaw.append(rotate(world['Head' if large else 'Cab'][1], (0, 1, 0))[0])
+        for part, key in zip(rig.parts, row):
+            name = part.name
+            at, q = world[name]
+            where = f'{mode} {name} @{frame:g}'
+            check(all(map(isfinite, key)) and abs(length(q)-1) < 1e-5, where+' transform')
+            record('ground m', -floor(points[name], at, q), name)
+            if previous and not tick % 2:
+                for a, b in ((previous[name][1], q), (samples[tick//2-1][rig.index[name]][3:], key[3:])):
+                    check(dot(a, b) >= 0, where+' quaternion flip')
+                    record('turn deg/frame', degrees(2*acos(min(1, dot(a, b)))), name)
+            if name in tracks:
+                tracks[name].append(key[1])
+                check(dist(key[3:], (0, 0, 0, 1)) < 1e-5 and
+                      dist(key[:3:2], samples[0][rig.index[name]][:3:2]) < 1e-5, where+' barrel axis')
+            if name.startswith('Glove.'):
+                grip, gun = world['Blaster']
+                target = add(grip, rotate(gun, (0, .235 if name.endswith('L') else 0, -.028)))
+                record('grip m', dist(at, target), name)
+            if name.startswith(('Shin.', 'Foot.', 'Boot.', 'Vambrace.', 'Glove.')) or (
+                    small and name.startswith('Thigh.')):
+                parent = rig.parts[part.parent].name.split('.')[0]
+                size = {'Thigh': 6.03 if large else 2.67 if small else .464,
+                        'Shin': 5.81 if large else 2.61 if small else .461,
+                        'Crank': 1.42, 'Bicep': .321, 'Vambrace': .292}[parent]
+                check(dist(key[:3], (0, 0, -size)) < 1e-5, where+' joint detached')
+        if not tick % 2:
+            previous = world
+        for foot in feet:
+            at, q = world[foot]
+            side = 1 if foot.endswith('R') else -1
+            fore = 1 if 'Front' in foot else -1
+            offset = (.5*(side > 0)+.25*(fore > 0)) if large else .5*(side < 0)
+            phase = (frame/frames+offset) % 1
+            sole = 1.32 if large else .465 if small else .098
+            if stride and phase <= contact+1e-9:
+                # Exclude half samples straddling takeoff or landing.
+                if tick % 2 and min(phase, contact-phase) < .5/frames-1e-9:
+                    continue
+                target = (side*(2.64 if large else 1.01 if small else .14),
+                          (fore*5.17 if large else 0)+stride*(contact/2-phase), sole)
+                record('plant m', dist(at, target), foot)
+                record('plant m', abs(floor(points[foot], at, q)), foot)
+            elif stride and abs(phase-(1+contact)/2) <= .25/frames:
+                check(abs(at[2]-sole-lift) < lift*.04, f'{mode} {foot} peak lift @{frame}')
+            elif not stride:
+                record('plant m', abs(floor(points[foot], at, q)), foot)
+    if yaw:
+        check(min(max(yaw), -min(yaw)) > (.43 if large else .8), mode+' yaw range')
+    for name, track in tracks.items():
+        depth = .065 if human else .19*(3.32 if large else 1.48)
+        hits = [i for i, (a, b) in enumerate(zip(track, track[1:])) if a >= track[0]-depth/2 > b]
+        count = (4 if model == 'gunner' else 2 if human else 1) if mode == 'Fire' else 0
+        check(len(hits) == count and abs(max(track)-min(track)-depth*bool(count)) < depth*.15,
+              f'{mode} {name} recoil {hits=} travel={max(track)-min(track):.4f}')
+        if count and not human:
+            beat = .32 if name.endswith('L') else .55
+            check(abs(hits[0]/(2*frames)-beat) < .03, name+' firing order')
+    if mode == 'Fall':
+        print('  Final clearances (mm):', ', '.join(
+            f'{name} {1000*floor(points[name], *world[name]):.1f}'
+            for name in ('Pelvis', 'Torso', 'Helmet', 'Blaster')))
+    if mode in ('Fall', 'Kneel'):
+        drop = keys[0][0][2]-keys[-1][0][2]
+        check(drop > (4 if large else 1.5 if small else .65), mode+' insufficient drop')
+    failures = [f'{name} @{frame:g} {metric}={value:.6g} (limit {limits[metric]})'
+                for metric, (value, name, frame) in peaks.items() if value > limits[metric]]
+    print(f'  {mode}: {frames+1} keys, max turn {peaks["turn deg/frame"][0]:.2f}°, '
+          f'plant error {1000*peaks.get("plant m", (0,))[0]:.2f} mm')
+    return failures
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--built', type=Path, default=Path(__file__).resolve().parents[1]/'built')
+    parser.add_argument('--export', type=Path)
+    args = parser.parse_args()
+    faults = []
+    seen = []
+    for model, rig, atlas in units.units():
+        seen.append(model)
+        files = [(args.built/f'{model}.unit', units.native(rig, atlas))]
+        if args.export:
+            files.append((args.export/f'{model}.glb', units.glb(rig, atlas)))
+        for path, expected in files:
+            if not path.is_file() or path.read_bytes() != expected:
+                faults.append(f'{path}: missing or bytes differ')
+        print(model, len(rig.parts), 'parts,', sum(len(p.vertices)//3 for p in rig.parts), 'triangles')
+        points = geometry(rig)
+        modes = ['Idle', 'Walk', 'Fire']+(['Scan', 'Kneel'] if model in ('atat', 'atst') else ['Run', 'Fall'])
+        check([clip[0] for clip in rig.clips] == modes, model+' clip list')
+        for clip in rig.clips:
+            faults.extend(f'{model}/{clip[0]}: {msg}' for msg in motion(model, rig, points, clip))
+    check(seen == ['rifleman', 'gunner', 'leader', 'atat', 'atst'], 'unit list')
+    if faults:
+        raise SystemExit('\n'.join(faults))
+    print('All requested bytes, geometry and motions passed.')
+
+
+if __name__ == '__main__':
+    main()
