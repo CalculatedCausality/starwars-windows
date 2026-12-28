@@ -436,7 +436,9 @@ int main(int argc,char **argv){
     CHECK(!(saveTest || load) || !(walkProof || fight || captureProof || exitProof || scenario));
     CHECK(!load || (!title && (!saveTest || saveTest==2)));
     CHECK(!restored || load);
-    CHECK(!initialCarry.level || !(load || saveTest==2 || battle || scenario || route));
+    // An input-only route can start from the exact entry sent to the
+    // previous transition's child. beginCarry checks the destination.
+    CHECK(!initialCarry.level || !(load || saveTest==2 || battle || scenario));
     CHECK(!testTransition || (route && !routeFrame));
     CHECK(!routeFrame || route);
     CHECK(!testCarry || (captureProof && initialCarry.level));
