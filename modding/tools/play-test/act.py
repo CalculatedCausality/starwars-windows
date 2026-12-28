@@ -1,4 +1,4 @@
-import sys; src=open(r'C:\PhantomMenace\test\drive.py').read().split("a=sys.argv[1:]")[0]; exec(src); import struct
+import sys; src=open(r'C:\Users\mauco\Documents\GitHub\PhantomMenace\test\drive.py').read().split("a=sys.argv[1:]")[0]; exec(src); import struct
 r=bytes.fromhex(json.loads(cmd('read_ram',addr='0x8008afec',len=0x130*24))['hex'])
 for i in range(24):
     q=r[0x130*i:]; f=struct.unpack('<128h',q[:256]); rec=struct.unpack('<I',q[4:8])[0]

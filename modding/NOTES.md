@@ -1,6 +1,10 @@
 # Phantom Menace mods: owner's wishes and findings (27 Dec 2026)
 Wishes: new levels, a longer game, better dialogue, improved cutscenes, better enemy and companion AI, a bigger game overall ("bigger app"), "everything".
 Order: unmodified game running on Windows; one tiny mod; decode level/script formats; extend one level; new level.
+Added 28 Dec 2026: (1) many more droids and droidekas that talk, work as a team, have more moves and behave less "on rails", on every level (in progress); (2) then a full overhaul of the lightsaber mechanics; (3) mods that can keep growing: extend the levels and make wholly new ones. Needs the map geometry format (*.MAP and the undecoded parts of *.LVL), then an editor.
+(4) A custom level reached through a custom exit. Stage 1: our own exit and level using existing rooms, with our characters and quest. Stage 2: our own rooms. Leads for the format: tpm-decomp `src/load.c` (world loading), `include/faces.h`, `src/game_5D970.c` (cells and faces used for collision).
+(5) Owner: instruction patches are not a good way to do this; decompile and patch properly. Direction: replace whole functions with our own C. tpm-decomp (MIT) has all 869 game functions as C, non-matching, US Rev1 only, so each one used must be matched to its EU address. PSXRecomp can swap a function for native C (`port/psxrecomp/runtime/include/func_override.h`, `psx_mod_register_function_override`): no size limit. Not yet tried here. It should retire the `[[patch]]` instruction edits in `build_pack.py`.
+(6) Owner: a public repository once further along. Publishing needs their yes. Before it: no game files or anything derived from the disc (extracted data, script text, built levels, generated code, game build); check the whole Git history, including the author email; PSXRecomp is PolyForm Noncommercial, so say non-commercial and keep its notices.
 - Never write to /mnt/dev/starwars (originals). Tools here only read the image.
 - File table at 0x800715e4 in SLES_020.34, 106 files in FILE.000 (tools/extract.py). Dialogue is plain text inside *.LVL (dialogue.tsv).
 - Text table decoded: see tools/dialogue.py header. All 11 levels parse. First byte of each entry is still unknown.
@@ -13,7 +17,7 @@ Port commit 6c9283a, test build. Intro movies, title screen, new game, first lev
 - `tools/play-test/drive.py` drives the test build one step at a time (replaces play.py).
 - Not tested: sound, real controller or keyboard, saving and loading, later levels, long play.
 
-## Playable copy in C:\PhantomMenace (27 Dec 2026)
+## Playable copy in C:\Users\mauco\Documents\GitHub\PhantomMenace (27 Dec 2026)
 - `build.ps1 -Dir build-play -Debug OFF`, then copy the exe, its .execution.json, bios, assets and mods to the game folder.
 - Movies ran at about 37 frames a second until the disc-loaded movie player was converted: `overlays.ps1` fills `cache/`. Now about 50, the PAL rate.
 - The framework's `overlay_toolchain/python` lacks its standard library; it was replaced from `tc/python`, and `psxrecomp-game.exe` needs libc++.dll and libunwind.dll beside it.
@@ -45,7 +49,7 @@ Port commit 6c9283a, test build. Intro movies, title screen, new game, first lev
 - `bigger-ship` feature: a longer FEDSHIP.LVL in ZANZIBAR.000 (28 MB of zeros, sector 272687) with two added characters; the file table entry is patched to point there. Tested: both added characters (131, 132) are live and drawn; all other levels still load. Some start positions are refused without a message, so check with `play-test/act.py`.
 - 464 MB block tested at its first, middle and last bytes. Quick saves hold only the used part (2-4 MB files).
 - Quick load used to write the stock-format file table entry back over the converted one; fixed in the framework (`main_write_still_ours`) and tested by reloading the level after a quick load.
-- Playable copy: pack 0.2.0 with bigger memory and the longer first level on. The version before it is in `C:\PhantomMenace\build-tools\previous`.
+- Playable copy: pack 0.2.0 with bigger memory and the longer first level on. The version before it is in `C:\Users\mauco\Documents\GitHub\PhantomMenace\build-tools\previous`.
 - Quick saves made before 28 Dec cannot load with the bigger memory on; memory card saves are unaffected.
 
 ## Character scripts solved; first side quest (28 Dec 2026)

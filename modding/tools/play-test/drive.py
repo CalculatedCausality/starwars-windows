@@ -2,7 +2,7 @@
 drive.py start [exe args...] | drive.py stop | drive.py word word ...
 words: button[:frames]  N (seconds)  s:NAME (screenshot)  r:ADDR:LEN  w:ADDR:HEX  save:N  load:N  cmd:JSON  frame"""
 import subprocess,socket,json,time,os,sys
-R=r'C:\PhantomMenace'; B=R+r'\build-tools\build-test'; T=R+r'\test'; EXE='Star_Wars_Episode_I__The_Phantom_Menace_Recompiled.exe'
+R=r'C:\Users\mauco\Documents\GitHub\PhantomMenace'; B=R+r'\build-tools\build-test'; T=R+r'\test'; EXE='Star_Wars_Episode_I__The_Phantom_Menace_Recompiled.exe'
 def cmd(c,**k):
     s=socket.create_connection(('127.0.0.1',4370),timeout=30); s.sendall((json.dumps(dict(id=1,cmd=c,**k))+'\n').encode()); b=b''
     while not b.endswith(b'\n'):
@@ -26,7 +26,7 @@ else:
     for w in a:
         k,_,f=w.partition(':')
         if w.startswith('cmd:'): q=json.loads(f); print(cmd(q.pop('cmd'),**q)[:3000])
-        elif k=='s': r=cmd('screenshot',path='C:/PhantomMenace/test/'+f+'.png'); print(f,'ok' if '"ok":true' in r else r)
+        elif k=='s': r=cmd('screenshot',path='C:/Users/mauco/Documents/GitHub/PhantomMenace/test/'+f+'.png'); print(f,'ok' if '"ok":true' in r else r)
         elif k=='r': x,n=f.split(':'); print(cmd('read_ram',addr=x,len=int(n)))
         elif k=='w': x,h=f.split(':'); print([cmd("write_ram",addr=hex(int(x,16)+i),val=h[2*i:2*i+2]) for i in range(len(h)//2)][-1])
         elif k in('save','load'): print(cmd('savestate',op=k,slot=int(f)))

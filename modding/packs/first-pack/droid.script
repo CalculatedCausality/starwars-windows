@@ -1,0 +1,194 @@
+-- The squad droid. One brain for every battle droid on every level.
+-- Shared signal: world number 0 == 3 means "a droid has seen or lost someone" (the game's own droids use it too).
+-- v1: thinking timer   v2: move timer   v3: just been hit   v4: chatter timer
+-- {k0}..{k3}, {fire}, {death} come from the level's own droid, so each model keeps its weapon and animations.
+DEAD else alive
+WORLD_SET_FOR 0 3 384
+SAY -1 {down}
+STATE {state.di}
+RUN_STATE
+:alive
+HIT 0 else unhurt
+SET 3 1
+:unhurt
+RUN_STATE
+
+state wa                          -- off duty: chat, shuffle about, keep an eye out
+SPEED 0
+WORLD_IS 0 3 else look
+NEAR 1 2 3072 else look
+STATE {state.hu}
+END
+:look
+NEAR 1 2 1792 else calm
+CLEAR_SHOT 1 else calm
+WORLD_SET_FOR 0 3 384
+SAY -1 {spot}
+SET 1 20
+STATE {state.at}
+END
+:calm
+IF 3 0 1 else quiet               -- shot from out of sight: go looking
+STATE {state.hu}
+END
+:quiet
+DONE {asked} else own             -- a comrade asked for a report
+NEAR 0 2 2048 else own
+LESS1 4
+IF 4 2 0 else done
+SAY -1 {answer}
+DONE_OFF {asked}
+CALC 4 3 500
+CALC 4 1 400
+END
+:own
+LESS1 4
+IF 4 2 0 else wander
+CALC 4 3 700
+CALC 4 1 500
+NEAR 0 2 2048 else wander
+SAY -1 {report}
+DONE_ON {asked}
+END
+:wander
+LESS1 1
+IF 1 2 0 else done
+CALC 1 3 120
+CALC 1 1 60
+SET 2 40
+CHOOSE 5
+CHOICE 0 next w2
+STATE {state.sl}
+END
+:w2
+CHOICE 0 next w3
+STATE {state.sr}
+END
+:w3
+CHOICE 0
+END
+:done
+END
+
+state hu                          -- someone is out there: close in
+SPEED 384
+NEAR 1 4 3840 else near
+STATE {state.wa}
+END
+:near
+NEAR 1 2 1536 else far
+CLEAR_SHOT 1 else far
+SAY -1 {spot}
+SET 1 15
+STATE {state.at}
+END
+:far
+GO 1 2 640 else moving
+STATE {state.at}
+END
+:moving
+END
+
+state at                          -- fight: never stand in one spot for long
+SPEED 0
+IF 3 0 1 else steady              -- hit: dodge
+SET 3 0
+SET 2 45
+CHOOSE 5
+CHOICE 0 next d2
+STATE {state.sl}
+END
+:d2
+CHOICE 0
+STATE {state.sr}
+END
+:steady
+NEAR 1 2 2048 else chase
+CLEAR_SHOT 1 else blocked
+LESS1 1
+IF 1 2 0 else shoot
+CALC 1 3 50
+CALC 1 1 25
+SET 2 45
+CHOOSE 5
+CHOICE 0 next c2
+STATE {state.sl}
+END
+:c2
+CHOICE 0 next c3
+STATE {state.sr}
+END
+:c3
+CHOICE 0 next c4
+SET 2 70
+STATE {state.ad}
+END
+:c4
+CHOICE 0 next c5
+WORLD_SET_FOR 0 3 384
+SAY -1 {attack}
+END
+:c5
+CHOICE 0
+END
+:shoot
+SHOOT {k0} {k1} {k2} {k3}
+ANIM 0 {fire} 0 else aiming
+:aiming
+END
+:blocked
+SET 2 45
+CHOOSE 5
+CHOICE 0 next b2
+STATE {state.sl}
+END
+:b2
+CHOICE 0
+STATE {state.ad}
+END
+:chase
+STATE {state.hu}
+END
+
+state sl                          -- step left
+SIDESTEP 2 -320 else slbusy
+STATE {state.at}
+END
+:slbusy
+LESS1 2
+IF 2 2 0 else slwait
+STATE {state.at}
+END
+:slwait
+END
+
+state sr                          -- step right
+SIDESTEP 2 320 else srbusy
+STATE {state.at}
+END
+:srbusy
+LESS1 2
+IF 2 2 0 else srwait
+STATE {state.at}
+END
+:srwait
+END
+
+state ad                          -- push forward
+SPEED 320
+GO 1 2 512 else adbusy
+STATE {state.at}
+END
+:adbusy
+LESS1 2
+IF 2 2 0 else adwait
+STATE {state.at}
+END
+:adwait
+END
+
+state di
+ANIM 0 {death} 0 else falling
+DIE 5
+:falling
+END

@@ -23,7 +23,7 @@ class Level:
         return out,[struct.unpack('<H',s.b[lp+2*i:lp+2*i+2])[0] for i in range(labels)] if lp else []
     def show(s,n,spawn=None):
         st,lab=s.steps(n); names={p:(k,st[p][3]) for k,p in enumerate(lab) if p<len(st)}
-        def who(w): return ['PLAYER','nearest friend','nearest enemy','nearest neutral'][w] if 0<=w<4 else f'other[{w-4}]'+(f'=char {s.b[spawn+0x24+w-4]}' if spawn and w-4<16 else '')
+        def who(w): return ['PLAYER','nearest Jedi side','nearest side 2','nearest side 3'][w] if 0<=w<4 else f'other[{w-4}]'+(f'=char {s.b[spawn+0x24+w-4]}' if spawn and w-4<16 else '')
         L=[]
         for i,other,op,d in st:
             if op==0: L.append(f'{i:4}  start'); continue

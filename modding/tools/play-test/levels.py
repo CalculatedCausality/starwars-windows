@@ -1,8 +1,8 @@
 import sys,time,json,subprocess
-src=open(r'C:\PhantomMenace\test\drive.py').read().split("a=sys.argv[1:]")[0]; exec(src)
+src=open(r'C:\Users\mauco\Documents\GitHub\PhantomMenace\test\drive.py').read().split("a=sys.argv[1:]")[0]; exec(src)
 def lvl(): h=json.loads(cmd('read_ram',addr='0x800b6b30',len=8))['hex']; return int(h[0:2],16),int(h[8:10],16)
 def wb(a,v): cmd('write_ram',addr=hex(a),val='%02x'%v)
-def shot(n): return '"ok":true' in cmd('screenshot',path=f'C:/PhantomMenace/test/{n}.png')
+def shot(n): return '"ok":true' in cmd('screenshot',path=f'C:/Users/mauco/Documents/GitHub/PhantomMenace/test/{n}.png')
 def fr(): return json.loads(cmd('frame'))['frame']
 a,b=int(sys.argv[1]),int(sys.argv[2])
 for n in range(a,b+1):

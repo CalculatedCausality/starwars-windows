@@ -10,7 +10,7 @@ Turning the European PlayStation disc (SLES-02034) into a Windows program, then 
 | `modding/extracted/`, `movies/`, `dialogue.tsv` | Files taken from the disc | Yes, with `modding/tools/` |
 | `logs/` | Translation log and list of disc files | Yes |
 | `tc/` | Build helpers for Linux; compiler download | Yes |
-| `C:\PhantomMenace\build-tools\` | Windows compiler (`tc`), copy of `port` (`src`), build output | Yes |
+| `C:\Users\mauco\Documents\GitHub\PhantomMenace\build-tools\` | Windows compiler (`tc`), copy of `port` (`src`), build output | Yes |
 
 Edit `port/`, never the copy on C:. Game files stay out of Git and are never published.
 
