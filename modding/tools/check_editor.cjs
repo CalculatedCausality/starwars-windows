@@ -81,6 +81,25 @@ async function check(browser, width) {
   await page.waitForFunction(() => document.querySelector('#view').textContent==='100%');
   assert.equal(await exportText(),original);
   await shot('map');
+  if (!original && data.entry) {
+    assert(await button('Locate').isDisabled());
+    assert.equal(await page.locator('#rules option').count(),0);
+    await click('Entry');
+    await place('+ Solid',.5,.5);
+    const first=await download();
+    assert.match(first.trim(),/^piece solid1 (?:-?\d+ ){10}0$/);
+    assert.equal(await page.locator('#object option:checked').innerText(),'solid1');
+    await shot('first-solid');
+    await click('Undo');
+    assert.equal(await download(),'');
+    await click('Redo');
+    assert.equal(await download(),first);
+    if(output && !phone) fs.writeFileSync(path.join(output,data.name.slice(0,-4)+'-edited.MIS'),first);
+    assert.deepEqual(errors,[]);
+    await page.close();
+    console.log(`${data.name} ${width}px: blank map placement, export and undo passed`);
+    return;
+  }
   const groups = [...original.matchAll(/^group\s+(\S+)/gm)].map(m=>m[1]);
   const shuttle = original.match(/^shuttle\s+(\S+)/m)?.[1];
   if (shuttle) {

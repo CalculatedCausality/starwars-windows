@@ -1,7 +1,9 @@
 """Run with python3 -IB check_mission_overrides.py TEMP_PARENT. Uses no game files."""
 import contextlib
 import io
+import json
 from pathlib import Path
+import re
 import struct
 import subprocess
 import sys
@@ -9,6 +11,92 @@ from tempfile import TemporaryDirectory
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import edit_mission
+
+
+def empty_world():
+    # Empty map, with eight material slots and a complete empty row table.
+    world = bytearray(768)
+    struct.pack_into('<I', world, 0x14, 32)
+    struct.pack_into('<4I', world, 40, 8, 32, 96, 608)
+    return world
+
+
+def cli(mission, *args, fails=False):
+    cmd = [sys.executable, '-IB', edit_mission.__file__, mission, *args]
+    p = subprocess.run(cmd, capture_output=True, text=True)
+    assert p.returncode == (2 if fails else 0), p.stderr
+    return p.stderr
+
+
+def check_blank(root):
+    built, extracted = root / 'built', root / 'extracted'
+    built.mkdir()
+    extracted.mkdir()
+    names = edit_mission.level_names()
+    assert len(set(names)) == len(names) == 15
+    world = empty_world()
+    for name in names:
+        (extracted / (name + '.LVL')).write_bytes(world)
+    (built / 'BATTLE.LVL').write_bytes(world + b'built')
+    authored = set(names) - edit_mission.BLANK_MAPS
+    assert {'SWAMP', 'FEDSHIP', 'GARDEN'} <= authored
+    for name in authored:
+        (built / (name + '.MIS')).write_bytes(b'floor -123\r\n')
+    cli(built, '--all')
+    assert {p.stem for p in built.glob('*.html')} == set(names)
+    assert {p.stem for p in built.glob('*.MIS')} == authored
+    for name in names:
+        html = (built / (name + '.html')).read_text(encoding='utf-8')
+        data = json.loads(re.search(r'^const data = (.*);$', html, re.M)[1])
+        assert data['name'] == name + '.MIS'
+        assert data['source'] == ('floor -123\r\n' if name in authored else '')
+        assert data['level'] == edit_mission.digest(world + (b'built' if name == 'BATTLE' else b''))
+    unrelated = built / 'SWAMP.html'
+    unrelated.write_bytes(b'<html>Handmade</html>')
+    assert 'Existing file preserved' in cli(built, '--all', fails=True)
+    assert unrelated.read_bytes() == b'<html>Handmade</html>'
+
+    mission, editor = built / 'GUNGA.MIS', built / 'GUNGA.html'
+    level, exported = extracted / 'GUNGA.LVL', root / 'GUNGA-edited.MIS'
+    saved = root / 'mission-overrides' / 'GUNGA.json'
+    first = b'piece solid1 0 64 0 64 -1000 -744 1 2 0 0 0\n'
+    second = first.replace(b'-744', b'-700')
+
+    def rebuild():
+        with edit_mission.pack_lock(built):
+            edit_mission.apply_overrides(built)
+
+    exported.write_bytes(first)
+    with edit_mission.pack_lock(built):
+        assert 'Cannot lock' in cli(mission, '--keep', editor, exported, fails=True)
+        assert 'Cannot lock' in cli(built, '--all', fails=True)
+        try:
+            rebuild()
+        except ValueError as exc:
+            assert 'Cannot lock' in str(exc)
+        else:
+            raise AssertionError('A second builder acquired the pack lock')
+        assert not mission.exists() and not saved.exists()
+    assert 'your own script' in cli(mission, '--keep', editor, exported, fails=True)
+    assert not mission.exists() and not saved.exists()
+    # A standalone export is the source on maps the builder doesn't script.
+    mission.write_bytes(first)
+    cli(mission, '--out', editor)
+    assert json.dumps(first.decode()) in editor.read_text()
+    exported.write_bytes(second)
+    assert 'your own script' in cli(mission, '--keep', editor, exported, fails=True)
+    saved.parent.mkdir()
+    saved.write_text(json.dumps(dict(base=edit_mission.digest(first), level=edit_mission.digest(world),
+                                     edited=edit_mission.digest(second), text=second.decode())))
+    kept = saved.read_bytes()
+    rebuild()
+    assert mission.read_bytes() == first and saved.read_bytes() == kept
+    mission.write_bytes(b'')
+    rebuild()
+    assert mission.read_bytes() == b'' and level.read_bytes() == world
+    mission.rename(root / 'aside.MIS')
+    rebuild()
+    assert not mission.exists() and saved.read_bytes() == kept
 
 
 def check(root):
@@ -19,10 +107,7 @@ def check(root):
     editor = root / 'editor.html'
     exported = root / 'TEST-edited.MIS'
     saved = root / 'mission-overrides' / 'TEST.json'
-    # Empty map, with eight material slots and a complete empty row table.
-    world = bytearray(768)
-    struct.pack_into('<I', world, 0x14, 32)
-    struct.pack_into('<4I', world, 40, 8, 32, 96, 608)
+    world = empty_world()
     level.write_bytes(world)
     base = (b'floor -1000\r\npit -128 128 -256 256 -2000\r\ngroup g 1\r\n'
             b'piece gate 0 64 0 64 -1000 -744 1 2 0 0 0\r\n'
@@ -31,11 +116,8 @@ def check(root):
             b'when\r\nif dead g\r\ndo 20 move gate 0 0 -256 30')
     mission.write_bytes(base)
 
-    def cli(*args, fails=False):
-        cmd = [sys.executable, '-IB', edit_mission.__file__, mission, *args]
-        p = subprocess.run(cmd, capture_output=True, text=True)
-        assert p.returncode == (2 if fails else 0), p.stderr
-        return p.stderr
+    def run(*args, fails=False):
+        return cli(mission, *args, fails=fails)
 
     def skipped():
         original, kept = mission.read_bytes(), saved.read_bytes()
@@ -44,34 +126,34 @@ def check(root):
         assert 'Skipped' in log.getvalue()
         assert mission.read_bytes() == original and saved.read_bytes() == kept
 
-    cli('--out', editor)
+    run('--out', editor)
     edit_mission.apply_overrides(built)
     assert not saved.parent.exists()
     first = base.replace(b'-256 30', b'-320 45')
     exported.write_bytes(first)
-    cli('--keep', editor, exported)
+    run('--keep', editor, exported)
     assert mission.read_bytes() == base
     pending = saved.read_bytes()
     exported.write_bytes(base.replace(b'-256 30', b'-420 50'))
-    assert 'Rebuild' in cli('--keep', editor, exported, fails=True)
+    assert 'Rebuild' in run('--keep', editor, exported, fails=True)
     assert saved.read_bytes() == pending and mission.read_bytes() == base
     edit_mission.apply_overrides(built)
     assert mission.read_bytes() == first
-    assert 'does not match' in cli('--keep', editor, exported, fails=True)
-    cli('--out', editor)
+    assert 'does not match' in run('--keep', editor, exported, fails=True)
+    run('--out', editor)
     second = (first.replace(b'-2000', b'-2100').replace(b'0 0 -1000 90', b'0 0 -2100 90')
               .replace(b'1 2 0 0 0', b'1 2 0 1 0', 1)
               + b'\r\nwhen\r\nif enter 0 64 0 64\r\nif stand gate\r\ndo 9 wake g\r\n'
               + b'do 2 fall gate 24\r\ndo 0 checkpoint3 32 32 -2100 3072\r\n')
     exported.write_bytes(second)
-    cli('--keep', editor, exported)
+    run('--keep', editor, exported)
     mission.write_bytes(base)
     edit_mission.apply_overrides(built)
     assert mission.read_bytes() == second
-    cli('--out', editor)
+    run('--out', editor)
     kept = saved.read_bytes()
     exported.write_bytes(second.replace(b'move gate', b'move lift'))
-    assert 'shuttle path' in cli('--keep', editor, exported, fails=True)
+    assert 'shuttle path' in run('--keep', editor, exported, fails=True)
     assert saved.read_bytes() == kept
     checkpoint = b'do 0 checkpoint3 0 0 -2100 90\r\n'
     stand = b'if stand gate\r\n'
@@ -97,13 +179,13 @@ def check(root):
                 second.replace(b'gate 0 64', b'gate 64 0'), second + b'invalid\n',
                 second.replace(b'1 2 0 0 0', b'1 99 0 0 0')):
         exported.write_bytes(bad)
-        cli('--keep', editor, exported, fails=True)
+        run('--keep', editor, exported, fails=True)
         assert saved.read_bytes() == kept
 
     mission.write_bytes(base + b'\r\n')
     skipped()
-    cli('--out', editor)
-    assert 'Stale override' in cli('--keep', editor, exported, fails=True)
+    run('--out', editor)
+    assert 'Stale override' in run('--keep', editor, exported, fails=True)
     mission.write_bytes(base)
     level.write_bytes(world + b'x')
     skipped()
@@ -115,6 +197,9 @@ def check(root):
 
 
 if __name__ == '__main__':
+    with TemporaryDirectory(dir=sys.argv[1]) as folder:
+        check_blank(Path(folder))
+    print('All levels, competing builders and standalone script preservation passed')
     with TemporaryDirectory(dir=sys.argv[1]) as folder:
         check(Path(folder))
     print('Mission overrides: round-trip, repeat edits, stale bases and malformed input passed')

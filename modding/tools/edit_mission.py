@@ -1,8 +1,10 @@
-"""Build a standalone, offline editor for one authored MIS and its adjacent LVL."""
+"""Build offline mission editors for a single MIS or all levels in built/."""
 import argparse
 from collections import Counter
+from contextlib import contextmanager
 from hashlib import sha256
 import json
+import os
 from pathlib import Path
 import re
 import struct
@@ -13,6 +15,7 @@ from tempfile import NamedTemporaryFile
 if __name__ == '__main__':
     sys.path.insert(0, str(Path(__file__).resolve().parent))
 from map import World
+from campaign_missions import AUTHORS
 
 
 def terrain(data):
@@ -55,9 +58,43 @@ def digest(data):
     return sha256(data).hexdigest()
 
 
+def level_names():
+    """Keep the filenames and ordering of the native campaign and custom menus."""
+    header = Path(__file__).resolve().parents[2] / 'native' / 'progression.h'
+    source = header.read_text(encoding='utf-8')
+    names = []
+    for table in ('campaignLevels', 'customLevels'):
+        match = re.search(rf'\b{table}\s*\[\s*\]\s*=\s*\{{([^}}]+)\}}', source)
+        if not match:
+            raise ValueError(f'Missing {table} in {header}')
+        names.extend(re.findall(r'"([A-Z0-9_]+)"', match[1]))
+    return names
+
+
+# No builder owns a sidecar on these maps. Treat even an empty one as
+# the author's file. Never generate, replace or remove it during a rebuild.
+BLANK_MAPS = set(level_names()).difference(AUTHORS, {'CANYON', 'RELAY', 'GEONOSIS'})
+
+
 def level_path(mission):
-    path = mission.with_suffix('.LVL')
-    return path if path.exists() else path.with_suffix('.lvl')
+    folders = [mission.parent]
+    if mission.parent.name == 'built':
+        folders.append(mission.parent.parent / 'extracted')
+    for folder in folders:
+        for ext in ('.LVL', '.lvl'):
+            path = folder / (mission.stem + ext)
+            if path.exists():
+                return path
+    raise FileNotFoundError(mission.with_suffix('.LVL'))
+
+
+def mission_source(mission):
+    try:
+        return mission.read_bytes()
+    except FileNotFoundError:
+        if mission.parent.name != 'built' or mission.is_symlink() or mission.stem not in BLANK_MAPS:
+            raise
+        return b''
 
 
 def material_limit(level):
@@ -207,6 +244,23 @@ def override_dir(out):
     return out.parent / 'mission-overrides'
 
 
+@contextmanager
+def pack_lock(out):
+    """Exclude another builder or export from the entire rebuild, including undo."""
+    with (out / '.pack.lock').open('a+b') as lock:
+        try:
+            if os.name == 'nt':
+                import msvcrt
+                lock.seek(0)
+                msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
+            else:
+                import fcntl
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError as exc:
+            raise ValueError(f'Cannot lock {out}. Finish any other pack build first.') from exc
+        yield  # Closing the descriptor releases the lock, including on error.
+
+
 def load_saved(path):
     record = json.loads(path.read_bytes())
     keys = {'base', 'level', 'edited', 'text'}
@@ -220,6 +274,8 @@ def load_saved(path):
 def keep(mission, editor, export):
     if mission.parent.name != 'built' or export.suffix.lower() != '.mis':
         raise ValueError('Expected built/NAME.MIS and an exported .MIS')
+    if mission.stem.upper() in BLANK_MAPS:
+        raise ValueError(f'This map uses your own script. Back up your export and place a copy at {mission}.')
     match = re.search(r'^const data = (.*);$', editor.read_text(encoding='utf-8'), re.M)
     if not match:
         raise ValueError('Expected a generated editor HTML file')
@@ -250,16 +306,18 @@ def apply_overrides(out):
     for path in sorted(override_dir(out).glob('*.json')):
         mission = out / (path.stem + '.MIS')
         try:
+            if mission.stem.upper() in BLANK_MAPS:
+                raise ValueError('this map uses a standalone script')
             saved = load_saved(path)
             source = mission.read_bytes()
             level = level_path(mission).read_bytes()
             if saved['base'] != digest(source) or saved['level'] != digest(level):
                 raise ValueError('authored MIS or LVL changed')
             validate_export(source.decode(), saved['text'], material_limit(level))
+            atomic_write(mission, saved['text'].encode())
         except (OSError, ValueError, IndexError, KeyError, struct.error) as error:
             print(f'Skipped {path}: {error}. Saved edit preserved.', file=sys.stderr)
             continue
-        atomic_write(mission, saved['text'].encode())
         print(f'Applied {path} to {mission}')
 
 
@@ -267,39 +325,66 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('mission', type=Path)
     mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument('--all', action='store_true', help='Create built/NAME.html for every level')
     mode.add_argument('--out', type=Path, help='Create a self-contained HTML editor')
     mode.add_argument('--keep', nargs=2, type=Path, metavar=('EDITOR.html', 'EXPORT.MIS'),
                       help='Keep a local edit for future matching builds')
     args = parser.parse_args()
+    if args.all:
+        if args.mission.name != 'built' or not args.mission.is_dir():
+            parser.error('Expected a built/ directory')
+        try:
+            with pack_lock(args.mission):
+                for name in level_names():
+                    generate(args.mission / (name + '.MIS'), args.mission / (name + '.html'), strict=True)
+        except (OSError, ValueError, IndexError, KeyError, struct.error) as error:
+            parser.error(str(error))
+        return
     if args.mission.suffix.lower() != '.mis':
         parser.error('Expected a .MIS input')
     if args.keep:
         try:
-            keep(args.mission, *args.keep)
+            if args.mission.parent.name != 'built':
+                parser.error('Expected built/NAME.MIS')
+            with pack_lock(args.mission.parent):
+                keep(args.mission, *args.keep)
         except (OSError, ValueError, IndexError, KeyError, struct.error) as error:
             parser.error(str(error))
         return
     if args.out.suffix.lower() != '.html':
         parser.error('Expected an .html output')
-    source = args.mission.read_bytes().decode('utf-8')
+    try:
+        generate(args.mission, args.out)
+    except (OSError, ValueError) as error:
+        parser.error(str(error))
+
+
+def generate(mission, out, strict=False):
+    if strict and out.exists():
+        # --all chooses its own destinations; never replace unrelated HTML.
+        with out.open('rb') as existing:
+            if out.is_symlink() or b'const data = {"name":"' + mission.name.encode() + b'",' not in existing.read(16384):
+                raise ValueError(f'Existing file preserved. Move {out} aside before generating editors.')
+    source = mission_source(mission).decode('utf-8')
     fingerprint = None
     entry, spawns = None, {}
     try:
-        level = level_path(args.mission).read_bytes()
+        level = level_path(mission).read_bytes()
         faces, limit = terrain(level)
         entry = struct.unpack_from('<3h', level, 0x2c)
         spawns = spawn_points(level, source)
         fingerprint = digest(level)
     except (OSError, ValueError, IndexError, KeyError, struct.error) as error:
+        if strict or not source:
+            raise ValueError(f'{mission.name}: missing or unreadable level: {error}') from error
         print(f'Using grid: {error}', file=sys.stderr)
         faces, limit = [], None
-    data = dict(name=args.mission.name, source=source, faces=faces, limit=limit,
+    data = dict(name=mission.name, source=source, faces=faces, limit=limit,
                 level=fingerprint, entry=entry, spawns=spawns)
     template = Path(__file__).with_name('mission_editor.html').read_text(encoding='utf-8')
     payload = json.dumps(data, separators=(',', ':')).replace('<', r'\u003c')
-    args.out.parent.mkdir(parents=True, exist_ok=True)
-    args.out.write_text(template.replace('/*MISSION*/', payload), encoding='utf-8')
-    print(f'{args.out}: {len(faces)} ground faces, material limit {limit}')
+    atomic_write(out, template.replace('/*MISSION*/', payload).encode())
+    print(f'{out}: {len(faces)} ground faces, material limit {limit}')
 
 
 if __name__ == '__main__':

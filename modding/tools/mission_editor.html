@@ -455,7 +455,7 @@ function render() {
     if(o.z!==null) pair(fields,o.i,5,["Return Z","Angle"]);
     else {
       field(fields,"Angle",o.i,5);
-      node(fields,"small",model.floor===null?"Uses the player’s height when triggered.":`Uses floor Z ${model.floor}.`);
+      node(fields,"small",model.floor===null?"Uses the level’s entry height.":`Uses floor Z ${model.floor}.`);
       node(fields,"button","Set a fixed Z").onclick=()=>commit(next=>{
         const z=placement(o.l,o.b).z;
         next[o.i]=replaceToken(replaceToken(next[o.i],2,"checkpoint3"),5,`${z} ${tokens(next[o.i])[5]}`);

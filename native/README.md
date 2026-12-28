@@ -208,10 +208,11 @@ any route as raw 1280x720 RGB24 on standard output, bottom row first.
 
 ## Level editor
 
-To open a mission offline, first build the pack, then run this from the project root:
+After building the pack, generate the eleven campaign editors and four custom
+editors from the project root. Each HTML file works offline.
 
 ```
-python3 -IB modding/tools/edit_mission.py modding/built/GEONOSIS.MIS --out modding/built/GEONOSIS.html
+python3 -IB modding/tools/edit_mission.py modding/built --all
 ```
 
 Open `modding/built/GEONOSIS.html` in a browser. Drag a solid or switch,
@@ -223,9 +224,15 @@ Timing is in game ticks (30 per second). Undo and Redo work until you close the 
 On maps with overlapping floors, set **Near Z** to the height you want before
 placing a piece, or use **Set base to ground** afterwards. The editor uses the
 entry height if there is no ground. Edit a shuttle's own path to change its travel.
+**Use as a pressure plate** can start a shuttle or trigger a delayed collapse.
+**Restores** resets a fallen piece when you fall back to the checkpoint.
+Use **+ Pit** for a lower floor and **Mark return point** for a checkpoint
+at that height. **Export MIS** writes the mission script. It leaves the
+original terrain and dialogue alone.
 
-Use **Export MIS** and save a **separate** `GEONOSIS-edited.MIS`. To use it
-through future builds, keep the HTML and export together and run:
+**Maps with their own pack scripts:** FEDSHIP, SWAMP, GARDEN, CANYON, RELAY
+and GEONOSIS. Save a separate `GEONOSIS-edited.MIS`, then keep the edit
+for matching builds:
 
 ```
 python3 -IB modding/tools/edit_mission.py modding/built/GEONOSIS.MIS --keep modding/built/GEONOSIS.html modding/built/GEONOSIS-edited.MIS
@@ -238,6 +245,16 @@ mission or its level changed. Your saved edit stays in place. Move its JSON
 file aside to return to the authored level, then rebuild. Generate a fresh
 HTML file after rebuilding to edit the current version. A second export cannot
 replace an edit still waiting for its first rebuild.
+
+**Other maps:** Keep your exported script separately and copy it to
+`modding/built/NAME.MIS`, for example `modding/built/GUNGA.MIS`. Back up
+any existing script first. The builder leaves these files alone. Move the
+copy aside to undo the edit. Check your script again if the level changes.
+To refresh a single editor, use:
+
+```
+python3 -IB modding/tools/edit_mission.py modding/built/GUNGA.MIS --out modding/built/GUNGA.html
+```
 
 A level is scripted in Python (`modding/tools/mission.py`; `geonosis.py` is the
 example). It writes `modding/built/NAME.MIS`, which `mission.h` runs for any

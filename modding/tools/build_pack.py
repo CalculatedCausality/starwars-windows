@@ -90,8 +90,7 @@ def campaign_level(name, original, brain, destination):
     print(name, report, len(level.table), 'spawns')
 
 
-def build():
-    out.mkdir(exist_ok=True)
+def build_levels():
     brain = droids.brain_source(pack)
     for name in ('FEDSHIP', 'SWAMP', 'GARDEN', 'QUEEN', 'ASSAULT', 'FINAL'):
         original = (ext / f'{name}.LVL').read_bytes()
@@ -102,7 +101,13 @@ def build():
     fronts.build(ext, pack, out, brain)
     geonosis.build(ext, pack, out, brain)
     units.build(out)
-    edit_mission.apply_overrides(out)
+
+
+def build():
+    out.mkdir(exist_ok=True)
+    with edit_mission.pack_lock(out):
+        build_levels()
+        edit_mission.apply_overrides(out)
 
 
 if __name__ == '__main__':
