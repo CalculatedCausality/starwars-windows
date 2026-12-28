@@ -9,10 +9,22 @@ Keep the repository root as the working directory. Use only trusted,
 unmodified EU files: `disc/SLES_020.34` for game data tables and the
 `.LVL`, `.VRJ` and `.VRM` files in `modding/extracted/` for each level.
 
+Run `nice -n 10 python3 -IB modding/tools/build_pack.py` to regenerate
+six changed LVLs and GARDEN.VRM under `modding/built/`. Keep the scripts
+and original files; the ignored output is disposable. Bare level names
+prefer built data and use extracted files for unchanged assets.
+`--original` forces extracted data. Explicit paths select files directly.
+
 ```
 nice -n 10 native/build/level.exe FEDSHIP
-nice -n 10 native/build/level.exe GARDEN
+nice -n 10 native/build/level.exe GARDEN --battle
+nice -n 10 native/build/level.exe GARDEN --original
 ```
+
+`GARDEN --battle --capture` checks for fire from both sides over 180 ticks.
+`--test-exit` starts within the scripted gate radius on FEDSHIP or GARDEN;
+`FEDSHIP --test-return` checks the hangar gate. Teleports skip the fade.
+Use `--original` for the original `--fight` scenarios below.
 
 W/S move, A/D turn, Shift runs, Space jumps, Ctrl or left click draws
 and attacks, B or right click attempts a block with the saber equipped.
@@ -35,7 +47,8 @@ animation tracks. `world.h` indexes static triangles for ground and sight
 queries. Recheck source ranges and generated adaptations when changing
 upstream. Build output is disposable; keep original disc files separately.
 
-Still incomplete: moving level geometry, buttons, crates, water, camera
+Next: connect door and platform movement to rendering, collision and riding.
+Still incomplete: buttons, crates, water, camera
 cuts, sound, effects, lighting, menu and campaign flow, saving and loading.
 The Windows camera, HUD, surface queries and bolt rendering are provisional.
 Other levels, special weapons and branching conversations remain unverified.

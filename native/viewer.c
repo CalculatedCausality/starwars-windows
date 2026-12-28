@@ -23,13 +23,22 @@ static u8 *span(unsigned offset,unsigned size){
     CHECK(offset<=length && size<=length-offset);
     return file+offset;
 }
+static int useBuilt;
 static u8 *readFile(const char *name,const char *ext,unsigned *size){
     char path[MAX_PATH];
-    CHECK(snprintf(path,sizeof path,"%s.%s",name,ext)<MAX_PATH);
+    if(useBuilt){
+        CHECK(snprintf(path,sizeof path,"modding/built/%s.%s",name,ext)<MAX_PATH);
+        if(GetFileAttributesA(path)==INVALID_FILE_ATTRIBUTES){
+            CHECK(GetLastError()==ERROR_FILE_NOT_FOUND);
+            CHECK(_stricmp(name,"GARDEN") || strcmp(ext,"VRM"));
+            CHECK(snprintf(path,sizeof path,"modding/extracted/%s.%s",name,ext)<MAX_PATH);
+        }
+    }else CHECK(snprintf(path,sizeof path,"%s.%s",name,ext)<MAX_PATH);
+    printf("Loading %s\n",path);
     FILE *f=fopen(path,"rb");
     CHECK(f && !fseek(f,0,SEEK_END));
     long n=ftell(f);
-    CHECK(n>0 && n<=32000000);
+    CHECK(n>0);
     rewind(f);
     u8 *p=malloc(n);
     CHECK(p && fread(p,1,n,f)==(size_t)n);
@@ -208,10 +217,11 @@ static void capture(int w,int h){
 }
 #include "world.h"
 static int following=1;
+static float cameraDistance=480;
 static void follow(void){
     Player *p=D_8007A7A8;
-    float d=480*cosf(pitch);
-    eye=(Vec){p->at.x-d*sinf(yaw),p->at.y-d*cosf(yaw),p->at.z+125-480*sinf(pitch)};
+    float d=cameraDistance*cosf(pitch);
+    eye=(Vec){p->at.x-d*sinf(yaw),p->at.y-d*cosf(yaw),p->at.z+125-cameraDistance*sinf(pitch)};
 }
 static LRESULT CALLBACK proc(HWND hwnd,UINT msg,WPARAM w,LPARAM l){
     if(msg==WM_KEYDOWN && w=='F' && !(l&(1L<<30))){
@@ -240,19 +250,38 @@ static void move(float dt){
 #include "play.h"
 int main(int argc,char **argv){
     setvbuf(stdout,NULL,_IONBF,0);
-    const char *name=argc>1?argv[1]:"modding/extracted/GARDEN";
+    const char *name=NULL;
+    int original=0,battle=0,walkProof=0,fight=0,captureProof=0,exitProof=0;
+    for(int i=1;i<argc;i++){
+        if(!strcmp(argv[i],"--original"))original=1;
+        else if(!strcmp(argv[i],"--battle"))battle=1;
+        else if(!strcmp(argv[i],"--capture"))captureProof=1;
+        else if(!strcmp(argv[i],"--test-exit"))exitProof=1;
+        else if(!strcmp(argv[i],"--test-return"))exitProof=2;
+        else if(!strcmp(argv[i],"--fight"))fight=1;
+        else if(!strcmp(argv[i],"--walk"))walkProof=1;
+        else if(!name && argv[i][0]!='-')name=argv[i];
+        else {fprintf(stderr,"Unexpected argument: %s\n",argv[i]);return 2;}
+    }
+    if(!name)name="GARDEN";
     const char *base=strrchr(name,'/');
     if(!base)base=strrchr(name,'\\');
     base=base?base+1:name;
     int garden=!_stricmp(base,"GARDEN");
     char path[MAX_PATH];
-    if(base==name){
-        CHECK(snprintf(path,sizeof path,"modding/extracted/%s",name)<MAX_PATH);
+    if(base==name && !original){
+        CHECK(snprintf(path,sizeof path,"modding/built/%s.LVL",base)<MAX_PATH);
+        useBuilt=GetFileAttributesA(path)!=INVALID_FILE_ATTRIBUTES;
+    }
+    if(original || (base==name && !useBuilt)){
+        CHECK(snprintf(path,sizeof path,"modding/extracted/%s",base)<MAX_PATH);
         name=path;
     }
-    int walkProof=argc>2 && !strcmp(argv[2],"--walk");
-    int fight=argc>2 && !strcmp(argv[2],"--fight");
-    int proof=fight || walkProof || (argc>2 && !strcmp(argv[2],"--capture"));
+    int proof=fight || walkProof || captureProof || exitProof;
+    CHECK(battle+!!exitProof+fight+walkProof<=1);
+    CHECK(!garden || exitProof!=2);
+    CHECK(!battle || (garden && useBuilt));
+    CHECK(!exitProof || (useBuilt && (garden || !_stricmp(base,"FEDSHIP"))));
     CHECK(!fight || garden || !_stricmp(base,"FEDSHIP"));
     relocate(name);
     SVec a=D_8009A9A0->cameraFrom,b=D_8009A9A0->cameraAt;
@@ -277,7 +306,8 @@ int main(int argc,char **argv){
     printf("%s %s\n",glGetString(GL_VERSION),glGetString(GL_RENDERER));
     textures(name);cells();loadModels(name);
     buildSurfaces();
-    startGame(dc,fight?(garden?10:15):-1);
+    if(battle)cameraDistance=950;
+    startGame(dc,fight?(garden?10:15):-1,battle,exitProof,garden);
     glEnable(GL_DEPTH_TEST);glEnable(GL_TEXTURE_2D);
     glEnable(GL_ALPHA_TEST);glAlphaFunc(GL_GREATER,.45f);
     glEnableClientState(GL_VERTEX_ARRAY);glEnableClientState(GL_TEXTURE_COORD_ARRAY);
@@ -319,10 +349,20 @@ int main(int argc,char **argv){
             glDrawArrays(GL_TRIANGLES,0,vertices);
             drawModels();
             overlay(w,h);
-            if(proof && (fight?frames==41:frames==30)) capture(w,h);
+            if(proof && frames==(battle?99:fight?41:30)) capture(w,h);
             CHECK(glGetError()==GL_NO_ERROR && SwapBuffers(dc));
-            if(++frames==(fight?(garden?330:150):31) && proof){
+            if(++frames==(battle?180:fight?(garden?330:150):31) && proof){
                 if(fight)checkFight(garden);
+                if(exitProof){
+                    SVec expected=garden?(SVec){-5400,-10240,-24450}:exitProof==2?
+                        (SVec){-1400,6700,-22016}:(SVec){3712,12928,-22016};
+                    CHECK(teleports==1 && !D_800B7818);
+                    CHECK(abs(D_8007A7A8->at.x-expected.x)<220 && abs(D_8007A7A8->at.y-expected.y)<220);
+                }
+                if(battle){
+                    printf("Battle: %u shots, energy balls %d, opposing fire %d, errors %d\n",fired,balls,opposing,D_800B7818);
+                    CHECK(balls && opposing && !D_800B7818);
+                }
                 break;
             }
         }

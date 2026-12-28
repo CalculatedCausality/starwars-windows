@@ -95,8 +95,7 @@ def add_guard(garden, gunga, pos=(13824, 1536, -24576)):
     # finish appends the spawn table. Keep the real Level open for build_pack.
     trial = copy(level)
     trial.g = b.copy()
-    size, data = trial.finish()
-    check_guard(data[:size], i)
+    check_guard(trial.finish(), i)
     return level
 
 
@@ -213,8 +212,8 @@ def guard_vrm(garden, gunga):
     return bytes(out)
 
 
-def write_guard_vrm(level, ext, overlay, patch):
-    """Call immediately after add_guard, before relocate. Only writes through pack callbacks."""
+def write_guard_vrm(level, ext, out):
+    """Install imported materials and update the new guard's face indices."""
     ext = Path(ext)
     garden = (ext / 'GARDEN.VRM').read_bytes()
     data = guard_vrm(garden, (ext / 'GUNGA.VRM').read_bytes())
@@ -226,8 +225,4 @@ def write_guard_vrm(level, ext, overlay, patch):
         texture = original >> 16 & 1023
         assert 16 <= texture <= 32 and what == (original & ~0x3ff0000) | (18 << 16)
         pack_into('<I', b, p, (original & ~0x3ff0000) | ((297 + texture - 16) << 16))
-    # FILE.000 01:47:30, LBA 7928. The extra 136 bytes are verified zero
-    # padding in sector 7977. GRAY1.VRM starts at 7978; only the length changes.
-    assert len(garden) == 100712 and len(data) == 100848 < 50 * 2048
-    overlay('droid-army', 7928 * 2048, 'garden-guard.vrm', data, garden + bytes(136))
-    patch('droid-army', 0x80071900, len(data))
+    (out / 'GARDEN.VRM').write_bytes(data)

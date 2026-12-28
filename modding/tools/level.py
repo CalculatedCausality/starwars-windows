@@ -99,9 +99,8 @@ class Level:
         return len(s.table) - 1
 
     def finish(s):
-        """The whole file, its real size first, padded to whole sectors second."""
+        """Append the spawn table and return the native level file."""
         s.pad()
         struct.pack_into('<2I', s.g, 83 * 4, len(s.table), len(s.g))
         s.g.extend(struct.pack(f'<{len(s.table)}I', *s.table))
-        size = len(s.g)
-        return size, bytes(s.g) + bytes(-size % 2048)
+        return bytes(s.g)

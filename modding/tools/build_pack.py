@@ -1,187 +1,28 @@
-"""Build the mod pack. usage: build_pack.py EXTRACTED PACKDIR OUTDIR   (the disc itself is never changed)"""
-import sys, struct, hashlib, os, shutil
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+"""Build the changed native level files from modding/extracted."""
+from pathlib import Path
+import sys
+
 sys.dont_write_bytecode = True
-from characters import actors
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 from level import Level
 import droids
 import models
 import field
 import gungans
 
-ext, pack, out = sys.argv[1:]
-VERSION = '0.7.0'
-DISC = 'f5fcb2c83ccf2425c393bfc4f132b73f7e8c132aa2919b988d79170ef5d45d6c'
-SHIP_SECTOR = 23 + 4389      # FEDSHIP.LVL on the disc
-PADDING, PADDING_BYTES = 272687, 29360128   # ZANZIBAR.000: 28 MB of zeros, where longer levels go
-FILE0, FILES, EXE_BASE = 23, 0x800715e4, 0x80010000 - 0x800
-LEVELS = ['Trade Federation Ship', 'Naboo Swamp', 'Otoh Gunga', 'Theed Gardens', 'Queen Amidala Rescue',
-          'Mos Espa', 'Mos Espa Arena', 'Maul Encounter', 'Coruscant', 'Assault on Theed', 'The Final Battle']
-DROID_LEVELS = ['FEDSHIP', 'SWAMP', 'GARDEN', 'QUEEN', 'ASSAULT', 'FINAL']
-
-shutil.rmtree(out, ignore_errors=True)
-os.makedirs(out + '/assets')
-exe = open(ext + '/../../disc/SLES_020.34', 'rb').read()
-sha = lambda b: hashlib.sha256(b).hexdigest()
-word = lambda x: struct.pack('<I', x).hex(' ')
-read = lambda name: open(f'{ext}/{name}.LVL', 'rb').read()
-
-M = f'''format_version = 10
-id = "phantom.first-pack"
-version = "{VERSION}"
-name = "Phantom Menace First Pack"
-author = "Matthew"
-description = "Smarter droids in bigger numbers, a side quest, subtitles and level choice."
-resolver = "declarative"
-save_compatibility = "shared"
-
-[[target]]
-game_id = "SLES-02034"
-disc_sha256 = "{DISC}"
-'''
-
-
-def feature(id_, name, description, group, on=True, needs=None):
-    global M
-    M += f'''
-[[feature]]
-id = "{id_}"
-name = "{name}"
-description = "{description}"
-group = "{group}"
-default_enabled = {'true' if on else 'false'}
-'''
-    if needs:
-        M += f'''
-[[constraint]]
-kind = "requires_feature"
-feature = "{id_}"
-requires_feature = "{needs}"
-'''
-
-
-def patch(id_, address, new, when=None):
-    """Replace one word of the game's program, guarded by what is there now."""
-    global M
-    old = struct.unpack('<I', exe[address - EXE_BASE:address - EXE_BASE + 4])[0]
-    M += f'''
-[[patch]]
-feature = "{id_}"
-target = "main_exe"
-address = {address:#x}
-expected = "{word(old)}"
-replace = "{word(new(old) if callable(new) else new)}"
-'''
-    if when:
-        M += f'when = {{ {when} }}\n'
-
-
-def overlay(id_, offset, name, data, expected):
-    global M
-    open(f'{out}/assets/{name}', 'wb').write(data)
-    M += f'''
-[[overlay]]
-feature = "{id_}"
-target = "disc_user"
-offset = {offset}
-file = "assets/{name}"
-sha256 = "{sha(data)}"
-expected_sha256 = "{sha(expected)}"
-'''
-
-
-# --- subtitles
-feature('subtitles', 'Subtitles on', 'Turns subtitles on when the game starts.', 'Story')
-M += '''
-[[patch]]
-feature = "subtitles"
-target = "main_exe"
-address = 0x80077b6c
-expected = "00"
-replace = "01"
-'''
-
-# --- start at any level. The title menu's result (0x80030be0) keeps the number for a new game; a loaded game overwrites it.
-feature('level-select', 'Start at any level', 'New Game starts at the level you choose.', 'Gameplay', on=False)
-M += '''
-[[option]]
-feature = "level-select"
-id = "level"
-label = "Start at"
-type = "choice"
-default = "l0"
-'''
-for i, n in enumerate(LEVELS):
-    M += f'\n[[option.choice]]\nvalue = "l{i}"\nlabel = "{n}"\n'
-for i in range(1, len(LEVELS)):
-    when = f'level = "l{i}"'
-    patch('level-select', 0x80030bf8, 0x24050000 | i, when)
-    patch('level-select', 0x80030c04, 0xac856b30, when)
-    patch('level-select', 0x80030c18, 0xac836b34, when)
-
-# --- bigger memory: levels load at 0x80200000, free space ends at the top of the 8 MB
-feature('big-memory', 'Levels in extra memory', 'Loads each level into the added memory, so levels can grow.', 'Advanced')
-M += '''
-[[requirement]]
-feature = "big-memory"
-package = "psx.enhancement.8mb-ram"
-requires_feature = "8mb-ram"
-
-[[plugin]]
-feature = "big-memory"
-id = "psx.data-ram"
-'''
-patch('big-memory', 0x80012b3c, 0x3c058020)
-patch('big-memory', 0x80012b50, 0xae05a9fc)
-patch('big-memory', 0x80012bc8, 0x3c06807f)
-
-# --- room for bigger fights
-feature('big-battles', 'Room for bigger battles', 'Hundreds of characters at once, in our own memory pool.',
-        'Advanced', needs='big-memory')
-# modding/plugins/battle_pool.c replaces the game's pool (0x80600000, 1.9 MB) and makes the lists 320 characters and
-# 512 bodies. The drawing buffers stay at the game's size: raising table 0x80077a84 garbled the screen.
-M += '''
-[[plugin]]
-feature = "big-battles"
-id = "phantom.pool"
-'''
-
-# --- longer levels: smarter droids, more of them, and the ship's side quest
-feature('droid-army', 'Droid army', 'More battle droids and droidekas that shout to each other, dodge, flank and hunt.',
-        'Gameplay', needs='big-battles')
-brain = droids.brain_source(pack)
-next_sector = PADDING
-
-
-def relocate(name, level, original):
-    """Write a longer level into the padding and point the game's file table at it."""
-    global next_sector, M
-    size, data = level.finish()
-    assert (next_sector - PADDING) * 2048 + len(data) <= PADDING_BYTES
-    overlay('droid-army', next_sector * 2048, f'{name.lower()}-bigger.bin', data, bytes(len(data)))
-    row = next(FILES + 24 * k for k in range(107)
-               if exe[FILES + 24 * k + 8 - EXE_BASE:][:12].rstrip(b'\0') == f'{name}.LVL'.encode())
-    bcd = lambda v: (v // 10 << 4) | v % 10
-    f = next_sector - FILE0 + 150
-    msf = bytes([bcd(f // 75 // 60), bcd(f // 75 % 60), bcd(f % 75), 0])
-    M += f'''
-[[patch]]
-feature = "droid-army"
-target = "main_exe"
-address = {row:#x}
-expected = "{exe[row - EXE_BASE:row - EXE_BASE + 8].hex(' ')}"
-replace = "{(msf + struct.pack('<I', size)).hex(' ')}"
-'''
-    next_sector += len(data) // 2048
-    print(f'  {name}: {len(original)} -> {size} bytes, {len(level.actors)} -> {len(level.table)} characters')
+root = Path(__file__).resolve().parents[1]
+ext = root / 'extracted'
+pack = root / 'packs' / 'first-pack'
+out = root / 'built'
 
 
 def quest(level):
-    """The stranded astromech: a new character with a choice to make and a reward. Also an astromech by the wall."""
+    """The stranded astromech offers supplies; a second one patrols the wall."""
     t = level.add_texts(['(It whistles sadly and rolls closer.)\rI know where the guards keep their supplies!',
                          'Then show me, little one.', 'Not now. Stay out of trouble.',
                          '(It gives a happy whistle.)\rHere! And please... get me off this ship!'])
-    script = level.add_script(open(pack + '/stranded-droid.script').read(), dict(ask=t[0], yes=t[1], later=t[2], thanks=t[3]))
+    script = level.add_script((pack / 'stranded-droid.script').read_text(encoding='utf-8'),
+                              dict(ask=t[0], yes=t[1], later=t[2], thanks=t[3]))
     assert level.actors[89]['name'] == 'r2blk'
     supplies = level.add(73, [(-1750, 6900, -22016)], here=False)
     level.add(89, [(-1600, 6800, -22004)], script=script, others=[supplies], facing=2048)
@@ -189,28 +30,34 @@ def quest(level):
 
 
 def exits(level):
-    """A custom exit on the ship: an astromech near the start sends you to the far hangar rooms, another brings you back."""
-    script = level.add_script(open(pack + '/exit.script').read(), {})
-    there = level.add(89, [(3712, 12928, -22016)], here=False, facing=2048)   # spots, never made into characters
+    """Two astromechs link the start and the far hangar rooms."""
+    script = level.add_script((pack / 'exit.script').read_text(encoding='utf-8'), {})
+    there = level.add(89, [(3712, 12928, -22016)], here=False, facing=2048)
     back = level.add(89, [(-1400, 6700, -22016)], here=False, facing=2048)
     level.add(89, [(-1200, 7250, -22004)], script=script, others=[there], health=999)
     level.add(89, [(3712, 13500, -22016)], script=script, others=[back], health=999)
 
 
-for name in DROID_LEVELS:
-    original = read(name)
-    level = Level(field.lay(original) if name == 'GARDEN' else original)
-    report = droids.upgrade(level, original, brain)
-    if name == 'GARDEN':
-        gungan_spots = [(-4608, -10240, -24450), (-4608, -9728, -24450), (-4608, -10752, -24450), (-4096, -10240, -24450), (-4096, -9728, -24450)]
-        models.add_guard(level, read('GUNGA'), pos=gungan_spots[0])
-        models.write_guard_vrm(level, ext, overlay, patch)
-        gungans.army(level, gungan_spots, pack)
-        gungans.battle(level, (-7560, -10150, -24450), pack)
-    if name == 'FEDSHIP':
-        quest(level)
-        exits(level)
-    print(name, report)
-    relocate(name, level, original)
+def build():
+    out.mkdir(exist_ok=True)
+    brain = droids.brain_source(pack)
+    for name in ('FEDSHIP', 'SWAMP', 'GARDEN', 'QUEEN', 'ASSAULT', 'FINAL'):
+        original = (ext / f'{name}.LVL').read_bytes()
+        level = Level(field.lay(original) if name == 'GARDEN' else original)
+        report = droids.upgrade(level, original, brain)
+        if name == 'GARDEN':
+            spots = [(-4608, -10240, -24450), (-4608, -9728, -24450), (-4608, -10752, -24450),
+                     (-4096, -10240, -24450), (-4096, -9728, -24450)]
+            models.add_guard(level, (ext / 'GUNGA.LVL').read_bytes(), pos=spots[0])
+            models.write_guard_vrm(level, ext, out)
+            gungans.army(level, spots, pack)
+            gungans.battle(level, (-7560, -10150, -24450), pack)
+        elif name == 'FEDSHIP':
+            quest(level)
+            exits(level)
+        (out / f'{name}.LVL').write_bytes(level.finish())
+        print(name, report, len(level.table), 'spawns')
 
-open(out + '/manifest.toml', 'w').write(M)
+
+if __name__ == '__main__':
+    build()

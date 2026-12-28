@@ -6,7 +6,8 @@ int func_8004CD80(void),func_8004C5D0(int important),func_8004C360(void),func_80
 static unsigned ticks,font;
 static unsigned parries,jumped,spoke,swings;
 static Spawn *target;
-static void startGame(HDC dc,int encounter){
+static int teleports,balls,opposing;
+static void startGame(HDC dc,int encounter,int battle,int exitProof,int garden){
     loadTables();
     D_80077B34.subtitles=1;
     Level *l=D_8009A9A0;
@@ -14,6 +15,13 @@ static void startGame(HDC dc,int encounter){
     for(int i=0;i<4;i++)D_800B8630[i].health=D_800B8630[i].force=100;
     SVec start=l->cameraAt;
     int angle=l->unk34.y;
+    if(battle){
+        start=(SVec){-5400,-10240,-24450};
+        angle=3072;
+    }else if(exitProof){
+        start=garden?(SVec){-7700,-10150,-24450}:exitProof==2?
+            (SVec){3712,13330,-22016}:(SVec){-1200,7080,-22016};
+    }
     if(encounter>=0){
         CHECK(encounter<l->spawnCount);
         target=l->spawns[encounter];
@@ -25,7 +33,7 @@ static void startGame(HDC dc,int encounter){
     D_800B7790=&controls;
     func_80042FA0(l->who,&start,angle);
     func_8004764C();
-    yaw=-angle/651.89865f;pitch=-.44f;follow();
+    yaw=-angle/651.89865f;pitch=battle?-.29f:-.44f;follow();
     font=glGenLists(256);
     HFONT face=CreateFontA(-22,0,0,0,FW_BOLD,0,0,0,ANSI_CHARSET,0,0,0,0,"Arial");
     HGDIOBJ old=SelectObject(dc,face);
@@ -74,10 +82,20 @@ static void runTick(int keys,int walk,int fight){
         else func_8004C834(D_800B7780);
     }
     D_800B84F8=t->on;
-    if(p->mode==PLAYER_FADES)D_8008897C=0;
     if(block && p->mode==PLAYER_PLAYS && p->state==STATE_STAND && p->weapon==WEAPON_SABER)
         if(!func_80046BCC())func_800470C4();
     func_80042E58();
+    // No video fade yet. Complete the recovered transition before a scene
+    // can take the old body during PLAYER_FADES.
+    if(p->mode==PLAYER_FADES){
+        D_8008897C=0;
+        func_80042E58();
+        CHECK(p->mode==PLAYER_PLAYS);
+        func_8004764C();
+        CHECK(p->at.x==D_800B84E0.at.x && p->at.y==D_800B84E0.at.y && p->at.z==D_800B84E0.at.z);
+        printf("PLAYER_ACT arrived %d,%d,%d facing %d\n",p->at.x,p->at.y,p->at.z,p->around);
+        teleports++;
+    }
     if(p->state==STATE_JEDI_JUMP)jumped=1;
     if(p->state==STATE_SABRE_ATTACK)swings=1;
     if(following)yaw-=(p->around-before)/651.89865f;
@@ -85,6 +103,10 @@ static void runTick(int keys,int walk,int fight){
     camera.x=p->at.x;camera.y=p->at.y;camera.z=p->at.z;
     D_800B7790=&enemies;func_80031E2C();
     D_800B7790=&bolts;func_800241D0();
+    for(Shot *s=D_800B6DDC;s;s=s->next){
+        if(s->kind==SHOT_BALL && s->body->side==1)balls=1;
+        if(s->body->side==2)opposing=1;
+    }
     poses(D_800B7780);
     func_8002AE50();
     func_80024734();
@@ -92,7 +114,7 @@ static void runTick(int keys,int walk,int fight){
     D_800B84F8=D_800B84F4.on;
     if(++ticks==1 || ticks==31 || (fight && (ticks%60==0 || ticks==150))){
         Actor *a=target?target->actor:NULL;
-        if(a)printf("target %d,%d label %d anim %d   ",a->at.x,a->at.y,a->label,a->anim);
+        if(a)printf("target %d,%d,%d label %d anim %d v1 %d   ",a->at.x,a->at.y,a->at.z,a->label,a->anim,a->vars[1]);
         printf("tick %u actors %d pos %d,%d,%d hp %d anim %d shots %u hits %d kills %d target hp/state %d/%d talk %d errors %d\n",
             ticks,actors.count,p->at.x,p->at.y,p->at.z,D_800B2F10->health,p->body->anim,fired,
             D_800B88A0[1],D_800B88A0[2],a?a->health:-1,a?a->state:-1,D_800B84F4.on,D_800B7818);
