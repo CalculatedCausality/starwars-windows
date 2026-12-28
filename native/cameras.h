@@ -213,6 +213,9 @@ static void cameraClipFollow(void){
     const Player *p=D_8007A7A8;
     Vec target={p->at.x,p->at.y,p->at.z+125},want=eye;
     eye=cameraClearArm(target,want);
+    // A steep manual view also has little horizontal reach. Leave it alone
+    // when cameraClearArm returned the requested position unchanged.
+    if(eye.x==want.x && eye.y==want.y && eye.z==want.z)return;
     // A short wall can end below the sight line. In a tight alcove the eye
     // then sits over the opaque wall cap, looking into the roof (QUEEN).
     // Stay on the room side and try the smallest turn with room for a body.

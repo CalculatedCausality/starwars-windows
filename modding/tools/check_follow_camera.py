@@ -126,6 +126,14 @@ int main(void){
     cap.flags=FACE_NO_WAY;
     check(initial);
     cap.flags=0x80c;
+    // The steepest allowed manual pitch puts the unobstructed eye over
+    // the same cap without hitting either wall on the way there.
+    player.at.y=80;
+    pitch=-1.35f;
+    follow();
+    assert(hypotf(eye.x-64,eye.y-80)<256);
+    assert(cameraRoof(eye,125,eye.z,0x80c)==160);
+    check(eye);
     shotCamera.active=1;shotCamera.fixed=1;shotCamera.view.x=64;
     shotCamera.view.y=204;shotCamera.view.z=210;
     check((Vec){64,204,210});
