@@ -112,6 +112,16 @@ AT(Actor, bones, 0x10A);
 AT(Actor, until, 0x118);
 AT(Actor, target, 0x128);
 SIZE(Actor, 0x12C);
+#if defined(TPM_PORT) || defined(M2CTX)
+void invalidateActorTargets(void);
+ListNode** actorTargets(s32 what, s32 alt, s32* count);
+#endif
+static inline void setActorWhat(Actor* actor, u8 what) {
+    actor->what = what;
+#if defined(TPM_PORT) || defined(M2CTX)
+    invalidateActorTargets();
+#endif
+}
 /* (state) */
 enum {
     ACTOR_ACTS = 1,  /* as its script says */

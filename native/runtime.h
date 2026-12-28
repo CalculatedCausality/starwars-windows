@@ -175,7 +175,32 @@ void *prependListItem(List *l){
     }
     l->nodes[l->count]=n;
     n->next=l->first;l->first=n;l->count++;
+    if(l==&actors)invalidateActorTargets();
     return n+1;
+}
+// Only cache side membership, in the same oldest-first order as actors.nodes.
+// A script can change another actor's side between two searches.
+static unsigned validTargets;
+void invalidateActorTargets(void){validTargets=0;}
+ListNode **actorTargets(s32 what,s32 alt,s32 *count){
+    enum { CAPACITY=4096 };
+    static ListNode *targets[3][CAPACITY];
+    static int sizes[3];
+    *count=actors.count;
+    if(actors.count>CAPACITY || what<1 || what>3 || alt!=(what==1?9:-1))return actors.nodes;
+    int k=what-1;
+    if(!(validTargets&(1u<<k))){
+        int n=0;
+        for(int i=0;i<actors.count;i++){
+            ListNode *p=actors.nodes[i];
+            int side=((Actor*)(p+1))->what;
+            if(side==what || side==alt)targets[k][n++]=p;
+        }
+        sizes[k]=n;
+        validTargets|=1u<<k;
+    }
+    *count=sizes[k];
+    return targets[k];
 }
 void *firstListItem(List *l){l->at=l->first;return l->at?l->at+1:NULL;}
 void *nextListItem(List *l){
@@ -196,6 +221,7 @@ void removeListItem(List *l,void *p){
             l->nodes[i+1]->next=n->next;
             memmove(l->nodes+i,l->nodes+i+1,(l->count-i-1)*sizeof *l->nodes);
         }
+        if(l==&actors)invalidateActorTargets();
         if(l==&actors || l==&bodies)
             for(int i=0;i<haloCapacity;i++)
                 if(halos[i].body==p || halos[i].owner==p)removeBodyHalo(i);

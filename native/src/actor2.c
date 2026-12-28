@@ -428,10 +428,7 @@ Actor* createActorFromSpawn(Spawn* s, s32 number, s32 script) {
     actor->kind = D_8009A9A0->unk1C[s->kind];
     actor->scriptNumber = script;
     actor->script = D_8009A9A0->unk24[script];
-    actor->what = s->what;
-    if (s->what == 8) {
-        actor->what = 2;
-    }
+    setActorWhat(actor, s->what == 8 ? 2 : s->what);
     actor->state = ACTOR_ACTS;
     actor->flags = s->flags;
     if (actor->flags & ACTOR_PLAYER) {

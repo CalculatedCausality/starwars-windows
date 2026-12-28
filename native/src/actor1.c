@@ -310,7 +310,7 @@ s32 loadActorState(s32 version) {
                 setHaloSize(body->halo, saved.haloSize);
             }
             if (saved.what != 0) {
-                actor->what = saved.what;
+                setActorWhat(actor, saved.what);
                 body->what = actor->what;
             }
             if (actor->flags & ACTOR_PLAYER) {
@@ -414,6 +414,9 @@ s32 updateActors(void) {
     resetActorDebugSelection();
     restoreExpiredActorVariables();
     spawnNearbyActors();
+#ifdef TPM_PORT
+    invalidateActorTargets();
+#endif
     firstListItem(D_8007A144);
     D_800B8210 = 0;
     while ((actor = nextListItem(D_8007A144)) != NULL) {
@@ -1160,7 +1163,7 @@ void runActorScript(Actor* actor) {
             other = getActorBySpawnIndex(actor->spawn->others[d[0]]);
             if (other != NULL) {
                 other->body->what = d[1];
-                other->what = d[1];
+                setActorWhat(other, d[1]);
             }
             break;
         case STEP_WHAT:

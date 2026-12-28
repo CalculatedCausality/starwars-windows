@@ -1,10 +1,11 @@
-"""Compare both native nearest-target lookups with 3f746c8 and 79b8116 (host clang)."""
+"""Compare both native nearest-target lookups with historical and pre-index code."""
 from pathlib import Path
 import subprocess
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[2]
-TEMP = Path("/tmp/opencode/show/phantom/performance/targets")
+TEMP = Path("/tmp/opencode/show/phantom/performance/actor-next")
+BASES = {"before": "3f746c8", "previous": "79b8116", "dense": "4ea3490"}
 HEAD = r"""
 #include <assert.h>
 #include <stdio.h>
@@ -19,7 +20,7 @@ HEAD = r"""
 def lookup(name):
     def source(path):
         if name != "after":
-            rev = "3f746c8" if name == "before" else "79b8116"
+            rev = BASES[name]
             return subprocess.check_output(["git", "show", rev + ":" + path], cwd=ROOT, text=True)
         return (ROOT / path).read_text()
 
@@ -35,10 +36,23 @@ s32 {name}(int path, Actor *a, int key, int what, int alt, SVec *at, Body **b) {
 """
 
 
+RUNTIME = r"""
+#include <limits.h>
+#include <stdint.h>
+#include <string.h>
+#define CHECK assert
+#define max(a,b) ((a)>(b)?(a):(b))
+extern List actors;
+static List bodies;
+static void detachSquadActor(Actor *a){}
+static void detachSounds(void *p,unsigned size){}
+"""
 TEST = r"""
+void *prependListItem(List *);
+void removeListItem(List *,void *);
 typedef s32 Lookup(int,Actor*,int,int,int,SVec*,Body**);
-Lookup before, previous, after;
-Lookup *versions[]={before,previous,after};
+Lookup before, previous, dense, after;
+Lookup *versions[]={before,previous,dense,after};
 enum { N = 1024 };
 List actors, *D_8007A144 = &actors;
 Body bodies[N], *D_8007A1BC;
@@ -56,7 +70,7 @@ void compare(int path,int i,int key,int what,int alt,int omit) {
     Body *body=NULL;
     SVec at={0};
     int distance=0;
-    for(int pass=0;pass<3;pass++) {
+    for(int pass=0;pass<4;pass++) {
         D_8007A1B8=cache.key; D_800B8208=cache.dist;
         D_800B7810=cache.at; D_8007A1BC=cache.body;
         SVec out={111,222,333};
@@ -74,7 +88,57 @@ void compare(int path,int i,int key,int what,int alt,int omit) {
     }
     cache=expected;
 }
+void search(int path,int what,int alt,Body *want) {
+    cache.key=-1;
+    compare(path,0,what,what,alt,0);
+    assert(want ? cache.body==want && cache.dist!=FAR_AWAY : cache.dist==FAR_AWAY);
+}
+void lifecycle(int path) {
+    actors=(List){.size=sizeof(Actor)};
+    Actor *old=prependListItem(&actors);
+    *old=(Actor){.body=bodies+1,.state=ACTOR_ACTS,.health=1,.what=2};
+    search(path,2,-1,old->body);
+    Actor *fresh=prependListItem(&actors);
+    int count;
+    assert(actorTargets(2,-1,&count) && count==1);
+    // A search between insertion and assignment must not strand a zero-type node.
+    fresh->body=bodies+2; fresh->state=ACTOR_ACTS; fresh->health=1;
+    search(path,0,-1,fresh->body);
+    Spawn spawn={.what=8};
+    initializeSide(fresh,&spawn);
+    search(path,2,-1,fresh->body);
+    fresh->stateBefore=1; search(path,2,-1,old->body);
+    fresh->stateBefore=0; fresh->health=0; search(path,2,-1,old->body);
+    fresh->health=1; fresh->state=ACTOR_DEAD; search(path,2,-1,old->body);
+    fresh->state=ACTOR_ACTS; search(path,2,-1,fresh->body);
+    search(path,1,9,NULL);
+    scriptSide(fresh,9);
+    assert(fresh->body->what==9);
+    search(path,1,9,fresh->body);
+    search(path,2,-1,old->body);
+    search(path,3,-1,NULL);
+    restoreSide(fresh,3);
+    search(path,3,-1,fresh->body);
+    search(path,2,3,fresh->body);
+    search(path,9,2,old->body);
+    actors.at=(ListNode*)old-1;
+    removeListItem(&actors,old);
+    search(path,2,-1,NULL);
+    removeListItem(&actors,fresh);
+    search(path,3,-1,NULL);
+    for(int i=0;i<4097;i++) {
+        Actor *p=prependListItem(&actors);
+        *p=(Actor){.what=2,.body=bodies+i%N,.health=1,.state=ACTOR_ACTS};
+        if(i>=4094)search(path,2,-1,p->body);
+    }
+    assert(actorTargets(2,-1,&count)==actors.nodes && count==4097);
+    search(path,2,-1,bodies);
+    removeListItem(&actors,actors.first+1);
+    search(path,2,-1,bodies+N-1);
+    while(actors.first)removeListItem(&actors,actors.first+1);
+}
 void linkList(int n) {
+    invalidateActorTargets();
     actors=(List){.count=n,.size=sizeof(Actor),.nodes=indexNodes,.capacity=N};
     while(n) {
         nodes[--n]->next=actors.first;
@@ -95,6 +159,7 @@ double run(Lookup *fn,int path,int teams) {
     for(int i=0;i<n;i++) startAt[i]=a[i]->at;
     clock_t start=clock();
     for(int r=0;r<ticks;r++) {
+        invalidateActorTargets();
         moveActors(n);
         for(int i=0;i<n;i++) {
             SVec pos;
@@ -113,14 +178,16 @@ int order(const void *x,const void *y) {
     return (d>0)-(d<0);
 }
 void measure(int path,const char *layout,int teams) {
-    double times[3][5];
-    for(int i=0;i<5;i++) for(int j=0;j<3;j++) {
-        int v=(i+j)%3;
-        times[v][i]=run(versions[v],path,teams);
+#ifndef SANITIZED
+    double times[2][5];
+    for(int i=0;i<5;i++) for(int j=0;j<2;j++) {
+        int v=(i+j)%2;
+        times[v][i]=run(versions[2+v],path,teams);
     }
-    for(int v=0;v<3;v++) qsort(times[v],5,sizeof(double),order);
-    printf("%d %s %s median ms/tick 3f746c8 %.3f 79b8116 %.3f current %.3f (%.2fx vs previous)\n",
-           actors.count,layout,path?"find":"target",times[0][2],times[1][2],times[2][2],times[1][2]/times[2][2]);
+    for(int v=0;v<2;v++) qsort(times[v],5,sizeof(double),order);
+    printf("%d %s %s median ms/tick 4ea3490 %.3f current %.3f (%.2fx)\n",
+           actors.count,layout,path?"find":"target",times[0][2],times[1][2],times[0][2]/times[1][2]);
+#endif
 }
 int main(void) {
     for(int i=0;i<N;i++) {
@@ -130,6 +197,8 @@ int main(void) {
         *a[i]=(Actor){.state=ACTOR_ACTS,.health=100,.what=2,.body=bodies+i};
     }
     for(int path=0;path<2;path++) {
+        a[0]->at=(SVec){0};
+        lifecycle(path);
         linkList(0); cache.key=-1;
         compare(path,0,2,2,-1,path);
         compare(path,0,2,2,-1,path);
@@ -201,17 +270,35 @@ int main(void) {
 def main():
     TEMP.mkdir(parents=True, exist_ok=True)
     runtime = (ROOT / "native/runtime.h").read_text()
-    cursor = runtime[runtime.index("void *firstListItem("):runtime.index("void releaseObjectList(")]
+    lists = runtime[runtime.index("void *prependListItem("):runtime.index("Skeleton *createBodySkeleton(")]
+    actor = (ROOT / "native/src/actor1.c").read_text()
+    spawn = (ROOT / "native/src/actor2.c").read_text()
+    def section(text, first, end):
+        start = text.index(first)
+        return text[start:text.index(end, start)]
+
+    init = section(spawn, "setActorWhat(actor, s->what", "actor->state = ACTOR_ACTS;")
+    script = section(actor, "other->body->what = d[1];", "\n            }")
+    restore = section(actor, "setActorWhat(actor, saved.what);", "\n            }")
+    changes = f"""
+void initializeSide(Actor *actor, Spawn *s) {{ {init} }}
+void scriptSide(Actor *other, int side) {{ int d[]={{0,side}}; {script} }}
+void restoreSide(Actor *actor, int side) {{
+    Body *body=actor->body; Spawn saved={{.what=side}}; {restore}
+}}
+"""
     with tempfile.TemporaryDirectory(dir=TEMP) as folder:
         work = Path(folder)
-        (work / "cursor.c").write_text(HEAD + cursor + "void releaseObjectList(List *copy) {}\n")
-        for name in ("before", "previous", "after"):
+        (work / "lists.c").write_text(HEAD + RUNTIME + lists)
+        for name in (*BASES, "after"):
             (work / f"{name}.c").write_text(lookup(name))
-        (work / "test.c").write_text(HEAD + TEST)
-        subprocess.run(["clang", "-std=gnu11", "-O1", "-fno-inline", "-fwrapv", "-fno-strict-aliasing",
-                        "-I", ROOT / "native/include", "cursor.c", "before.c", "previous.c", "after.c", "test.c",
-                        "-o", "check"], cwd=work, check=True)
-        subprocess.run(["./check"], cwd=work, check=True)
+        (work / "test.c").write_text(HEAD + changes + TEST)
+        for flags in (["-O1", "-DSANITIZED", "-no-pie", "-fsanitize=address,undefined",
+                       "-fno-sanitize-recover=all"], ["-O2"]):
+            subprocess.run(["clang", "-std=gnu11", *flags, "-fwrapv", "-fno-strict-aliasing",
+                            "-I", ROOT / "native/include", "-I", ROOT / "native",
+                            *sorted(work.glob("*.c")), "-o", "check"], cwd=work, check=True)
+            subprocess.run(["./check"], cwd=work, check=True)
 
 
 if __name__ == "__main__":
