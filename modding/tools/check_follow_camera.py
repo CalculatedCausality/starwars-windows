@@ -11,6 +11,7 @@ viewer = (native / 'viewer.c').read_text()
 source = r'''
 #include <assert.h>
 #include <math.h>
+#include <stddef.h>
 #define FACE_NO_STAND 3
 #define FACE_NO_WAY 4
 #define FACE_TWO_SIDES 0x800
@@ -139,6 +140,43 @@ int main(void){
     check((Vec){64,204,210});
     shotCamera.fixed=-1;shotCamera.view.at[2]=-150;
     check((Vec){64,204,96});
+
+    // Mos Espa: a follow slot looks through the top of a nearby wall.
+    // Keep its bearing and see over it, then use a low angle under a beam.
+    Face trim={0},beam={FACE_NO_WAY};
+    Surface passage[]={
+        {{-256,156,-256},{1280,0,0},{0,0,1280},{0,-1,0},{&trim,-1}},
+        {{-512,-200,160},{2048,0,0},{0,1800,0},{0,0,1},{&beam,-1}}
+    };
+    surfaces=passage;
+    *b=(Bucket){room,1,1,1};
+    grid[cell(64)][cell(-64)]=*b;
+    player.at=(Vec){64,64,0};
+    shotCamera.view=(Viewer){.x=64,.y=498,.z=329,.at={64,64,0}};
+    Vec raw={64,498,329},head={64,64,125};
+    shotCamera.fixed=1;check(raw);
+    shotCamera.fixed=-1;shotCamera.actorTarget=1;check(raw);
+    shotCamera.actorTarget=0;shotCamera.view.mode=1;check(raw);
+    shotCamera.view.mode=0;
+    for(int low=0;low<=1;low++){
+        b->fixed=b->count=1+low;
+        grid[cell(64)][cell(-64)]=*b;
+        for(int slot=0;slot<=1;slot++){
+            shotCamera.active=slot;
+            yaw=bearing;pitch=-.44f;follow();
+            CameraView saved=cameraBegin();
+            Vec delta=sub(eye,head),clipped=sub(cameraClearArm(head,eye),eye);
+            assert(!bucket && dot(delta,delta)>300*300 && dot(clipped,clipped)<.001f);
+            if(low)assert(eye.z<125 && eye.y<156 && pitch>0);
+            else assert(eye.z>450 && eye.y<156 && cosf(yaw)<-.99f);
+            assert(fabsf(pitch-atan2f(-delta.z,hypotf(delta.x,delta.y)))<.001f);
+            assert(fabsf(delta.x*cosf(yaw)-delta.y*sinf(yaw))<.01f);
+            cameraEnd(saved);
+            assert(yaw==bearing && pitch==-.44f && eye.z==saved.eye.z);
+        }
+    }
+    following=0;
+    check(eye);
 }
 '''
 

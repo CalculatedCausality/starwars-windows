@@ -178,7 +178,7 @@ static void cameraBelowRoof(const Viewer *v){
 // Shorten the ordinary follow arm along its original sight line. Test both
 // sides without changing gameplay contacts. Scripted maps also have moving
 // pieces in the grid after the fixed triangles.
-static Vec cameraClearArm(Vec target,Vec want){
+static Vec cameraTraceArm(Vec target,Vec want,const Surface **hitFace){
     Vec arm=sub(want,target);
     float best=2.0f;
     int moving=missionActive();
@@ -189,7 +189,10 @@ static Vec cameraClearArm(Vec target,Vec want){
         for(unsigned i=0;i<count;i++){
             const Surface *s=surfaces+b->items[i];
             if(s->contact.crate>=0 && !crateVisible(s->contact.crate))continue;
-            if(!(s->contact.kind->flags&(FACE_NO_STAND|FACE_NO_WAY)))continue;
+            unsigned flags=s->contact.kind->flags;
+            // A pitched view can also cross a lintel's plain vertical trim.
+            if(!(flags&(FACE_NO_STAND|FACE_NO_WAY)) &&
+               (flags || !arm.z || fabsf(s->n.z)>.8f))continue;
             float speed=dot(arm,s->n);
             if(fabsf(speed)<.0001f)continue;
             Vec start=sub(target,s->a);
@@ -199,7 +202,10 @@ static Vec cameraClearArm(Vec target,Vec want){
             float area=dot(cross(s->u,s->v),s->n);
             float u=dot(cross(hit,s->v),s->n),v=dot(cross(s->u,hit),s->n);
             float eps=area*.00001f;
-            if(u>=-eps && v>=-eps && u+v<=area+eps)best=t;
+            if(u>=-eps && v>=-eps && u+v<=area+eps){
+                best=t;
+                if(hitFace)*hitFace=s;
+            }
         }
     }
     if(best<=1){
@@ -209,19 +215,68 @@ static Vec cameraClearArm(Vec target,Vec want){
     return want;
 }
 
+static Vec cameraClearArm(Vec target,Vec want){
+    return cameraTraceArm(target,want,NULL);
+}
+
+// Rise along the same bearing to see over low walls. If a beam blocks
+// every high view, try looking along the passage from shoulder height.
+static void cameraTightSpace(Vec target,Vec want){
+    Vec arm=sub(want,target),best=sub(eye,target);
+    float length=fminf(900,sqrtf(dot(arm,arm)));
+    float room=dot(best,best);
+    if(length<256 || arm.z<=0 || room>=length*length*.8f)return;
+    float angle=atan2f(arm.z,hypotf(arm.x,arm.y));
+    float bearing=atan2f(-arm.x,-arm.y);
+    for(int i=1;i<=5;i++){
+        float slope=angle+(1.53f-angle)*(.2f*i);
+        float reach=length*cosf(slope);
+        Vec end={target.x-reach*sinf(bearing),target.y-reach*cosf(bearing),target.z+length*sinf(slope)};
+        Vec trial=cameraClearArm(target,end);
+        Vec delta=sub(trial,target);
+        if(dot(delta,delta)>fmaxf(room,180*180)){
+            eye=trial;
+            pitch=-slope;
+            room=dot(delta,delta);
+        }
+        if(room>=length*length*.8f)return;
+    }
+    if(room>=180*180)return;
+    for(int i=0;i<=6;i++){
+        float a=bearing+(i%2?1:-1)*((i+1)/2)*.52359878f; // 0, +/-30, +/-60, +/-90 degrees
+        Vec end={target.x-440*sinf(a),target.y-440*cosf(a),target.z-48};
+        Vec trial=cameraClearArm(target,end);
+        Vec delta=sub(trial,target);
+        if(dot(delta,delta)>fmaxf(room,120*120)){
+            eye=trial;
+            pitch=atan2f(-delta.z,hypotf(delta.x,delta.y));
+            yaw=a;
+            room=dot(delta,delta);
+        }
+        if(room>=300*300)break;
+    }
+}
+
 static void cameraClipFollow(void){
     const Player *p=D_8007A7A8;
     Vec target={p->at.x,p->at.y,p->at.z+125},want=eye;
-    eye=cameraClearArm(target,want);
+    const Surface *hit=NULL;
+    eye=cameraTraceArm(target,want,&hit);
     // A steep manual view also has little horizontal reach. Leave it alone
-    // when cameraClearArm returned the requested position unchanged.
-    if(eye.x==want.x && eye.y==want.y && eye.z==want.z)return;
+    // when nothing blocks the requested position.
+    if(!hit)return;
     // A short wall can end below the sight line. In a tight alcove the eye
     // then sits over the opaque wall cap, looking into the roof (QUEEN).
     // Stay on the room side and try the smallest turn with room for a body.
     if(hypotf(eye.x-target.x,eye.y-target.y)>=256)return;
     float cap=cameraRoof(eye,target.z,eye.z,FACE_TWO_SIDES|FACE_NO_WAY|8);
-    if(cap>=eye.z)return;
+    if(cap>=eye.z){
+        Vec arm=sub(eye,target);
+        if(dot(arm,arm)<100*100 || (dot(arm,arm)<210*210 && fabsf(hit->n.z)<.5f &&
+           cameraRoof(eye,target.z,eye.z,FACE_NO_WAY)>=eye.z))
+            cameraTightSpace(target,want);
+        return;
+    }
     float reach=hypotf(want.x-target.x,want.y-target.y),space=0;
     float bearing=yaw;
     target.z-=20;
@@ -250,10 +305,23 @@ static CameraView cameraBegin(void){
     if(following && shotCamera.active){
         Viewer *v=&shotCamera.view;
         eye=(Vec){v->x,v->y,v->z};
-        if(!v->mode && shotCamera.fixed<0 && !shotCamera.actorTarget)
-            cameraBelowRoof(v);
         yaw=-v->unk1C[1]/651.89865f;
         pitch=(((v->unk1C[0]+2048)&4095)-2048)/651.89865f;
+        // Follow slots set by the ground can put the camera behind a wall
+        // in Mos Espa. Preserve directed shots and dialogue camera targets.
+        if(!v->mode && shotCamera.fixed<0 && !shotCamera.actorTarget){
+            Vec raw=eye;
+            cameraBelowRoof(v);
+            const Player *p=D_8007A7A8;
+            Vec head={p->at.x,p->at.y,p->at.z+125},want=eye;
+            if(want.z<=head.z)return savedView;
+            eye=cameraClearArm(head,want);
+            if(eye.x!=want.x || eye.y!=want.y || eye.z!=want.z){
+                pitch=atan2f(head.z-want.z,hypotf(head.x-want.x,head.y-want.y));
+                yaw=atan2f(head.x-want.x,head.y-want.y);
+                cameraTightSpace(head,raw);
+            }
+        }
     }else if(following && campaignMap)cameraClipFollow();
     return savedView;
 }
