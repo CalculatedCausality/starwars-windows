@@ -1,4 +1,19 @@
 # Phantom Menace mods: owner's wishes and findings (27 Dec 2026)
+
+## Direction: a true Windows port (owner, 28 Dec 2026)
+
+Owner: "it shouldn't even be a simulated PS1", "removing the PS1 element completely", at least 200 times faster. No emulator, BIOS, console memory or limits; only the disc's content is read, as ordinary files. REA is the tool for the EU executable. The recompiled build stays as the playable copy until the port can replace it; no more console speed tuning (`idle_wait.c` dropped, in Git history).
+
+**Do not launch the recompiled (PlayStation BIOS) build again**, hidden or visible (owner, 28 Dec 2026, after a visible test run). Test on the native port only.
+
+- Source: tpm-decomp (MIT) has all 869 game functions as non-matching C; its desktop build is still a recompiler, so drawing, sound, input, saves and movies are ours to write. EU matches on 4 sampled functions (heap alloc 80011D00, level load 800129F8, body collisions 8002AE80, actor script 800328CC); 571 data symbols need mapping.
+- Intended shortcut (untested): build first as 32-bit x86, so the game's 32-bit pointers and file offsets work unchanged.
+- First proof: a Windows program that loads an EU level and runs the recovered actor scripts and collisions with no translated instructions.
+
+- 28 Dec 2026: the game moved to `game/` inside the project (ignored by Git). A folder move breaks the relative disc path: `game/game.toml` now gives it in full (do the same for a build-test run with `--disc`). Pack 0.7.0 (bigger battle, new pool) runs in the test build; playable copy stays on 0.6.0 until the field colours are fixed and build-play is rebuilt.
+
+**The old recompiled build was deleted (owner, 28 Dec 2026: "fully delete ... the old builds").** Gone: `port/`, the playable `game/`, its test scripts, framework patches, plugins and desktop shortcut (Git history has the tracked ones; earlier sections below describe it and are findings only). Kept: `saves/`, `disc/`, `toolchain/`. Clean-up list: `build_pack.py` still writes an old-style mod pack; the native port must apply the droid, Gungan, field and exit changes itself, then remove it.
+
 Wishes: new levels, a longer game, better dialogue, improved cutscenes, better enemy and companion AI, a bigger game overall ("bigger app"), "everything".
 Order: unmodified game running on Windows; one tiny mod; decode level/script formats; extend one level; new level.
 Added 28 Dec 2026: (1) many more droids and droidekas that talk, work as a team, have more moves and behave less "on rails", on every level (in progress); (2) then a full overhaul of the lightsaber mechanics; (3) mods that can keep growing: extend the levels and make wholly new ones. Needs the map geometry format (*.MAP and the undecoded parts of *.LVL), then an editor.
@@ -114,14 +129,3 @@ Gungans against the Federation army on the open ground at Theed (owner: not the 
 - Next ceilings: the memory pool (16-bit block sizes, so 128 KB at most: replace the allocator with our own code), then characters (72) and bodies (112), then the drawing buffer (0x1b800; raising it by patching garbled the screen).
 - Native code: `modding/plugins/*.c` is copied to the build's `src/plugins/` by `build.ps1`; `port/CMakeLists.txt` compiles whatever is there. `battle_pool.c` (pack 0.7.0) replaces the pool patches: 1.9 MB pool, 320 characters, 512 bodies. Not yet run in game. Still limiting: script references to characters are one byte (ids above 255), saves truncate at 16 KiB.
 
-## Direction: a true Windows port (owner, 28 Dec 2026)
-
-Owner: "it shouldn't even be a simulated PS1", "removing the PS1 element completely", at least 200 times faster. No emulator, BIOS, console memory or limits; only the disc's content is read, as ordinary files. REA is the tool for the EU executable. The recompiled build stays as the playable copy until the port can replace it; no more console speed tuning (`idle_wait.c` dropped, in Git history).
-
-**Do not launch the recompiled (PlayStation BIOS) build again**, hidden or visible (owner, 28 Dec 2026, after a visible test run). Test on the native port only.
-
-- Source: tpm-decomp (MIT) has all 869 game functions as non-matching C; its desktop build is still a recompiler, so drawing, sound, input, saves and movies are ours to write. EU matches on 4 sampled functions (heap alloc 80011D00, level load 800129F8, body collisions 8002AE80, actor script 800328CC); 571 data symbols need mapping.
-- Intended shortcut (untested): build first as 32-bit x86, so the game's 32-bit pointers and file offsets work unchanged.
-- First proof: a Windows program that loads an EU level and runs the recovered actor scripts and collisions with no translated instructions.
-
-- 28 Dec 2026: the game moved to `game/` inside the project (ignored by Git). A folder move breaks the relative disc path: `game/game.toml` now gives it in full (do the same for a build-test run with `--disc`). Pack 0.7.0 (bigger battle, new pool) runs in the test build; playable copy stays on 0.6.0 until the field colours are fixed and build-play is rebuilt.

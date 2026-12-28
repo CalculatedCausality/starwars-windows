@@ -21,7 +21,7 @@ DROID_LEVELS = ['FEDSHIP', 'SWAMP', 'GARDEN', 'QUEEN', 'ASSAULT', 'FINAL']
 
 shutil.rmtree(out, ignore_errors=True)
 os.makedirs(out + '/assets')
-exe = open(ext + '/../../port/disc/SLES_020.34', 'rb').read()
+exe = open(ext + '/../../disc/SLES_020.34', 'rb').read()
 sha = lambda b: hashlib.sha256(b).hexdigest()
 word = lambda x: struct.pack('<I', x).hex(' ')
 read = lambda name: open(f'{ext}/{name}.LVL', 'rb').read()

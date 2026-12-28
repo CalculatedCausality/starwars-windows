@@ -1,4 +1,3 @@
-port/
 tc/
 logs/
 modding/extracted/
@@ -7,6 +6,8 @@ modding/dialogue.tsv
 __pycache__/
 modding/characters.tsv
 modding/script-text/
-# the playable game, its build tools and saves: never commit
-game/
 native/build/
+# your disc, save files and the Windows compiler: never commit
+disc/
+saves/
+toolchain/
