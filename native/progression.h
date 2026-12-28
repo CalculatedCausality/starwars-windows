@@ -19,9 +19,18 @@ static int packedCampaignLevel(const char *base){
     return 0;
 }
 
-/* SaveHeader.battle uses these stable indices; zero is the campaign. */
-static const char *const customLevels[]={NULL,"BATTLE","CANYON","RELAY","GEONOSIS"};
-enum { customCount=sizeof customLevels/sizeof customLevels[0]-1 };
+/* SaveHeader.battle uses these stable indices; zero is the campaign.
+   The extra ranks have their own LVLs but play on the same battlefield. */
+static const char *const customLevels[]={
+    NULL,"BATTLE","CANYON","RELAY","GEONOSIS","BATTLE512","BATTLE1024"
+};
+static const int battleIds[]={1,5,6};
+enum { customCount=sizeof customLevels/sizeof customLevels[0]-1,
+       armyCount=sizeof battleIds/sizeof battleIds[0] };
+static int customMapId(int id){
+    for(int i=1;i<armyCount;i++)if(id==battleIds[i])return battleIds[0];
+    return id;
+}
 static int menuBattle;
 static int customLevelId(const char *base){
     for(int id=1;id<=customCount;id++)
@@ -34,14 +43,15 @@ static const char *customLevelName(int id){
 static int customLevelReady(int id){
     const char *name=customLevelName(id);
     if(!name)return 0;
+    int map=customMapId(id);
     // Earlier Geonosis packs contain only the squad and two walkers.
     // Check optional reinforcements against the actual spawn scripts on load.
-    if(id>=2 && !unitsReady(id==4?SCOUT+1:LEADER+1))return 0;
+    if(map>=2 && !unitsReady(map==4?SCOUT+1:LEADER+1))return 0;
     static const char *const extensions[]={"LVL","VRM","VRJ","MIS"};
     for(unsigned i=0;i<sizeof extensions/sizeof extensions[0];i++){
-        if(i==3 && id==1)continue;
+        if(i==3 && map==1)continue;
         char path[MAX_PATH];
-        snprintf(path,sizeof path,"modding/built/%s.%s",name,extensions[i]);
+        snprintf(path,sizeof path,"modding/built/%s.%s",i?customLevelName(map):name,extensions[i]);
         DWORD attr=GetFileAttributesA(path);
         if(attr==INVALID_FILE_ATTRIBUTES || (attr&FILE_ATTRIBUTE_DIRECTORY))return 0;
     }
@@ -129,7 +139,7 @@ static DWORD launchGame(const char *next,int original,const char *option){
 static DWORD restartGame(int original,int battle){
     if(battle){
         if(!customLevelReady(battle))return ERROR_FILE_NOT_FOUND;
-        return launchGame(customLevelName(battle),0,"");
+        return launchGame(customLevelName(battle),0,transitionTest?" --capture":"");
     }
     return launchWithCarry(campaignLevels[D_800B6AD4],original,
                            transitionTest?" --capture --test-restart":"",

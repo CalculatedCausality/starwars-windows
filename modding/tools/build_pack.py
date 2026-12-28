@@ -10,6 +10,7 @@ from level_names import PACKED_CAMPAIGN
 import droids
 import models
 import field
+import formations
 import gungans
 import fronts
 import geonosis
@@ -76,6 +77,9 @@ def battle(original, brain):
     (out / 'BATTLE.VRJ').write_bytes(field.vrj((ext / 'GARDEN.VRJ').read_bytes()))
     (out / 'BATTLE.LVL').write_bytes(result)
     print('BATTLE', len(verified.table), 'spawns')
+    for count in formations.LARGE_COUNTS:
+        (out / f'BATTLE{count}.LVL').write_bytes(formations.population(result, count))
+        print(f'BATTLE{count}', count, 'spawns')
 
 
 def campaign_level(name, original, brain, destination):

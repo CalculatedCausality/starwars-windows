@@ -1,6 +1,6 @@
 // A paused game and the title share one menu. Keep a fixed aspect ratio so
 // the disc artwork, text and mouse hit targets use the same coordinates.
-enum { PLAYING, ROOT_MENU, LEVELS, LOADING };
+enum { PLAYING, ROOT_MENU, LEVELS, ARMIES, LOADING };
 enum { MENU_W=1280,MENU_HEIGHT=720 };
 static int menuPage,menuRow,menuEnabled,titleScreen,menuOriginal,saveSuccess;
 static int menuDirty,hasSave;
@@ -15,16 +15,23 @@ static const char *levelNames[]={
     "Coruscant","Assault on Theed","The Final Battle","Gungan battle",
     "Clone Wars: Canyon assault","Clone Wars: Relay defence","Clone Wars: Geonosis","Model viewer","Back"
 };
-_Static_assert(sizeof levelNames/sizeof levelNames[0]==campaignCount+customCount+2,"level menu");
+enum { levelRows=sizeof levelNames/sizeof levelNames[0] };
+_Static_assert(levelRows==campaignCount+customCount-(armyCount-1)+2,"level menu");
+static const char *armyOptions[]={"Standard (271)","Large (512)","Massive (1,024)","Back"};
+_Static_assert(sizeof armyOptions/sizeof *armyOptions==armyCount+1,"battle sizes");
 static const char *titleOptions[]={"New game","Level select","Load game","Quit"};
 static const char *pauseOptions[]={"Resume","Save game","Load game","Restart level","Level select","Quit"};
-static int menuRows(void){return menuPage==LEVELS?campaignCount+customCount+2:titleScreen?4:6;}
-static int rowTop(void){return menuPage==LEVELS?89:titleScreen?252:195;}
+static int menuRows(void){return menuPage==LEVELS?levelRows:menuPage==ARMIES?armyCount+1:titleScreen?4:6;}
+static int rowTop(void){return menuPage==LEVELS?89:menuPage==ARMIES || titleScreen?252:195;}
 static int rowStep(void){return menuPage==LEVELS?33:56;}
 static void menuShow(int page){
     menuPage=page;menuRow=0;menuDirty=1;menuNotice=NULL;
     resetMouse();
     if(page==ROOT_MENU)hasSave=readSave(0);
+}
+static void backToBattleRow(void){
+    menuShow(LEVELS);
+    menuRow=campaignCount;
 }
 static void menuInit(int title,int original,int battle,int enabled){
     menuEnabled=enabled;menuOriginal=original;menuBattle=battle;titleScreen=title;
@@ -76,19 +83,23 @@ static int menuLoadResult(void){
     return -1;
 }
 static void menuChoose(HWND hwnd){
-    if(menuPage==LEVELS){
-        if(menuRow==menuRows()-1){menuShow(ROOT_MENU);return;}
-        if(menuRow==menuRows()-2){
-            if(!unitsReady(UNIT_COUNT)){menuNotice=missingPack;menuDirty=1;return;}
-            openGallery=1;
-        }
-        else if(menuRow>=campaignCount){
-            int id=menuRow-campaignCount+1;
-            if(!customLevelReady(id)){
-                menuNotice=missingPack;menuDirty=1;return;
+    if(menuPage==LEVELS || menuPage==ARMIES){
+        int id;
+        if(menuPage==ARMIES){
+            if(menuRow==armyCount){backToBattleRow();return;}
+            id=battleIds[menuRow];
+        }else{
+            if(menuRow==levelRows-1){menuShow(ROOT_MENU);return;}
+            if(menuRow==levelRows-2){
+                if(!unitsReady(UNIT_COUNT)){menuNotice=missingPack;menuDirty=1;return;}
+                openGallery=1;return;
             }
-            menuLaunch(hwnd,customLevelName(id),0,"");
-        }else menuLaunch(hwnd,campaignLevels[menuRow],menuOriginal,"");
+            if(menuRow<campaignCount){menuLaunch(hwnd,campaignLevels[menuRow],menuOriginal,"");return;}
+            if(menuRow==campaignCount){menuShow(ARMIES);return;}
+            id=menuRow-campaignCount+1;
+        }
+        if(!customLevelReady(id)){menuNotice=missingPack;menuDirty=1;return;}
+        menuLaunch(hwnd,customLevelName(id),0,"");
     }else if(!menuRow)resumeGame();
     else if(menuRow==2){
         if(!readSave(0)){menuNotice="No readable save";menuDirty=1;}
@@ -126,7 +137,8 @@ static int menuInput(HWND hwnd,UINT msg,WPARAM key,LPARAM l){
         if(!menuPage){
             if(device)waveOutPause(device);
             menuShow(ROOT_MENU);
-        }else if(menuPage==LEVELS)menuShow(ROOT_MENU);
+        }else if(menuPage==ARMIES)backToBattleRow();
+        else if(menuPage==LEVELS)menuShow(ROOT_MENU);
         else if(menuPage==ROOT_MENU && !titleScreen)resumeGame();
         return 1;
     }
@@ -183,14 +195,16 @@ static void menuImage(void){
     HFONT item=CreateFontA(menuPage==LEVELS?-25:-29,0,0,0,FW_NORMAL,0,0,0,ANSI_CHARSET,0,0,ANTIALIASED_QUALITY,0,"Segoe UI");
     HFONT hint=CreateFontA(-22,0,0,0,FW_NORMAL,0,0,0,ANSI_CHARSET,0,0,ANTIALIASED_QUALITY,0,"Segoe UI");
     HGDIOBJ prev=SelectObject(dc,heading);
-    const char *label=menuPage==LOADING?"Restoring game":menuPage==LEVELS?"Level select":titleScreen?"Main menu":"Paused";
+    const char *label=menuPage==LOADING?"Restoring game":menuPage==LEVELS?"Level select":
+        menuPage==ARMIES?"Gungan battle":titleScreen?"Main menu":"Paused";
     SetTextColor(dc,RGB(170,226,250));TextOutA(dc,850,rowTop()-74,label,strlen(label));
     SelectObject(dc,item);
     TEXTMETRICA metrics;
     CHECK(GetTextMetricsA(dc,&metrics));
     for(int i=0;menuPage!=LOADING && i<menuRows();i++){
         int y=rowTop()+i*rowStep()+(rowStep()-metrics.tmHeight)/2;
-        const char *s=menuPage==LEVELS?levelNames[i]:titleScreen?titleOptions[i]:pauseOptions[i];
+        const char *s=menuPage==LEVELS?levelNames[i]:menuPage==ARMIES?armyOptions[i]:
+            titleScreen?titleOptions[i]:pauseOptions[i];
         if(i==menuRow){
             SetTextColor(dc,RGB(255,220,108));TextOutA(dc,827,y,">",1);
         }else SetTextColor(dc,RGB(218,230,240));
@@ -202,7 +216,8 @@ static void menuImage(void){
     snprintf(progress,sizeof progress,"Loading %s  %u%%",menuBattle?customLevelName(menuBattle):campaignLevels[D_800B6AD4],
         saved.count?100*ticks/saved.count:0);
     const char *hintText=menuPage==LOADING?progress:menuNotice?menuNotice:
-        menuPage==LEVELS?"Esc to go back":titleScreen?"Click or use arrows and Enter":"Esc to resume";
+        menuPage==ARMIES?"Counts include reinforcements":menuPage==LEVELS?"Esc to go back":
+        titleScreen?"Click or use arrows and Enter":"Esc to resume";
     SetTextColor(dc,RGB(155,204,228));TextOutA(dc,850,670,hintText,strlen(hintText));
     GdiFlush();
     glBindTexture(GL_TEXTURE_2D,menuTexture);
@@ -230,8 +245,29 @@ static void drawMenu(HWND hwnd,HDC dc){
     glPopMatrix();glMatrixMode(GL_PROJECTION);glPopMatrix();glPopAttrib();
     if(saveTest==1){
         RECT client;GetClientRect(hwnd,&client);capture(client.right,client.bottom);
-        CopyFileA("native/build/level.bmp",menuPage==LEVELS?"native/build/select.bmp":
+        CopyFileA("native/build/level.bmp",menuPage==LEVELS?"native/build/select.bmp":menuPage==ARMIES?"native/build/army.bmp":
             titleScreen?"native/build/title.bmp":"native/build/pause.bmp",FALSE);
     }
     CHECK(glGetError()==GL_NO_ERROR && SwapBuffers(dc));
+}
+
+// Exercise both ways into the submenu and leave the current game intact.
+static void checkArmyMenu(HWND hwnd,HDC dc){
+    for(int i=0;i<campaignCount;i++)SendMessageA(hwnd,WM_KEYDOWN,VK_DOWN,0);
+    SendMessageA(hwnd,WM_KEYDOWN,VK_RETURN,0);
+    CHECK(menuPage==ARMIES && !menuRow);
+    for(int i=0;i<armyCount && battleIds[menuRow]!=menuBattle;i++)
+        SendMessageA(hwnd,WM_KEYDOWN,VK_DOWN,0);
+    CHECK(menuRow<armyCount && battleIds[menuRow]==menuBattle && customLevelReady(menuBattle));
+    drawMenu(hwnd,dc);
+    SendMessageA(hwnd,WM_KEYDOWN,VK_ESCAPE,0);
+    CHECK(menuPage==LEVELS && menuRow==campaignCount);
+    RECT r=menuBounds(hwnd);
+    int x=r.left+900*(r.right-r.left)/MENU_W;
+    int y=r.top+(rowTop()+rowStep()*campaignCount+12)*(r.bottom-r.top)/MENU_HEIGHT;
+    SendMessageA(hwnd,WM_LBUTTONDOWN,0,MAKELPARAM(x,y));
+    CHECK(menuPage==ARMIES && !menuRow);
+    SendMessageA(hwnd,WM_KEYDOWN,VK_END,0);
+    SendMessageA(hwnd,WM_KEYDOWN,VK_RETURN,0);
+    CHECK(menuPage==LEVELS && menuRow==campaignCount);
 }

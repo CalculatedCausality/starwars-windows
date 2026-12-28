@@ -356,6 +356,17 @@ static void move(float dt){
 #include "tour.h"
 #include "benchmark.h"
 #include "render_benchmark.h"
+
+// Saves reopen a named pack level. Treat an explicit path as that same
+// level only if Windows resolves it to the canonical built location.
+static int builtLevelPath(const char *name,const char *base){
+    char path[MAX_PATH],actual[MAX_PATH],expected[MAX_PATH];
+    int n=snprintf(path,sizeof path,"modding/built/%s",base);
+    if(n<0 || n>=MAX_PATH)return 0;
+    DWORD a=GetFullPathNameA(name,MAX_PATH,actual,NULL);
+    DWORD b=GetFullPathNameA(path,MAX_PATH,expected,NULL);
+    return a && a<MAX_PATH && b && b<MAX_PATH && !_stricmp(actual,expected);
+}
 int main(int argc,char **argv){
     setvbuf(stdout,NULL,_IONBF,0);
     // Explorer starts in native/build. Locate the assets relative to this exe.
@@ -459,11 +470,14 @@ int main(int argc,char **argv){
     }
     if(battle)name=customLevelName(battle);
     if(!name)name=title?"FEDSHIP":"GARDEN";
-    const char *base=strrchr(name,'/');
-    if(!base)base=strrchr(name,'\\');
-    base=base?base+1:name;
+    const char *base=name;
+    for(const char *p=name;*p;p++)if(*p=='/' || *p=='\\')base=p+1;
     int garden=!_stricmp(base,"GARDEN");
-    battle=customLevelId(base);
+    // Preserve the exact deployment in menus and saves. Simulation, scripts
+    // and artwork use the underlying map, including for explicit file paths.
+    int deployment=customLevelId(base);
+    battle=customMapId(deployment);
+    if(battle==1 && base!=name && builtLevelPath(name,base))name=base;
     CHECK(!(carrierTest || rollTest) || (battle==1 && carrierTest+rollTest+shieldTest==1));
     CHECK(!battle || (!original && !initialCarry.level));
     char path[MAX_PATH];
@@ -483,6 +497,13 @@ int main(int argc,char **argv){
     CHECK(!!battle+!!exitProof+fight+walkProof+!!scenario<=1);
     CHECK(!scenario || !_stricmp(base,starts[scenario].level));
     CHECK(!battle || useBuilt || name!=path);
+    char shared[MAX_PATH];
+    const char *mapName=name;
+    if(deployment!=battle){
+        int n=snprintf(shared,sizeof shared,"%.*s%s",(int)(base-name),name,customLevelName(battle));
+        CHECK(n>0 && n<MAX_PATH);
+        mapName=shared;
+    }
     battlefield=battle;
     CHECK(!exitProof || (useBuilt && !_stricmp(base,"FEDSHIP")));
     CHECK(!fight || garden || !_stricmp(base,"FEDSHIP"));
@@ -517,8 +538,8 @@ int main(int argc,char **argv){
     cameraReset();
     progressionStart(base);
     int standalone=campaignMap && !original && name==path && !packedCampaignLevel(base);
-    const char *missionName=standalone?base:name;
-    FILE *script=standalone || useBuilt || battle>=2?missionOpen(missionName,standalone):NULL;
+    const char *missionName=standalone?base:mapName;
+    FILE *script=standalone || useBuilt || battle?missionOpen(missionName,standalone):NULL;
     if(load && levelHash!=saved.levelHash){
         if(script)fclose(script);
         const char *message="The level or mission script has changed since you saved.";
@@ -532,7 +553,7 @@ int main(int argc,char **argv){
     pitch=atan2f(b.z-a.z,hypotf(b.x-a.x,b.y-a.y));
     CHECK(!(benchmark || renderFrames) || campaignMap || battle);
     if(battle)D_800B6AD4=3; // Garden's player, audio and lighting tables; no campaign progression
-    textures(name);cells();loadModels(name);
+    textures(mapName);cells();loadModels(mapName);
     initCrates(D_8009A9A0);
     initMoving();
     if(script)missionLoad(missionName,script);
@@ -580,7 +601,7 @@ int main(int argc,char **argv){
     }
     int intro=!proof && !saveTest && !load && campaignMap && !battle
               ? (title?3:levelMovie(D_800B6AD4)) : -1;
-    menuInit(title,original,battle,!proof);
+    menuInit(title,original,deployment,!proof);
     if(battle)setFallbackMusicTrack(110);
     if(benchmark){
         benchmarkSimulation(benchmark);
@@ -650,6 +671,10 @@ int main(int argc,char **argv){
         yaw=saved.viewYaw;pitch=saved.viewPitch;restoring=0;menuShow(PLAYING);
         printf("Restored %u ticks: %d,%d,%d health %d actors %d\n",ticks,p->at.x,p->at.y,p->at.z,saved.health,actors.count);
         if(saveTest==2 && saved.initial.level)testCampaignRestart(original);
+        if(saveTest==2 && battle==1){
+            transitionTest=1;
+            CHECK(!restartGame(original,menuBattle));
+        }
         if(restored){
             CHECK(SetEvent(restored));
             CloseHandle(restored);
@@ -702,6 +727,7 @@ int main(int argc,char **argv){
                     SendMessageA(hwnd,WM_KEYDOWN,VK_RETURN,0);
                     CHECK(menuPage==LEVELS);
                     drawMenu(hwnd,dc);
+                    if(battle==1)checkArmyMenu(hwnd,dc);
                     SendMessageA(hwnd,WM_KEYDOWN,VK_ESCAPE,0);
                     SendMessageA(hwnd,WM_KEYDOWN,VK_HOME,0);
                     SendMessageA(hwnd,WM_KEYDOWN,VK_RETURN,0);
