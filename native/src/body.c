@@ -863,16 +863,21 @@ void rotateByTransposeAndTranslate(SVec* to, SVec* at, Matrix* m); /* a place of
 /* where a bone of it is, and how large (its radius); if that is not drawn: the middle of the body */
 s32 getBoneBoundingSphere(Body* b, s32 bone, SVec* at) {
     Skeleton* s = b->skeleton;
-    Model* m = ADDR24(s->model);
-    ModelBone* mb = &m->bones[bone];
-    if (((s->drawn >> bone) & 1) && mb->part >= 0 && bone < 32) {
-        ModelPart* part = &m->parts[mb->part];
-        rotateByTransposeAndTranslate(at, &part->center, &s->bones[bone]);
-        return part->radius;
+    Matrix* bones = s ? s->bones : NULL;
+    if (bones && (u32)bone < 32 && ((u32)s->drawn & (1u << bone))) {
+        Model* m = ADDR24(s->model);
+        if (m && bone < m->boneCount && m->bones && m->parts) {
+            s32 index = m->bones[bone].part;
+            if (index >= 0 && index < m->unk0) {
+                ModelPart* part = &m->parts[index];
+                rotateByTransposeAndTranslate(at, &part->center, &bones[bone]);
+                return part->radius;
+            }
+        }
     }
-    at->x = b->skeleton->bones[0].t[0];
-    at->y = b->skeleton->bones[0].t[1];
-    at->z = b->skeleton->bones[0].t[2] + b->height / 2;
+    at->x = bones ? bones[0].t[0] : b->x;
+    at->y = bones ? bones[0].t[1] : b->y;
+    at->z = (bones ? bones[0].t[2] : b->z) + b->height / 2;
     return BONE_NONE_RADIUS;
 }
 #endif
