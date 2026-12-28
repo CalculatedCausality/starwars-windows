@@ -204,6 +204,15 @@ def validate_export(original, edited, limit, *, replay=False):
                 membership[rules, op, 'checkpoint' if verb == 'checkpoint3' else verb] += 1
                 if verb == 'say':
                     check(len(t) > 3 and len(line.split(None, 3)[3].encode()) <= 63)
+                elif verb == 'camera':
+                    try:
+                        x, y, _, tx, ty, _ = numbers(t[3:9], 6)
+                        check((x, y) != (tx, ty))
+                        numbers(t[9:], 1, 1)
+                    except ValueError:
+                        # A custom shot outside the editor's supported range
+                        # must match the original line and rule exactly.
+                        fixed.append((rules, line))
                 elif verb in ('checkpoint', 'checkpoint3'):
                     numbers(t[3:], 4 if verb == 'checkpoint3' else 3)
                 elif verb in ('move', 'fall', 'hide', 'show', 'run', 'wake'):

@@ -82,6 +82,56 @@ async function check(browser, width) {
   assert.equal(await exportText(),original);
   await shot('map');
   const activate=async name=>phone?button(name).tap():button(name).press('Enter');
+  const tapMap=async(x,y)=>{
+    const xy=await point(x,y);
+    if(phone) await page.touchscreen.tap(...xy);
+    else await page.mouse.click(...xy);
+  };
+  const camera=original.match(/^do (\d+) camera (.*)$/m);
+  if(camera) {
+    const index=original.slice(0,camera.index).match(/^when$/gm).length-1;
+    await page.locator('#rules').selectOption(String(index));
+    await activate('Locate eye and target');
+    assert(await page.evaluate(()=>cameraPoints(model.rules[ruleIndex].cameras[0])
+      .every(([a,b])=>X(a)>0 && X(a)<w && Y(b)>0 && Y(b)<h)));
+    assert.equal(await download(),data.source);
+    const ticks=camera[2].split(' ').at(-1)==='55'?75:55;
+    await edit('Shot length (ticks)',ticks);
+    await edit('Camera delay (ticks)',12);
+    const revised=data.source.replace(camera[0],camera[0].replace(/^do \d+/,'do 12').replace(/\d+$/,ticks));
+    assert.equal(await download(),revised);
+    await activate('Locate eye and target');
+    await shot('camera');
+    for(const [field,value] of [['Shot length (ticks)',0],['Shot length (ticks)',32768],
+        ['Eye Z',-32769],['Target X',32768],['Target Y',1.5],['Camera delay (ticks)',-1]]) {
+      await edit(field,value);
+      assert.match(await page.locator('#status').innerText(),/whole numbers/);
+    }
+    assert.equal(await download(),revised);
+    await place('Move target',.6,.35);
+    await place('Move eye',.35,.6);
+    const moved=await download();
+    assert.notEqual(moved,revised);
+    const [,,z,,,tz]=camera[2].split(' ');
+    assert.equal(await page.getByLabel('Eye Z',{exact:true}).inputValue(),z);
+    assert.equal(await page.getByLabel('Target Z',{exact:true}).inputValue(),tz);
+    for(let i=0;i<4;i++) await activate('Undo');
+    assert.equal(await download(),data.source);
+    await page.locator('#rules').selectOption('0');
+    const before=await page.evaluate(()=>model.rules[0].actions.at(-1));
+    await activate('Add camera');
+    await tapMap(.25,.4);
+    await tapMap(.75,.6);
+    const inserted=await download();
+    const records=inserted.split(/(?<=\n)/);
+    const delay=Math.max(0,...records.slice(0,before+1).filter(s=>/^do \d+ camera /.test(s))
+      .map(s=>Number(s.split(' ')[1])+Number(s.trim().split(' ').at(-1))));
+    assert.match(records.splice(before+1,1)[0],new RegExp(`^do ${delay} camera (?:-?\\d+ ){6}60\\r?\\n$`));
+    assert.equal(records.join(''),data.source);
+    await activate('Undo');
+    assert.equal(await download(),data.source);
+    await click('Fit map');
+  }
   const checkOrder=async (first,second)=>{
     const labels=await page.evaluate(()=>{
       const text=[],paint=ctx.fillText;
@@ -555,12 +605,50 @@ async function check(browser, width) {
   await page.setContent(fixture);
   assert.deepEqual(await page.evaluate(()=>[placement(0,0).z,placement(256,0).z]),[-2048,-1000]);
   assert.equal(await download(),source);
+  await activate('Add camera');
+  await tapMap(.25,.4);
+  await activate('Cancel camera');
+  assert(await button('Undo').isDisabled());
+  assert.equal(await download(),source);
+  await activate('Add camera');
+  await tapMap(.25,.4);
+  await tapMap(.25,.4);
+  assert.match(await page.locator('#status').innerText(),/different X or Y/);
+  assert.equal(await download(),source);
+  await activate('Add camera');
+  await tapMap(.25,.4);
+  await tapMap(.75,.6);
+  const added=await download();
+  assert(added.startsWith(source));
+  assert.match(added.slice(source.length),/^\r\ndo 0 camera (?:-?\d+ ){6}60\r\n$/);
+  await activate('Undo');
+  assert.equal(await download(),source);
+  await activate('Redo');
+  assert.equal(await download(),added);
+  await edit('Camera delay (ticks)',15);
+  await edit('Shot length (ticks)',1);
+  await activate('Add camera');
+  await tapMap(.3,.4);
+  await tapMap(.6,.7);
+  assert.match(await download(),/\r\ndo 16 camera (?:-?\d+ ){6}60\r\n$/);
+  for(let i=0;i<3;i++) await activate('Undo');
+  assert.equal(await download(),added);
+  await activate('Undo');
   await edit('Travel Z',-320);
   assert.equal(await download(),source.replace('-256 30','-320 30'));
   const legacy='piece deck 0 64 0 64 -1000 -984 1 1 0 0 0\r\nshuttle deck 0 0 0 60 15 0\r\n'+
-    'when\r\nif stand deck\r\ndo 0 fall deck 12\r\n';
+    'when\r\nif stand deck\r\ndo 0 fall deck 12\r\ndo 9 camera 0.5 0 10 1 0 0 90\r\n';
   await page.goto('about:blank');
   await page.setContent(template.replace('/*MISSION*/',()=>JSON.stringify({name:data.name,source:legacy,faces:[]})));
+  assert.equal(await download(),legacy);
+  assert.equal(await page.getByLabel('Eye X',{exact:true}).count(),0);
+  await activate('Add camera');
+  await tapMap(.25,.4);
+  await tapMap(.75,.6);
+  const sequenced=await download();
+  assert(sequenced.startsWith(legacy));
+  assert.match(sequenced.slice(legacy.length),/^do 99 camera (?:-?\d+ ){6}60\r\n$/);
+  await activate('Undo');
   assert.equal(await download(),legacy);
   assert.equal(await page.getByLabel('Falling piece').inputValue(),'deck');
   await edit('Trip (ticks)',75);

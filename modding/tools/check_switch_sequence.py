@@ -42,6 +42,26 @@ source += r'''
 int main(int argc,char **argv){
     Player player={0};
     missionLoad("test",stdin);
+    if(argc==2 && !strcmp(argv[1],"camera")){
+        // A rule fires after the level has begun. The renderer reads the
+        // timer after missionTick, including on the frame of the cut.
+        const int remaining[]={0,0,3,2,1,2,1,0};
+        for(int i=0;i<8;i++){
+            ticks=100+i;
+            missionTick(&player);
+            CHECK(mission.cameraTime==remaining[i]);
+            if(remaining[i])CHECK(mission.camera[0]==(i<5?10:20));
+        }
+        // A maximum-length delay is valid even for a late trigger.
+        ticks=100u+2147483647u;
+        missionTick(&player);
+        CHECK(mission.cameraTime==1 && mission.camera[0]==30);
+        ticks++;
+        missionTick(&player);
+        CHECK(!mission.cameraTime);
+        free(mission.states);
+        return 0;
+    }
     for(int i=1;i<argc;i+=4){
         // Feed fresh mover events through the same slots as the button faces.
         for(const char *s=argv[i];*s;s++){
@@ -102,3 +122,9 @@ with TemporaryDirectory(dir='/tmp/opencode') as directory:
                     'A B 32768', 'A B 9999999999999999999999', 'A B', 'A B 2x', 'A B 2 junk'):
         check(binary, ['sequence ' + invalid], reject=True)
     print('Switch sequence timing, independent rules and parser checks passed')
+    subprocess.run([binary, 'camera'], text=True, check=True, input=(
+        'when\nif start\n'
+        'do 2 camera 10 0 100 0 0 10 3\n'
+        'do 5 camera 20 0 100 0 0 10 2\n'
+        'do 2147483647 camera 30 0 100 0 0 10 1\n'))
+    print('Camera delay, consecutive shots and exact shot lengths passed')

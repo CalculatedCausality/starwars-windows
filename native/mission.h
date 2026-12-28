@@ -21,7 +21,7 @@ typedef struct {
 } MissionCondition;
 enum { DO_SAY, DO_CHECKPOINT, DO_MOVE, DO_FALL, DO_SHOW, DO_HIDE, DO_RUN, DO_WAKE,
        DO_CAMERA, DO_BLAST, DO_SHAKE, DO_CHECKPOINT3, DO_WIN };
-typedef struct {int type,delay,index,due;float v[7];char text[64];} MissionAction;
+typedef struct {int type,delay,index;int64_t due;float v[7];char text[64];} MissionAction;
 typedef struct {int conditions,first,count,fired;MissionCondition when[CONDITIONS];} MissionRule;
 typedef struct {char name[24];int count,woken,bounded,ids[24];float box[4];} MissionGroup;
 typedef struct {int x0,x1,y0,y1,floor;} MissionPit;
@@ -377,6 +377,9 @@ static void missionTick(Player *p){
     missionAir(p);
     mission.countdown=0;
     if(mission.retry)mission.retry--;
+    // Drawing follows this tick. Count down the previous shot before a
+    // new action takes over, so even a one-tick cut is visible.
+    if(mission.cameraTime>0)mission.cameraTime--;
     for(int i=0;i<mission.pieces;i++){
         MissionPiece *q=mission.piece+i;
         // The press animation repeats MARK_PASSED for several frames.
@@ -415,14 +418,16 @@ static void missionTick(Player *p){
         for(int k=0;k<r->conditions;k++)if(!missionMet(r->when+k,p))all=0;
         if(!all)continue;
         r->fired=1;
-        for(int k=0;k<r->count;k++)mission.action[r->first+k].due=ticks+mission.action[r->first+k].delay;
+        for(int k=0;k<r->count;k++){
+            MissionAction *x=mission.action+r->first+k;
+            x->due=(int64_t)ticks+x->delay;
+        }
     }
     for(int i=0;i<mission.actions;i++){
         MissionAction *x=mission.action+i;
         if(x->due>=0 && ticks>=x->due){x->due=-1;missionDo(x);}
     }
     if(mission.shake)mission.shake--;
-    if(mission.cameraTime)mission.cameraTime--;
     if(p->mode!=PLAYER_PLAYS || p->dead)return;
     if(missionBelowFloor(p->at)){missionReturn(p);return;}
     for(int i=0;i<mission.pieces;i++){

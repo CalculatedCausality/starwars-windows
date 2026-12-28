@@ -38,6 +38,12 @@ label{display:block;margin:7px 0}
 aside input,aside select,dialog textarea{width:100%;color:white;background:#101a23;display:block}
 input[type=checkbox]{width:auto;display:inline;accent-color:#9ce8dc}
 .pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 10px}
+.xyz{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.xyz input{padding-inline:5px;appearance:textfield}
+.xyz input::-webkit-inner-spin-button{appearance:none}
+#cancelCamera{color:#ffcd88}
+nav:has(#cancelCamera:not([hidden])) [data-tool]:not([data-tool=select]){display:none}
+#actions>button+button{margin-left:6px}
 .row>*{flex:1}
 nav .row>*{flex:auto;white-space:nowrap}
 #status{color:#ffcd88;overflow-wrap:anywhere;position:sticky;top:0;background:#19242f;z-index:1}
@@ -88,6 +94,7 @@ textarea{height:50dvh;white-space:pre;font:14px monospace;margin:12px 0}
     <button data-tool="solid">+ Solid</button>
     <button data-tool="switch">+ Switch</button>
     <button data-tool="pit">+ Pit</button>
+    <button id="cancelCamera" hidden>Cancel camera</button>
    </div>
    <div class="row">
     <label>Snap <select id="snap"><option>1</option><option>16</option><option>32</option><option selected>64</option><option>128</option><option>256</option></select></label>
@@ -135,7 +142,7 @@ const data = /*MISSION*/;
 const eol = data.source.match(/\r?\n/)?.[0] || "\n";
 const split = text => text ? text.split(/(?<=\n)/) : [];
 const tokens = line => line.match(/\S+/g) || [];
-const authored=new Set(), authoredPaths=[], legacyPaths=new Map();
+const authored=new Set(), authoredPaths=[], legacyPaths=new Map(), fixedCameras=new Set();
 for(const line of split(data.source)) {
   const [op,name]=tokens(line);
   if(op==="piece") authored.add(name);
@@ -200,7 +207,7 @@ function parse(lines,readingSource=false) {
       numbers(5,1,1); numbers(6,1,0); numbers(7,1,0,1);
       piece(name).shuttle = i;
     }
-    if (op==="when") rules.push({i,conditions:[],actions:[]});
+    if (op==="when") rules.push({i,conditions:[],actions:[],cameras:[]});
     if (op==="if" || op==="do") {
       const rule = rules.at(-1);
       if (!rule) fail("Expected ‘when’ first.");
@@ -225,6 +232,21 @@ function parse(lines,readingSource=false) {
         rule.actions.push(i);
         actions++;
         numbers(1,1,0,2147483647);
+        if (verb==="camera") {
+          try {
+            if(t.length!==10) fail("Enter eye XYZ, target XYZ and a duration in ticks.");
+            const [x,y,,tx,ty]=numbers(3,6);
+            if(x===tx && y===ty) fail("Choose a different X or Y for the camera target.");
+            numbers(9,1,1);
+            rule.cameras.push(i);
+          } catch(error) {
+            // Previously, hand-written shots with fractional coordinates
+            // passed through as read-only actions. Leave these intact.
+            const record=line.replace(/\r?\n$/,"");
+            if(readingSource) fixedCameras.add(record);
+            if(!fixedCameras.has(record)) throw error;
+          }
+        }
         if (verb==="wake" && !groups.has(target)) fail(`Missing group: ${target}`);
         if (["move","fall","show","hide","run"].includes(verb)) piece(target);
         if (verb==="run" && (t.length!==4 || piece(target).shuttle==null))
@@ -305,9 +327,10 @@ const canvas = document.querySelector("canvas"), ctx = canvas.getContext("2d");
 const dialog = document.querySelector("dialog"), preview = document.querySelector("textarea");
 let lines = split(data.source), model = parse(lines,true), selected = model.objects[0]?.i, ruleIndex = 0;
 let tool, drag, scale, cx, cy, w, h, fitScale, triggerTarget;
+let cameraPick, cameraIndex=null;
 const past = [], future = [];
 const current = () => model.objects.find(o=>o.i===selected);
-const snapshot = () => ({lines,selected,ruleIndex});
+const snapshot = () => ({lines,selected,ruleIndex,cameraIndex});
 function commit(edit,inline=false) {
   const next = lines.slice();
   try {
@@ -333,7 +356,7 @@ function travel(from,to) {
   if (!from.length) return;
   mode("select");
   to.push(snapshot());
-  ({lines,selected,ruleIndex}=from.pop());
+  ({lines,selected,ruleIndex,cameraIndex}=from.pop());
   model=parse(lines);
   $("status").textContent="";
   render();
@@ -341,6 +364,7 @@ function travel(from,to) {
 $("undo").onclick=()=>travel(past,future);
 $("redo").onclick=()=>travel(future,past);
 function choose(i) {
+  cameraIndex=null;
   mode("select");
   selected=i;
   const o=current();
@@ -453,6 +477,78 @@ function pair(parent,i,start,titles) {
   const grid=node(parent,"div");
   grid.className="pair";
   titles.forEach((title,j)=>field(grid,title,i,start+j));
+}
+function cameraPoints(i) {
+  const t=tokens(lines[i]).map(Number);
+  return [t.slice(3,6),t.slice(6,9)];
+}
+function cameraControls(parent,i,index) {
+  const panel=node(parent,"div");
+  panel.id=`camera-${index}`;
+  node(panel,"h2",`Camera ${index+1} · Rule ${ruleIndex+1}`);
+  const locate=node(panel,"button","Locate eye and target");
+  panel.onfocusin=()=>{cameraIndex=index;draw()};
+  locate.onclick=()=>{
+    mode("select");
+    cameraIndex=index;
+    const points=cameraPoints(i);
+    const [[x,y],[tx,ty]]=points;
+    if(Math.hypot(tx-x,ty-y)<300) focusPoints(points,128,3);
+    else focusPoints(points);
+    panel.scrollIntoView({block:"start"});
+  };
+  for(const [name,k] of [["Eye",3],["Target",6]]) {
+    const grid=node(panel,"div");grid.className="xyz";
+    for(const [n,axis] of [..."XYZ"].entries()) field(grid,`${name} ${axis}`,i,k+n);
+  }
+  const timing=node(panel,"div");timing.className="pair";
+  field(timing,"Camera delay (ticks)",i,1);
+  field(timing,"Shot length (ticks)",i,9);
+  node(panel,"small","Z is the height on the map. 30 ticks = 1 second.");
+  const row=node(panel,"div");row.className="row";
+  for(const [label,k] of [["Move eye",3],["Move target",6]])
+    node(row,"button",label).onclick=()=>startCamera({i,k,index});
+}
+function startCamera(pick) {
+  $("status").textContent="";
+  cameraPick=pick;
+  mode("camera");
+}
+function pickCameraPoint(x,y) {
+  const {eye,i,k,index}=cameraPick;
+  const z=i==null?placement(x,y).z+(eye?128:384):0;
+  if([x,y,z].some(n=>n<-32768 || n>32767)) {
+    $("status").textContent="Choose a camera position within -32768 to 32767 on each axis.";
+    return;
+  }
+  if(i==null && !eye) {
+    startCamera({index,eye:[x,y,z]});
+    return;
+  }
+  if(commit(next=>{
+    if(i!=null) {
+      next[i]=replaceToken(replaceToken(next[i],k,x),k+1,y);
+      return;
+    }
+    const rule=model.rules[ruleIndex],at=rule.actions.at(-1)+1;
+    // Read-only shots also run. Their coordinates need not be editable
+    // for the next shot to start after their last frame.
+    let delay=0;
+    for(const j of rule.actions) {
+      const t=tokens(lines[j]);
+      if(t[2]!=="camera") continue;
+      const length=Math.trunc(Math.fround(Number(t[9])));
+      if(!Number.isFinite(length) || length<0) throw Error("Check the shot length in the original script.");
+      delay=Math.max(delay,Number(t[1])+length);
+    }
+    if(delay>2147483647) throw Error("Shorten the previous camera delay before adding a shot.");
+    if(!next[at-1].endsWith("\n")) next[at-1]+=eol;
+    next.splice(at,0,`do ${delay} camera ${eye.join(" ")} ${x} ${y} ${z} 60${eol}`);
+    if(selected>=at) return selected+1;
+  })) {
+    $(`camera-${index}`).querySelector("button").focus({preventScroll:true});
+    $(`camera-${index}`).scrollIntoView({block:"start"});
+  } else mode("select");
 }
 function shuttleControls(fields,o) {
   const panel=node(fields,"details");
@@ -673,6 +769,7 @@ function render() {
         next[i]=replaceToken(replaceToken(next[i],2,second),3,first);
       });
       node(actions,"button","Locate both switches").onclick=()=>{
+        cameraIndex=null;
         mode("select");
         focusPoints(sequencePieces(i).flatMap(o=>[[o.l,o.b,o.low],[o.r,o.h,o.low]]));
       };
@@ -692,6 +789,7 @@ function render() {
   for (const i of rule?.actions || []) {
     const [,delay,verb,id]=tokens(lines[i]);
     if (verb==="say") field(actions,`Objective after ${delay} ticks`,i,null);
+    else if (verb==="camera" && rule.cameras.includes(i)) cameraControls(actions,i,rule.cameras.indexOf(i));
     else if (verb==="wake") {
       field(actions,"Activate group",i,3,model.groups);
       field(actions,"Activation delay (ticks)",i,1);
@@ -722,10 +820,11 @@ function render() {
   }
   if(rule && !rule.actions.some(i=>model.returns.some(p=>p.i===i)))
     node(actions,"button","Mark return point").onclick=()=>{triggerTarget=rule;mode("return")};
+  if(rule?.actions.length) node(actions,"button","Add camera").onclick=()=>startCamera({index:rule.cameras.length});
   refresh();
 }
 $("object").onchange=e=>choose(+e.target.value);
-$("rules").onchange=e=>{mode("select");ruleIndex=+e.target.value;render()};
+$("rules").onchange=e=>{mode("select");cameraIndex=null;ruleIndex=+e.target.value;render()};
 
 const X=x=>w/2+(x-cx)*scale, Y=y=>h/2-(y-cy)*scale;
 const snap=v=>Math.round(v/+$("snap").value)*+$("snap").value;
@@ -776,11 +875,11 @@ function setLayer(z) {
   data.faces.sort((a,b)=>Math.abs(b[0]-z)-Math.abs(a[0]-z));
   refresh();
 }
-function focusPoints(points) {
+function focusPoints(points,padding=1024,maxScale=.4) {
   const xs=points.map(p=>p[0]),ys=points.map(p=>p[1]);
   const l=Math.min(...xs),r=Math.max(...xs),b=Math.min(...ys),t=Math.max(...ys);
   cx=(l+r)/2;cy=(b+t)/2;
-  scale=Math.min(.4,w/(r-l+1024),h/(t-b+1024))*.9;
+  scale=Math.min(maxScale,w/(r-l+padding),h/(t-b+padding))*.9;
   if(model.floor===null && Number.isFinite(points[0][2])) setLayer(points[0][2]);
   else draw();
 }
@@ -838,6 +937,40 @@ function drawSequence(i,ends) {
   ctx.strokeStyle="#ffcf75";ctx.lineWidth=2;ctx.stroke();
   ctx.restore();
 }
+function drawCamera(points) {
+  if(!points.length) return;
+  const [[x,y],[u,v]=[]]=points.map(([a,b])=>[X(a),Y(b)]);
+  ctx.save();
+  ctx.lineJoin="round";
+  const stroke=()=>{
+    ctx.strokeStyle="#10171e";ctx.lineWidth=6;ctx.stroke();
+    ctx.strokeStyle="#9ce8dc";ctx.lineWidth=3;ctx.stroke();
+  };
+  const close=points.length===2 && Math.hypot(u-x,v-y)<48;
+  if(points.length===2) {
+    ctx.save();
+    ctx.translate((x+u)/2,(y+v)/2);
+    ctx.rotate(Math.atan2(v-y,u-x));
+    const d=Math.hypot(u-x,v-y)/2;
+    ctx.beginPath();ctx.moveTo(-d,0);ctx.lineTo(d,0);
+    ctx.moveTo(-6,-9);ctx.lineTo(7,0);ctx.lineTo(-6,9);
+    stroke();ctx.restore();
+  }
+  ctx.font="bold 14px system-ui";ctx.textAlign="center";
+  function marker(a,b,label,below,r) {
+    ctx.fillStyle="#10171e";
+    if(!close) {
+      ctx.beginPath();ctx.arc(a,b,r,0,Math.PI*2);ctx.fill();stroke();
+    }
+    const width=ctx.measureText(label).width+14;
+    const top=below?b+14:b-38;
+    ctx.fillRect(a-width/2,top,width,24);
+    ctx.fillStyle="#9ce8dc";ctx.fillText(label,a,top+17);
+  }
+  marker(x,y,"Eye",y>v,5);
+  if(points.length===2) marker(u,v,"Target",v>=y,9);
+  ctx.restore();
+}
 function draw() {
   if (!scale) return;
   ctx.clearRect(0,0,w,h);
@@ -862,13 +995,25 @@ function draw() {
     ctx.fillStyle="#fff";ctx.font="bold 14px system-ui";
     ctx.fillText("✚",X(x)-6,Y(y)+5);
   }
-  const ends=new Map();
-  for(const i of model.rules[ruleIndex]?.conditions??[]) {
+  const ends=new Map(),rule=model.rules[ruleIndex];
+  const shot=rule?.cameras[cameraIndex];
+  const points=cameraPick && cameraPick.i==null ? (cameraPick.eye?[cameraPick.eye]:[]) :
+    shot==null?[]:cameraPoints(shot);
+  for(const i of points.length?[]:rule?.conditions??[]) {
     if(tokens(lines[i])[1]==="sequence") drawSequence(i,ends);
   }
   const dots=positions().map(id=>[id,X(data.spawns[id][0]),Y(data.spawns[id][1])]);
   const labels=[],active=current();
   function clearLabel(left,top,len,height) {
+    // Leave space for the shot, including its arrow and endpoint captions.
+    if(points.length) {
+      const [[a,b],[c,d]=[a,b]]=points;
+      const u=X(a),v=Y(b),dx=X(c)-u,dy=Y(d)-v;
+      const x=left+len/2,y=top+height/2;
+      const t=Math.min(1,Math.max(0,((x-u)*dx+(y-v)*dy)/(dx*dx+dy*dy||1)));
+      if(Math.hypot(x-u-t*dx,y-v-t*dy)<len/2+12 ||
+         points.some(([a,b])=>Math.abs(X(a)-x)<len/2+34 && Math.abs(Y(b)-y)<height/2+38)) return false;
+    }
     return left>=0 && top>=0 && left+len<=w && top+height<=h &&
       !labels.some(([u,v,a,b])=>left<u+a+1 && left+len+1>u && top<v+b+1 && top+height+1>v) &&
       !dots.some(([,u,v])=>u>left-5 && u<left+len+5 && v>top-5 && v<top+height+5);
@@ -915,7 +1060,8 @@ function draw() {
       const top=o.point && b<h-36?b+8:!below && b>=36?b-30:b+height<h-36?b+height+6:8;
       const mid=b+height/2-12;
       const options=[[left,top],[a+width+10,mid],[a-len-10,mid],[left,b-30],[left,b+height+6]];
-      const pos=options.find(([x,y])=>clearLabel(x,y,len,24))??options[0];
+      const pos=options.find(([x,y])=>clearLabel(x,y,len,24))??(points.length?null:options[0]);
+      if(!pos) continue;
       labels.push([...pos,len,24,name]);
     }
   }
@@ -945,6 +1091,7 @@ function draw() {
     ctx.fillStyle="#10171e";ctx.fillRect(left,top,len,height);
     ctx.fillStyle="white";ctx.fillText(name,left+7,top+17);
   }
+  drawCamera(points);
   $("coords").textContent=`X ${Math.round(cx)}  Y ${Math.round(cy)} · Grid ${step}`;
 }
 function zoom(f,x=w/2,y=h/2) {
@@ -957,20 +1104,27 @@ $("minus").onclick=()=>zoom(.75);$("plus").onclick=()=>zoom(4/3);
 $("snap").onchange=draw;
 canvas.onwheel=e=>{e.preventDefault();if(!drag) zoom(e.deltaY<0?1.2:1/1.2,e.offsetX,e.offsetY)};
 function mode(value) {
+  const wasCamera=!!cameraPick;
+  if(value!=="camera") cameraPick=null;
   tool=value;
+  $("cancelCamera").hidden=!cameraPick;
+  if(wasCamera) draw();
   for(const btn of document.querySelectorAll("[data-tool]")) btn.setAttribute("aria-pressed",btn.dataset.tool===tool);
   canvas.style.cursor=tool==="pan"?"grab":"crosshair";
   $("hint").textContent=tool==="select"?"":tool==="pan"?"Drag anywhere to pan. Choose Select to edit.":
+    cameraPick?`Rule ${ruleIndex+1}: tap the ${cameraPick.eye || cameraPick.k===6?"target":"eye"} position. ${cameraPick.i==null?"The second tap adds a 60-tick shot.":"Z stays fixed."}`:
     tool==="activate"?`Place a trigger to activate ${triggerTarget}. Select cancels.`:
     tool==="return"?`Tap the map to set the return point for rule ${ruleIndex+1}. Select cancels.`:
     tool==="trigger"?`Place a trigger on the map. Entering it moves ${triggerTarget} up 256 units. Select cancels.`:
     `Tap the map to place a ${tool}. Select cancels.`;
 }
+$("cancelCamera").onclick=()=>{mode("select");$("status").textContent="Camera placement cancelled."};
 for(const btn of document.querySelectorAll("[data-tool]")) btn.onclick=()=>mode(btn.dataset.tool);
 canvas.onpointerdown=e=>{
   if(drag || !e.isPrimary || e.button>1) return;
   const x=cx+(e.offsetX-w/2)/scale,y=cy-(e.offsetY-h/2)/scale;
   if(tool!=="select" && tool!=="pan" && !e.button) {
+    if(cameraPick) return pickCameraPoint(snap(x),snap(y));
     if(tool==="return") {
       const at=triggerTarget.actions.at(-1)+1, ground=placement(snap(x),snap(y));
       if(commit(next=>{
@@ -1034,7 +1188,7 @@ document.onkeydown=e=>{
     e.preventDefault();$(e.shiftKey?"redo":"undo").click();
   }
   const delta={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,1],ArrowDown:[0,-1]}[e.key];
-  if(delta && current()){
+  if(delta && current() && !cameraPick){
     e.preventDefault();commit(next=>translate(next,current(),...delta.map(n=>n*+$("snap").value)));
   }
 };

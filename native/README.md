@@ -255,8 +255,30 @@ Use **+ Pit** for a lower floor and **Mark return point** for a checkpoint
 at that height. **Export MIS** writes the mission script. It leaves the
 original terrain and dialogue alone.
 
-**Maps with their own pack scripts:** FEDSHIP, SWAMP, GARDEN, CANYON, RELAY
-and GEONOSIS. Save a separate `GEONOSIS-edited.MIS`, then keep the edit
+**Timed switches:** Select the first switch. Under **When pressed**, choose
+**Second switch** and **Time limit (ticks)**. Choose a solid to move or hide,
+or start a waiting shuttle. In the new rule, **Locate both switches** shows
+their numbers in press order. **Swap switches** reverses the order.
+In `QUEEN.html`, try the balcony rule: press east and then north within
+150 ticks (5 seconds). The second switch flashes while the clock runs.
+Pressing east again restarts the clock, even after a timeout.
+
+**Camera shots:** Select a rule and choose **Add camera**. Tap the map once
+for the eye and again for the target. **Cancel camera** or Esc discards the
+first tap. The arrow shows the viewing direction. Use **Locate eye and target**
+to find the shot again. The eye starts 384 units above the selected surface
+and the target 128 units above it. **Move eye** and **Move target** keep
+their existing heights. The six coordinate fields use absolute map units.
+
+A new shot lasts 60 ticks (two seconds). The first starts when the rule
+fires. Further shots start after the last shot in that rule. **Camera delay**
+counts from the trigger, so change it too if you lengthen an earlier shot.
+**Shot length** accepts 1 to 32,767 ticks. The player can move during a shot.
+Hand-written shots outside the editor's range are preserved as read-only
+actions. In `QUEEN.html`, the balcony rule shows the open locker for 55 ticks.
+
+**Maps with their own pack scripts:** FEDSHIP, SWAMP, GARDEN, QUEEN, CANYON,
+RELAY and GEONOSIS. Save a separate `GEONOSIS-edited.MIS`, then keep the edit
 for matching builds:
 
 ```
@@ -270,6 +292,13 @@ mission or its level changed. Your saved edit stays in place. Move its JSON
 file aside to return to the authored level, then rebuild. Generate a fresh
 HTML file after rebuilding to edit the current version. A second export cannot
 replace an edit still waiting for its first rebuild.
+
+If you already have a standalone `QUEEN.MIS`, the builder stops before
+overwriting it. Move your file somewhere safe, rebuild, then open the new
+editor to reapply your changes alongside the balcony puzzle. Keep the
+generated `QUEEN.MIS.sha256` beside `QUEEN.MIS` so the builder can recognise
+its own output. Use the same Python platform when rebuilding an override:
+line endings count towards the saved fingerprint.
 
 **Other maps:** Keep your exported script separately and copy it to
 `modding/built/NAME.MIS`, for example `modding/built/GUNGA.MIS`. Back up
@@ -306,9 +335,12 @@ level of that name, including a built campaign level:
 - `pit(box, z)` gives a lower room its own fall threshold. `checkpoint3`
   sets a return point there. Use `Mission(..., floor=None)` to keep campaign
   fall handling outside any pits.
-- `when(conditions, then=actions)`: `start`, `enter`, `press`, `dead`, `stand`
+- `when(*conditions, then=actions)`: `start`, `enter`, `press`, `sequence`, `dead`, `stand`
   lead to `say`, `checkpoint`, `checkpoint3`, `move`, `fall`, `show`, `hide`, `run`, `wake`,
   `camera`, `blast`, `shake`, `win`, each optionally `after(ticks, ...)`.
+- `sequence(first, second, ticks)` requires two different switches and a
+  limit of 1 to 32,767 ticks. The last tick counts. A completed sequence
+  stays satisfied while the rule waits for its other conditions.
 
 `Mission.draw` saves a top-down map (`modding/built/NAME-map.png`).
 

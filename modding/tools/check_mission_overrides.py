@@ -299,7 +299,8 @@ def check(root):
     deck = b'piece deck 256 512 0 256 -1000 -984 1 2 0 0 0\r\n'
     path = b'shuttle deck 512 0 0 60 15 0\r\n'
     switch = b'piece lever 512 640 0 128 -1000 -840 1 2 0 0 0\r\nbutton lever\r\n'
-    first = (base.replace(b'-256 30', b'-320 45')
+    camera = b'do 0 camera -5320 20110 -21260 -5368 20572 -21685 55\r\n'
+    first = (base.replace(b'-256 30', b'-320 45').replace(b'do 15 wake g\r\n', b'do 15 wake g\r\n' + camera)
              .replace(b'when\r\n', deck + path + switch + b'when\r\n', 1)
              + b'\r\nwhen\r\nif press lever\r\ndo 0 run deck')
     for invalid in (first.replace(path, path * 2), first.replace(path, b''),
@@ -327,7 +328,8 @@ def check(root):
     assert mission.read_bytes() == first
     assert 'does not match' in run('--keep', editor, exported, fails=True)
     run('--out', editor)
-    second = (first.replace(b'-2000', b'-2100').replace(b'0 0 -1000 90', b'0 0 -2100 90')
+    edited_camera = b'do 9 camera -32768 0 32767 1 0 -32768 1\r\n'
+    second = (first.replace(camera, edited_camera).replace(b'-2000', b'-2100').replace(b'0 0 -1000 90', b'0 0 -2100 90')
               .replace(path, b'shuttle deck 640 0 0 72 12 0\r\n')
               .replace(b'1 2 0 0 0', b'1 2 0 1 0', 1)
               + b'\r\nwhen\r\nif enter 0 64 0 64\r\nif stand gate\r\ndo 9 wake g\r\n'
@@ -339,6 +341,22 @@ def check(root):
     assert mission.read_bytes() == second
     run('--out', editor)
     kept = saved.read_bytes()
+    edit_mission.validate_export(second.decode(), second.replace(edited_camera,
+                                 b'do 2147483647 camera 0 0 1 0 1 1 32767\r\n').decode(), 7)
+    custom = second.replace(edited_camera, b'do 9 camera 0.5 0 10 1 0 0 90\r\n').decode()
+    edit_mission.validate_export(custom, custom.replace('do 9 wake', 'do 8 wake'), 7)
+    try:
+        edit_mission.validate_export(custom, custom.replace('0.5 ', '0.75 '), 7)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError('Changed a read-only camera')
+    for args in (b'0 0 1 0 0 2 30', b'-32769 0 1 1 0 2 30', b'0 0 1 1 0 32768 30',
+                 b'0 0 1 1 0 2.5 30', b'0 0 1 1 0 2', b'0 0 1 1 0 2 0',
+                 b'0 0 1 1 0 2 32768', b'0 0 1 1 0 2 30 extra'):
+        exported.write_bytes(second.replace(edited_camera, b'do 0 camera ' + args + b'\r\n'))
+        run('--keep', editor, exported, fails=True)
+        assert saved.read_bytes() == kept
     exported.write_bytes(second.replace(b'move gate', b'move lift'))
     assert 'shuttle path' in run('--keep', editor, exported, fails=True)
     assert saved.read_bytes() == kept
@@ -350,6 +368,8 @@ def check(root):
     edit_mission.validate_export(second.decode(), second.replace(
         b'do 20 move', b'do 0 checkpoint3 0 0 -1500 90\r\ndo 20 move').decode(), 7)
     for bad in (b'', second.replace(b'move gate', b'move missing'),
+                second.replace(edited_camera, b'') + edited_camera,
+                second + b'do 0 shake 12\r\n', second.replace(edited_camera, b'do 0 future 12\r\n'),
                 second + b'do 0 run gate\r\n',
                 (second + appended).replace(b'256 30 10 1', b'256 0 10 1'),
                 second.replace(checkpoint, b'').replace(b'do 20 move', checkpoint + b'do 20 move'),
