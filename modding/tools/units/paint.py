@@ -61,6 +61,16 @@ class Paint:
                         n *= 1.08
                     fleck = rnd.choice((-38, 26)) if rnd.random() < (.033 if edge < 3 else .008) else 0
                     self.im.putpixel(pos, tuple(max(0, min(255, round(v*n)+fleck)) for v in self.im.getpixel(pos)))
+        # The disc's models wear small 16-colour paint with its shading brushed
+        # in: halve each tile, limit its colours and keep the texels blocky.
+        for ox, oy in self.tiles.values():
+            tile = self.im.crop((ox, oy, ox+TILE, oy+TILE)).resize((TILE//2, TILE//2), Image.BOX)
+            for y in range(TILE//2):
+                for x in range(TILE//2):
+                    n = 1.09-.24*y/15 + .07*rnd.gauss(0, 1)
+                    tile.putpixel((x, y), tuple(max(0, min(255, round(v*n))) & 0xf8 for v in tile.getpixel((x, y))))
+            tile = tile.quantize(16, dither=Image.NONE).convert('RGB')
+            self.im.paste(tile.resize((TILE, TILE), Image.NEAREST), (ox, oy))
         return self.im
 
     def uv(self, name, uv):
@@ -178,10 +188,12 @@ class Paint:
         return self
 
     def machinery(self):
-        for name, colour in [('plate', HULL), ('light', LIGHT), ('dark', ALLOY)]:
-            box, _, _ = self.tile(name, colour, METAL)
-            box(2, 1, 29, 1, '#d4d4cc')
-            box(2, 29, 29, 30, ALLOY)
+        for name, colour in [('plate', '#777a74'), ('light', '#8f928a'), ('dark', '#585c59')]:
+            box, _, _ = self.tile(name, colour, '#3f4444')
+            box(2, 1, 29, 2, '#a9aba2')
+            box(2, 28, 29, 30, '#4c504e')
+            box(14, 3, 15, 27, '#4c504e')
+            box(3, 15, 28, 16, '#4c504e')
             for x in (3, 27):
                 for y in (3, 26):
                     box(x, y, x+1, y+1, METAL)

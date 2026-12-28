@@ -134,7 +134,8 @@ static void unitPose(Unit *u,int clip,float frame){
     }
 }
 static void unitLights(void){
-    const GLfloat ambient[]={.55f,.58f,.62f,1},sun[]={.59f,.55f,.49f,1},rim[]={.23f,.32f,.4f,1};
+    // The disc's models have their shading painted on; only hint at a sun.
+    const GLfloat ambient[]={.82f,.81f,.8f,1},sun[]={.27f,.25f,.22f,1},rim[]={.04f,.05f,.06f,1};
     const GLfloat key[]={-.53f,.58f,.84f,0},back[]={.38f,-.83f,.42f,0},white[]={1,1,1,1};
     glEnable(GL_LIGHTING);glEnable(GL_LIGHT0);glEnable(GL_LIGHT1);
     glEnable(GL_NORMALIZE);glDisable(GL_COLOR_MATERIAL);

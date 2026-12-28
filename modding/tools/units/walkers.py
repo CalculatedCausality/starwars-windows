@@ -10,7 +10,7 @@ LEGS = ((-1, 'Rear'), (1, 'Front'))
 
 def hub(mesh, at, width, radius):
     x, y, z = at
-    mesh.cylinder((x-width/2, y, z), (x+width/2, y, z), radius, 'iron', 8, 'hub')
+    mesh.cylinder((x-width/2, y, z), (x+width/2, y, z), radius, 'dark', 6, 'hub')
 
 
 def battery(rig, parent, width, reach, radius):
@@ -37,24 +37,16 @@ def fire(p, base, q, width, reach, t, mode):
 
 def transport(rig):
     hull = rig.part('Hull')
-    # Faceted lower sill; three armoured bays over a recessed chassis.
-    hull.loft([(-.64, 4.34, 13.6), (.91, 5.36, 14.7), (1.46, 5.9, 15.4)],
-              ['iron', ('vent', 'rail', 'vent', 'rail')], caps=('deck', 'dark'))
-    for y, d, h in ((-5.63, 5.54, 8.67), (0, 5.64, 8.19), (5.63, 5.54, 8.67)):
-        side = 'door' if y else 'dark'
-        hull.loft([(1.27, 5.68, d-.75, y), (2.68, 6.8, d, y),
-                   (h-1.6, 6.94, d, y), (h, 5.2, d-.58, y)],
-                  ['dark', ('plate', side, 'deck', side), 'light'], caps=('iron', 'plate'))
-        for s, _ in SIDES:
-            hull.box((s*3.505, y, 2.62), (.148, d-.146, .43), 'dark')
-            if not y:
-                hull.box((s*3.53, .08, 4.47), (.23, 4.13, 2.94),
-                         ('dark', 'deck', 'dark', 'deck'))
-            else:
-                hull.box((s*3.519, y-1.62, 5.95), (.15, 1.22, 1.01),
-                         ('dark', 'vent', 'dark', 'vent'))
-    hull.box((0, -8.44, 4.1), (4.76, .31, 2.82), 'vent')
-    hull.box((0, -3.97, 8.65), (3.57, 3.73, .45), 'deck')
+    # One long slab-sided hull over a recessed chassis, chamfered along the roof.
+    hull.loft([(-.64, 4.34, 13.6), (1.46, 5.9, 15.4)], 'dark', caps=('dark', 'dark'))
+    hull.loft([(1.27, 5.9, 15.6), (2.5, 6.9, 17.3), (6.5, 6.9, 16.9, -.15), (8.5, 4.3, 14.3, -.75)],
+              ['dark', ('plate', 'plate', 'vent', 'plate'), ('light', 'light', 'dark', 'light')],
+              caps=('dark', 'plate'))
+    for s, _ in SIDES:
+        for y, d, tile in ((-5.3, 4.6, 'plate'), (.1, 4.9, 'door'), (5.4, 4.4, 'plate')):
+            hull.box((s*3.52, y, 4.35), (.2, d, 3.5), ('dark', tile, 'dark', tile))
+    hull.box((0, -2.9, 8.68), (2.7, 5.2, .36), 'deck')
+    hull.box((0, 8.75, 4.2), (4.4, .5, 3.1), 'vent')
     for forward, end in LEGS:
         hull.box((0, 5.17*forward, -.35), (5.86, 3.28, 1.16), 'rail')
         for s, flank in SIDES:
@@ -71,21 +63,18 @@ def transport(rig):
             foot = rig.part('Foot.'+name, 'Shin.'+name)
             hub(foot, (0, 0, .07), 1.6, .82)
             foot.loft([(-1.32, 3.66, 3.66), (-.84, 3.65, 3.65), (-.33, 2.87, 2.87),
-                       (.066, 2.24, 2.24)], ['tread', 'plate', 'dark'], 8, ('boot', 'dark'))
+                       (.066, 2.24, 2.24)], ['tread', 'dark', 'iron'], 6, ('boot', 'iron'))
     neck = rig.part('Neck', 'Hull')
-    neck.cylinder((0, -.78, 0), (0, 4.58, 0), 1.39, 'neck', 8)
+    neck.cylinder((0, -.78, 0), (0, 4.58, 0), 1.3, 'neck', 6)
     head = rig.part('Head', 'Neck')
-    head.loft([(-1.64, 3.17, 3.64, 1.31), (-.99, 4.35, 4.62, 1.45),
-               (.82, 4.05, 4.83, 1.45), (1.66, 3.53, 4.59, 1.19)],
-              ['dark', ('plate', 'plate', 'door', 'iron', 'deck', 'iron', 'door', 'plate'),
-               ('port', 'dark', 'light', 'dark', 'plate', 'dark', 'light', 'dark')],
-              8, ('iron', 'light'))
-    head.box((0, 3.67, -.55), (2.75, .36, .68), ('vent', 'dark', 'dark', 'dark'))
-    head.box((0, 3.65, 1.65), (3.31, .89, .21), 'light')
+    head.loft([(-1.45, 3.0, 4.2, 1.25), (-.7, 4.2, 5.5, 1.55), (.75, 4.0, 5.2, 1.3), (1.6, 3.0, 3.8, .85)],
+              ['dark', ('port', 'plate', 'dark', 'plate'), ('plate', 'light', 'dark', 'light')],
+              caps=('iron', 'light'))
+    head.box((0, 4.05, -1.3), (2.3, 1.1, .75), 'dark')
     for s, _ in SIDES:
-        hub(head, (s*2.01, 1.03, .08), .74, 1.01)
-        head.cylinder((s*2.26, 1.1, -.03), (s*2.26, 4.21, -.03), .21, 'iron', 6, 'bore')
-    battery(rig, 'Head', .72, 3.32, .192)
+        hub(head, (s*2.1, .9, .05), .7, .95)
+        head.cylinder((s*2.35, .9, -.05), (s*2.35, 5.0, -.05), .19, 'dark', 4, 'bore')
+    battery(rig, 'Head', .72, 3.32, .2)
 
 
 def march(p, t, mode):
@@ -137,29 +126,26 @@ def scout(rig):
         foot = rig.part('Foot.'+flank, 'Shin.'+flank)
         hub(foot, (0, 0, 0), .518, .28)
         foot.loft([(-.465, 1.09, 1.68, .176), (-.253, 1.02, 1.6, .134),
-                   (-.039, .637, .761)], ['tread', 'plate'], 8, ('boot', 'dark'))
+                   (-.039, .637, .761)], ['tread', 'dark'], 6, ('boot', 'iron'))
         for side in (-1, 1):
             foot.loft([(-.448, .162, .808, .778, .358*side),
                        (-.119, .192, .332, .621, .358*side)], 'iron')
     cab = rig.part('Cab', 'Chassis')
-    cab.loft([(-.065, 1.96, 2.17, .165), (.599, 2.54, 2.994, .212),
-              (2.769, 3.066, 2.722, -.074), (2.944, 2.89, 2.49, -.101)],
-             ['dark', ('plate', 'plate', 'door', 'plate', 'deck', 'plate', 'door', 'plate'), 'light'],
-             8, ('iron', 'light'))
-    cab.cylinder((0, -.4, 2.92), (0, -.4, 3.069), .6, 'dark', 8, 'door')
-    cab.box((0, -1.445, 1.565), (1.32, .273, 1.137), 'vent')
+    cab.loft([(-.07, 1.9, 2.1, .16), (.45, 2.75, 3.0, .2), (2.3, 2.85, 2.7, -.05), (2.75, 2.2, 2.0, -.2)],
+             ['dark', ('plate', 'plate', 'door', 'plate'), ('light', 'light', 'dark', 'light')],
+             caps=('iron', 'light'))
+    cab.cylinder((0, -.4, 2.72), (0, -.4, 2.93), .55, 'dark', 6, 'door')
+    cab.box((0, -1.45, 1.35), (1.5, .34, 1.1), 'vent')
+    # Visor plate on the raked face, with two viewing slits and their shutters.
     for s, tag in SIDES:
-        x = .477*s
-        # The viewports sit on the raked front face, under raised shutters.
-        cab.face(((x+.383, 1.541, 1.614), (x-.383, 1.541, 1.614),
-                  (x-.383, 1.382, 2.374), (x+.383, 1.382, 2.374)), 'glass')
-        cab.loft([(2.363, .848, .14, 1.357, x), (2.573, .878, .606, 1.588, x)], 'dark')
-        hub(cab, (1.38*s, .077, .992), .69, .494)
-        if s > 0:
-            cab.cylinder((1.661, .14, .992), (1.661, 1.492, .992), .269, 'rib', 8, 'bore')
-        else:
-            for z in (.862, 1.123):
-                cab.cylinder((-1.667, .159, z), (-1.667, 1.859, z), .098, 'iron', 5, 'bore')
+        x = .52*s
+        cab.face(((x+.34, 1.502, 1.55), (x-.34, 1.502, 1.55),
+                  (x-.34, 1.406, 1.98), (x+.34, 1.406, 1.98)), 'glass')
+        cab.loft([(1.99, .78, .14, 1.39, x), (2.14, .80, .42, 1.48, x)], 'dark')
+    # The big sensor drum on the right, the smaller launcher pod on the left.
+    cab.cylinder((1.38, -.05, 1.3), (2.12, -.05, 1.3), .86, 'dark', 7, 'hub')
+    cab.cylinder((2.12, .18, 1.55), (2.12, 1.25, 1.55), .13, 'iron', 4, 'bore')
+    cab.box((-1.72, .15, 1.2), (.62, 1.5, .8), ('bore', 'plate', 'dark', 'plate'))
     battery(rig, 'Cab', .229, 1.48, .099)
 
 
