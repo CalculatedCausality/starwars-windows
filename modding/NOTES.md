@@ -66,3 +66,11 @@ Port commit 6c9283a, test build. Intro movies, title screen, new game, first lev
 
 - Project (this repository): `C:\Users\mauco\Documents\GitHub\starwars-windows`. Game and build tools: `...\GitHub\PhantomMenace` (never publish it).
 - The old `/mnt/dev/starwars-windows` was emptied; delete the bare folder once nothing has it open.
+
+## Squad droid findings (28 Dec 2026)
+
+- `SHOOT kind width target anim` must run every frame and sets that animation itself: playing another animation in the same spell resets it and the droid never fires. Animation 9 in the game's scripts is the aim-while-blocked pose.
+- Droids fire in bursts (half of each thinking spell): firing without pause drained a passive player in about a minute.
+- The test build (`PSX_DEBUG_TOOLS=ON`) runs about 24 frames a second even with no mods. Measure speed only in the playable build with `PCORES=1` (`test/clean.ps1`), which held 50.
+- The drawing-buffer table at 0x80077a84 must stay at the game's size (0x60000 garbled the screen).
+- Walking test route from the start: (-1420,7500) → (-1420,8100) → (-1400,8700); `nav.py` often gets stuck in the meeting room. Warping leaves the camera behind.

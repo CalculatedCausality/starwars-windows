@@ -1,7 +1,7 @@
 -- The squad droid. One brain for every battle droid on every level.
 -- Shared signal: world number 0 == 3 means "a droid has seen or lost someone" (the game's own droids use it too).
 -- v1: thinking timer   v2: move timer   v3: just been hit   v4: chatter timer
--- {k0}..{k3}, {fire}, {death} come from the level's own droid, so each model keeps its weapon and animations.
+-- {k0}..{k3}, {aim}, {death} come from the level's own droid, so each model keeps its weapon and animations.
 DEAD else alive
 WORLD_SET_FOR 0 3 384
 SAY -1 {down}
@@ -131,12 +131,17 @@ END
 :c5
 CHOICE 0
 END
-:shoot
-SHOOT {k0} {k1} {k2} {k3}
-ANIM 0 {fire} 0 else aiming
-:aiming
+:shoot                             -- in bursts: aim for half of each spell, fire for the other half
+IF 1 4 25 else burst
+ANIM 0 {aim} 0 else lining
+:lining
+END
+:burst
+SHOOT {k0} {k1} {k2} {k3}            -- every tick, and nothing else may change the animation
 END
 :blocked
+ANIM 0 {aim} 0 else aiming
+:aiming
 SET 2 45
 CHOOSE 5
 CHOICE 0 next b2

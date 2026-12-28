@@ -15,8 +15,8 @@ def battle(name):
 
 
 def kit(dec, scripts):
-    """The shot, firing animation and death animation this model already uses."""
-    shot, fire, death = None, None, None
+    """The shot (kind, spread, target, animation), aiming animation and death animation this model already uses."""
+    shot, aim, death = None, None, None
     for n in scripts:
         steps = dec.steps(n)[0]
         for k, (i, other, op, d) in enumerate(steps):
@@ -28,9 +28,9 @@ def kit(dec, scripts):
                 before = [OPS.get(x[2], ('',))[0] for x in steps[max(0, k - 4):k]]
                 if 'DIE' in after and death is None:
                     death = d[1]
-                elif 'SHOOT' in before and fire is None:
-                    fire = d[1]
-    return shot, fire if fire is not None else 9, death if death is not None else 6
+                elif 'SHOOT' in before and aim is None:
+                    aim = d[1]
+    return shot, aim if aim is not None else 9, death if death is not None else 6
 
 
 def upgrade(level, data, brain):
@@ -58,9 +58,9 @@ def upgrade(level, data, brain):
     brains = {}
     for model in models:
         mine = sorted({a['script'] for a in droids if a['name'] == model and a['script'] in plain})
-        shot, fire, death = kit(dec, mine or sorted(plain))
+        shot, aim, death = kit(dec, mine or sorted(plain))
         shot = shot or [1, 0, 1, 4]
-        brains[model] = level.add_script(brain, dict(say, asked=ASKED, fire=fire, death=death,
+        brains[model] = level.add_script(brain, dict(say, asked=ASKED, aim=aim, death=death,
                                                      k0=shot[0], k1=shot[1], k2=shot[2], k3=shot[3]))
 
     rewired = added = rollers = 0
