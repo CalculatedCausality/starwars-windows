@@ -1,0 +1,158 @@
+"""Host-only differential check. Run: python3 -IB modding/tools/check_squads.py TEMP_PARENT"""
+import os
+from pathlib import Path
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
+
+ROOT = Path(__file__).resolve().parents[2]
+BASE = '51870ce'
+
+HARNESS = r'''
+#include <assert.h>
+#include <math.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <strings.h>
+#include <time.h>
+#define M2CTX
+#include "actor.h"
+#define CHECK assert
+#define _strnicmp strncasecmp
+typedef struct { SVec at; int dead; } Player;
+typedef struct { Actor *owner; Body *body; } NativeHalo;
+static NativeHalo *haloAt(int i){return NULL;}
+static List actors;
+Level level,*D_8009A9A0=&level;
+static unsigned ticks;
+static int battlefield;
+enum { MAX=2048 };
+typedef struct { SVec from,to; } Ray;
+static Ray rays[MAX],expected[MAX];
+static int count;
+static int findSphereSweepHitFace(SVec *from,SVec *to,int up,int radius,int mask,int how,int all){
+    assert(up==128 && !radius && mask==3 && how==2 && all==1 && count<MAX);
+    rays[count++]=(Ray){*from,*to};
+    return ((from->x^to->y)&3)==1;
+}
+#include "squad.h"
+static SquadMember *oldSquad;
+static int oldCount,oldPacked;
+#define squad oldSquad
+#define squadCount oldCount
+#define squadPacked oldPacked
+#define squadThink reference
+REFERENCE
+#undef squadThink
+#undef squadPacked
+#undef squadCount
+#undef squad
+
+static struct { ListNode node; Actor a; } slots[MAX+1];
+static Body bodies[MAX+1];
+static BodyKind kinds[]={{.name="baron"},{.name="baroncom"},{.name="destroyr"},{.name="other"}};
+static Script *script(const char *text){
+    Script *s=calloc(1,sizeof *s+8*sizeof(ScriptStep));
+    static s16 labels[]={1,2,3,4,5,6,7,8};
+    s->labels=labels;s->unk2=8;s->stepCount=9;
+    for(int i=0;i<8;i++)memcpy(&s->steps[i+1].data,text+2*i,2);
+    return s;
+}
+static void run(int size,int mode,int spread,int rounds){
+    battlefield=mode;
+    Script *rifle=script("--hu--sl----di--"),*wheel=script(mode?"wamounficodifost":"wamounfifidifost");
+    level.spawnCount=size+17;
+    double before=0,after=0;
+    srand(73);
+    for(int r=0;r<rounds;r++){
+        ticks=r*5;
+        Player p={.at={r==0?100:3200,0,0},.dead=r==7};
+        actors=(List){0};
+        for(int i=0;i<size;i++){
+            if(r==3 && !(i%7))continue; // disappear and rejoin
+            int j=(i==2 && r==5)?size:i; // replacement at the same spawn
+            int kind=i%4==3?3:i%11==1?1:i%13==2?2:0;
+            Body *b=&bodies[j];
+            *b=(Body){.kind=&kinds[kind],.side=kind==3?1:2,.halo=-1};
+            Actor *a=&slots[j].a;
+            *a=(Actor){.number=i,.body=b,.health=100-(r>=2 && i%8==0?10:0),
+                .script=kind==2?wheel:rifle,.state=ACTOR_ACTS,
+                .at={rand()%spread-spread/2,rand()%spread-spread/2,rand()%500}};
+            if(i==0)a->at=(SVec){0};
+            if(i==1 || i==12)a->at=(SVec){i==1?300:-300,0,0};
+            if(i==3 || i==7)a->at=(SVec){0,i==3?100:-100,0};
+            if(i==7)a->number=-1;
+            if(i==4 && r==9)a->number=0;
+            if(size==65){
+                // Equal officers across a word boundary. Include the first
+                // and last map cells, and the exact 2200-unit exclusion.
+                int edge=r%2?32767:-32768,sign=r%2?-1:1;
+                a->at=(SVec){edge,edge,0};
+                if(i==31 || i==32){
+                    b->kind=&kinds[1];b->side=2;a->script=rifle;
+                    if(i==31)a->at.x+=sign*(2199+r/2);
+                    else a->at.y+=sign*2199;
+                }else if(i)b->kind=&kinds[3];
+            }
+            if(r==4 && i%5==1)a->health=0;
+            if(r==6 && i%6==2)a->body=NULL;
+            if(r==8 && i%6==2)a->script=NULL;
+            slots[j].node.next=actors.first;actors.first=&slots[j].node;actors.count++;
+        }
+        count=0;clock_t start=clock();reference(&p);before+=clock()-start;
+        int n=count;memcpy(expected,rays,n*sizeof *rays);
+        count=0;start=clock();squadThink(&p);after+=clock()-start;
+        assert(count==n && !memcmp(expected,rays,n*sizeof *rays));
+        assert(oldCount==squadCount && oldPacked==squadPacked);
+        for(int i=0;i<squadCount;i++){
+            assert(!memcmp(&oldSquad[i],&squad[i],sizeof *squad));
+            if(squad[i].updated==ticks+1)oldSquad[i].order=squad[i].order="patrol";
+        }
+        if(mode && size==16 && r<2){
+            assert(squad[0].leader==1);
+            assert(squad[0].contact.x==(r?0:100) && squad[0].contact.y==(r?-100:0));
+        }
+        if(size==65)assert(squad[0].leader==(r<2?31:32));
+    }
+    printf("%d actors mode %d span %d: %d matched updates, mean CPU ms %.4f -> %.4f\n",
+        size,mode,spread,rounds,1000*before/rounds/CLOCKS_PER_SEC,1000*after/rounds/CLOCKS_PER_SEC);
+    free(squad);free(oldSquad);free(rifle);free(wheel);
+    squad=oldSquad=NULL;squadCount=oldCount=squadPacked=oldPacked=0;
+}
+int main(void){
+    int radii[]={1400,1600,2200,2400};
+    for(int i=0;i<4;i++){
+        int r=radii[i];
+        for(int x=0;x<=r;x++){
+            int edge=sqrt(r*r-x*x);
+            for(int y=edge-2;y<=edge+2;y++)for(int z=447;z<=448;z++){
+                SVec a={0},b={-x,y,z};
+                assert(squadNeighbour(a,b,r)==squadNear(a,b,r));
+            }
+        }
+        assert(!squadNeighbour((SVec){-32768,-32768},(SVec){32767,32767},r));
+    }
+    setenv("TPM_CLASSIC_SQUADS","1",1);
+    Player p={0};reference(&p);squadThink(&p);assert(!oldSquad && !squad);
+    unsetenv("TPM_CLASSIC_SQUADS");
+    run(0,0,100,1);run(16,1,65536,16);run(65,0,100,4);run(128,0,5000,16);
+    run(512,2,1400,16);run(1024,1,18000,16);run(2048,2,65536,12);
+}
+'''
+
+
+def check(parent):
+    old = subprocess.check_output(['git', 'show', BASE + ':native/squad.h'], cwd=ROOT, text=True)
+    reference = old[old.index('static void squadThink'):old.index('// Called after')]
+    with TemporaryDirectory(dir=parent) as tmp:
+        exe = Path(tmp).resolve() / 'squads'
+        subprocess.run(['clang', '-O2', '-fwrapv', '-fno-strict-aliasing', '-Inative/include',
+                        '-Inative', '-x', 'c', '-', '-o', exe, '-lm'], cwd=ROOT,
+                       env=dict(os.environ, TMPDIR=str(exe.parent)), check=True,
+                       input=HARNESS.replace('REFERENCE', reference), text=True)
+        subprocess.run([exe], check=True)
+
+
+if __name__ == '__main__':
+    check(sys.argv[1])

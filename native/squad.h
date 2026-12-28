@@ -15,6 +15,11 @@ typedef struct {
 } SquadMember;
 static SquadMember *squad;
 static int squadCount;
+// One bit per spawn in ascending groups of 32. Each axis covers the full
+// signed-short map in 2048-unit cells, plus two guard cells at either end.
+typedef struct { unsigned x[36],y[36]; } SquadBlock;
+enum { SQUAD_COMMAND=2200 };
+static int squadCell(int v){return (v+32768+2*2048)/2048;}
 
 static int squadLabel(Script *s,int i,const char *name){
     if(!s || !s->labels || i<0 || i>=s->unk2)return 0;
@@ -26,6 +31,14 @@ static float squadDistance(SVec a,SVec b){
 }
 static int squadNear(SVec a,SVec b,int reach){
     return abs(a.z-b.z)<448 && squadDistance(a,b)<reach;
+}
+// Neighbour radii are at most 2400. Bound the deltas before squaring,
+// and keep hypotf at the cutoff (including float rounding either way).
+static int squadNeighbour(SVec a,SVec b,int reach){
+    int x=a.x-b.x,y=a.y-b.y;
+    if(abs(a.z-b.z)>=448 || abs(x)>reach || abs(y)>reach)return 0;
+    int gap=x*x+y*y-reach*reach;
+    return abs(gap)<=4?squadDistance(a,b)<reach:gap<0;
 }
 static int squadPacked;
 static unsigned rollFrames,shieldedRolls;
@@ -49,10 +62,24 @@ static void squadThink(Player *p){
     if(!squad){
         if(!battlefield && getenv("TPM_CLASSIC_SQUADS"))return;
         squadCount=D_8009A9A0->spawnCount;
-        squad=calloc(squadCount,sizeof *squad);
+        // Round up to blocks so calloc checks the entire scratch allocation.
+        squad=calloc(((unsigned)squadCount+31)/32,
+                     32*(sizeof *squad+sizeof(int))+sizeof(SquadBlock));
         CHECK(squad);
     }
     unsigned now=ticks+1;
+    // No actors move during this pass. Rebuild in list order each time;
+    // opponents need not have a squad slot or even a valid spawn number.
+    SVec *targets=NULL;
+    int targetCount=0;
+    if(battlefield && actors.count){
+        targets=malloc(actors.count*sizeof *targets);
+        CHECK(targets);
+        for(ListNode *n=actors.first;n;n=n->next){
+            Actor *b=(Actor*)(n+1);
+            if(b->body && b->body->side==1 && b->health>0)targets[targetCount++]=b->at;
+        }
+    }
     for(ListNode *n=actors.first;n;n=n->next){
         Actor *a=(Actor*)(n+1);
         if((unsigned)a->number>=squadCount || !a->body || !a->body->kind || a->health<=0)continue;
@@ -82,11 +109,11 @@ static void squadThink(Player *p){
         if(battlefield){
             // The spearmen are also valid opponents in the open battle.
             float best=squadDistance(a->at,goal);
-            for(ListNode *q=actors.first;q;q=q->next){
-                Actor *b=(Actor*)(q+1);
-                if(!b->body || b->body->side!=1 || b->health<=0)continue;
-                float d=squadDistance(a->at,b->at);
-                if(d<best){best=d;goal=b->at;}
+            for(int j=0;j<targetCount;j++){
+                SVec at=targets[j];
+                if(abs(a->at.x-at.x)>=best || abs(a->at.y-at.y)>=best)continue;
+                float d=squadDistance(a->at,at);
+                if(d<best){best=d;goal=at;}
             }
         }
         if(!p->dead && squadNear(a->at,goal,reach) && !findSphereSweepHitFace(&a->at,&goal,128,0,3,2,1)){
@@ -99,16 +126,36 @@ static void squadThink(Player *p){
             else if(!m->roll.lost)m->roll.lost=now;
         }
     }
+    free(targets);
+    int blocks=(squadCount+31)/32,hurtCount=0;
+    SquadBlock *nearby=(SquadBlock*)(squad+squadCount);
+    int *hurt=(int*)(nearby+blocks);
+    memset(nearby,0,blocks*sizeof *nearby);
+    for(int i=0;i<squadCount;i++){
+        if(squad[i].updated!=now)continue;
+        // Mark cells within the largest command radius. Exact tests follow.
+        SVec at=squad[i].actor->at;
+        unsigned bit=1u<<(i%32);
+        for(int c=squadCell(at.x-SQUAD_COMMAND);c<=squadCell(at.x+SQUAD_COMMAND);c++)nearby[i/32].x[c]|=bit;
+        for(int c=squadCell(at.y-SQUAD_COMMAND);c<=squadCell(at.y+SQUAD_COMMAND);c++)nearby[i/32].y[c]|=bit;
+        if(squad[i].hurt && now-squad[i].hurt<=45)hurt[hurtCount++]=i;
+    }
     for(int i=0;i<squadCount;i++){
         SquadMember *m=squad+i;
         if(m->updated!=now)continue;
         SVec at=m->actor->at;
         int leader=-1,witness=-1,rank=0;
-        for(int j=0;j<squadCount;j++){
+        float closest=0;
+        int x=squadCell(at.x),y=squadCell(at.y);
+        for(int k=0;k<blocks;k++)
+        for(unsigned bits=nearby[k].x[x]&nearby[k].y[y];bits;bits&=bits-1){
+            int j=32*k+__builtin_ctz(bits);
             SquadMember *b=squad+j;
-            if(b->updated!=now || !squadNear(at,b->actor->at,b->officer?2200:1400))continue;
-            if(b->officer && (leader<0 || squadDistance(at,b->actor->at)<
-                squadDistance(at,squad[leader].actor->at)))leader=j;
+            if(!squadNeighbour(at,b->actor->at,b->officer?SQUAD_COMMAND:1400))continue;
+            if(b->officer){
+                float d=squadDistance(at,b->actor->at);
+                if(leader<0 || d<closest){leader=j;closest=d;}
+            }
             if(j<i && !b->wheel && !b->officer)rank++;
             if(b->visible && (witness<0 || b->officer || b->hurt==now))witness=j;
         }
@@ -125,10 +172,10 @@ static void squadThink(Player *p){
         if(!m->visible && witness>=0){
             m->seen=now;m->contact=squad[witness].contact;m->help=1;
         }
-        for(int j=0;j<squadCount;j++){
+        for(int n=0;n<hurtCount;n++){
+            int j=hurt[n];
             SquadMember *b=squad+j;
-            if(j==i || b->updated!=now || !b->hurt || now-b->hurt>45 ||
-               !squadNear(at,b->actor->at,leader>=0?2400:1600))continue;
+            if(j==i || !squadNeighbour(at,b->actor->at,leader>=0?2400:1600))continue;
             if(!m->visible && !m->help){
                 m->contact=b->actor->at;m->seen=b->hurt;
             }
