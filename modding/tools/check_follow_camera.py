@@ -6,6 +6,7 @@ from tempfile import TemporaryDirectory
 native = Path(__file__).resolve().parents[2] / 'native'
 world = (native / 'world.h').read_text()
 cameras = (native / 'cameras.h').read_text()
+viewer = (native / 'viewer.c').read_text()
 
 source = r'''
 #include <assert.h>
@@ -14,21 +15,26 @@ source = r'''
 #define FACE_NO_WAY 4
 typedef struct {float x,y,z;} Vec;
 typedef struct {unsigned flags;} Face;
-typedef struct {Face *kind;} Contact;
+typedef struct {Face *kind;int crate;} Contact;
+typedef struct {short x,y,z;} SVec;
 typedef struct {Vec at;} Player;
 typedef struct {int x,y,z,mode,unk1C[2],at[3];} Viewer;
 static struct {Viewer view;int active,fixed,actorTarget;} shotCamera;
 static Player player,*D_8007A7A8=&player;
 static Vec eye;
 static float yaw=.7f,pitch=-.44f;
-static int following=1,mission;
+static int following=1,mission,battlefield,sweeps;
 static int missionActive(void){return mission;}
+static int crateVisible(int id){return id==0;}
+static SVec nativeContact;
+#define findSphereSweepHitFace(head,want,...) ((void)(head),(void)(want),++sweeps,0)
 '''
 # Compile the render path with the actual grid, vector maths and roof helper.
 source += world[world.index('typedef struct {Vec a,u,v,n;'):world.index('static unsigned cursor')]
 source += 'static Surface *surfaces;\n'
 source += world[world.index('static Vec sub'):world.index('static SVec narrow')]
 source += world[world.index('static int cell'):world.index('static unsigned fixedVertices')]
+source += viewer[viewer.index('static float cameraDistance'):viewer.index('static struct {int clicks')]
 source += cameras[cameras.index('static void cameraBelowRoof'):]
 source += r'''
 static void check(Vec want){
@@ -59,7 +65,14 @@ int main(void){
     campaignMap=1;
     check((Vec){518,64,125});
     following=0;check(eye);following=1;
-    mission=1;check(eye);mission=0;
+    mission=1;
+    follow();assert(!sweeps);
+    battlefield=1;follow();assert(sweeps==1);battlefield=0;
+    eye=(Vec){780,64,125};
+    check((Vec){518,64,125});
+    b->fixed=1;check((Vec){518,64,125}); // moving panel in front of a static wall
+    faces[1].contact.crate=1;check((Vec){668,64,125}); // hidden crate
+    faces[1].contact.crate=-1;mission=0;
     shotCamera.active=1;shotCamera.fixed=1;shotCamera.view.x=750;
     check((Vec){750,0,0});shotCamera.active=0;
     b->fixed=1;check((Vec){668,64,125});
@@ -70,6 +83,8 @@ int main(void){
     eye=(Vec){-16147,7222,-21339};
     grid[cell(7222)][cell(-15844)]=(Bucket){ids+2,1,1,1};
     Vec arm={-440,0,200};
+    check(addScaled((Vec){-15707,7222,-21539},arm,200.f/640-32/sqrtf(dot(arm,arm))));
+    mission=1;
     check(addScaled((Vec){-15707,7222,-21539},arm,200.f/640-32/sqrtf(dot(arm,arm))));
 }
 '''

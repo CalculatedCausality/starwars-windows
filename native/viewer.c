@@ -285,7 +285,9 @@ static void follow(void){
     Player *p=D_8007A7A8;
     float d=cameraDistance*cosf(pitch);
     eye=(Vec){p->at.x-d*sinf(yaw),p->at.y-d*cosf(yaw),p->at.z+125-cameraDistance*sinf(pitch)};
-    if(!missionActive())return;
+    // Campaign cameras clip once along the original arm in cameraBegin().
+    // An optional mission must not also lift the eye through a low roof.
+    if(!battlefield || !missionActive())return;
     // Narrow gorges and foundry walls: bring the camera in front of them.
     SVec head={p->at.x,p->at.y,p->at.z+200},want={lroundf(eye.x),lroundf(eye.y),lroundf(eye.z)};
     if(findSphereSweepHitFace(&head,&want,0,40,3,2,1)){

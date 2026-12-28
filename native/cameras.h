@@ -174,16 +174,20 @@ static void cameraBelowRoof(const Viewer *v){
 static int campaignMap; // defined in progression.h, included after cameras.h
 
 // Shorten the ordinary follow arm along its original sight line. Test both
-// sides of static triangles without advancing the gameplay contact search.
+// sides without changing gameplay contacts. Scripted maps also have moving
+// pieces in the grid after the fixed triangles.
 static void cameraClipFollow(void){
     const Player *p=D_8007A7A8;
     Vec target={p->at.x,p->at.y,p->at.z+125},arm=sub(eye,target);
     float best=2.0f;
+    int moving=missionActive();
     for(int y=cell(fminf(target.y,eye.y));y<=cell(fmaxf(target.y,eye.y));y++)
     for(int x=cell(fminf(target.x,eye.x));x<=cell(fmaxf(target.x,eye.x));x++){
         const Bucket *b=&grid[y][x];
-        for(unsigned i=0;i<b->fixed;i++){
+        unsigned count=moving?b->count:b->fixed;
+        for(unsigned i=0;i<count;i++){
             const Surface *s=surfaces+b->items[i];
+            if(s->contact.crate>=0 && !crateVisible(s->contact.crate))continue;
             if(!(s->contact.kind->flags&(FACE_NO_STAND|FACE_NO_WAY)))continue;
             float speed=dot(arm,s->n);
             if(fabsf(speed)<.0001f)continue;
@@ -215,7 +219,7 @@ static CameraView cameraBegin(void){
             cameraBelowRoof(v);
         yaw=-v->unk1C[1]/651.89865f;
         pitch=(((v->unk1C[0]+2048)&4095)-2048)/651.89865f;
-    }else if(following && campaignMap && !missionActive())cameraClipFollow();
+    }else if(following && campaignMap)cameraClipFollow();
     return savedView;
 }
 static void cameraEnd(CameraView view){
