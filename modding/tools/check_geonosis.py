@@ -17,8 +17,8 @@ from scripts import Level as Decoded
 
 
 def run(exe, *args, expected=0):
-    env = os.environ.copy()
-    env.pop('TPM_ROUTE_SAFE', None)
+    env = {k: v for k, v in os.environ.items() if not k.upper().startswith('TPM_')}
+    env.update(LOCALAPPDATA='.', WSLENV='LOCALAPPDATA/w')
     result = subprocess.run([str(exe), *args], env=env, timeout=90, text=True,
                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
     print(*args, 'exit', result.returncode, flush=True)

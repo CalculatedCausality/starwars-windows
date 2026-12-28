@@ -55,9 +55,10 @@ static void progressionStart(const char *base){
 #include "carry.h"
 static int transitionTest;
 
-/* Pass the exact executable path separately. The only variable argument
-   besides fixed campaign names and options is hexadecimal campaign data. */
-static DWORD launchWithCarry(const char *next,int original,const char *option,const CampaignCarry *carry){
+/* Pass the executable path separately. A menu load inherits just one
+   event; the caller keeps the current level until the replay sets it. */
+static DWORD launchProcess(const char *next,int original,const char *option,const CampaignCarry *carry,
+                           HANDLE ready,HANDLE *process){
     WCHAR exe[MAX_PATH],command[96+carryChars];
     DWORD n=GetModuleFileNameW(NULL,exe,MAX_PATH);
     if(!n)return GetLastError();
@@ -68,20 +69,47 @@ static DWORD launchWithCarry(const char *next,int original,const char *option,co
     if(len<0 || len>=96)return ERROR_INSUFFICIENT_BUFFER;
     if(carry)encodeCarry(args+len,carry);
     if(!MultiByteToWideChar(CP_UTF8,0,args,-1,command,96+carryChars))return GetLastError();
-    STARTUPINFOW startup={0};
+    STARTUPINFOEXW startup={0};
     PROCESS_INFORMATION child={0};
-    startup.cb=sizeof startup;
-    if(!CreateProcessW(exe,command,NULL,NULL,FALSE,0,NULL,NULL,&startup,&child))
-        return GetLastError();
+    startup.StartupInfo.cb=ready?sizeof startup:sizeof startup.StartupInfo;
+    DWORD error=ERROR_SUCCESS;
+    if(ready){
+        SIZE_T bytes=0;
+        InitializeProcThreadAttributeList(NULL,1,0,&bytes);
+        if(!bytes)return GetLastError();
+        startup.lpAttributeList=malloc(bytes);
+        if(!startup.lpAttributeList)return ERROR_OUTOFMEMORY;
+        if(!InitializeProcThreadAttributeList(startup.lpAttributeList,1,0,&bytes)){
+            error=GetLastError();
+            free(startup.lpAttributeList);
+            return error;
+        }
+        if(!UpdateProcThreadAttribute(startup.lpAttributeList,0,PROC_THREAD_ATTRIBUTE_HANDLE_LIST,
+                                      &ready,sizeof ready,NULL,NULL))error=GetLastError();
+    }
+    if(!error && !CreateProcessW(exe,command,NULL,NULL,!!ready,ready?EXTENDED_STARTUPINFO_PRESENT:0,
+                                 NULL,NULL,&startup.StartupInfo,&child))error=GetLastError();
+    if(ready){
+        DeleteProcThreadAttributeList(startup.lpAttributeList);
+        free(startup.lpAttributeList);
+    }
+    if(error)return error;
+    CloseHandle(child.hThread);
+    *process=child.hProcess;
+    return ERROR_SUCCESS;
+}
+static DWORD launchWithCarry(const char *next,int original,const char *option,const CampaignCarry *carry){
+    HANDLE process;
+    DWORD error=launchProcess(next,original,option,carry,NULL,&process);
+    if(error)return error;
     if(scenario==FINISH || transitionTest){
         DWORD code;
-        CHECK(WaitForSingleObject(child.hProcess,30000)==WAIT_OBJECT_0);
-        CHECK(GetExitCodeProcess(child.hProcess,&code) && !code);
+        CHECK(WaitForSingleObject(process,30000)==WAIT_OBJECT_0);
+        CHECK(GetExitCodeProcess(process,&code) && !code);
         if(scenario==FINISH)printf("Next level %s passed startup\n",next);
         else printf("Campaign child passed: %s%s\n",next,option);
     }
-    CloseHandle(child.hThread);
-    CloseHandle(child.hProcess);
+    CloseHandle(process);
     return ERROR_SUCCESS;
 }
 static DWORD launchGame(const char *next,int original,const char *option){

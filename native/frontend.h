@@ -7,6 +7,7 @@ static int menuDirty,hasSave;
 static int openGallery;
 static const char *menuNotice;
 static const char missingPack[]="Files missing. Rebuild the level pack.";
+static HANDLE loadWait[2]; // replay confirmed, child exited
 static GLuint menuTexture;
 static const char *levelNames[]={
     "The Trade Federation Ship","Swamps of Naboo","Otoh Gunga","Gardens of Theed",
@@ -43,6 +44,37 @@ static void menuLaunch(HWND hwnd,const char *level,int original,const char *opti
     if(error)MessageBoxA(hwnd,"Windows could not start the level.","Level select",MB_ICONERROR);
     else PostQuitMessage(0);
 }
+static void menuLoad(void){
+    SECURITY_ATTRIBUTES sa={sizeof sa,NULL,TRUE};
+    HANDLE ready=CreateEventW(&sa,TRUE,FALSE,NULL);
+    char option[64];
+    snprintf(option,sizeof option," %s --restored=%lu",saveTest?"--test-load":"--load",
+             (unsigned long)(uintptr_t)ready);
+    if(!ready || launchProcess("",0,option,NULL,ready,&loadWait[1])){
+        if(ready)CloseHandle(ready);
+        menuNotice="Windows could not start the saved game.";
+    }else{
+        loadWait[0]=ready;
+        menuNotice="Restoring saved game...";
+    }
+    menuDirty=1;
+}
+static void closeLoadWait(void){
+    if(!loadWait[0])return;
+    CloseHandle(loadWait[0]);CloseHandle(loadWait[1]);
+    loadWait[0]=loadWait[1]=NULL;
+}
+// Called by the ordinary menu loop. Keep repainting and handling messages
+// while the new window restores the level. Cancellation also leaves us here.
+static int menuLoadResult(void){
+    DWORD result=WaitForMultipleObjects(2,loadWait,FALSE,0);
+    if(result==WAIT_TIMEOUT)return 0;
+    closeLoadWait();
+    if(result==WAIT_OBJECT_0)return 1;
+    menuNotice=titleScreen?"Could not load the saved game.":"Load failed. Your game is still paused.";
+    menuDirty=1;
+    return -1;
+}
 static void menuChoose(HWND hwnd){
     if(menuPage==LEVELS){
         if(menuRow==menuRows()-1){menuShow(ROOT_MENU);return;}
@@ -61,7 +93,7 @@ static void menuChoose(HWND hwnd){
     else if(menuRow==2){
         if(!readSave(0)){menuNotice="No readable save";menuDirty=1;}
         else if(missingSaveFiles){menuNotice=missingPack;menuDirty=1;}
-        else menuLaunch(hwnd,"",0," --load");
+        else menuLoad();
     }else if(menuRow==menuRows()-1)PostQuitMessage(0);
     else if(!titleScreen && menuRow==1){
         if(hasSave && !saveTest && MessageBoxA(hwnd,"Replace your saved game?","Save game",
@@ -88,6 +120,7 @@ static RECT menuBounds(HWND hwnd){
 }
 static int menuInput(HWND hwnd,UINT msg,WPARAM key,LPARAM l){
     if(!menuEnabled)return 0;
+    if(loadWait[0])return msg==WM_KEYDOWN || msg==WM_LBUTTONDOWN || msg==WM_RBUTTONDOWN;
     if(msg==WM_KEYDOWN && key==VK_ESCAPE){
         if(l&(1L<<30))return 1;
         if(!menuPage){

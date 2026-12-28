@@ -363,6 +363,7 @@ int main(int argc,char **argv){
     *wcsrchr(root,L'\\')=0;
     CHECK(SetCurrentDirectoryW(root) && SetCurrentDirectoryW(L"..\\.."));
     int title=argc==1,load=0,testCarry=0,testTransition=0;
+    HANDLE restored=NULL;
     int movie=-1,modelsOnly=0,modelReel=0,rollTest=0,carrierTest=0;
     unsigned routeFrame=0,benchmark=0,renderFrames=0;
     int tour=0;
@@ -378,6 +379,13 @@ int main(int argc,char **argv){
         while(test<=FINISH && strcmp(argv[i],starts[test].option))test++;
         if(test<=FINISH){CHECK(!scenario);scenario=test;continue;}
         if(!strcmp(argv[i],"--load"))load=1;
+        else if(!strncmp(argv[i],"--restored=",11)){
+            const char *value=argv[i]+11;
+            CHECK(!restored && *value && !value[strspn(value,"0123456789")]);
+            restored=(HANDLE)(uintptr_t)strtoul(value,NULL,10);
+            DWORD flags;
+            CHECK(restored && GetHandleInformation(restored,&flags) && (flags&HANDLE_FLAG_INHERIT));
+        }
         else if(!strcmp(argv[i],"--models"))modelsOnly=1;
         else if(!strcmp(argv[i],"--reel"))modelReel=1;
         else if(!strcmp(argv[i],"--movie") && i+1<argc){
@@ -402,8 +410,9 @@ int main(int argc,char **argv){
             routeFrame=strtoul(argv[++i],NULL,10);
             CHECK(routeFrame && routeFrame<=180000);
         }
-        else if(!strcmp(argv[i],"--test-menu"))saveTest=title=1;
-        else if(!strcmp(argv[i],"--test-load")){saveTest=2;load=1;}
+        else if(!strcmp(argv[i],"--test-menu")){CHECK(!saveTest);saveTest=title=1;}
+        else if(!strcmp(argv[i],"--test-load")){CHECK(!saveTest);saveTest=2;load=1;}
+        else if(!strcmp(argv[i],"--test-menu-load")){CHECK(!saveTest);saveTest=4;}
         else if(!strcmp(argv[i],"--original"))original=1;
         else if(!strcmp(argv[i],"--battle"))battle=1;
         else if(!strcmp(argv[i],"--capture"))captureProof=1;
@@ -423,6 +432,8 @@ int main(int argc,char **argv){
         else {fprintf(stderr,"Unexpected argument: %s\n",argv[i]);return 2;}
     }
     CHECK(!(saveTest || load) || !(walkProof || fight || captureProof || exitProof || scenario));
+    CHECK(!load || (!title && (!saveTest || saveTest==2)));
+    CHECK(!restored || load);
     CHECK(!initialCarry.level || !(load || saveTest==2 || battle || scenario || route));
     CHECK(!testTransition || (route && !routeFrame));
     CHECK(!routeFrame || route);
@@ -621,12 +632,18 @@ int main(int argc,char **argv){
         Player *p=D_8007A7A8;
         if(p->at.x!=saved.at.x || p->at.y!=saved.at.y || p->at.z!=saved.at.z ||
            D_800B2F10->health!=saved.health || actors.count!=saved.actors || D_800B88A0[2]!=saved.kills){
-            if(!saveTest)MessageBoxA(hwnd,"Could not reproduce the saved game.","Load game",MB_ICONERROR);
+            const char *message="Could not reproduce the saved game.";
+            fprintf(stderr,"%s\n",message);
+            if(!saveTest)MessageBoxA(hwnd,message,"Load game",MB_ICONERROR);
             return 1;
         }
         yaw=saved.viewYaw;pitch=saved.viewPitch;restoring=0;menuShow(PLAYING);
         printf("Restored %u ticks: %d,%d,%d health %d actors %d\n",ticks,p->at.x,p->at.y,p->at.z,saved.health,actors.count);
         if(saveTest==2 && saved.initial.level)testCampaignRestart(original);
+        if(restored){
+            CHECK(SetEvent(restored));
+            CloseHandle(restored);
+        }
         if(saveTest==2)goto done;
     }
     DWORD prev=GetTickCount();
@@ -640,6 +657,27 @@ int main(int argc,char **argv){
         }
         DWORD now=GetTickCount();
         if(menuPage){
+            if(loadWait[0]){
+                int result=menuLoadResult();
+                if(result>0){
+                    if(saveTest==4)puts("Menu received replay confirmation");
+                    goto done;
+                }
+                if(result<0 && saveTest==4){
+                    CHECK(menuPage==ROOT_MENU && ticks==100 && menuNotice);
+                    SendMessageA(hwnd,WM_KEYDOWN,VK_ESCAPE,0);
+                    CHECK(!menuPage);
+                    advanceMoving();runTick(0,0,0);audioTick();
+                    CHECK(ticks==101 && !D_800B7818 && !D_8007A7A8->dead);
+                    puts("Failed load: paused game resumed");
+                    goto done;
+                }
+            }else if(saveTest==4){
+                CHECK(menuPage==ROOT_MENU && ticks==100);
+                menuRow=2;
+                SendMessageA(hwnd,WM_KEYDOWN,VK_RETURN,0);
+                CHECK(loadWait[0]);
+            }
             if(openGallery){
                 openGallery=0;
                 if(modelRoom(hwnd,dc,0))goto done;
@@ -793,6 +831,7 @@ int main(int argc,char **argv){
         if(!proof && !saveTest)MsgWaitForMultipleObjects(0,NULL,FALSE,12,QS_ALLINPUT);
     }
 done:
+    closeLoadWait();
     free(inputs);
     closeAudio();
     freeStatusArt();
