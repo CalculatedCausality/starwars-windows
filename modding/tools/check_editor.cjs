@@ -81,7 +81,77 @@ async function check(browser, width) {
   await page.waitForFunction(() => document.querySelector('#view').textContent==='100%');
   assert.equal(await exportText(),original);
   await shot('map');
-  await page.locator('#rules').selectOption('0');
+  const groups = [...original.matchAll(/^group\s+(\S+)/gm)].map(m=>m[1]);
+  const shuttle = original.match(/^shuttle\s+(\S+)/m)?.[1];
+  if (shuttle) {
+    await page.locator('#object').selectOption({label:shuttle});
+    assert.equal(await button(`Place trigger to move ${shuttle}`).count(),0);
+    assert(await page.locator('#link').isHidden());
+    assert.match(await page.locator('#fields').innerText(),/overrides move/);
+    const invalid=await page.evaluate(name=>{
+      try { parse([...lines,'when\n','if start\n',`do 0 move ${name} 0 0 64 30\n`]); }
+      catch(e) {return e.message}
+    },shuttle);
+    assert.match(invalid,/shuttle path/);
+    await page.locator('#object').selectOption({index:0});
+    if (original.includes(`run ${shuttle}`)) {
+      const rule=original.split(/^when\s*$/m).findIndex(s=>s.includes(`run ${shuttle}`))-1;
+      await page.locator('#rules').selectOption(String(rule));
+      assert((await page.getByRole('combobox',{name:/run after/}).locator('option').allTextContents()).includes(shuttle));
+    }
+  }
+  if (data.entry && !/^floor\s/m.test(original)) {
+    await click('Entry');
+    const [x,y,z]=data.entry;
+    assert.equal(await page.evaluate(([x,y])=>placement(x,y).z,[x,y]),z);
+    assert.equal(await page.evaluate(([x,y])=>placement(x,y).fallback ?? false,[x,y]),false);
+    await place('+ Solid',.5,.5);
+    assert.equal(+await page.getByLabel('Base Z').inputValue(),z);
+    assert(!/^floor\s/m.test(await exportText()));
+    await click('Undo');
+    if (data.name==='FEDSHIP.MIS') {
+      // Three superimposed surfaces in the original campaign room.
+      await page.evaluate(()=>focusPoints([[640,12416,-23504]]));
+      await place('+ Switch',.5,.5);
+      assert.equal(+await page.getByLabel('Base Z').inputValue(),-23504);
+      await page.locator('#surface').selectOption('-21888');
+      assert.equal(+await page.getByLabel('Base Z').inputValue(),-21888);
+      assert.equal(+await page.getByLabel('Top Z').inputValue(),-21728);
+      await shot('layers');
+      await click('Undo'); await click('Undo');
+    }
+    await page.evaluate(()=>focusPoints([[30000,30000]]));
+    await place('+ Solid',.5,.5);
+    assert.match(await page.locator('#status').innerText(),/entry Z/);
+    assert.equal(+await page.getByLabel('Base Z').inputValue(),z);
+    await click('Undo');
+    assert.equal(await exportText(),original);
+    if (await button('Locate').isEnabled()) {
+      await click('Locate');
+      const start=+await page.getByLabel('Min X').inputValue();
+      await map.focus();
+      await page.keyboard.press('ArrowRight');
+      assert.equal(+await page.getByLabel('Min X').inputValue(),start+64);
+      await click('Undo');
+      assert.equal(await exportText(),original);
+    }
+    await click('Fit mission');
+  }
+  if (groups.length && Object.keys(data.spawns||{}).length) {
+    await page.locator('#groups summary').click();
+    await page.locator('#group').selectOption(groups[0]);
+    await click('Locate group');
+    const first=page.locator('#members button').first();
+    const id=(await first.innerText()).match(/#(\d+)/)[1];
+    const [x,y,z]=data.spawns[id];
+    assert.equal(await first.textContent(),`#${id}  X ${x}  Y ${y}  Z ${z}`);
+    await shot('group');
+    await first.click();
+    assert.deepEqual(await page.evaluate(()=>[cx,cy]),[x,y]);
+    await page.locator('#group').selectOption('');
+    await page.locator('#groups summary').click();
+  }
+  if(await page.locator('#rules option').count()) await page.locator('#rules').selectOption('0');
   if (await page.getByLabel(/^Objective after/).count()) {
     const objective = page.getByLabel(/^Objective after/).first();
     await objective.fill('Check the gate');
@@ -90,7 +160,7 @@ async function check(browser, width) {
     await click('Undo');
     assert.equal(await exportText(),original);
   }
-  await click('Locate');
+  if(await button('Locate').isEnabled()) await click('Locate');
   await click('Zoom in');
   await click('Zoom in');
   await shot('zoom');
@@ -115,20 +185,24 @@ async function check(browser, width) {
   assert.equal(Number(await minX.inputValue()),moved);
   await edit('Top material',0);
   assert.match(await page.locator('#status').innerText(),/cancelled/);
-  await edit('Base Z',data.source.match(/^floor (-?\d+)/m)[1]-64);
+  await edit('Base Z',Number(await page.getByLabel('Base Z').inputValue())-64);
   await place(`Place trigger to move ${name}`,.25,.45);
   await edit('Travel X',512);
   await edit('Delay (ticks)',18);
   await shot('trigger');
   await place('+ Switch',.75,.45);
   const switchName = (await page.locator('#object option:checked').innerText()).replace('Switch: ','');
+  if(shuttle) assert(!(await page.getByLabel('Target solid').locator('option').allTextContents()).includes(shuttle));
   await page.getByLabel('Target solid').selectOption(name);
   await click('Move solid');
+  if(shuttle) {
+    const moveTargets=await page.getByRole('combobox',{name:'Move solid'}).locator('option').allTextContents();
+    assert(moveTargets.includes(name) && !moveTargets.includes(shuttle));
+  }
   const text = await exportText();
   assert(text.includes(`do 18 move ${name} 512 0 256 30`));
   assert(text.includes(`if press ${switchName}\ndo 0 move ${name} 0 0 256 30`));
-  assert.deepEqual(text.match(/^do .*$/gm).slice(0,-2),original.match(/^do .*$/gm));
-  const groups = [...original.matchAll(/^group\s+(\S+)/gm)].map(m=>m[1]);
+  assert.deepEqual(text.match(/^do .*$/gm).slice(0,-2),original.match(/^do .*$/gm)||[]);
   if (groups.length>=2) {
     const [a,b]=groups;
     const openGroups = async () => {
@@ -167,9 +241,18 @@ async function check(browser, width) {
   const fixture=template.replace('/*MISSION*/',()=>JSON.stringify({name:data.name,source,faces:[],limit:null}).replaceAll('<','\\u003c'));
   await page.goto('about:blank');
   await page.setContent(fixture);
+  assert.deepEqual(await page.evaluate(()=>[placement(0,0).z,placement(256,0).z]),[-2048,-1000]);
   assert.equal(await download(),source);
   await edit('Travel Z',-320);
   assert.equal(await download(),source.replace('-256 30','-320 30'));
+  const slope={name:data.name,source:'future  untouched\r\n',limit:4,entry:[0,0,-1800],
+    faces:[[-1400,2,[-128,-128,-1600],[128,-128,-1400],[128,128,-1400],[-128,128,-1600]]]};
+  await page.goto('about:blank');
+  await page.setContent(template.replace('/*MISSION*/',()=>JSON.stringify(slope)));
+  await click('Entry');
+  await place('+ Solid',.5,.5);
+  assert.equal(+await page.getByLabel('Base Z').inputValue(),-1500);
+  assert((await download()).startsWith('future  untouched\r\npiece solid1 -128 128 -128 128 -1500 -1244 2 2'));
   assert.deepEqual(errors,[]);
   await page.close();
   console.log(`${data.name} ${width}px: passed`);

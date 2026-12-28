@@ -210,6 +210,10 @@ use the arrow keys for precise placement, or select it by name and choose
 **Locate**. Shift-drag to pan. A trigger can move a solid or wake a group.
 Select a gate and open **Spawn groups** to lower it after a group is defeated.
 Timing is in game ticks (30 per second). Undo and Redo work until you close the tab.
+**Locate group** highlights its members. Select a spawn number for its position.
+On maps with overlapping floors, set **Near Z** to the height you want before
+placing a piece, or use **Set base to ground** afterwards. The editor uses the
+entry height if there is no ground. Edit a shuttle's own path to change its travel.
 
 Use **Export MIS** and save a **separate** `GEONOSIS-edited.MIS`. To use it
 through future builds, keep the HTML and export together and run:
@@ -223,7 +227,8 @@ Back up `modding/mission-overrides/` separately. It holds your local edits
 and is excluded from Git. A rebuild skips an edit if either its original
 mission or its level changed. Your saved edit stays in place. Move its JSON
 file aside to return to the authored level, then rebuild. Generate a fresh
-HTML file after rebuilding to edit the current version.
+HTML file after rebuilding to edit the current version. A second export cannot
+replace an edit still waiting for its first rebuild.
 
 A level is scripted in Python (`modding/tools/mission.py`; `geonosis.py` is the
 example). It writes `modding/built/NAME.MIS`, which `mission.h` runs for any

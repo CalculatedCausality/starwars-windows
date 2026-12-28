@@ -26,6 +26,7 @@ def check(root):
     level.write_bytes(world)
     base = (b'floor -1000\r\npit -128 128 -256 256 -2000\r\ngroup g 1\r\n'
             b'piece gate 0 64 0 64 -1000 -744 1 2 0 0 0\r\n'
+            b'piece lift 128 256 0 64 -1000 -744 1 2 0 0 0\r\nshuttle lift 0 0 256 30 10 1\r\n'
             b'when\r\nif start\r\ndo 0 checkpoint3 0 0 -1000 90\r\ndo 15 wake g\r\n'
             b'when\r\nif dead g\r\ndo 20 move gate 0 0 -256 30')
     mission.write_bytes(base)
@@ -50,6 +51,10 @@ def check(root):
     exported.write_bytes(first)
     cli('--keep', editor, exported)
     assert mission.read_bytes() == base
+    pending = saved.read_bytes()
+    exported.write_bytes(base.replace(b'-256 30', b'-420 50'))
+    assert 'Rebuild' in cli('--keep', editor, exported, fails=True)
+    assert saved.read_bytes() == pending and mission.read_bytes() == base
     edit_mission.apply_overrides(built)
     assert mission.read_bytes() == first
     assert 'does not match' in cli('--keep', editor, exported, fails=True)
@@ -62,6 +67,9 @@ def check(root):
     assert mission.read_bytes() == second
     cli('--out', editor)
     kept = saved.read_bytes()
+    exported.write_bytes(second.replace(b'move gate', b'move lift'))
+    assert 'shuttle path' in cli('--keep', editor, exported, fails=True)
+    assert saved.read_bytes() == kept
     for bad in (b'', second.replace(b'move gate', b'move missing'),
                 second.replace(b'gate 0 64', b'gate 64 0'), second + b'invalid\n',
                 second.replace(b'1 2 0 0 0', b'1 99 0 0 0')):

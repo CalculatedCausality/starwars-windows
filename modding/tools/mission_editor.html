@@ -44,6 +44,14 @@ nav .row>*{flex:auto;white-space:nowrap}
 #fields button,#actions button{margin-top:8px}
 #fields h2:first-child{margin-top:12px}
 #actions p{overflow-wrap:anywhere}
+#members button{font:13px monospace;text-align:left}
+#members{max-height:164px;overflow:auto}
+#layers{border-bottom:1px solid #42525f;margin-bottom:12px;padding-bottom:10px}
+#layers input{width:100px}
+#layers label{margin:0}
+#layers button{flex:none}
+#layerNote{display:block;margin-top:6px}
+[hidden]{display:none!important}
 details{margin:12px 0}
 summary{cursor:pointer;color:#9ce8dc;padding:6px 0}
 details button{width:100%;margin-top:6px}
@@ -81,7 +89,7 @@ textarea{height:50dvh;white-space:pre;font:14px monospace;margin:12px 0}
     <button data-tool="switch">+ Switch</button>
    </div>
    <div class="row">
-    <label>Snap <select id="snap"><option>16</option><option>32</option><option selected>64</option><option>128</option><option>256</option></select></label>
+    <label>Snap <select id="snap"><option>1</option><option>16</option><option>32</option><option selected>64</option><option>128</option><option>256</option></select></label>
     <button id="minus" aria-label="Zoom out">−</button><span id="view"></span><button id="plus" aria-label="Zoom in">+</button>
     <button id="fit">Fit map</button>
    </div>
@@ -92,14 +100,22 @@ textarea{height:50dvh;white-space:pre;font:14px monospace;margin:12px 0}
  </section>
  <aside>
   <div id="status" role="alert"></div>
+  <div id="layers">
+   <div class="row"><label>Near Z<input id="layer" type="number" min="-32768" max="32767"></label>
+    <button id="entry">Entry</button><button id="layout">Fit mission</button>
+   </div>
+   <small id="layerNote"></small>
+  </div>
   <div class="row"><select id="object" aria-label="Map object"></select><button style="flex:none" id="focus">Locate</button></div>
-  <div id="fields"></div>
   <details id="groups">
    <summary>Spawn groups</summary>
    <label>Group<select id="group"></select></label>
+   <button id="findGroup">Locate group</button>
+   <div id="members"></div>
    <button id="link"></button>
    <button id="spawn">Place a new activation trigger</button>
   </details>
+  <div id="fields"></div>
   <h2>Mission rules</h2>
   <select id="rules" aria-label="Rule"></select>
   <div id="actions"></div>
@@ -127,7 +143,8 @@ function replaceToken(line, index, value) {
 // Keep source lines as the model, including whitespace, unknown records and line endings.
 function parse(lines) {
   const pieces = new Map(), buttons = new Set(), groups = new Set(), zones = [], rules = [];
-  let floor = 0, actions = 0;
+  const pits=[], members=new Map();
+  let floor = null, actions = 0;
   lines.forEach((line,i) => {
     const t = tokens(line), [op,name,verb,target] = t;
     const fail = reason => {throw Error(`Line ${i+1}: ${reason}`)};
@@ -147,7 +164,11 @@ function parse(lines) {
       return pieces.get(id);
     }
     if (op==="floor") floor = numbers(1,1)[0];
-    if (op==="group" && name) groups.add(name);
+    if (op==="pit") pits.push(numbers(1,5));
+    if (op==="group" && name) {
+      groups.add(name);
+      members.set(name,t.slice(2).map(Number));
+    }
     if (op==="piece") {
       if (!name || pieces.has(name) || new TextEncoder().encode(name).length>23) fail("Invalid or duplicate piece name.");
       const [low,high] = numbers(6,2);
@@ -193,16 +214,19 @@ function parse(lines) {
   });
   if (pieces.size>192 || buttons.size>24 || rules.length>128 || actions>256)
     throw Error("Mission limit: 192 pieces, 24 switches, 128 rules and 256 actions.");
-  return {floor,buttons,groups,pieces,zones,rules,objects:[...pieces.values(),...zones]};
+  for(const o of pieces.values()) {
+    if(o.shuttle!=null && o.moves.length) throw Error(`Edit the shuttle path for ${o.name} instead of using move.`);
+  }
+  return {floor,pits,members,buttons,groups,pieces,zones,rules,objects:[...pieces.values(),...zones]};
 }
 
-function place(lines,model,type,x,y) {
+function place(lines,model,type,x,y,z,kind) {
   const button = type==="switch", size = button ? 64 : 128;
   let n = 1;
   while (model.pieces.has(type+n)) n++;
-  const id = type+n, z = model.floor;
+  const id = type+n;
   const sample = model.objects.find(o => !o.zone && !!o.button===button) || model.pieces.values().next().value;
-  const kinds = sample ? tokens(lines[sample.i]).slice(8,10).join(" ") : "1 1";
+  const kinds = sample ? tokens(lines[sample.i]).slice(8,10).join(" ") : `${kind} ${kind}`;
   const at = model.rules[0]?.i ?? lines.length;
   if (at && !lines[at-1].endsWith("\n")) lines[at-1]+=eol;
   lines.splice(at,0,`piece ${id} ${x-size} ${x+size} ${y-size} ${y+size} ${z} ${z+(button?160:256)} ${kinds} 0 0 0${eol}`);
@@ -289,6 +313,18 @@ function showRule(index) {
 $("group").onchange=()=>{
   $("link").disabled=$("spawn").disabled=!$("group").value;
   mode("select");
+  const list=$("members"), points=[];
+  list.replaceChildren();
+  for (const id of model.members.get($("group").value)||[]) {
+    const point=data.spawns?.[id];
+    if (!point) {node(list,"p",`#${id} · No LVL position`);continue}
+    const [x,y,z]=point;
+    points.push(point);
+    node(list,"button",`#${id}  X ${x}  Y ${y}  Z ${z}`).onclick=()=>focusPoints([point]);
+  }
+  $("findGroup").hidden=!points.length;
+  $("findGroup").onclick=()=>focusPoints(points);
+  draw();
 };
 $("spawn").onclick=()=>{
   triggerTarget=$("group").value;
@@ -353,7 +389,16 @@ function refresh() {
   $("undo").disabled=!past.length; $("redo").disabled=!future.length;
   $("title").textContent=data.name+(lines.join("")===data.source?"":" •");
   const o=current();
-  if (o && !o.zone) $("height").textContent=`Floor Z: ${model.floor} · Height: ${tokens(lines[o.i])[7]-tokens(lines[o.i])[6]}`;
+  if (o && !o.zone) {
+    const [x,y]=[(o.l+o.r)/2,(o.b+o.h)/2];
+    const ground=placement(x,y);
+    $("height").textContent=`${ground.label}: ${ground.z} · Height: ${tokens(lines[o.i])[7]-tokens(lines[o.i])[6]}`;
+    if ($("surface")) {
+      const heights=surfacesAt(x,y).map(p=>[p.z,`Ground Z ${p.z}`]);
+      options($("surface"),[["","Set base to ground…"],...heights],"");
+      $("surface").hidden=!heights.length;
+    }
+  }
   const describe=i=>model.zones.find(z=>z.i===i)?.name ?? tokens(lines[i]).slice(1).join(" ");
   options($("rules"),model.rules.map((r,n)=>{
     const parts=r.conditions.map(describe);
@@ -368,7 +413,7 @@ function render() {
   options($("object"),model.objects.map(a=>[a.i,(a.button?"Switch: ":"")+a.name]),selected);
   $("focus").disabled=!o;
   $("groups").hidden=!model.groups.size;
-  $("link").hidden=!o;
+  $("link").hidden=!o || (o.shuttle!=null && !o.button);
   if (o) $("link").textContent=o.zone?`Activate in ${o.name}’s rule`:
     o.button?`Activate when ${o.name} is pressed`:`Lower ${o.name} after group defeat`;
   fields.replaceChildren();
@@ -377,6 +422,20 @@ function render() {
     pair(fields,o.i,2,["Min X","Max X","Min Y","Max Y"]);
     if (!o.zone) {
       node(fields,"small").id="height";
+      if(model.floor===null || model.pits.length) {
+        const surface=node(fields,"select");
+        surface.id="surface";
+        surface.setAttribute("aria-label","Ground at centre");
+        surface.onchange=()=>{
+          if(!surface.value) return;
+          const z=+surface.value;
+          commit(next=>{
+            const t=tokens(next[o.i]);
+            next[o.i]=replaceToken(replaceToken(next[o.i],6,z),7,z+(t[7]-t[6]));
+          });
+          setLayer(z);
+        };
+      }
       pair(fields,o.i,6,["Base Z","Top Z","Top material","Side material"]);
       const row=node(fields,"div"); row.className="row";
       ["Hidden","Restores","Crushes"].forEach((label,k)=>{
@@ -384,12 +443,13 @@ function render() {
         box.type="checkbox"; box.checked=+tokens(lines[o.i])[10+k];
         box.onchange=()=>commit(next=>{next[o.i]=replaceToken(next[o.i],10+k,+box.checked)});
       });
-      if (!o.button) node(fields,"button",`Place trigger to move ${o.name}`).onclick=()=>{
+      if (!o.button && o.shuttle==null) node(fields,"button",`Place trigger to move ${o.name}`).onclick=()=>{
         triggerTarget=o.name;
         mode("trigger");
       };
       if (o.shuttle!=null) {
         node(fields,"h2","Shuttle");
+        node(fields,"small","Edit travel here. A running shuttle overrides move actions.");
         pair(fields,o.shuttle,2,["Travel X","Travel Y","Travel Z","Trip (ticks)","Pause (ticks)"]);
         field(fields,"Running at start (1 = yes)",o.shuttle,7,["0","1"]);
       }
@@ -402,7 +462,7 @@ function render() {
         node(fields,"h2","When pressed");
         const target=node(fields,"select");
         target.setAttribute("aria-label","Target solid");
-        options(target,[["","Choose a solid…"],...Array.from(model.pieces.values()).filter(p=>!p.button).map(p=>[p.name,p.name])],"");
+        options(target,[["","Choose a solid…"],...Array.from(model.pieces.values()).filter(p=>!p.button && p.shuttle==null).map(p=>[p.name,p.name])],"");
         const buttons=node(fields,"div"); buttons.className="row";
         const hide=node(buttons,"button","Hide solid"),move=node(buttons,"button","Move solid");
         hide.disabled=move.disabled=true;
@@ -428,7 +488,8 @@ function render() {
       field(actions,"Activation delay (ticks)",i,1);
     }
     else if (["move","show","hide","run","fall"].includes(verb)) {
-      field(actions,verb==="move"?"Move solid":`${verb} after ${delay} ticks`,i,3,model.pieces.keys());
+      const targets=Array.from(model.pieces.values()).filter(p=>verb!=="move" || p.shuttle==null);
+      field(actions,verb==="move"?"Move solid":`${verb} after ${delay} ticks`,i,3,targets.map(p=>p.name));
       if (verb==="move") {
         field(actions,"Delay (ticks)",i,1);
         pair(actions,i,4,["Travel X","Travel Y","Travel Z","Duration (ticks)"]);
@@ -442,11 +503,80 @@ $("rules").onchange=e=>{ruleIndex=+e.target.value;render()};
 
 const X=x=>w/2+(x-cx)*scale, Y=y=>h/2-(y-cy)*scale;
 const snap=v=>Math.round(v/+$("snap").value)*+$("snap").value;
+const entryZ=data.entry?.[2] ?? 0;
+let layer=model.floor ?? entryZ;
+const cells=new Map();
+const cell=v=>Math.floor(v/256);
+// Index each projected polygon once. A cell can contain several decks.
+for(const [z,kind,...points] of data.faces) {
+  const xs=points.map(p=>cell(p[0])),ys=points.map(p=>cell(p[1]));
+  for(let u=Math.min(...xs);u<=Math.max(...xs);u++) {
+    for(let v=Math.min(...ys);v<=Math.max(...ys);v++) {
+      const key=`${u},${v}`;
+      if(!cells.has(key)) cells.set(key,[]);
+      cells.get(key).push({z,kind,points});
+    }
+  }
+}
+function surfacesAt(x,y) {
+  const hits=new Map();
+  for(const {z,kind,points} of cells.get(`${cell(x)},${cell(y)}`)||[]) {
+    // The shared diagonal of a four-corner LVL strip joins corners 1 and 3
+    // after conversion to perimeter order. Interpolate slopes at the centre.
+    const [a,b,c,d]=points;
+    for(const [p,q,r] of d?[[a,b,d],[c,b,d]]:[[a,b,c]]) {
+      const dx=q[0]-p[0],dy=q[1]-p[1],ex=r[0]-p[0],ey=r[1]-p[1];
+      const det=dx*ey-dy*ex;
+      if(!det) continue;
+      const u=((x-p[0])*ey-(y-p[1])*ex)/det, v=((y-p[1])*dx-(x-p[0])*dy)/det;
+      if(u>=0 && v>=0 && u+v<=1) {
+        const height=p.length===3?Math.round(p[2]+u*(q[2]-p[2])+v*(r[2]-p[2])):z;
+        hits.set(height,{z:height,kind,label:"Ground Z"});
+      }
+    }
+  }
+  return Array.from(hits.values()).sort((a,b)=>Math.abs(a.z-layer)-Math.abs(b.z-layer));
+}
+function placement(x,y) {
+  const pit=model.pits.find(([l,r,b,t])=>x>=l && x<r && y>=b && y<t);
+  if(model.floor!==null) return {z:pit?.[4]??model.floor,kind:1,label:pit?"Pit Z":"Floor Z"};
+  const hits=surfacesAt(x,y);
+  if(pit && layer===entryZ) hits.sort((a,b)=>Math.abs(a.z-pit[4])-Math.abs(b.z-pit[4]));
+  return hits[0] ?? {z:entryZ,kind:1,label:data.entry?"No ground · entry Z":"No LVL · fallback Z",fallback:true};
+}
+function setLayer(z) {
+  layer=z;
+  $("layer").value=z;
+  data.faces.sort((a,b)=>Math.abs(b[0]-z)-Math.abs(a[0]-z));
+  refresh();
+}
+function focusPoints(points) {
+  const xs=points.map(p=>p[0]),ys=points.map(p=>p[1]);
+  const l=Math.min(...xs),r=Math.max(...xs),b=Math.min(...ys),t=Math.max(...ys);
+  cx=(l+r)/2;cy=(b+t)/2;
+  scale=Math.min(.4,w/(r-l+1024),h/(t-b+1024))*.9;
+  if(model.floor===null && Number.isFinite(points[0][2])) setLayer(points[0][2]);
+  else draw();
+}
+const positions=()=>[...new Set(Array.from(model.members.values()).flat())].filter(id=>data.spawns?.[id]);
+$("layer").onchange=e=>{
+  const z=e.target.valueAsNumber;
+  setLayer(Number.isInteger(z) && e.target.validity.valid?z:layer);
+};
+$("entry").onclick=()=>focusPoints([data.entry]);
+$("layout").onclick=()=>{
+  const points=positions().map(id=>data.spawns[id]);
+  for(const o of model.objects) points.push([o.l,o.b],[o.r,o.h]);
+  if(points.length) focusPoints(points);else fit();
+};
 function fit() {
   let l=Infinity,r=-Infinity,b=Infinity,t=-Infinity;
   function include(x,y){l=Math.min(l,x);r=Math.max(r,x);b=Math.min(b,y);t=Math.max(t,y)}
   for (const face of data.faces) for (let i=2;i<face.length;i++) include(...face[i]);
   for (const o of model.objects) {include(o.l,o.b);include(o.r,o.h)}
+  for (const id of positions()) include(...data.spawns[id]);
+  if(data.entry) include(...data.entry);
+  for(const [x0,x1,y0,y1] of model.pits){include(x0,y0);include(x1,y1)}
   if (!isFinite(l)) {include(-2048,-2048);include(2048,2048)}
   cx=(l+r)/2;cy=(b+t)/2;
   scale=fitScale=Math.min(w/(r-l+512),h/(t-b+512))*.94;
@@ -456,7 +586,8 @@ function locate() {
   const o=current();
   cx=(o.l+o.r)/2;cy=(o.b+o.h)/2;
   scale=Math.min(.5,w/(o.r-o.l+768),h/(o.h-o.b+768));
-  draw();
+  if(model.floor===null && !o.zone) setLayer(+tokens(lines[o.i])[6]);
+  else draw();
 }
 function draw() {
   if (!scale) return;
@@ -467,7 +598,8 @@ function draw() {
     ctx.beginPath();
     for (const [a,b] of points) ctx.lineTo(X(a),Y(b));
     ctx.closePath();
-    ctx.fillStyle=ctx.strokeStyle=`hsl(${26+kind%12} 24% ${Math.max(15,Math.min(62,35+(z-model.floor)/64+kind%7))}%)`;
+    const distance=Math.abs(z-layer);
+    ctx.fillStyle=ctx.strokeStyle=`hsl(${distance>640?206:26+kind%12} 24% ${Math.max(19,43-distance/48+kind%7)}%)`;
     ctx.fill();ctx.stroke();
   }
   let step=+$("snap").value;
@@ -476,7 +608,19 @@ function draw() {
   for(let u=X(0)%(step*scale);u<w;u+=step*scale){ctx.moveTo(u,0);ctx.lineTo(u,h)}
   for(let v=Y(0)%(step*scale);v<h;v+=step*scale){ctx.moveTo(0,v);ctx.lineTo(w,v)}
   ctx.stroke();
-  const active=current();
+  for(const [l,r,b,t,z] of model.pits) {
+    ctx.strokeStyle="#ff998c";ctx.setLineDash([7,4]);
+    ctx.strokeRect(X(l),Y(t),(r-l)*scale,(t-b)*scale);
+    ctx.setLineDash([]);
+    ctx.fillStyle="#ffd4c8";ctx.font="13px monospace";
+    ctx.fillText(`Pit ${z}`,X(l)+3,Y(t)-4);
+  }
+  if(data.entry) {
+    const [x,y]=data.entry;
+    ctx.fillStyle="#fff";ctx.font="bold 14px system-ui";
+    ctx.fillText("✚",X(x)-6,Y(y)+5);
+  }
+  const active=current(),labels=[];
   for(const o of [...model.zones,...model.pieces.values()].filter(o=>o!==active).concat(active)) {
     if (!o) continue;
     const dx=o===active && drag?.object ? drag.dx : 0, dy=o===active && drag?.object ? drag.dy : 0;
@@ -494,11 +638,33 @@ function draw() {
       const len=ctx.measureText(o.name).width+14;
       const left=Math.min(w-len-6,Math.max(6,a+width/2-len/2));
       const top=b>=36?b-30:b+height<h-36?b+height+6:8;
+      labels.push([left,top,len,24]);
       ctx.fillStyle="#10171e";ctx.fillRect(left,top,len,24);
       ctx.fillStyle="white";ctx.fillText(o.name,left+7,top+17);
     }
   }
   $("view").textContent=`${Math.round(scale/fitScale*100)}%`;
+  const highlight=$("group").value;
+  const dots=positions().map(id=>[id,X(data.spawns[id][0]),Y(data.spawns[id][1])]);
+  for(const [id,px,py] of dots) {
+    if(px<0||px>w||py<0||py>h) continue;
+    const active=!highlight || model.members.get(highlight)?.includes(id);
+    ctx.fillStyle=active?"#ffaff0":"#876681";ctx.strokeStyle="#171223";
+    ctx.beginPath();ctx.arc(px,py,active?4:3,0,Math.PI*2);ctx.fill();ctx.stroke();
+    if(active && (highlight || scale>=.075 || model.floor===null)) {
+      ctx.font="bold 13px monospace";
+      const len=ctx.measureText(`#${id}`).width+6;
+      for(const [left,top] of [[px+6,py-19],[px-len-6,py-19],[px+6,py+3],[px-len-6,py+3]]) {
+        if(left<0 || top<0 || left+len>w || top+17>h) continue;
+        if(labels.some(([u,v,a,b])=>left<u+a+1 && left+len+1>u && top<v+b+1 && top+18>v)) continue;
+        if(dots.some(([,u,v])=>u>left-5 && u<left+len+5 && v>top-5 && v<top+22)) continue;
+        labels.push([left,top,len,17]);
+        ctx.fillStyle="#221b2a";ctx.fillRect(left,top,len,17);
+        ctx.fillStyle="#ffbaf3";ctx.fillText(`#${id}`,left+3,top+13);
+        break;
+      }
+    }
+  }
   $("coords").textContent=`X ${Math.round(cx)}  Y ${Math.round(cy)} · Grid ${step}`;
 }
 function zoom(f,x=w/2,y=h/2) {
@@ -531,7 +697,13 @@ canvas.onpointerdown=e=>{
         if(tool==="activate") $("rules").scrollIntoView({block:"start"});
       }
     }
-    else if(commit(next=>place(next,model,tool,snap(x),snap(y)))) document.querySelector("aside").scrollTop=0;
+    else {
+      const ground=placement(snap(x),snap(y));
+      if(commit(next=>place(next,model,tool,snap(x),snap(y),ground.z,ground.kind))) {
+        document.querySelector("aside").scrollTop=0;
+        if(ground.fallback) $("status").textContent=`${ground.label} ${ground.z} used. Check Base Z.`;
+      }
+    }
     mode("select");return;
   }
   const pad=4/scale;
@@ -550,7 +722,8 @@ canvas.onpointermove=e=>{
     else {cx=drag.cx-dx;cy=drag.cy-dy}
     draw();
   }
-  $("coords").textContent=`X ${snap(cx+(e.offsetX-w/2)/scale)}  Y ${snap(cy-(e.offsetY-h/2)/scale)}`;
+  const x=snap(cx+(e.offsetX-w/2)/scale),y=snap(cy-(e.offsetY-h/2)/scale);
+  $("coords").textContent=`X ${x}  Y ${y}  Z ${placement(x,y).z}`;
 };
 canvas.onpointerup=e=>{
   if(e.pointerId!==drag?.id) return;
@@ -604,6 +777,12 @@ $("save").onclick=async()=>{
   } catch(error) {$("result").textContent=error.name==="AbortError"?"Save cancelled.":"Save failed. Choose Download MIS instead."}
 };
 options($("group"),[["","Choose a group…"],...Array.from(model.groups,s=>[s,s])],"");
+$("findGroup").hidden=true;
+$("layers").hidden=model.floor!==null;
+$("entry").disabled=!data.entry;
+$("layer").value=layer;
+$("layerNote").textContent=`New pieces use the ground closest to this Z. ${data.entry?`Entry Z ${entryZ} if none.`:"No LVL: fallback Z 0."}`;
+if(model.floor===null) data.faces.sort((a,b)=>Math.abs(b[0]-layer)-Math.abs(a[0]-layer));
 $("link").disabled=$("spawn").disabled=true;
 $("note").textContent=(data.faces.length?`Ground from LVL. Material indices: 1 to ${data.limit}.`:"Grid only. No terrain or material table loaded.")+" Shift-drag to pan over objects. 30 ticks = 1 second.";
 if(current()) choose(selected);

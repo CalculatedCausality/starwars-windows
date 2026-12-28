@@ -19,14 +19,35 @@ def terrain(data):
     surfaces = []
     for x, y, z, _, block in world.blocks():
         for kind, flags, _, points in world.faces(x, y, z, block):
-            if flags & 0x10000000:
-                # LVL quads are triangle strips. Walk the perimeter for canvas.
-                if len(points) == 4:
-                    points[2], points[3] = points[3], points[2]
-                surfaces.append([max(p[2] for p in points), kind,
-                                 *[p[:2] for p in points]])
+            # Ground search excludes flags 1 and 8. Also skip decoration,
+            # fall-through faces and vertical walls. Ground material varies.
+            if flags & 0x8000000b:
+                continue
+            a, b, c = points[:3]
+            if (b[0]-a[0])*(c[1]-a[1]) == (b[1]-a[1])*(c[0]-a[0]):
+                continue
+            # LVL quads are triangle strips. Walk the perimeter for canvas.
+            if len(points) == 4:
+                points[2], points[3] = points[3], points[2]
+            surfaces.append([max(p[2] for p in points), kind, *points])
     surfaces.sort(key=lambda face: face[0])
     return surfaces, (world.rows - world.kinds) // 8 - 1
+
+
+def spawn_points(level, source):
+    """Read only the spawn IDs actually referenced by the mission."""
+    count, table = struct.unpack_from('<II', level, 83 * 4)
+    points = {}
+    for line in source.splitlines():
+        fields = line.split()
+        if fields[:1] != ['group']:
+            continue
+        for token in fields[2:]:
+            if token.isdecimal() and int(token) < count and table + 4*count <= len(level):
+                record, = struct.unpack_from('<I', level, table + 4*int(token))
+                if record and record + 0x4a <= len(level):
+                    points[int(token)] = struct.unpack_from('<3h', level, record + 0x44)
+    return points
 
 
 def digest(data):
@@ -47,6 +68,7 @@ def validate_export(original, edited, limit):
     """Allow the editor's changes only. Leave all other authored records intact."""
     def scan(text):
         fixed, pieces, buttons, groups = [], set(), set(), set()
+        shuttles = set(re.findall(r'^[ \t]*shuttle[ \t]+(\S+)', text, re.M))
         rules = actions = conditions = 0
         in_actions = False
         for i, line in enumerate(text.split('\n'), 1):
@@ -110,6 +132,8 @@ def validate_export(original, edited, limit):
                 elif verb in ('move', 'fall', 'hide', 'show', 'run', 'wake'):
                     check(len(t) >= 4 and t[3] in (groups if verb == 'wake' else pieces))
                     if verb == 'move':
+                        if t[3] in shuttles:
+                            raise ValueError(f'Line {i}: edit the shuttle path for {t[3]} instead of using move.')
                         numbers(t[4:7], 3)
                         numbers(t[7:], 1, 1)
                     else:
@@ -174,6 +198,8 @@ def keep(mission, editor, export):
         saved = load_saved(path)
         if saved['level'] != data['level'] or base not in (saved['base'], saved['edited']):
             raise ValueError(f'Stale override preserved. Move {path} aside before replacing it.')
+        if base != saved['edited']:
+            raise ValueError('Pending edit preserved. Rebuild the pack and reopen the editor before replacing it.')
         base = saved['base']
     edited = export.read_bytes()
     validate_export(source.decode(), edited.decode(), material_limit(level))
@@ -220,14 +246,18 @@ def main():
         parser.error('Expected an .html output')
     source = args.mission.read_bytes().decode('utf-8')
     fingerprint = None
+    entry, spawns = None, {}
     try:
         level = level_path(args.mission).read_bytes()
         faces, limit = terrain(level)
+        entry = struct.unpack_from('<3h', level, 0x2c)
+        spawns = spawn_points(level, source)
         fingerprint = digest(level)
     except (OSError, ValueError, IndexError, KeyError, struct.error) as error:
         print(f'Using grid: {error}', file=sys.stderr)
         faces, limit = [], None
-    data = dict(name=args.mission.name, source=source, faces=faces, limit=limit, level=fingerprint)
+    data = dict(name=args.mission.name, source=source, faces=faces, limit=limit,
+                level=fingerprint, entry=entry, spawns=spawns)
     template = Path(__file__).with_name('mission_editor.html').read_text(encoding='utf-8')
     payload = json.dumps(data, separators=(',', ':')).replace('<', r'\u003c')
     args.out.parent.mkdir(parents=True, exist_ok=True)
