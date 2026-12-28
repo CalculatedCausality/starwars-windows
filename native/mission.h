@@ -1,0 +1,303 @@
+#ifndef NATIVE_MISSION_H
+#define NATIVE_MISSION_H
+// Scripted levels: NAME.MIS beside a built level adds moving, breaking and
+// pressable pieces and the rules that drive them (modding/tools/mission.py
+// writes it). Pieces join the ground and wall queries, so whoever stands on one
+// is carried as on a disc lift. Everything advances with the 30 Hz ticks, so a
+// reloaded save replays it.
+enum { PIECES=192, RULES=128, CONDITIONS=4, ACTIONS=256, GROUPS=32, SWITCHES=24 };
+typedef struct {
+    char name[24];
+    float min[3],max[3],at[3],from[3],to[3],swing[3];
+    int top,side,hidden,restores,crushes,button,pressed;
+    int time,length,period,pause,phase,running,delay,falls;
+    float speed;
+} MissionPiece;
+enum { WHEN_START, WHEN_ENTER, WHEN_PRESS, WHEN_DEAD, WHEN_STAND };
+typedef struct {int type,index,met;float box[4];} MissionCondition;
+enum { DO_SAY, DO_CHECKPOINT, DO_MOVE, DO_FALL, DO_SHOW, DO_HIDE, DO_RUN, DO_WAKE,
+       DO_CAMERA, DO_BLAST, DO_SHAKE, DO_WIN };
+typedef struct {int type,delay,index,due;float v[7];char text[64];} MissionAction;
+typedef struct {int conditions,first,count,fired;MissionCondition when[CONDITIONS];} MissionRule;
+typedef struct {char name[24];int count,woken,bounded,ids[24];float box[4];} MissionGroup;
+static struct {
+    int on,floor,pieces,rules,actions,groups,switches,shake,cameraTime,falls,done;
+    float camera[6],checkpoint[3];
+    char objective[64];
+    MissionPiece piece[PIECES];
+    MissionRule rule[RULES];
+    MissionAction action[ACTIONS];
+    MissionGroup group[GROUPS];
+    u32 *states;
+    unsigned first;
+    Face buttons[SWITCHES];
+} mission;
+// Ground that moves with whoever stands on it, and a wall solid from both sides.
+static Face missionFloor={.flags=0x10080000},missionWall={.flags=0x803};
+
+static int missionPiece(const char *name){
+    for(int i=0;i<mission.pieces;i++)if(!strcmp(mission.piece[i].name,name))return i;
+    fprintf(stderr,"Mission: no piece %s\n",name);exit(1);
+}
+static int missionGroup(const char *name){
+    for(int i=0;i<mission.groups;i++)if(!strcmp(mission.group[i].name,name))return i;
+    fprintf(stderr,"Mission: no group %s\n",name);exit(1);
+}
+static void missionLoad(const char *level){
+    char path[MAX_PATH],line[512];
+    memset(&mission,0,sizeof mission);
+    snprintf(path,sizeof path,"modding/built/%s.MIS",level);
+    FILE *f=fopen(path,"r");
+    if(!f)return;
+    mission.on=1;
+    MissionRule *rule=NULL;
+    while(fgets(line,sizeof line,f)){
+        char word[24]={0},a[24]={0},b[24]={0};
+        int used=0;
+        if(sscanf(line,"%23s%n",word,&used)!=1)continue;
+        const char *rest=line+used;
+        if(!strcmp(word,"floor"))CHECK(sscanf(rest,"%d",&mission.floor)==1);
+        else if(!strcmp(word,"piece")){
+            CHECK(mission.pieces<PIECES);
+            MissionPiece *p=mission.piece+mission.pieces++;
+            CHECK(sscanf(rest,"%23s %f %f %f %f %f %f %d %d %d %d %d",p->name,p->min,p->max,p->min+1,p->max+1,
+                p->min+2,p->max+2,&p->top,&p->side,&p->hidden,&p->restores,&p->crushes)==12);
+            p->button=-1;
+        }else if(!strcmp(word,"button")){
+            CHECK(sscanf(rest,"%23s",a)==1 && mission.switches<SWITCHES);
+            mission.piece[missionPiece(a)].button=mission.switches++;
+        }else if(!strcmp(word,"shuttle")){
+            MissionPiece *p;float s[3];int period,pause,on;
+            CHECK(sscanf(rest,"%23s %f %f %f %d %d %d",a,s,s+1,s+2,&period,&pause,&on)==7 && period>0);
+            p=mission.piece+missionPiece(a);
+            memcpy(p->swing,s,sizeof s);p->period=period;p->pause=pause;p->running=on;
+        }else if(!strcmp(word,"group")){
+            CHECK(mission.groups<GROUPS);
+            MissionGroup *g=mission.group+mission.groups++;
+            int n;
+            CHECK(sscanf(rest,"%23s%n",g->name,&used)==1);rest+=used;
+            while(sscanf(rest,"%d%n",&n,&used)==1){
+                CHECK(g->count<24 && (unsigned)n<D_8009A9A0->spawnCount);
+                g->ids[g->count++]=n;rest+=used;
+                if(D_8009A9A0->spawns[n]->flags&1)g->woken=1;
+            }
+        }else if(!strcmp(word,"keep")){
+            float box[4];
+            CHECK(sscanf(rest,"%23s %f %f %f %f",a,box,box+1,box+2,box+3)==5);
+            MissionGroup *g=mission.group+missionGroup(a);
+            memcpy(g->box,box,sizeof box);g->bounded=1;
+        }else if(!strcmp(word,"when")){
+            CHECK(mission.rules<RULES);
+            rule=mission.rule+mission.rules++;
+            rule->first=mission.actions;
+        }else if(!strcmp(word,"if")){
+            CHECK(rule && rule->conditions<CONDITIONS && sscanf(rest,"%23s%n",a,&used)==1);
+            MissionCondition *c=rule->when+rule->conditions++;
+            rest+=used;
+            if(!strcmp(a,"start"))c->type=WHEN_START;
+            else if(!strcmp(a,"enter")){
+                c->type=WHEN_ENTER;
+                CHECK(sscanf(rest,"%f %f %f %f",c->box,c->box+1,c->box+2,c->box+3)==4);
+            }else{
+                CHECK(sscanf(rest,"%23s",b)==1);
+                c->type=!strcmp(a,"press")?WHEN_PRESS:!strcmp(a,"dead")?WHEN_DEAD:WHEN_STAND;
+                CHECK(c->type!=WHEN_STAND || !strcmp(a,"stand"));
+                c->index=c->type==WHEN_DEAD?missionGroup(b):missionPiece(b);
+            }
+        }else if(!strcmp(word,"do")){
+            static const struct {const char *name;int named,numbers;} verbs[]={
+                {"say",0,0},{"checkpoint",0,3},{"move",1,4},{"fall",1,1},{"show",1,0},{"hide",1,0},
+                {"run",1,0},{"wake",2,0},{"camera",0,7},{"blast",0,3},{"shake",0,1},{"win",0,0}};
+            CHECK(rule && mission.actions<ACTIONS);
+            MissionAction *x=mission.action+mission.actions++;
+            rule->count++;
+            CHECK(sscanf(rest,"%d %23s%n",&x->delay,a,&used)==2);rest+=used;
+            for(x->type=0;x->type<=DO_WIN && strcmp(a,verbs[x->type].name);x->type++);
+            CHECK(x->type<=DO_WIN);
+            x->due=-1;
+            if(x->type==DO_SAY){
+                snprintf(x->text,sizeof x->text,"%s",rest+strspn(rest," "));
+                x->text[strcspn(x->text,"\r\n")]=0;
+            }
+            if(verbs[x->type].named){
+                CHECK(sscanf(rest,"%23s%n",b,&used)==1);rest+=used;
+                x->index=verbs[x->type].named==2?missionGroup(b):missionPiece(b);
+            }
+            for(int i=0;i<verbs[x->type].numbers;i++){
+                CHECK(sscanf(rest,"%f%n",x->v+i,&used)==1);rest+=used;
+            }
+        }else{
+            fprintf(stderr,"Mission: unknown line %s",line);exit(1);
+        }
+    }
+    fclose(f);
+    // The disc's button action marks a number in the level's mover states.
+    // Give ours numbers past the real movers, in a longer copy of that list.
+    u32 *states=(u32*)D_8009A9A4;
+    unsigned movers=0;
+    while(states[movers])movers++;
+    CHECK(movers+1+mission.switches<=255);
+    mission.first=movers+1;
+    mission.states=calloc(movers+1+SWITCHES,sizeof *mission.states);
+    CHECK(mission.states);
+    memcpy(mission.states,states,movers*sizeof *states);
+    D_8009A9A4=(u8*)mission.states;
+    for(int i=0;i<mission.switches;i++)
+        mission.buttons[i]=(Face){.flags=0x40903,.blocks=mission.first+i+1};
+    const SVec *start=&D_8009A9A0->cameraAt;
+    mission.checkpoint[0]=start->x;mission.checkpoint[1]=start->y;mission.checkpoint[2]=D_8009A9A0->unk34.y;
+    printf("Mission %s: %d pieces, %d switches, %d rules\n",level,mission.pieces,mission.switches,mission.rules);
+}
+static float missionAt(const MissionPiece *p,int axis,int high){
+    return (high?p->max:p->min)[axis]+p->at[axis];
+}
+// One 256 tile of a face: corner, then the two edges, facing edge1 x edge2.
+static void missionQuad(Vec a,Vec u,Vec v,int kind,Contact contact){
+    Vec points[4]={a,addScaled(a,u,1),addScaled(a,v,1),addScaled(addScaled(a,u,1),v,1)};
+    polygon(points,(int[]){0,1,2,3},kind,contact);
+}
+static void missionFace(Vec a,Vec u,Vec v,int kind,Contact contact){
+    int n=max(1,(int)ceilf(sqrtf(dot(u,u))/256)),m=max(1,(int)ceilf(sqrtf(dot(v,v))/256));
+    Vec du=addScaled((Vec){0},u,1.f/n),dv=addScaled((Vec){0},v,1.f/m);
+    for(int i=0;i<n;i++)for(int j=0;j<m;j++)
+        missionQuad(addScaled(addScaled(a,du,i),dv,j),du,dv,kind,contact);
+}
+// Called with the disc's movers, so the pieces are drawn and solid together.
+static void missionEmit(void){
+    if(!mission.on)return;
+    for(int i=0;i<mission.pieces;i++){
+        MissionPiece *p=mission.piece+i;
+        if(p->hidden)continue;
+        float x0=missionAt(p,0,0),x1=missionAt(p,0,1),y0=missionAt(p,1,0),y1=missionAt(p,1,1);
+        float z0=missionAt(p,2,0),z1=missionAt(p,2,1),w=x1-x0,d=y1-y0,h=z1-z0;
+        Contact top={&missionFloor,i+1,-1,{x0,y0,z0}},side={&missionWall,i+1,-1,{x0,y0,z0}};
+        if(p->button>=0)side.kind=mission.buttons+p->button;
+        missionFace((Vec){x0,y0,z1},(Vec){w,0,0},(Vec){0,d,0},p->top,top);
+        missionFace((Vec){x0,y0,z1},(Vec){0,d,0},(Vec){0,0,-h},p->side,side);
+        missionFace((Vec){x1,y1,z1},(Vec){0,-d,0},(Vec){0,0,-h},p->side,side);
+        missionFace((Vec){x1,y0,z1},(Vec){-w,0,0},(Vec){0,0,-h},p->side,side);
+        missionFace((Vec){x0,y1,z1},(Vec){w,0,0},(Vec){0,0,-h},p->side,side);
+    }
+}
+static int missionMet(MissionCondition *c,const Player *p){
+    if(c->type==WHEN_START)return 1;
+    if(c->type==WHEN_STAND)return p->hero.under.thing==c->index+1;
+    // The others stay met once they have happened.
+    if(c->met)return 1;
+    if(c->type==WHEN_ENTER)
+        c->met=p->at.x>=c->box[0] && p->at.x<c->box[1] && p->at.y>=c->box[2] && p->at.y<c->box[3];
+    else if(c->type==WHEN_PRESS)c->met=mission.piece[c->index].pressed;
+    else{
+        const MissionGroup *g=mission.group+c->index;
+        c->met=g->woken;
+        for(int i=0;i<g->count && c->met;i++){
+            Spawn *s=D_8009A9A0->spawns[g->ids[i]];
+            Actor *a=s->actor;
+            c->met=a?a->health<=0:s->made!=0;
+        }
+    }
+    return c->met;
+}
+static void missionDo(MissionAction *x){
+    MissionPiece *p=(x->type>=DO_MOVE && x->type<=DO_RUN)?mission.piece+x->index:NULL;
+    switch(x->type){
+    case DO_SAY:snprintf(mission.objective,sizeof mission.objective,"%s",x->text);break;
+    case DO_CHECKPOINT:memcpy(mission.checkpoint,x->v,sizeof mission.checkpoint);break;
+    case DO_MOVE:
+        memcpy(p->from,p->at,sizeof p->at);memcpy(p->to,x->v,sizeof p->to);
+        p->length=max(1,(int)x->v[3]);p->time=0;break;
+    case DO_FALL:p->falls=1;p->delay=x->v[0];p->speed=0;break;
+    case DO_SHOW:p->hidden=0;break;
+    case DO_HIDE:p->hidden=1;break;
+    case DO_RUN:p->running=1;break;
+    case DO_WAKE:{
+        MissionGroup *g=mission.group+x->index;
+        g->woken=1;
+        for(int i=0;i<g->count;i++)D_8009A9A0->spawns[g->ids[i]]->flags|=1;
+        break;}
+    case DO_CAMERA:memcpy(mission.camera,x->v,sizeof mission.camera);mission.cameraTime=x->v[6];break;
+    case DO_BLAST:func_8004EB80(0,x->v[0],x->v[1],x->v[2],1);break;
+    case DO_SHAKE:mission.shake=x->v[0];break;
+    case DO_WIN:D_800B6AD8=3;break;
+    }
+}
+void func_80042D40(int who,SVec *at,int around),func_8004E200(int amount);
+static void missionReturn(Player *p){
+    SVec to={mission.checkpoint[0],mission.checkpoint[1],mission.floor};
+    func_80042D40(p->who,&to,(int)mission.checkpoint[2]);
+    if(D_800B2F10->health>15)func_8004E200(15);
+    mission.falls++;
+    // What broke under the player is whole again for the next try.
+    for(int i=0;i<mission.pieces;i++){
+        MissionPiece *q=mission.piece+i;
+        if(q->restores){q->falls=q->hidden=0;q->at[0]=q->at[1]=q->at[2]=0;}
+    }
+    for(int i=0;i<mission.rules;i++){
+        MissionRule *r=mission.rule+i;
+        for(int k=0;k<r->conditions;k++)if(r->when[k].type==WHEN_STAND)r->fired=0;
+    }
+}
+static void missionTick(Player *p){
+    if(!mission.on)return;
+    for(int i=0;i<mission.pieces;i++){
+        MissionPiece *q=mission.piece+i;
+        if(q->button>=0 && mission.states[mission.first+q->button]){
+            q->pressed=1;mission.states[mission.first+q->button]=0;
+        }
+        if(q->length){
+            float t=min(++q->time,q->length)/(float)q->length;
+            t=t*t*(3-2*t);
+            for(int k=0;k<3;k++)q->at[k]=q->from[k]+(q->to[k]-q->from[k])*t;
+            if(q->time>=q->length)q->length=0;
+        }
+        if(q->running && q->period){
+            // Rest, cross, rest, come back.
+            int half=q->pause+q->period,t=q->phase++%(2*half);
+            float f=fminf(1,fmaxf(0,(t%half-q->pause)/(float)q->period));
+            f=f*f*(3-2*f);
+            if(t>=half)f=1-f;
+            for(int k=0;k<3;k++)q->at[k]=q->swing[k]*f;
+        }
+        if(q->falls && !q->hidden){
+            if(q->delay>0)q->delay--;
+            else{q->speed+=7;q->at[2]-=q->speed;if(q->at[2]<-2200)q->hidden=1;}
+        }
+    }
+    for(int i=0;i<mission.rules;i++){
+        MissionRule *r=mission.rule+i;
+        if(r->fired)continue;
+        int all=1;
+        for(int k=0;k<r->conditions;k++)if(!missionMet(r->when+k,p))all=0;
+        if(!all)continue;
+        r->fired=1;
+        for(int k=0;k<r->count;k++)mission.action[r->first+k].due=ticks+mission.action[r->first+k].delay;
+    }
+    for(int i=0;i<mission.actions;i++){
+        MissionAction *x=mission.action+i;
+        if(x->due>=0 && ticks>=x->due){x->due=-1;missionDo(x);}
+    }
+    if(mission.shake)mission.shake--;
+    if(mission.cameraTime)mission.cameraTime--;
+    if(p->mode!=PLAYER_PLAYS || p->dead)return;
+    if(p->at.z<mission.floor-220){missionReturn(p);return;}
+    for(int i=0;i<mission.pieces;i++){
+        MissionPiece *q=mission.piece+i;
+        if(q->crushes && !q->hidden && p->at.x>missionAt(q,0,0) && p->at.x<missionAt(q,0,1) &&
+           p->at.y>missionAt(q,1,0) && p->at.y<missionAt(q,1,1) &&
+           missionAt(q,2,0)<p->at.z+180 && missionAt(q,2,0)>p->at.z-60){
+            func_8004EB80(0,p->at.x,p->at.y,p->at.z+100,1);
+            missionReturn(p);return;
+        }
+    }
+}
+// Whether spawn `id` may stand there with a body of that radius.
+static int missionKeeps(int id,float x,float y,float r){
+    for(int i=0;i<mission.groups;i++){
+        const MissionGroup *g=mission.group+i;
+        if(!g->bounded)continue;
+        for(int k=0;k<g->count;k++)if(g->ids[k]==id)
+            return x>=g->box[0]+r && x<=g->box[1]-r && y>=g->box[2]+r && y<=g->box[3]-r;
+    }
+    return 1;
+}
+#endif

@@ -11,6 +11,7 @@ import models
 import field
 import gungans
 import fronts
+import geonosis
 import units
 
 root = Path(__file__).resolve().parents[1]
@@ -96,6 +97,7 @@ def build():
         (out / f'{name}.LVL').write_bytes(level.finish())
         print(name, report, len(level.table), 'spawns')
     fronts.build(ext, pack, out, brain)
+    geonosis.build(ext, pack, out, brain)
     units.build(out)
 
 

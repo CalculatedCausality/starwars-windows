@@ -144,6 +144,7 @@ static void tankThink(void){
     }
 }
 
+static int missionKeeps(int id,float x,float y,float r);
 static int tankClear(Actor *a,SVec to){
     Walker *w=walkerOf(a);
     int r=w?(w->kind==TRANSPORT?700:300):max(384,a->body->radius);
@@ -154,7 +155,7 @@ static int tankClear(Actor *a,SVec to){
             if(tankRange(to,shield)<1550+r && tankRange(to,shield)<=tankRange(a->at,shield))return 0;
         }
     }else if(battlefield==4){
-        if(abs(to.x)>8192-r || abs(to.y)>5120-r)return 0;
+        if(!missionKeeps(a->number,to.x,to.y,r))return 0;
     }else if(abs(to.x)>5120-r || abs(to.y)>3072-r)return 0;
     if(tankRange(to,D_8007A7A8->at)<r+125 &&
        tankRange(to,D_8007A7A8->at)<=tankRange(a->at,D_8007A7A8->at))return 0;

@@ -107,6 +107,10 @@ static int progressionAfterTick(HWND hwnd,int original){
         }
         return 1;
     }
+    if(menuBattle==4){
+        MessageBoxA(hwnd,"Geonosis complete!","Clone Wars",MB_OK|MB_ICONINFORMATION);
+        return 1;
+    }
     if(menuBattle==3){
         MessageBoxA(hwnd,"Relay defence complete!","Clone Wars",MB_OK|MB_ICONINFORMATION);
         return 1;

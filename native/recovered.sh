@@ -76,7 +76,7 @@ done
 nice -n 10 llvm-link-14 "${objects[@]}" -o build/all.bc
 roots=func_8003289C,func_80031E2C,func_80037E0C,func_80037F94,func_80048CCC,func_80048E4C,func_80049A8C,func_80049BA4,func_800483B4,func_8004703C,func_8002AE50,func_8002C6DC
 roots+=,func_80042E58,func_80042FA0,func_800462E4
-roots+=,func_8004D184
+roots+=,func_8004D184,func_80042D40,func_8004E200
 roots+=,nativeCrateStorage,crateVisible,func_8005055C,func_80050644,func_80050814,func_8005099C,func_80050BA4,func_8005139C,func_80043B70
 roots+=,func_8004C834,func_8004CD80,func_8004C5D0
 roots+=,func_800256DC,func_8002585C,func_80025B2C,func_80026074,func_80026358,func_800265E0,func_800266F0,func_80026FA4

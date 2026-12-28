@@ -92,56 +92,19 @@ def verify(data, relay, start):
     terrain.check(data, clear)
 
 
-def army(level, original, pack, brain):
-    """Geonosis: a clone line against droids, two scout walkers and a transport."""
-    first = len(level.table)
-
-    def deploy(src, script, x, y, hp, side=2, facing=1024):
-        i = level.add(src, [(x, y, FLOOR)], script=script, facing=facing, health=hp)
-        at = level.record(i)
-        pack_into('<IBB', level.g, at, (0x20 if src in (1, 118) else 0x1000) | 1, 0, 0)
-        pack_into('<hhB', level.g, at+0x14, 30000, 32000, side)
-        level.g[at+0x19:at+0x34] = bytes(27)
-        level.g[at+0x50:at+0x62] = bytes(18)
-
-    rifle = level.add_script((pack/'rifle.script').read_text(), {})
-    for dx, gap in ((-160, 432), (112, 288), (352, 544)):
-        for sign in (-1, 1):
-            deploy(10, rifle, GSTART+dx, sign*gap, 90, side=1, facing=3072)
-    brains = droids.upgrade(level, original, brain, reinforcements=False)
-    for x, y in ((-3000, 1100), (-2200, -1300), (-200, 600), (1200, -700), (2600, 900), (4200, -1200)):
-        for j, (dx, dy) in enumerate(((0, 0), (0, 300), (0, -300), (260, 150))):
-            src = 10 if j else 19
-            deploy(src, brains[level.actors[src]['name']], x+dx, y+dy, 16 if j else 28)
-    turret = level.add_script((pack/'battery.script').read_text(), dict(shot=8, anim=1, reach=3380))
-    # Health tells the viewer which walker wears the gun: 600 and up is the transport.
-    for x, y, hp in ((-600, -1800, 240), (600, 1900, 240), (2200, 0, 900)):
-        deploy(1, turret, x, y, hp, side=8)
-    rollers = level.add_script((pack/'destroyer.script').read_text(), dict(reach=2112))
-    for x, y in ((600, -900), (3400, 500)):
-        deploy(118, rollers, x, y, 60)
-    level.table = level.table[first:]
-
-
-GSTART, GX, GY = -6400, 8192, 5120
-
-
 def build(ext, pack, out, brain):
     original = (ext/'GARDEN.LVL').read_bytes()
     vrm = (ext/'GARDEN.VRM').read_bytes()
     out.mkdir(exist_ok=True)
-    for name, start in (('CANYON', -4096), ('RELAY', -480), ('GEONOSIS', GSTART)):
-        relay, geo = name == 'RELAY', name == 'GEONOSIS'
+    for name, start in (('CANYON', -4096), ('RELAY', -480)):
+        relay = name == 'RELAY'
         level = Level(original)
         b = level.g
         del b[level.u32(3):]
         pack_into('<3I', b, 8, 0, len(b), len(b))
         level.text_end = len(b)
         pack_into('<2I', b, 0x20, 0, 0)
-        if geo:
-            army(level, original, pack, brain)
-        else:
-            populate(level, original, pack, brain, relay, start)
+        populate(level, original, pack, brain, relay, start)
         # Preserve model, sound and player tables at their original offsets.
         for lo, hi in ((84, 107), (109, 89)):
             b[level.u32(lo):level.u32(hi)] = bytes(level.u32(hi)-level.u32(lo))
@@ -151,16 +114,13 @@ def build(ext, pack, out, brain):
         pack_into('<3h', b, 0x2c, start, 0, FLOOR)
         pack_into('<h', b, 0x36, 3072)
         pack_into('<3h', b, 0x3c, start-880, 0, FLOOR+416)
-        scene = terrain.Scene(relay, GX, GY, red=True) if geo else terrain.Scene(relay)
-        (terrain.geonosis if geo else terrain.relay if relay else terrain.canyon)(scene)
+        scene = terrain.Scene(relay)
+        (terrain.relay if relay else terrain.canyon)(scene)
         level.pad()
         pack_into('<I', b, 0x14, len(b))
         b.extend(scene.encode(original))
         result = level.finish()
-        if geo:
-            terrain.check(result, [(start, 0, 128), (-600, -1800, 420), (600, 1900, 420), (2200, 0, 700)], GX, GY, lane=False)
-        else:
-            verify(result, relay, start)
+        verify(result, relay, start)
         (out/f'{name}.LVL').write_bytes(result)
         (out/f'{name}.VRJ').write_bytes(scene.paint.vrj())
         (out/f'{name}.VRM').write_bytes(vrm)

@@ -350,6 +350,7 @@ int main(int argc,char **argv){
     int movie=-1,modelsOnly=0,modelReel=0,rollTest=0,carrierTest=0;
     unsigned routeFrame=0;
     int tour=0;
+    unsigned tourFrames=0;
     if(title){
         DWORD ids[2];
         if(GetConsoleProcessList(ids,2)==1)ShowWindow(GetConsoleWindow(),SW_HIDE);
@@ -383,7 +384,7 @@ int main(int argc,char **argv){
         else if(!strcmp(argv[i],"--original"))original=1;
         else if(!strcmp(argv[i],"--battle"))battle=1;
         else if(!strcmp(argv[i],"--capture"))captureProof=1;
-        else if(!strcmp(argv[i],"--tour"))tour=captureProof=1;
+        else if(!strcmp(argv[i],"--tour"))tour=1;
         else if(!strcmp(argv[i],"--test-shields"))shieldTest=captureProof=1;
         else if(!strcmp(argv[i],"--test-rolls"))rollTest=captureProof=1;
         else if(!strcmp(argv[i],"--test-carrier"))carrierTest=captureProof=1;
@@ -435,7 +436,7 @@ int main(int argc,char **argv){
     }
     int proof=fight || walkProof || captureProof || exitProof || scenario;
     if(route){
-        CHECK(!proof && (battle!=1 || routeFrame) && (!battle || !testTransition) && !load && !title && !saveTest);
+        CHECK(!proof && (battle!=1 || routeFrame || tour) && (!battle || !testTransition) && !load && !title && !saveTest);
         proof=1;
     }
     CHECK(!!battle+!!exitProof+fight+walkProof+!!scenario<=1);
@@ -448,7 +449,7 @@ int main(int argc,char **argv){
     wc.style=CS_OWNDC;wc.lpfnWndProc=proc;wc.hInstance=GetModuleHandle(NULL);
     wc.hCursor=LoadCursor(NULL,IDC_ARROW);wc.lpszClassName="LevelView";
     CHECK(RegisterClassA(&wc));
-    CHECK(!tour || battle==4);
+    CHECK(!tour || route);
     int fixedSize=tour || (modelsOnly && (captureProof || modelReel));
     HWND hwnd=CreateWindowA(wc.lpszClassName,"Star Wars Episode I: The Phantom Menace",
         fixedSize?WS_POPUP:WS_OVERLAPPEDWINDOW,CW_USEDEFAULT,CW_USEDEFAULT,1280,fixedSize?720:800,NULL,NULL,wc.hInstance,NULL);
@@ -486,6 +487,7 @@ int main(int argc,char **argv){
     textures(name);cells();loadModels(name);
     initCrates(D_8009A9A0);
     initMoving();
+    missionLoad(base);
     if(battle==1)cameraDistance=950;
     if(battle>=2){loadUnits(battle==4?UNIT_COUNT:3);cameraDistance=battle==4?900:680;}
     if(scenario==DOOR)cameraDistance=380;
@@ -531,7 +533,7 @@ int main(int argc,char **argv){
         if(carrierTest)verifyCarrier();
         goto done;
     }
-    if(route){
+    if(route && !tour){
         CHECK(campaignMap || battle);
         while(D_800B6AD8!=3 && (!routeFrame || ticks<routeFrame)){
             advanceMoving();runTick(0,0,0);audioTick();
@@ -539,7 +541,7 @@ int main(int argc,char **argv){
             if(battle){
                 SVec p=D_8007A7A8->at;
                 if(battle==1)CHECK(p.x>=-11264 && p.x<=5120 && p.y>=-16384 && p.y<=-4096 && p.z>=-24576);
-                else CHECK(abs(p.x)<=(battle==4?8192:5120) && abs(p.y)<=(battle==4?5120:3072) && p.z>=-24576);
+                else if(battle!=4)CHECK(abs(p.x)<=5120 && abs(p.y)<=3072 && p.z>=-24576);
             }
         }
         fclose(route);
@@ -658,7 +660,7 @@ int main(int argc,char **argv){
         int w=r.right,h=r.bottom;
         if(w && h){
             CameraView view=cameraBegin();
-            if(tour && frames>=TOUR_WARMUP)tourCamera(frames);
+            missionView();
             if(shieldTest && battle){
                 eye=(Vec){-2260,-10560,-24170};yaw=1.93f;pitch=-.22f;
                 checkRanks();
@@ -683,25 +685,15 @@ int main(int argc,char **argv){
             cameraEnd(view);
             if(tour){
                 CHECK(glGetError()==GL_NO_ERROR);
-                if(frames>=TOUR_WARMUP){
-                    tourWrite(w,h);
-                    int shot=(frames-TOUR_WARMUP)/TOUR_SHOT;
-                    if((frames-TOUR_WARMUP)%TOUR_SHOT==TOUR_SHOT/2){
-                        char path[64];snprintf(path,sizeof path,"native/build/tour-%d.bmp",shot);
-                        captureTo(path,w,h);
-                    }
+                tourWrite(w,h);
+                if(tourFrames++%150==75){
+                    char path[64];snprintf(path,sizeof path,"native/build/tour-%u.bmp",tourFrames/150);
+                    captureTo(path,w,h);
                 }
                 cameraEnd(view);
                 CHECK(SwapBuffers(dc));
-                D_800B2F10->health=100;
-                if(++frames==TOUR_END){
-                    for(int i=0;i<WALKER_SLOTS;i++)if(walkers[i].kind)
-                        fprintf(stderr,"Walker %d %s at %d %d health %d shots %d\n",i,unitNames[walkers[i].kind],
-                            walkers[i].at.x,walkers[i].at.y,D_8009A9A0->spawns[i]->actor?((Actor*)D_8009A9A0->spawns[i]->actor)->health:0,
-                            tankPilots?tankPilots[i].shots:0);
-                    fflush(tourOut);
-                    break;
-                }
+                if(D_800B6AD8==3){fflush(tourOut);break;}
+                frames++;
                 continue;
             }
             if(routeFrame){capture(w,h);CHECK(glGetError()==GL_NO_ERROR);break;}

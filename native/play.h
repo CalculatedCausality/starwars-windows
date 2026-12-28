@@ -56,6 +56,7 @@ static void startGame(HDC dc,int encounter,int battle,int exitProof){
 #include "route.h"
 #include "squad.h"
 #include "walkers.h"
+#include "mission.h"
 #include "tanks.h"
 static int infantry(Actor *a){
     if(!a || a->health<=0 || !a->body || !a->body->kind)return 0;
@@ -217,6 +218,7 @@ static void runTick(int keys,int walk,int fight){
     tickHalos();
     if(battlefield>=2)troopTick();
     walkerTick();
+    missionTick(p);
     cameraTick();
     if(p->blocked && p->action==func_8004703C)parries++;
     D_800B84F8=D_800B84F4.on;
@@ -253,6 +255,12 @@ static void overlay(int w,int h){
     glMatrixMode(GL_PROJECTION);glLoadIdentity();glOrtho(0,w,h,0,-1,1);
     glMatrixMode(GL_MODELVIEW);glColor3f(1,1,1);
     if(D_8007A7A8->dead)text(w/2-75,h/2,"Mission failed");
+    if(mission.on && mission.objective[0]){
+        int x=max(12,w/2-(int)strlen(mission.objective)*6);
+        glColor3f(0,0,0);text(x+2,36,mission.objective);
+        glColor3f(1,.86f,.45f);text(x,34,mission.objective);
+        glColor3f(1,1,1);
+    }
     Talk *t=&D_800B84F4;
     if(t->on && !t->wait && t->text>=0 && t->end>D_8009A9A0->time){
         int count=t->answersNow?t->count:0;

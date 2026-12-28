@@ -102,7 +102,7 @@ def palette(relay, red=False):
 
 
 class Scene:
-    def __init__(self, relay, X=X, Y=Y, red=False):
+    def __init__(self, relay, red=False):
         self.paint = palette(relay, red)
         self.cells = defaultdict(lambda: defaultdict(list))
         rng = Random(19)
@@ -315,57 +315,7 @@ def relay(scene):
         scene.barricade(u, v)
 
 
-def geonosis(scene):
-    """An open red plain between broken mesas and tall wind-cut spires."""
-    X, Y = 8192, 5120
-    rng = Random(1138)
-
-    def spire(x, y, height, radius, sides=7, waist=True):
-        spokes = [(cos(a*2*pi/sides), sin(a*2*pi/sides), rng.uniform(.78, 1)) for a in range(sides)]
-        h, last, step = 0, None, 0
-        while True:
-            t = h/height
-            swell = 1-.62*t + (.16*sin(step*2.1) if waist else 0)
-            rim = [(x+2*round(a*r*radius*swell/2), y+2*round(b*r*radius*swell/2), h)
-                   for a, b, r in spokes]
-            if last:
-                for i in range(sides):
-                    scene.add(f'rock{(0, 1, 2, 2, 1, 0, 1)[i % 7]}', [rim[i-1], rim[i], last[i-1], last[i]])
-            if h == height:
-                for i in range(sides):
-                    scene.add('rock3', [rim[i-1], rim[i], (x, y, h)], GROUND)
-                return
-            last = rim
-            step += 1
-            h = min(height, h+rng.randrange(128, 232, 4))
-
-    def cell(u):
-        return 256*u+128
-
-    # Spire families down both flanks, clear of the three walker lanes.
-    for u, v, height in ((-27, 13, 2100), (-19, 15, 1400), (-11, 14, 2500), (-2, 16, 1700),
-                         (7, 13, 2800), (16, 15, 1900), (25, 12, 2400)):
-        for side in (1, -1):
-            x, y = cell(u+(side < 0)*3), side*cell(v)
-            spire(x, y, height, 232)
-            spire(x+256, y+256*side, 4*(height*5//32), 200)
-            spire(x-256, y+256*side, 4*(height//12), 180)
-            spire(x, y-256*side, 4*rng.randrange(60, 110), 150, waist=False)
-    # A ragged rim so the far hives and ships stand above it.
-    for side in (-1, 1):
-        for u in range(-31, 32, 2):
-            spire(cell(u), side*(Y-256), rng.randrange(280, 900, 4), 250)
-        for v in range(-17, 18, 2):
-            spire(side*(X-256), cell(v), rng.randrange(320, 1100, 4), 250)
-    # Low rocks to fight from.
-    for u, v in ((-20, 3), (-18, -5), (-13, 5), (-9, -3), (-5, 2), (-1, -10),
-                 (4, 4), (8, -5), (11, 10), (15, -5), (-15, -11), (-6, 10)):
-        spire(cell(u), cell(v), rng.randrange(120, 260, 4), rng.randrange(120, 190), waist=False)
-    for u, v in ((-23, 1), (-22, -3), (-16, 1), (-12, -2), (-3, 1), (2, -3)):
-        scene.barricade(u, v)
-
-
-def check(data, clear, X=X, Y=Y, lane=True):
+def check(data, clear):
     world = World(data)
     floors = {(x, y) for x in range(-X, X, 256) for y in range(-Y, Y, 256)}
     walls = set()
@@ -384,7 +334,7 @@ def check(data, clear, X=X, Y=Y, lane=True):
                 assert set(pts) == {(x+i, y+j, FLOOR) for i in (0, 256) for j in (0, 256)}
                 floors.remove((x, y))
             elif min(c) < FLOOR+256:
-                assert not lane or top <= -220 or bottom >= 220 or right <= -X or left >= X
+                assert top <= -220 or bottom >= 220 or right <= -X or left >= X
                 for u, v, radius in clear:
                     distance = hypot(max(0, left-u, u-right), max(0, bottom-v, v-top))
                     assert distance >= radius, (u, v, radius, pts)

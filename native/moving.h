@@ -92,6 +92,7 @@ static void initMoving(void){
     buildSurfaces(1);
 }
 static unsigned movingVertices;
+static void missionEmit(void);
 static void advanceMoving(void){
     unsigned count=0;
     u32 *states=(u32*)D_8009A9A4;
@@ -115,6 +116,7 @@ static void advanceMoving(void){
         Mover *m=active[i].m;
         pieceMesh((u8*)&m->head+m->pieces,identity,m,active[i].frame);
     }
+    missionEmit();
     movingVertices=vertices;
     for(const NativeCrateFace *c=crateFaces(NULL);c->face;c++){
         Vec points[4];
