@@ -164,6 +164,15 @@ void freeGameMemory(void *p){free(p);}
 void *prependListItem(List *l){
     ListNode *n=calloc(1,sizeof(*n)+l->size);
     CHECK(n);
+    if((unsigned)l->count==l->capacity){
+        size_t capacity=l->capacity?2u*l->capacity:32;
+        CHECK(capacity<=INT_MAX && capacity<=SIZE_MAX/sizeof *l->nodes);
+        ListNode **nodes=realloc(l->nodes,capacity*sizeof *nodes);
+        CHECK(nodes);
+        l->nodes=nodes;
+        l->capacity=capacity;
+    }
+    l->nodes[l->count]=n;
     n->next=l->first;l->first=n;l->count++;
     return n+1;
 }
@@ -177,16 +186,24 @@ List *copyListCursor(List *l,List *copy){*copy=*l;return copy;}
 void releaseObjectList(List *copy){CHECK(copy!=&actors && copy!=&bodies);}
 #include "halos.h"
 void removeListItem(List *l,void *p){
-    for(ListNode **link=&l->first;*link;link=&(*link)->next){
-        ListNode *n=*link;
+    for(int i=l->count-1;i>=0;i--){
+        ListNode *n=l->nodes[i];
         if(n+1!=p)continue;
         if(n==l->at)l->at=n->next;
-        *link=n->next;
+        if(n==l->first)l->first=n->next;
+        else{
+            l->nodes[i+1]->next=n->next;
+            memmove(l->nodes+i,l->nodes+i+1,(l->count-i-1)*sizeof *l->nodes);
+        }
         if(l==&actors || l==&bodies)
             for(int i=0;i<haloCapacity;i++)
                 if(halos[i].body==p || halos[i].owner==p)removeBodyHalo(i);
         detachSounds(n+1,l->size);
-        free(n);l->count--;return;
+        free(n);
+        if(!--l->count){
+            free(l->nodes);l->nodes=NULL;l->capacity=0;
+        }
+        return;
     }
     CHECK(0);
 }

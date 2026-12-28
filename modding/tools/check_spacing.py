@@ -34,15 +34,17 @@ CURRENT
 
 enum { N=1024 };
 static struct { ListNode node; Actor actor; } slots[N];
+static ListNode *order[N];
 static Body bodies[N];
 static BodyKind kinds[]={{.name="baron.baf"},{.name="BARONCOM.BAF"},{.name="gunggrd.baf"}};
 static void setup(int n){
-    actors=(List){0};
+    actors=(List){.nodes=order,.capacity=N};
     for(int i=0;i<n;i++){
         bodies[i]=(Body){.radius=48,.kind=&kinds[0]};
         slots[i].actor=(Actor){.health=100,.body=&bodies[i],.v={600,0,11}};
         slots[i].node.next=actors.first;
         actors.first=&slots[i].node;
+        order[i]=actors.first;
         actors.count++;
     }
 }

@@ -447,7 +447,13 @@ typedef struct {
     /* 0x08 */ ListNode* at; /* where one is that goes through it (nextListItem) */
     /* 0x0C */ s32 size, count;
     /* 0x14 */ s32 unk14;
-} List; /* size = 0x18 */
+#if defined(TPM_PORT) || defined(M2CTX)
+    /* Native lists own stable nodes. The dense index is oldest first, so
+     * prepending costs one append. Cursor copies only borrow the index. */
+    ListNode** nodes;
+    u32 capacity;
+#endif
+} List;
 /* somebody is touched: what the one who is told can read */
 typedef struct {
     /* 0x00 */ Body* by;

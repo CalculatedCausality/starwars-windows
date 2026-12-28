@@ -53,6 +53,7 @@ typedef struct {
     int result;
 } State;
 static State s, saved;
+static ListNode *order[1025];
 static Move run;
 static int mode;
 static unsigned draw(void) { return s.rng = 1664525*s.rng + 1013904223; }
@@ -69,8 +70,9 @@ static void callback(void) {
     if (mode == MUTATE && bodies.count >= 5) {
         assert(bodies.at == &s.e[2].node);
         bodies.at = s.e[1].node.next = &s.e[3].node;
-        bodies.count--;
+        bodies.count-=2;
         bodies.first = &s.e[1].node;
+        order[bodies.count-1]=bodies.first;
         s.to.x = s.e[4].b.x = 900;
         s.e[4].b.weight = 77;
         s.e[0].b.radius = 0;
@@ -91,6 +93,8 @@ static void setup(int n, int m, unsigned seed) {
     s.rng = seed;
     D_800B7780 = 128;
     bodies.count = n;
+    bodies.nodes = order;
+    bodies.capacity = 1025;
     bodies.first = n ? &s.e[0].node : NULL;
     bodies.at = &s.e[n].node;
     s.to.x = 5;
@@ -99,6 +103,7 @@ static void setup(int n, int m, unsigned seed) {
     for (int i=0; i<n || !i; i++) {
         Entry *e = &s.e[i];
         e->node.next = i+1<n ? &e[1].node : NULL;
+        if (i<n) order[n-1-i] = &e->node;
         Body *b = &e->b;
         b->kind = BODY_BALL;
         b->what = 1;

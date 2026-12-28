@@ -82,7 +82,7 @@ void steerSquad(Actor *a){
     // resume the live list after the last recorded neighbour on every turn.
     struct Neighbour { int x,y,gap; } nearBy[16];
     unsigned count=0;
-    ListNode *resume=actors.first;
+    int resume=actors.count;
     for(unsigned k=0;k<sizeof turns/sizeof *turns;k++){
         int vx=lroundf(a->v.x*turns[k][0]-a->v.y*turns[k][1]);
         int vy=lroundf(a->v.y*turns[k][0]+a->v.x*turns[k][1]);
@@ -93,15 +93,15 @@ void steerSquad(Actor *a){
             if(blocksStep(x,y,gap,dx,dy)){clear=0;break;}
         }
         if(!clear)continue;
-        for(ListNode *n=resume;n;n=n->next){
-            Actor *b=(Actor*)(n+1);
+        for(int i=resume;i>0;){
+            Actor *b=(Actor*)(actors.nodes[--i]+1);
             if(a==b || abs(a->at.z-b->at.z)>128)continue;
             int x=a->at.x-b->at.x,y=a->at.y-b->at.y;
             if(abs(x)>256 || abs(y)>256 || !infantry(b))continue;
             int gap=a->body->radius+b->body->radius+80;
             if(count<sizeof nearBy/sizeof *nearBy){
                 nearBy[count++]=(struct Neighbour){x,y,gap};
-                resume=n->next;
+                resume=i;
             }
             if(blocksStep(x,y,gap,dx,dy)){clear=0;break;}
         }

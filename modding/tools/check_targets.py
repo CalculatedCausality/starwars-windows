@@ -43,7 +43,7 @@ Body bodies[N], *D_8007A1BC;
 s32 D_8007A1B8, D_800B8208;
 SVec D_800B7810;
 Actor *a[N];
-ListNode *nodes[N];
+ListNode *nodes[N], *indexNodes[N];
 
 typedef struct { int key, dist; SVec at; Body *body; } Cache;
 Cache cache = {-1,77,{23,24,25},bodies};
@@ -73,10 +73,11 @@ void compare(int path,int i,int key,int what,int alt,int omit) {
     cache=expected;
 }
 void linkList(int n) {
-    actors=(List){.count=n,.size=sizeof(Actor)};
+    actors=(List){.count=n,.size=sizeof(Actor),.nodes=indexNodes,.capacity=N};
     while(n) {
         nodes[--n]->next=actors.first;
         actors.first=nodes[n];
+        indexNodes[actors.count-1-n]=actors.first;
     }
     actors.at=actors.count?nodes[actors.count/2]:NULL;
 }

@@ -58,8 +58,8 @@ static inline s32 nearestForKey(Actor* a, s32 key, s32 what, s32 orWhat, SVec* a
 static inline s32 targetNearest(Actor* a, s32 what, s32 orWhat, SVec* at, Body** body) {
     const s32 key = what;
 #endif
-    List copy;
 #ifndef TPM_PORT
+    List copy;
     List* list;
 #endif
     Actor* other;
@@ -78,11 +78,9 @@ static inline s32 targetNearest(Actor* a, s32 what, s32 orWhat, SVec* at, Body**
     at->z = D_800B7810.z;
     nearest = FAR_AWAY;
 #ifdef TPM_PORT
-    /* runtime.h stores each actor immediately after its node. No callbacks
-     * during this walk; start from the live head on every cache miss. */
-    copy = *D_8007A144;
-    for (ListNode* node = copy.first; node != NULL; node = node->next) {
-        other = (Actor*)(node + 1);
+    /* No callbacks here. Scan the live index newest first for tie order. */
+    for (s32 i = D_8007A144->count; i > 0;) {
+        other = (Actor*)(D_8007A144->nodes[--i] + 1);
         if ((other->what == what || other->what == orWhat) && other != a &&
             other->state == ACTOR_ACTS && other->stateBefore == 0 && other->health > 0) {
 #else

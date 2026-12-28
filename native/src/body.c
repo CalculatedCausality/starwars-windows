@@ -1116,14 +1116,15 @@ s32 resolveBodyMovementCollisions(Body* b, SVec* to) {
     /* Mirror runtime.h's nextListItem, including the extra advance when
      * bumps stops and the rewind on NULL. Rejected bodies call no code
      * that can observe the cursor, so publish it only on a hit or exit. */
-    ListNode* next = D_8007A094->at;
+    s32 remaining = D_8007A094->count;
+    ListNode* next = NULL;
     for (;;) {
-        ListNode* node = next;
-        next = node ? node->next : D_8007A094->first;
+        ListNode* node = remaining ? D_8007A094->nodes[--remaining] : next;
         if (!node || !b->bumps) {
-            D_8007A094->at = next;
+            D_8007A094->at = node ? node->next : D_8007A094->first;
             break;
         }
+        if (!remaining) next = node->next;
         other = (Body*)(node + 1);
 #else
     while ((other = nextListItem(D_8007A094)) != NULL && b->bumps) {
@@ -1140,7 +1141,7 @@ s32 resolveBodyMovementCollisions(Body* b, SVec* to) {
             continue;
         }
 #ifdef TPM_PORT
-        D_8007A094->at = next;
+        D_8007A094->at = node->next;
 #endif
         weight = b->weight;
         weight2 = other->weight;
@@ -1170,7 +1171,9 @@ s32 resolveBodyMovementCollisions(Body* b, SVec* to) {
         touches = 1;
         b->bumpedInto = other;
 #ifdef TPM_PORT
-        /* Either callback can unlink nodes or start another traversal. */
+        /* Either callback can unlink, prepend or move the cursor. Resume
+         * via its live link; no cached array or index survives a touch. */
+        remaining = 0;
         next = D_8007A094->at;
 #endif
     }
