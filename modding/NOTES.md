@@ -61,3 +61,8 @@ Port commit 6c9283a, test build. Intro movies, title screen, new game, first lev
 - Test helpers (test build only): `play-test/warp.py`, `nav.py`, `who.py`. A character's state is at actor +0x4a, variables at +0x34.
 - Seen working: ask, choose "Then show me", health pack appears and can be picked up, thank-you line. NOT tested: "Not now", walking away, and the quest after saving and loading.
 - Installed in the playable copy as pack 0.3.0 (previous pack in `build-tools\previous`).
+
+## Folders (28 Dec 2026)
+
+- Project (this repository): `C:\Users\mauco\Documents\GitHub\starwars-windows`. Game and build tools: `...\GitHub\PhantomMenace` (never publish it).
+- The old copy in `/mnt/dev/starwars-windows` is stale: remove it once no process has it open (`lsof +D`).
