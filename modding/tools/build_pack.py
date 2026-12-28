@@ -10,7 +10,7 @@ import field
 import gungans
 
 ext, pack, out = sys.argv[1:]
-VERSION = '0.6.0'
+VERSION = '0.7.0'
 DISC = 'f5fcb2c83ccf2425c393bfc4f132b73f7e8c132aa2919b988d79170ef5d45d6c'
 SHIP_SECTOR = 23 + 4389      # FEDSHIP.LVL on the disc
 PADDING, PADDING_BYTES = 272687, 29360128   # ZANZIBAR.000: 28 MB of zeros, where longer levels go
@@ -136,21 +136,15 @@ patch('big-memory', 0x80012b50, 0xae05a9fc)
 patch('big-memory', 0x80012bc8, 0x3c06807f)
 
 # --- room for bigger fights
-feature('big-battles', 'Room for bigger battles', '72 characters at once instead of 40.',
+feature('big-battles', 'Room for bigger battles', 'Hundreds of characters at once, in our own memory pool.',
         'Advanced', needs='big-memory')
-# The pool that characters, bodies and skeletons come from moves to 0x80600000 and grows from 56 KB to 128 KB.
-HEAP_WORDS = 0x7ff0
-for address in (0x80011ca8, 0x80011d10, 0x80011db8, 0x80011dc8):
-    patch('big-battles', address, lambda old: (old & 0xffff0000) | 0x8060)
-patch('big-battles', 0x80011cb4, lambda old: old & 0xffff0000)
-patch('big-battles', 0x80011d18, lambda old: old & 0xffff0000)
-patch('big-battles', 0x80011dbc, lambda old: (old & 0xffff0000) | 4)
-patch('big-battles', 0x80011dcc, lambda old: old & 0xffff0000)
-for address in (0x80011cac, 0x80011d44, 0x80011d54, 0x80011da0, 0x80011e10, 0x80011e58):
-    patch('big-battles', address, lambda old: (old & 0xffff0000) | HEAP_WORDS)
-patch('big-battles', 0x80031074, 0x24050000 | 72)     # characters at once (was 40)
-patch('big-battles', 0x80029ed4, 0x24050000 | 112)    # bodies at once (was 64)
-# The drawing buffers stay at the game's size: 0x60000 (table 0x80077a84) garbled the whole screen.
+# modding/plugins/battle_pool.c replaces the game's pool (0x80600000, 1.9 MB) and makes the lists 320 characters and
+# 512 bodies. The drawing buffers stay at the game's size: raising table 0x80077a84 garbled the screen.
+M += '''
+[[plugin]]
+feature = "big-battles"
+id = "phantom.pool"
+'''
 
 # --- longer levels: smarter droids, more of them, and the ship's side quest
 feature('droid-army', 'Droid army', 'More battle droids and droidekas that shout to each other, dodge, flank and hunt.',
