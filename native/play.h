@@ -171,7 +171,7 @@ static void runTick(int keys,int walk,int fight){
         block=ticks>=95 && ticks<130;
     }
     if((scenario==DOOR || scenario==AUDIO) && ticks<18)actions|=ACTION_ATTACK;
-    if(scenario==DOOR && ticks>=60 && ticks<100)stickY=-4096;
+    checkMoverInput(ticks);
     if(scenario==CRATE && ticks>=2 && ticks<16){stickY=4096;actions|=ACTION_USE;}
     int buttons=keys?(down(VK_UP)*BUTTON_UP | down(VK_DOWN)*BUTTON_DOWN |
         (down('E')||down(VK_RETURN))*BUTTON_CROSS):0;

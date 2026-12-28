@@ -8,7 +8,7 @@ static const struct {const char *option,*level;SVec at;} starts[]={
     {"--test-water","SWAMP",{10624,-17280,-26112}},
     {"--test-crate","FINAL",{4480,440,-22272}},
     {"--test-pickup","FEDSHIP",{-333,14656,-22016}},
-    {"--test-platform","GARDEN",{1664,-10368,-24844}},
+    {"--test-platform","GARDEN",{1664,-10368,-24832}},
     {"--test-mouse","FEDSHIP",{-384,-6272,-26880}},
     {"--test-guard","GARDEN",{5787,140,-25088}},
     {"--test-audio","FEDSHIP",{-1536,8030,-22016}},
@@ -19,14 +19,26 @@ static int doorBlocked(void){
     return !!findSphereSweepHitFace(&a,&b,124,8,3,2,0);
 }
 static int pushed,swam,ride,chain,guarded;
+enum { GARDEN_BRIDGE=4 };
+static void checkMoverInput(unsigned tick){
+    // Walk clear of the full pressure plate, even with the dialogue pause.
+    if(scenario==DOOR && tick>=60 && tick<200)stickY=-4096;
+    // The bridge extends from underneath the fixed floor. Board and release.
+    if(scenario==PLATFORM && tick<45)stickY=4096;
+}
 static void prepareCheck(void){
     if(scenario==AUDIO){
         CHECK(device && levelBank.data && staticBank.data);
         audioProof=1;
     }
-    if(scenario==DOOR)CHECK(doorBlocked());
+    if(scenario==DOOR)CHECK((*(u32*)D_8009A9A4&MOVER_FRAME)==0 && doorBlocked());
     if(scenario==LIFT)triggerPackedMoverList(21);
-    if(scenario==PLATFORM)triggerPackedMoverList(4);
+    if(scenario==PLATFORM){
+        CHECK(moverCount>=GARDEN_BRIDGE);
+        u32 state=((u32*)D_8009A9A4)[GARDEN_BRIDGE-1];
+        CHECK((state>>15) && !(state&(MOVER_RUNS|MOVER_FRAME|MOVER_CALLED)));
+        triggerPackedMoverList(GARDEN_BRIDGE);
+    }
     if(scenario==PICKUP)D_800B2F10->health=40;
 }
 static void checkStep(int frame){
@@ -41,6 +53,11 @@ static void checkStep(int frame){
         static int wasBlocked;
         if(mouse.right && p->blocked && !wasBlocked)guarded=1;
         wasBlocked=p->blocked;
+    }
+    if(scenario==DOOR && frame==0){
+        Face *plate=(Face*)p->hero.under.face;
+        CHECK(plate && (plate->flags&FACE_BUTTON) && (plate->blocks&255)==1);
+        CHECK(*(u32*)D_8009A9A4&MOVER_CALLED);
     }
     if(scenario==DOOR && frame==59){
         CHECK((*(u32*)D_8009A9A4&MOVER_FRAME)==45 && !doorBlocked());
@@ -58,7 +75,30 @@ static void checkStep(int frame){
     }
     if(p->state==STATE_SWIM)swam=1;
     if(scenario==LIFT && p->hero.under.thing && p->at.z>starts[LIFT].at.z+64)ride=1;
-    if(scenario==PLATFORM && p->hero.under.thing && p->at.y>starts[PLATFORM].at.y+64)ride=1;
+    if(scenario==PLATFORM && frame>=60 && frame<=110){
+        static int playerY,deckY;
+        u32 state=((u32*)D_8009A9A4)[GARDEN_BRIDGE-1];
+        CHECK((state&MOVER_RUNS) && (state&MOVER_FRAME)==frame+1);
+        // The moving deck is the first child of the bridge's root piece.
+        Mover *bridge=THE_MOVER(state);
+        u8 *root=(u8*)&bridge->head+bridge->pieces;
+        u32 flags=word(root);
+        CHECK(PIECE_CHILDREN(flags));
+        u8 *keys=root+4+((flags&PIECE_SOUNDS)?12:0)+(flags&PIECE_CORNERS);
+        CHECK(p->hero.under.face && p->hero.under.thing==(int)(keys+*(u16*)keys));
+        CHECK(!stickX && !stickY);
+        if(frame==60){
+            playerY=p->at.y;
+            deckY=p->hero.under.corner.y;
+        }
+        int travel=p->at.y-playerY;
+        CHECK(travel==p->hero.under.corner.y-deckY);
+        if(frame==110){
+            CHECK(travel>64 && p->at.y>starts[PLATFORM].at.y+64);
+            printf("Bridge %d carried player %d units without input\n",GARDEN_BRIDGE,travel);
+            ride=1;
+        }
+    }
 }
 static void checkWorld(void){
     Player *p=D_8007A7A8;
@@ -67,7 +107,7 @@ static void checkWorld(void){
         p->hero.under.thing,D_800B6AC8,swam,D_8007AC48,pushed,D_800B2F10->health);
     CHECK(!D_800B7818);
     if(scenario==DOOR){
-        CHECK(p->hero.under.face && !(*(u32*)p->hero.under.face&0x40000));
+        CHECK(p->hero.under.face && !(*(u32*)p->hero.under.face&FACE_BUTTON));
         // Isolate the return timer: nearby actors can keep calling the door.
         for(int i=0;i<410;i++)advanceMoving();
         printf("Door frame %d\n",*(u32*)D_8009A9A4&MOVER_FRAME);

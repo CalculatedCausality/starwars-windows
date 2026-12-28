@@ -593,6 +593,7 @@ static inline s32 model_radius(Body* b) {
 #define HITS(B) ((B)->part != 0 && (B)->partWhat != 0)
 #define APART_2(A, B) (((A).x - (B).x) * ((A).x - (B).x) + ((A).y - (B).y) * ((A).y - (B).y))
 #define APART_3(A, B) (APART_2(A, B) + ((A).z - (B).z) * ((A).z - (B).z))
+#define OVERLAP_XY(A, B) (APART_2(*(A), *(B)) < ((A)->radius + (B)->radius) * ((A)->radius + (B)->radius))
 /* who touches whom? Both are told: bodies that touch; the parts that hit, if each has one, and they do; and a part that
  * touches the other's body. */
 s32 processBodyContacts(void) {
@@ -620,7 +621,16 @@ s32 processBodyContacts(void) {
         }
         /* with those behind it in the list */
         rest = copyListCursor(D_8007A094, &copy);
+#ifdef TPM_PORT
+        /* Inline runtime.h's private cursor walk. Save only the next link
+         * before callbacks, just as nextListItem does; read every body live. */
+        ListNode* next;
+        for (ListNode* node = rest->at; node != NULL; node = next) {
+            next = node->next;
+            b = (Body*)(node + 1);
+#else
         while ((b = nextListItem(rest)) != NULL) {
+#endif
             s32 how;
             if (b->what == 0) {
                 continue;
@@ -634,6 +644,14 @@ s32 processBodyContacts(void) {
                     continue;
                 }
             }
+#ifdef TPM_PORT
+            /* Without a swept ball or a striking part, an XY miss can only
+             * return 0 or -1, neither of which can trigger a touch here.
+             * Use the same wrapped arithmetic even at coordinate extremes. */
+            if (!hits && !HITS(b) && a->kind != BODY_BALL && b->kind != BODY_BALL && !OVERLAP_XY(a, b)) {
+                continue;
+            }
+#endif
             how = checkBodyPairContact(a, b);
             if (how < 0) {
                 continue;
@@ -1142,7 +1160,7 @@ s32 checkBodyPairContact(Body* a, Body* b) {
     if (b->z + b->height < a->z || a->z + a->height < b->z) {
         return -1;
     }
-    return APART_2(*a, *b) < (a->radius + b->radius) * (a->radius + b->radius);
+    return OVERLAP_XY(a, b);
 }
 #endif
 
