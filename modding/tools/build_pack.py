@@ -207,6 +207,7 @@ for name in DROID_LEVELS:
     report = droids.upgrade(level, original, brain)
     if name == 'GARDEN':
         models.add_guard(level, read('GUNGA'), pos=(-7560, -10150, -24450))
+        models.write_guard_vrm(level, ext, overlay, patch)
     if name == 'FEDSHIP':
         quest(level)
         exits(level)

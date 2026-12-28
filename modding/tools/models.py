@@ -1,5 +1,6 @@
-"""SLES-02034: one silent GUNGA guard in GARDEN, borrowing green texture 18."""
+"""SLES-02034: add_guard borrows texture 18 until write_guard_vrm installs the originals."""
 from copy import copy
+from pathlib import Path
 from struct import pack, pack_into, unpack_from
 from level import Level
 
@@ -114,8 +115,8 @@ def check_guard(b, i):
         assert p == cursor and q == p + 24 * n
         cursor = q + 24 * m
     assert cursor == parts
-    for _, what in faces(b, parts):
-        assert (what >> 16 & 1023) == 18
+    textures = {what >> 16 & 1023 for _, what in faces(b, parts)}
+    assert textures in ({18}, set(range(297, 314)))
     for j in range(nb):
         parent, child, sibling, part = unpack_from('<4b', b, bones + 24 * j + 4)
         assert -1 <= parent < j and -1 <= part < np
@@ -146,3 +147,87 @@ def check_guard(b, i):
     assert unpack_from('<2H2I', b, script) == (4, 1, script + 28, script + 28)
     assert word(b, script + 28) == 2
     assert b[script + 12:script + 28] == b'\x01\x00id\x01\x89\0\0\xff\x01sh\xff\x8a\0\0'
+
+
+def pages(vrm):
+    """VRAM page x -> first pixel byte. Both files load only the y=256 bank."""
+    at = 4 + word(vrm, 0)
+    assert at + 4 + word(vrm, at) * 32776 == len(vrm)
+    out = {}
+    for p in range(at + 4, len(vrm), 32776):
+        x, y = unpack_from('<II', vrm, p)
+        assert y == 256 and x % 64 == 0 and x not in out
+        out[x] = p + 8
+    return out
+
+
+def picture(vrm, offsets, i):
+    """Decode a 4-bit PS1 texture window and CLUT into byte ranges, one per row."""
+    assert 0 <= 8 * i < word(vrm, 0)
+    clut, page, window = unpack_from('<HHI', vrm, 4 + 8 * i)
+    assert page in (29, 30, 31) and window >> 20 == 0xe20
+    mx, my = window & 31, window >> 5 & 31
+    assert mx in (16, 24, 28, 30, 31) and my in (16, 24, 28, 30, 31)
+    x = (window >> 10 & mx) * 4  # 8 pixels per unit, two pixels per byte
+    y = (window >> 15 & my) * 8
+    start = offsets[(page & 15) * 64] + y * 128 + x
+    rows = [slice(p, p + (32 - mx) * 4) for p in range(start, start + (32 - my) * 1024, 128)]
+    assert 256 <= clut >> 6 < 512
+    pal = offsets[(clut & 63) // 4 * 64] + ((clut >> 6) - 256) * 128 + (clut & 3) * 32
+    return rows + [slice(pal, pal + 32)]
+
+
+def guard_vrm(garden, gunga):
+    """Return GARDEN.VRM with entries 297..313. No changes to either input."""
+    if not __debug__:
+        raise RuntimeError('Texture checks require Python without -O')
+    assert word(garden, 0) == 297 * 8 and word(gunga, 0) == 249 * 8
+    src = pages(gunga)
+    at = 4 + 297 * 8
+    out = bytearray(garden[:at] + bytes(17 * 8) + garden[at:])
+    pack_into('<I', out, 0, 314 * 8)
+    dst = pages(out)
+    assert set(dst) == {832, 896, 960}
+    # Page 832 holds GARDEN palettes through y=298. Reserve y=320..415 for
+    # aligned 32x32 tiles and 416..420 for palettes. VRJ is at y=0..255;
+    # framebuffers, loading bar, menu CLUT and effects all end before x=576.
+    lo, hi = dst[832] + 64 * 128, dst[832] + 165 * 128
+    assert not any(out[lo:hi])
+    for i in range(297):
+        for r in picture(out, dst, i):
+            assert r.stop <= lo or r.start >= hi
+    for j in range(17):
+        window = word(gunga, 8 + (16 + j) * 8)
+        x, y = 4 * (j % 8), 8 + 4 * (j // 8)  # units of eight texels
+        clut = (416 + j // 4) * 64 + 52 + j % 4
+        window = (window & 0xfff003ff) | x << 10 | y << 15
+        pack_into('<HHI', out, at + j * 8, clut, 29, window)
+        old, new = picture(gunga, src, 16 + j), picture(out, dst, 297 + j)
+        assert len(old) == len(new) <= 33 and old[0].stop - old[0].start <= 16
+        for a, b in zip(old, new):
+            assert lo <= b.start < b.stop <= hi and a.stop - a.start == b.stop - b.start
+            out[b] = gunga[a]
+    for j in range(17):
+        assert [out[r] for r in picture(out, dst, 297 + j)] == [
+            gunga[r] for r in picture(gunga, src, 16 + j)]
+    return bytes(out)
+
+
+def write_guard_vrm(level, ext, overlay, patch):
+    """Call immediately after add_guard, before relocate. Only writes through pack callbacks."""
+    ext = Path(ext)
+    garden = (ext / 'GARDEN.VRM').read_bytes()
+    data = guard_vrm(garden, (ext / 'GUNGA.VRM').read_bytes())
+    gunga = (ext / 'GUNGA.LVL').read_bytes()
+    b = level.g
+    parts = word(b, kinds(b)[35] + 68)
+    for p, what in faces(b, parts):
+        original = word(gunga, 18316 + 669 * 4 + p - FACES)
+        texture = original >> 16 & 1023
+        assert 16 <= texture <= 32 and what == (original & ~0x3ff0000) | (18 << 16)
+        pack_into('<I', b, p, (original & ~0x3ff0000) | ((297 + texture - 16) << 16))
+    # FILE.000 01:47:30, LBA 7928. The extra 136 bytes are verified zero
+    # padding in sector 7977. GRAY1.VRM starts at 7978; only the length changes.
+    assert len(garden) == 100712 and len(data) == 100848 < 50 * 2048
+    overlay('droid-army', 7928 * 2048, 'garden-guard.vrm', data, garden + bytes(136))
+    patch('droid-army', 0x80071900, len(data))
