@@ -17,9 +17,17 @@ HARNESS = r'''
 #define CHECK assert
 #define max(a,b) ((a)>(b)?(a):(b))
 static List actors={.size=sizeof(Actor)},bodies={.size=sizeof(Body)};
-static unsigned releases;
+static unsigned releases,actorReleases;
+static Actor *detached;
+static void detachSquadActor(Actor *a){
+    assert(a && !detached);
+    detached=a;
+    actorReleases++;
+}
 static void detachSounds(void *p,unsigned n){
     assert(p && (n==sizeof(Body) || n==sizeof(Actor)));
+    assert(detached==(n==sizeof(Actor)?p:NULL));
+    detached=NULL;
     releases++;
 }
 RUNTIME
@@ -64,6 +72,7 @@ static void cycle(List *l){
 int main(void){
     srand(17);
     cycle(&actors);
+    assert(actorReleases==releases);
     cycle(&bodies);
     for(int i=0;i<2;i++){
         Actor *a=prependListItem(&actors);
@@ -81,6 +90,7 @@ int main(void){
         }
     }
     free(halos);
+    assert(actorReleases && actorReleases<releases && !detached);
     printf("Two lists through 2,049 live nodes: traversal, mutation, cursors and %u releases matched\n",releases);
 }
 '''

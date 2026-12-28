@@ -59,6 +59,38 @@ static Script *script(const char *text){
     for(int i=0;i<8;i++)memcpy(&s->steps[i+1].data,text+2*i,2);
     return s;
 }
+static void respawn(void){
+    Script *rifle=script("--hu--sl----di--");
+    Player p={.at={800,0,0}};
+    level.spawnCount=1;
+    ticks=0;
+    Actor *a=&slots[0].a;
+    actors=(List){.first=&slots[0].node,.count=1};
+    bodies[0]=(Body){.kind=&kinds[0],.side=2,.halo=-1};
+    *a=(Actor){.body=&bodies[0],.health=10,.script=rifle,.state=ACTOR_ACTS};
+    squadThink(&p);
+    assert(squad[0].actor==a && squad[0].seen && squad[0].visible);
+    Actor other=*a;
+    detachSquadActor(&other); // same spawn, different actor
+    other.number=-1;
+    detachSquadActor(&other);
+    assert(squad[0].actor==a);
+    squadMove(a);
+    assert(a->walks);
+    // The allocator can return the very same address before the next
+    // 5-tick order update. A fresh droid must have no previous contact.
+    detachSquadActor(a);
+    *a=(Actor){.body=&bodies[0],.health=1,.script=rifle,.state=ACTOR_ACTS};
+    ticks=2;
+    squadMove(a);
+    assert(!a->walks && !a->v.x && !a->v.y);
+    ticks=5;
+    p.at.x=3000;
+    squadThink(&p);
+    assert(squad[0].actor==a && !squad[0].seen && !squad[0].hurt && !squad[0].order);
+    free(squad);free(rifle);
+    actors=(List){0};squad=NULL;squadCount=squadPacked=0;
+}
 static void run(int size,int mode,int spread,int rounds){
     battlefield=mode;
     Script *rifle=script("--hu--sl----di--"),*wheel=script(mode?"wamounficodifost":"wamounfifidifost");
@@ -146,6 +178,7 @@ int main(void){
     setenv("TPM_CLASSIC_SQUADS","1",1);
     Player p={0};reference(&p);squadThink(&p);assert(!oldSquad && !squad);
     unsetenv("TPM_CLASSIC_SQUADS");
+    respawn();
     run(0,0,100,1);run(16,1,65536,16);run(65,0,100,4);run(128,0,5000,16);
     run(512,2,1400,16);run(1024,1,18000,16);run(2048,2,65536,12);
     run(271,1,0,100);run(512,1,0,100);run(1024,1,0,100);

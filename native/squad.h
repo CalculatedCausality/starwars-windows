@@ -15,6 +15,12 @@ typedef struct {
 } SquadMember;
 static SquadMember *squad;
 static int squadCount;
+// An actor can leave and return between orders, even at the same heap
+// address. Drop its identity on removal; keep the roll counters for reports.
+static void detachSquadActor(Actor *a){
+    unsigned i=a->number;
+    if(i<(unsigned)squadCount && squad[i].actor==a)squad[i].actor=NULL;
+}
 // One bit per spawn in ascending groups of 32. Each axis covers the full
 // signed-short map in 2048-unit cells, plus two guard cells at either end.
 typedef struct { unsigned x[36],y[36],officers,visible; } SquadBlock;

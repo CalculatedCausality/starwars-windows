@@ -159,6 +159,7 @@ void *allocateZeroedGameMemory(int bytes){
     return p;
 }
 static void detachSounds(void *object,unsigned size);
+static void detachSquadActor(Actor *a);
 void freeGameMemory(void *p){free(p);}
 // A stable address per live list member. Unlinking while iterating is safe.
 void *prependListItem(List *l){
@@ -198,6 +199,7 @@ void removeListItem(List *l,void *p){
         if(l==&actors || l==&bodies)
             for(int i=0;i<haloCapacity;i++)
                 if(halos[i].body==p || halos[i].owner==p)removeBodyHalo(i);
+        if(l==&actors)detachSquadActor(p);
         detachSounds(n+1,l->size);
         free(n);
         if(!--l->count){
