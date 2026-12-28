@@ -1,6 +1,6 @@
 """Build the first mod pack. usage: build_pack.py EXTRACTED PACKDIR OUTDIR   (disc itself is never changed)"""
 import sys,struct,hashlib,os,shutil
-sys.path.insert(0,os.path.dirname(os.path.abspath(__file__))); from characters import actors
+sys.path.insert(0,os.path.dirname(os.path.abspath(__file__))); from characters import actors; from script_compiler import compile_script
 ext,pack,out=sys.argv[1:]; DISC='f5fcb2c83ccf2425c393bfc4f132b73f7e8c132aa2919b988d79170ef5d45d6c'
 LBA={'FEDSHIP.LVL':23+4389}
 LEVELS=[('Trade Federation Ship',0),('Naboo Swamp',1),('Otoh Gunga',2),('Theed Gardens',3),('Queen Amidala Rescue',4),('Mos Espa',5),('Mos Espa Arena',6),('Maul Encounter',7),('Coruscant',8),('Assault on Theed',9),('The Final Battle',10)]
@@ -34,7 +34,7 @@ lo,hi=min(a['at'] for a in A),struct.unpack('<I',b[36:40])[0]; lold,lnew=b[lo:hi
 word=lambda x:struct.pack('<I',x).hex(' ')
 M=f'''format_version = 10
 id = "phantom.first-pack"
-version = "0.2.0"
+version = "0.3.0"
 name = "Phantom Menace First Pack"
 author = "Matthew"
 description = "Subtitles, level choice and rewritten dialogue for the first level."
@@ -148,13 +148,33 @@ PAD=272687; FILE0=23; EXE=0x800715e4
 G=bytearray(B); struct.pack_into(f'<{len(new)}s',G,off,new); s0=A[89]          # start from the edited level
 orig=b[s0['at']:s0['at']+100+8*s0['way']]; G[s0['at']:s0['at']+len(orig)]=orig    # astromech 89 goes back to its own corridor
 n,t=struct.unpack('<2I',G[83*4:83*4+8]); table=list(struct.unpack(f'<{n}I',G[t:t+4*n]))
-def add(src,route,health=None):
-    r=bytearray(b[A[src]['at']:A[src]['at']+100]); struct.pack_into('<I',r,0,A[src]['flags']|1); struct.pack_into('<3h',r,0x44,*route[0]); struct.pack_into('<H',r,0x62,len(route))
-    if health: struct.pack_into('<h',r,6,health)
+def pad():
     while len(G)%4: G.append(0)
-    table.append(len(G)); G.extend(r); [G.extend(struct.pack('<4h',*w,0)) for w in route]
-add(89,route)                                                                      # new astromech in the opening room
-add(89,[(-1900,7150,-22004),(-1900,7000,-22004),(-1900,7400,-22004),(-1900,7150,-22004)])   # and a second one by the wall (TC-14 walks here; some spots are refused)
+def add(src,route,script=None,others=(),here=True,facing=None):
+    r=bytearray(b[A[src]['at']:A[src]['at']+100]); struct.pack_into('<I',r,0,(A[src]['flags']|1) if here else A[src]['flags']&~1)   # bit 0: comes when the player is near; else a script must MAKE it
+    struct.pack_into('<3h',r,0x44,*route[0]); struct.pack_into('<H',r,0x62,len(route))
+    if script is not None: r[0x40]=script
+    for k,o in enumerate(others): r[0x24+k]=o
+    if facing is not None: struct.pack_into('<h',r,0x12,facing)
+    pad(); table.append(len(G)); G.extend(r); [G.extend(struct.pack('<4h',*w,0)) for w in route]; return len(table)-1
+# new lines: the text table and block move to the end, where they can grow. 223 is the game's shortest recording, as good as silent.
+SILENT=223
+def add_texts(lines):
+    n,t,x,end=struct.unpack('<4I',G[8:24]); tab=bytearray(G[t:t+4*n]); blob=bytearray(G[x:end]).rstrip(b'\0')+b'\0'; first=n
+    for l in lines:
+        r=l.split('\r'); assert len(r)<=3 and all(len(y)<=53 for y in r),l
+        tab+=struct.pack('<HH',SILENT,len(blob)); blob+=bytes([len(r)])+l.encode('latin1')+b'\0'
+    assert len(blob)<65536; pad(); struct.pack_into('<I',G,12,len(G)); G.extend(tab); struct.pack_into('<I',G,16,len(G)); G.extend(blob); pad(); struct.pack_into('<I',G,8,n+len(lines))
+    return range(first,first+len(lines))
+def add_script(name,names):
+    n,t=struct.unpack('<2I',G[32:40]); tab=list(struct.unpack(f'<{n}I',G[t:t+4*n])); pad(); at=len(G)
+    G.extend(compile_script(open(pack+'/'+name).read(),names)(at)); tab.append(at); pad(); struct.pack_into('<2I',G,32,len(tab),len(G)); G.extend(struct.pack(f'<{len(tab)}I',*tab)); assert len(tab)<=256; return n
+T=add_texts(['(It whistles sadly and rolls closer.)\rI know where the guards keep their supplies!','Then show me, little one.','Not now. Stay out of trouble.','(It gives a happy whistle.)\rHere! And please... get me off this ship!'])
+quest=add_script('stranded-droid.script',dict(ask=T[0],yes=T[1],later=T[2],thanks=T[3]))
+supplies=add(73,[(-1750,6900,-22016)],here=False)
+helper=add(89,[(-1600,6800,-22004)],script=quest,others=[supplies],facing=2048)
+add(89,[(-1900,7150,-22004),(-1900,7000,-22004),(-1900,7400,-22004),(-1900,7150,-22004)])   # another by the wall (TC-14 walks here; some spots are refused)
+print('quest: script',quest,'droid',helper,'supplies',supplies,'texts',list(T))
 while len(G)%4: G.append(0)
 struct.pack_into('<2I',G,83*4,len(table),len(G)); G.extend(struct.pack(f'<{len(table)}I',*table)); size=len(G); G.extend(bytes(-size%2048))
 assert len(G)<=29360128; open(out+'/assets/fedship-bigger.bin','wb').write(G)
@@ -165,7 +185,7 @@ M+=f'''
 [[feature]]
 id = "bigger-ship"
 name = "Bigger Trade Federation ship"
-description = "Loads a longer version of the first level with new characters added."
+description = "Loads a longer version of the first level with new characters and a small quest."
 group = "Gameplay"
 default_enabled = true
 
