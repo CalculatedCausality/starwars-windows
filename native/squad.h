@@ -17,7 +17,7 @@ static SquadMember *squad;
 static int squadCount;
 // One bit per spawn in ascending groups of 32. Each axis covers the full
 // signed-short map in 2048-unit cells, plus two guard cells at either end.
-typedef struct { unsigned x[36],y[36]; } SquadBlock;
+typedef struct { unsigned x[36],y[36],officers,visible; } SquadBlock;
 enum { SQUAD_COMMAND=2200 };
 static int squadCell(int v){return (v+32768+2*2048)/2048;}
 
@@ -136,6 +136,8 @@ static void squadThink(Player *p){
         // Mark cells within the largest command radius. Exact tests follow.
         SVec at=squad[i].actor->at;
         unsigned bit=1u<<(i%32);
+        if(squad[i].officer)nearby[i/32].officers|=bit;
+        if(squad[i].visible)nearby[i/32].visible|=bit;
         for(int c=squadCell(at.x-SQUAD_COMMAND);c<=squadCell(at.x+SQUAD_COMMAND);c++)nearby[i/32].x[c]|=bit;
         for(int c=squadCell(at.y-SQUAD_COMMAND);c<=squadCell(at.y+SQUAD_COMMAND);c++)nearby[i/32].y[c]|=bit;
         if(squad[i].hurt && now-squad[i].hurt<=45)hurt[hurtCount++]=i;
@@ -144,27 +146,41 @@ static void squadThink(Player *p){
         SquadMember *m=squad+i;
         if(m->updated!=now)continue;
         SVec at=m->actor->at;
-        int leader=-1,witness=-1,rank=0;
+        int leader=-1,witness=-1;
         float closest=0;
         int x=squadCell(at.x),y=squadCell(at.y);
-        for(int k=0;k<blocks;k++)
-        for(unsigned bits=nearby[k].x[x]&nearby[k].y[y];bits;bits&=bits-1){
-            int j=32*k+__builtin_ctz(bits);
-            SquadMember *b=squad+j;
-            if(!squadNeighbour(at,b->actor->at,b->officer?SQUAD_COMMAND:1400))continue;
-            if(b->officer){
-                float d=squadDistance(at,b->actor->at);
-                if(leader<0 || d<closest){leader=j;closest=d;}
+        // Eyewitnesses never use another report. Keep both searches in spawn order.
+        for(int k=0;k<blocks;k++){
+            unsigned want=nearby[k].officers | (m->visible?0:nearby[k].visible);
+            for(unsigned bits=nearby[k].x[x]&nearby[k].y[y]&want;bits;bits&=bits-1){
+                int j=32*k+__builtin_ctz(bits);
+                SquadMember *b=squad+j;
+                if(!squadNeighbour(at,b->actor->at,b->officer?SQUAD_COMMAND:1400))continue;
+                if(b->officer){
+                    float d=squadDistance(at,b->actor->at);
+                    if(leader<0 || d<closest){leader=j;closest=d;}
+                }
+                if(b->visible && (witness<0 || b->officer || b->hurt==now))witness=j;
             }
-            if(j<i && !b->wheel && !b->officer)rank++;
-            if(b->visible && (witness<0 || b->officer || b->hurt==now))witness=j;
         }
         if(!m->order || m->leader!=leader || !m->seen){
-            m->wing=m->officer?0:(rank%3==0?-1:rank%3==1?1:0);
-            if(leader>=0 && !m->officer){
+            if(m->officer)m->wing=0;
+            else if(leader>=0){
                 // Mirror assignments between command groups.
                 m->wing=(i-leader)%2?1:-1;
                 if(leader&4)m->wing=-m->wing;
+            }else{
+                // Only a fresh uncommanded assignment depends on earlier riflemen.
+                int rank=0;
+                for(int k=0;k<=i/32;k++){
+                    unsigned bits=nearby[k].x[x]&nearby[k].y[y]&~nearby[k].officers;
+                    if(k==i/32)bits&=(1u<<(i%32))-1;
+                    for(;bits;bits&=bits-1){
+                        SquadMember *b=squad+32*k+__builtin_ctz(bits);
+                        if(!b->wheel && squadNeighbour(at,b->actor->at,1400))rank++;
+                    }
+                }
+                m->wing=rank%3==0?-1:rank%3==1?1:0;
             }
         }
         m->leader=leader;

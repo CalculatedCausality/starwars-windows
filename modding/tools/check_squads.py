@@ -6,7 +6,7 @@ import sys
 from tempfile import TemporaryDirectory
 
 ROOT = Path(__file__).resolve().parents[2]
-BASE = '51870ce'
+BASES = ('51870ce', '79b8116')
 
 HARNESS = r'''
 #include <assert.h>
@@ -66,22 +66,31 @@ static void run(int size,int mode,int spread,int rounds){
     double before=0,after=0;
     srand(73);
     for(int r=0;r<rounds;r++){
-        ticks=r*5;
+        ticks=(spread?0u:2147483600u)+r*5;
         Player p={.at={r==0?100:3200,0,0},.dead=r==7};
         actors=(List){0};
         for(int i=0;i<size;i++){
             if(r==3 && !(i%7))continue; // disappear and rejoin
             int j=(i==2 && r==5)?size:i; // replacement at the same spawn
             int kind=i%4==3?3:i%11==1?1:i%13==2?2:0;
+            if(!spread)kind=i%2?3:i%64==2?1:i%64==4?2:0;
             Body *b=&bodies[j];
             *b=(Body){.kind=&kinds[kind],.side=kind==3?1:2,.halo=-1};
             Actor *a=&slots[j].a;
             *a=(Actor){.number=i,.body=b,.health=100-(r>=2 && i%8==0?10:0),
-                .script=kind==2?wheel:rifle,.state=ACTOR_ACTS,
-                .at={rand()%spread-spread/2,rand()%spread-spread/2,rand()%500}};
-            if(i==0)a->at=(SVec){0};
-            if(i==1 || i==12)a->at=(SVec){i==1?300:-300,0,0};
-            if(i==3 || i==7)a->at=(SVec){0,i==3?100:-100,0};
+                .script=kind==2?wheel:rifle,.state=ACTOR_ACTS};
+            if(!spread){
+                // Opposing ranks close, then intermingle. Move between updates.
+                int x=335+144*((i/2)%16)-r*22;
+                a->at=(SVec){(i%2?-x:x)+rand()%48,136*(i/32-size/64)+rand()%48,0};
+                a->state=i%3?ACTOR_ACTS:0;
+                p.at=(SVec){-3400,0,0};
+            }else{
+                a->at=(SVec){rand()%spread-spread/2,rand()%spread-spread/2,rand()%500};
+                if(i==0)a->at=(SVec){0};
+                if(i==1 || i==12)a->at=(SVec){i==1?300:-300,0,0};
+                if(i==3 || i==7)a->at=(SVec){0,i==3?100:-100,0};
+            }
             if(i==7)a->number=-1;
             if(i==4 && r==9)a->number=0;
             if(size==65){
@@ -115,8 +124,9 @@ static void run(int size,int mode,int spread,int rounds){
         }
         if(size==65)assert(squad[0].leader==(r<2?31:32));
     }
-    printf("%d actors mode %d span %d: %d matched updates, mean CPU ms %.4f -> %.4f\n",
-        size,mode,spread,rounds,1000*before/rounds/CLOCKS_PER_SEC,1000*after/rounds/CLOCKS_PER_SEC);
+    printf("%d actors mode %d %s %d: %d matched updates, mean CPU ms %.4f -> %.4f\n",
+        size,mode,spread?"span":"opposing ranks, span",spread?spread:136*((size-1)/32),
+        rounds,1000*before/rounds/CLOCKS_PER_SEC,1000*after/rounds/CLOCKS_PER_SEC);
     free(squad);free(oldSquad);free(rifle);free(wheel);
     squad=oldSquad=NULL;squadCount=oldCount=squadPacked=oldPacked=0;
 }
@@ -138,13 +148,18 @@ int main(void){
     unsetenv("TPM_CLASSIC_SQUADS");
     run(0,0,100,1);run(16,1,65536,16);run(65,0,100,4);run(128,0,5000,16);
     run(512,2,1400,16);run(1024,1,18000,16);run(2048,2,65536,12);
+    run(271,1,0,100);run(512,1,0,100);run(1024,1,0,100);
 }
 '''
 
 
-def check(parent):
-    old = subprocess.check_output(['git', 'show', BASE + ':native/squad.h'], cwd=ROOT, text=True)
+def check(parent, base):
+    print('Reference:', base, flush=True)
+    old = subprocess.check_output(['git', 'show', base + ':native/squad.h'], cwd=ROOT, text=True)
     reference = old[old.index('static void squadThink'):old.index('// Called after')]
+    if 'SquadBlock' in reference:
+        block = old[old.index('typedef struct { unsigned x'):old.index('enum { SQUAD_COMMAND')]
+        reference = (block + reference).replace('SquadBlock', 'OldBlock')
     with TemporaryDirectory(dir=parent) as tmp:
         exe = Path(tmp).resolve() / 'squads'
         subprocess.run(['clang', '-O2', '-fwrapv', '-fno-strict-aliasing', '-Inative/include',
@@ -155,4 +170,5 @@ def check(parent):
 
 
 if __name__ == '__main__':
-    check(sys.argv[1])
+    for base in BASES:
+        check(sys.argv[1], base)
