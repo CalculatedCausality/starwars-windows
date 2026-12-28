@@ -6,24 +6,32 @@ at `5131699afed0a9bb4b8889b2acf4c96c1882534d` (MIT).
 From the repository root in WSL, run `bash native/build.sh` (uses
 `toolchain/bin/i686-w64-mingw32-clang.exe`), then
 `nice -n 10 native/build/level.exe`. Keep the repository root as the working
-directory. WASD moves, Q/E lowers/raises, arrows look, Shift accelerates,
-Esc closes. The Win32 window uses OpenGL compatibility calls.
+directory. WASD walks, arrows orbit, Shift accelerates and F switches between
+the follow camera and free flight (Q/E lowers/raises). Esc closes.
+The Win32 window uses OpenGL compatibility calls.
 
-The default input is the original EU `modding/extracted/GARDEN` pair
-(`.LVL` and `.VRJ`). Use trusted, unmodified files only. Pass a different
-extensionless level path for geometry only. For a bounded test use
+The tested input is the original EU `modding/extracted/GARDEN`
+(`.LVL`, `.VRJ` and `.VRM`). Use trusted, unmodified files only. For a bounded test use
 `nice -n 10 native/build/level.exe modding/extracted/GARDEN --capture`;
-it writes `native/build/level.bmp` and exits after 31 frames.
+it writes `native/build/level.bmp` and exits after 31 frames. Replace
+`--capture` with `--walk` to follow the hero up the first steps.
+
+`models.h` uses recovered animation timing, interpolation and skeleton
+transforms with native model pointers. Every placement starts on clip 0,
+including normally inactive spawns. `walk.h` controls GARDEN spawn 126
+using clip 8 and collision against static level triangles. The controller
+does not handle other actors, moving platforms, jumps or camera obstructions.
+Other levels are unverified and reflective model parts are unsupported.
 
 `build.sh` selects C ranges from the pinned source. Recheck ranges when
 updating upstream. The loader runs the nine relocation functions using
 native pointers. The renderer reads cell faces and near texture palettes;
-it skips sprites, lighting and animated models. `ticks.h` runs the recovered
+it skips sprites and lighting. `ticks.h` runs the recovered
 script loop with a subset of cases for spawn 7, script 9, through its
 first countdown. A moving test cylinder crosses the actor's body and the
-recovered collision code calls a contact counter. The logic stops after
-31 ticks, before navigation. Unsupported operations abort. No gameplay
-loop, sound, skeleton contacts or projectiles yet.
+recovered collision code calls a contact counter. This separate test stops
+after 31 ticks; walking and animations continue. Unsupported operations
+abort. No full AI, sound, skeleton contacts or projectiles yet.
 
 ## Whole-source compile inventory
 

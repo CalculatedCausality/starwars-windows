@@ -72,10 +72,13 @@ static void relocate(const char *name){
 typedef struct {float x,y,z;} Vec;
 typedef struct {Vec p; float u,v;} Vertex;
 static Vertex *mesh;
+static u32 *faceFlags;
 static unsigned vertices,capacity,faces;
 static Vec eye;
 static float yaw,pitch;
 static unsigned atlasSize;
+#include "models.h"
+static GLuint worldTexture;
 static void textures(const char *name){
     // VRJ contains 256 strips of 4-bit indices and 16-entry RGB555 palettes.
     unsigned size;
@@ -105,8 +108,7 @@ static void textures(const char *name){
             out[3]=c?255:0;
         }
     }
-    GLuint id;
-    glGenTextures(1,&id);glBindTexture(GL_TEXTURE_2D,id);
+    glGenTextures(1,&worldTexture);glBindTexture(GL_TEXTURE_2D,worldTexture);
     glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_LINEAR);
     glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_LINEAR);
     glTexImage2D(GL_TEXTURE_2D,0,GL_RGBA,atlasSize,atlasSize,0,GL_RGBA,GL_UNSIGNED_BYTE,rgba);
@@ -150,13 +152,15 @@ static void block(int x,int y,int z,u32 b){
                 capacity=capacity?capacity*2:65536;
                 CHECK(capacity<=8388608);
                 mesh=realloc(mesh,sizeof(Vertex)*capacity);
-                CHECK(mesh);
+                faceFlags=realloc(faceFlags,sizeof(u32)*(capacity/3+1));
+                CHECK(mesh && faceFlags);
             }
             int order[]={0,1,2,2,1,3};
             for(int j=0;j<(ids[2]==ids[3]?3:6);j++){
                 int k=order[j];
                 float u=tex*64%atlasSize+uv[k*2]+.5f;
                 float v=tex*64/atlasSize*64+uv[k*2+1]+.5f;
+                if(j%3==0)faceFlags[vertices/3]=word(D_8009A994+8*kind);
                 mesh[vertices++]=(Vertex){points[ids[k]],u/atlasSize,v/atlasSize};
             }
             faces++;
@@ -202,7 +206,14 @@ static void capture(int w,int h){
     fwrite(&header,sizeof header,1,f);fwrite(&info,sizeof info,1,f);fwrite(rgb,1,bytes,f);
     fclose(f);free(rgb);
 }
+#include "walk.h"
 static LRESULT CALLBACK proc(HWND hwnd,UINT msg,WPARAM w,LPARAM l){
+    if(msg==WM_KEYDOWN && w=='F' && !(l&(1L<<30)) && hero){
+        following=!following;
+        if(following){pitch=-.44f;yaw=-hero->heading*(6.2831853f/4096);follow();}
+        else walk(0,0);
+        return 0;
+    }
     if(msg==WM_CLOSE || (msg==WM_KEYDOWN && w==VK_ESCAPE)){PostQuitMessage(0);return 0;}
     return DefWindowProcA(hwnd,msg,w,l);
 }
@@ -210,6 +221,14 @@ static int down(int key){return (GetAsyncKeyState(key)&0x8000)!=0;}
 static void move(float dt){
     yaw+=dt*1.6f*(down(VK_RIGHT)-down(VK_LEFT));
     pitch=fmaxf(-1.55f,fminf(1.55f,pitch+dt*1.6f*(down(VK_UP)-down(VK_DOWN))));
+    if(following){
+        pitch=fmaxf(-1.35f,fminf(-.08f,pitch));
+        float a=down('W')-down('S'),r=down('D')-down('A');
+        float step=dt*(down(VK_SHIFT)?590:290)/fmaxf(1,hypotf(a,r));
+        walk(step*(a*sinf(yaw)+r*cosf(yaw)),step*(a*cosf(yaw)-r*sinf(yaw)));
+        follow();
+        return;
+    }
     float d=dt*(down(VK_SHIFT)?4200:950);
     float a=d*(down('W')-down('S')),r=d*(down('D')-down('A'));
     eye.x+=a*sinf(yaw)+r*cosf(yaw);
@@ -218,8 +237,9 @@ static void move(float dt){
 }
 int main(int argc,char **argv){
     const char *name=argc>1?argv[1]:"modding/extracted/GARDEN";
-    int proof=argc>2 && !strcmp(argv[2],"--capture");
     int garden=!strcmp(name,"modding/extracted/GARDEN");
+    int walkProof=garden && argc>2 && !strcmp(argv[2],"--walk");
+    int proof=walkProof || (argc>2 && !strcmp(argv[2],"--capture"));
     relocate(name);
     SVec a=D_8009A9A0->cameraFrom,b=D_8009A9A0->cameraAt;
     eye=(Vec){a.x,a.y,a.z};
@@ -229,7 +249,7 @@ int main(int argc,char **argv){
     wc.style=CS_OWNDC;wc.lpfnWndProc=proc;wc.hInstance=GetModuleHandle(NULL);
     wc.hCursor=LoadCursor(NULL,IDC_ARROW);wc.lpszClassName="LevelView";
     CHECK(RegisterClassA(&wc));
-    HWND hwnd=CreateWindowA(wc.lpszClassName,"Native level | WASD move   Q/E height   Arrows look   Shift fast   Esc close",
+    HWND hwnd=CreateWindowA(wc.lpszClassName,"Native level | WASD move   F free/follow   Q/E height   Arrows look   Shift fast   Esc close",
         WS_OVERLAPPEDWINDOW,CW_USEDEFAULT,CW_USEDEFAULT,1280,800,NULL,NULL,wc.hInstance,NULL);
     CHECK(hwnd);
     HDC dc=GetDC(hwnd);
@@ -241,12 +261,20 @@ int main(int argc,char **argv){
     HGLRC rc=wglCreateContext(dc);
     CHECK(rc && wglMakeCurrent(dc,rc));
     printf("%s %s\n",glGetString(GL_VERSION),glGetString(GL_RENDERER));
-    textures(name);cells();
+    textures(name);cells();loadModels(name);
+    if(garden){
+        CHECK(D_8009A9A0->spawnCount>126);
+        hero=instances+126;
+        CHECK(hero->kind->animCount>8);
+        buildSurfaces();
+        eye=(Vec){-7430,-14204,-25362};
+        yaw=2.94f; pitch=-.35f;
+        if(proof)testWalk();
+        if(!proof || walkProof){following=1;yaw=0;pitch=-.44f;follow();}
+    }
     glEnable(GL_DEPTH_TEST);glEnable(GL_TEXTURE_2D);
     glEnable(GL_ALPHA_TEST);glAlphaFunc(GL_GREATER,.45f);
     glEnableClientState(GL_VERTEX_ARRAY);glEnableClientState(GL_TEXTURE_COORD_ARRAY);
-    glVertexPointer(3,GL_FLOAT,sizeof(Vertex),mesh);
-    glTexCoordPointer(2,GL_FLOAT,sizeof(Vertex),&mesh[0].u);
     glClearColor(.42f,.64f,.83f,1);
     ShowWindow(hwnd,SW_SHOW);
     DWORD prev=GetTickCount();
@@ -259,12 +287,14 @@ int main(int argc,char **argv){
             DispatchMessageA(&msg);
         }
         DWORD now=GetTickCount();
-        pending+=proof?1.f/30:fminf(.1f,(now-prev)*.001f);
+        float dt=proof?1.f/30:fminf(.1f,(now-prev)*.001f);
+        pending+=dt;
         while(pending>=1.f/30){
             if(garden && ticks<31) runTick();
             pending-=1.f/30;
         }
-        if(GetForegroundWindow()==hwnd) move(fminf(.1f,(now-prev)*.001f));
+        if(walkProof){walk(0,dt*440);follow();}
+        else if(!proof && GetForegroundWindow()==hwnd) move(dt);
         prev=now;
         RECT r;GetClientRect(hwnd,&r);
         int w=r.right,h=r.bottom;
@@ -277,7 +307,11 @@ int main(int argc,char **argv){
             glMatrixMode(GL_MODELVIEW);glLoadIdentity();
             glRotatef(-90-pitch*57.29578f,1,0,0);glRotatef(yaw*57.29578f,0,0,1);
             glTranslatef(-eye.x,-eye.y,-eye.z);
+            glBindTexture(GL_TEXTURE_2D,worldTexture);
+            glVertexPointer(3,GL_FLOAT,sizeof(Vertex),mesh);
+            glTexCoordPointer(2,GL_FLOAT,sizeof(Vertex),&mesh[0].u);
             glDrawArrays(GL_TRIANGLES,0,vertices);
+            drawModels(lroundf(dt*4096),frames);
             if(frames==30 && proof) capture(w,h);
             CHECK(glGetError()==GL_NO_ERROR && SwapBuffers(dc));
             if(++frames==31 && proof)break;
@@ -286,6 +320,6 @@ int main(int argc,char **argv){
     }
 done:
     wglMakeCurrent(NULL,NULL);wglDeleteContext(rc);ReleaseDC(hwnd,dc);DestroyWindow(hwnd);
-    free(mesh);free(file);
+    freeModels();free(mesh);free(faceFlags);free(surfaces);free(file);
     return 0;
 }
