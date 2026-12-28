@@ -501,7 +501,7 @@ int main(int argc,char **argv){
     textures(name);cells();loadModels(name);
     initCrates(D_8009A9A0);
     initMoving();
-    if(useBuilt)missionLoad(base);
+    if(useBuilt || battle==4)missionLoad(name);
     if(battle==1)cameraDistance=950;
     if(battle>=2){loadUnits(battle==4?UNIT_COUNT:3);cameraDistance=battle==4?900:680;}
     if(scenario==DOOR)cameraDistance=380;

@@ -50,7 +50,8 @@ static int missionGroup(const char *name){
 static void missionLoad(const char *level){
     char path[MAX_PATH],line[512];
     memset(&mission,0,sizeof mission);
-    snprintf(path,sizeof path,"modding/built/%s.MIS",level);
+    // Explicit level paths select their own sidecar, just like LVL/VRJ/VRM.
+    CHECK(snprintf(path,sizeof path,"%s%s.MIS",useBuilt?"modding/built/":"",level)<MAX_PATH);
     FILE *f=fopen(path,"r");
     if(!f){CHECK(battlefield!=4);return;}
     mission.on=1;
