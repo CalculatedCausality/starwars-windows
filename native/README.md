@@ -248,3 +248,21 @@ level of that name, including a built campaign level:
   `camera`, `blast`, `shake`, `win`, each optionally `after(ticks, ...)`.
 
 `Mission.draw` saves a top-down map (`modding/built/NAME-map.png`).
+
+## Simulation timing
+
+`level.exe BATTLE --benchmark 600` starts the ordinary mission and mixes audio
+without drawing or playing sound. After 60 warm-up ticks it times 600 more in
+batches of 30. The player stands still. Death, victory or a script error stops
+the run. Counts are sampled at batch boundaries. The real-time factor compares
+elapsed time with the 30 Hz simulation clock. It doesn't measure graphics
+performance or the speed difference between builds.
+
+For three runs per level with file checksums and raw output:
+
+```
+nice -n 10 python3 -IB modding/tools/benchmark_native.py BATTLE FEDSHIP --ticks 600 --runs 3 --out native/build/timing.json
+```
+
+Use a new output filename each time. Compare the same levels, game settings,
+tick counts and disc audio on the same machine.

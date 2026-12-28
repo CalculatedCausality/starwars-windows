@@ -352,6 +352,7 @@ static void move(float dt){
 #include "movies.h"
 #include "gallery.h"
 #include "tour.h"
+#include "benchmark.h"
 int main(int argc,char **argv){
     setvbuf(stdout,NULL,_IONBF,0);
     // Explorer starts in native/build. Locate the assets relative to this exe.
@@ -362,7 +363,7 @@ int main(int argc,char **argv){
     CHECK(SetCurrentDirectoryW(root) && SetCurrentDirectoryW(L"..\\.."));
     int title=argc==1,load=0,testCarry=0,testTransition=0;
     int movie=-1,modelsOnly=0,modelReel=0,rollTest=0,carrierTest=0;
-    unsigned routeFrame=0;
+    unsigned routeFrame=0,benchmark=0;
     int tour=0;
     unsigned tourFrames=0;
     if(title){
@@ -389,6 +390,12 @@ int main(int argc,char **argv){
         else if(!strcmp(argv[i],"--test-carry"))testCarry=1;
         else if(!strcmp(argv[i],"--test-restart"))testCarry=2;
         else if(!strcmp(argv[i],"--test-transition"))testTransition=1;
+        else if(!strcmp(argv[i],"--benchmark") && i+1<argc){
+            const char *arg=argv[++i];
+            CHECK(!benchmark && *arg && !arg[strspn(arg,"0123456789")]);
+            benchmark=strtoul(arg,NULL,10);
+            CHECK(benchmark && benchmark<=180000);
+        }
         else if(!strcmp(argv[i],"--route-frame") && i+1<argc){
             routeFrame=strtoul(argv[++i],NULL,10);
             CHECK(routeFrame && routeFrame<=180000);
@@ -419,6 +426,9 @@ int main(int argc,char **argv){
     CHECK(!routeFrame || route);
     CHECK(!testCarry || (captureProof && initialCarry.level));
     CHECK(!modelReel || modelsOnly);
+    CHECK(!benchmark || ((name || battle) && !title && !load && !saveTest && !route &&
+        !initialCarry.level && !tour && !modelsOnly && !scenario && !walkProof && !fight &&
+        !exitProof && !captureProof && !testTransition && !testCarry));
     CHECK(!modelsOnly || !(name || route || load || saveTest || original || battle || scenario ||
                            walkProof || fight || initialCarry.level || exitProof || movie>=0));
     if(!modelsOnly)saveLocation();
@@ -448,7 +458,7 @@ int main(int argc,char **argv){
         CHECK(snprintf(path,sizeof path,"modding/extracted/%s",base)<MAX_PATH);
         name=path;
     }
-    int proof=fight || walkProof || captureProof || exitProof || scenario;
+    int proof=fight || walkProof || captureProof || exitProof || scenario || benchmark;
     if(route){
         CHECK(!proof && (battle!=1 || routeFrame || tour) && (!battle || !testTransition) && !load && !title && !saveTest);
         proof=1;
@@ -497,6 +507,7 @@ int main(int argc,char **argv){
     yaw=atan2f(b.x-a.x,b.y-a.y);
     pitch=atan2f(b.z-a.z,hypotf(b.x-a.x,b.y-a.y));
     progressionStart(base);
+    CHECK(!benchmark || campaignMap || battle);
     if(battle)D_800B6AD4=3; // Garden's player, audio and lighting tables; no campaign progression
     textures(name);cells();loadModels(name);
     initCrates(D_8009A9A0);
@@ -547,6 +558,10 @@ int main(int argc,char **argv){
               ? (title?3:levelMovie(D_800B6AD4)) : -1;
     menuInit(title,original,battle,!proof);
     if(battle)setFallbackMusicTrack(110);
+    if(benchmark){
+        benchmarkSimulation(benchmark);
+        goto done;
+    }
     if(rollTest || carrierTest){
         while(ticks<(carrierTest?1100u:600u)){
             advanceMoving();runTick(0,0,0);audioTick();
