@@ -70,6 +70,11 @@ static void routeInput(Player *p,int *actions,int *buttons,int *block){
         for(Shot *s=D_800B6DDC;s;s=s->next)if(s->body->side==BODY_PLAYER)
             printf("Shot %u %d %d %d angle %d\n",ticks,s->at.x,s->at.y,s->at.z,p->around);
     }
+    if(strchr(keys,'Q')){
+        printf("Ground %u at %d %d %d flags %x distance %d crate %d\n",ticks,
+            p->at.x,p->at.y,p->at.z,p->hero.under.face?((Face*)p->hero.under.face)->flags:0,
+            p->hero.under.distance,p->hero.under.crate);
+    }
     if(strchr(keys,'T') && !(ticks%30)){
         printf("Trace %u %d %d %d anim %d button %d movers",ticks,p->at.x,p->at.y,p->at.z,p->body->anim,p->button);
         for(unsigned i=0;i<moverCount;i++){

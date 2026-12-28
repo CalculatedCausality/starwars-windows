@@ -1658,6 +1658,10 @@ static inline void moveActor(Actor* actor) {
 }
 void func_8003462C(Actor* actor) {
     if (!(actor->flags & ACTOR_PICTURE)) {
+#ifdef TPM_PORT
+        extern void steerSquad(Actor*);
+        steerSquad(actor);
+#endif
         moveActor(actor);
     }
     if (actor->anim != actor->animNext) {

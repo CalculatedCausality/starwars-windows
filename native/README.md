@@ -44,7 +44,12 @@ nice -n 10 native/build/level.exe GARDEN --original
 
 `GARDEN --battle --capture` checks for fire from both sides over 180 ticks.
 Rebuild the custom pack after changing `gungans.py`. `GARDEN --battle --test-shields`
-checks the two deployed destroyers; `FEDSHIP --test-shields` stages the added patrol
+checks the two deployed destroyers and tests infantry spacing each frame.
+Custom GARDEN riflemen try alternate headings before taking a step into a squadmate.
+The carrier uses a generated armour detail layer over the disc paint. The tank
+round and missiles use a new finned mesh with the disc model's +Y axis and
+100-unit length; the original has 16 untextured body triangles and four fins.
+`FEDSHIP --test-shields` stages the added patrol
 and calls the player pickup handler with item 10. Both capture `native/build/level.bmp`.
 The renderer uses picture 6 and fades actor bubbles with health. The recovered
 shot handler skips the shock effect for halos (the shock effect itself is still
@@ -97,8 +102,11 @@ Status bars use FRONT.VRM and recovered HUD routines. The native menus use
 the disc title picture. Projectile sprites, weapon meshes and blade geometry
 come from the game. The camera, lighting, reflection mapping, saber trails,
 lightning, explosions and audio mix are approximate. Scripted and dialogue
-cameras have been spot-checked in QUEEN. Movies, reverb and some impact
-particles remain missing. Level startup
+cameras have been spot-checked in QUEEN and MAUL. Impact sparks and smoke
+are native approximations. Set `TPM_REVERB=1` for effects-only reverb
+using disc coefficients and estimated room assignments. It defaults to off.
+Optional movie files from `modding/tools/movies.py disc/*.bin modding/movies --native`
+play locally; use `--movie 0` to check the first clip. Level startup
 checks do not verify full missions, special weapons or branching conversations.
 
 ## Campaign completion
@@ -114,20 +122,19 @@ the range in column two. `V` waits for that actor to reach the specified
 waypoint. Both use zero radius and respect the tick budget.
 Append `--route-frame N` to capture a frame instead of testing completion.
 `--test-transition` checks the handoff after a route win, including a
-test save, replay and restart in the next level. All five verified routes
-passed this check separately. It uses `native/build/menu-test.sav`.
+test save, replay and restart in the next level. It uses `native/build/menu-test.sav`.
 
 | Mission | Finish verified? | Evidence or missing check |
 | --- | --- | --- |
-| FEDSHIP | Yes | Won at tick 8,569 with 90 health, using switches 18–20 and the lift. |
-| SWAMP | Yes | Won at tick 11,188 with 31 health after moving the crate, crossing the vine and escorting Jar Jar to Qui-Gon. |
+| FEDSHIP | Yes | Won at tick 8,581 with 65 health, using switches 18–20 and the lift. |
+| SWAMP | Yes | Won at tick 11,039 with 36 health after moving the crate, crossing the vine and escorting Jar Jar to Qui-Gon. |
 | GUNGA | Yes | Won at tick 16,563 with 100 health. Waiting nearby lets Jar Jar reach waypoint 15 in the bongo bay. |
 | GARDEN | Yes | Won at tick 1,568 with 70 health via the custom battlefield and jumping Force pushes on levers 123 and 122. |
-| QUEEN | Pending | Escort reaches waypoint 20 at the plaza. Gate and hangar remain unverified. |
+| QUEEN | Yes | Won at tick 21,444 with 9 health after opening both gates, escorting the Queen to Qui-Gon and boarding the ship. |
 | ESPA | Pending | Entrance-to-win run. |
-| RACE | Pending | Race mechanics and finish. |
+| RACE | Yes | Won at tick 15,874 with 3 health after the arena, Watto's wager, the capacitor chase and race commentary. |
 | MAUL | Yes | Won at tick 2,689 with 76 health after the encounter, Anakin's escape and ship departure. |
-| BIGCITY | Pending | Entrance-to-win run. |
+| BIGCITY | Yes | Won at tick 27,985 with 55 health after rescuing the Queen, crossing the rotating bridges, defeating the mercenary and reaching Palpatine. |
 | ASSAULT | Pending | Entrance-to-win run. |
 | FINAL | Pending | Final fight and ending. |
 

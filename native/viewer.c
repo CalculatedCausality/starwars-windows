@@ -337,6 +337,7 @@ static void move(float dt){
 #include "save.h"
 #include "play.h"
 #include "frontend.h"
+#include "movies.h"
 int main(int argc,char **argv){
     setvbuf(stdout,NULL,_IONBF,0);
     // Explorer starts in native/build. Locate the assets relative to this exe.
@@ -346,6 +347,7 @@ int main(int argc,char **argv){
     *wcsrchr(root,L'\\')=0;
     CHECK(SetCurrentDirectoryW(root) && SetCurrentDirectoryW(L"..\\.."));
     int title=argc==1,load=0,testCarry=0,testTransition=0;
+    int movie=-1;
     unsigned routeFrame=0;
     if(title){
         DWORD ids[2];
@@ -358,6 +360,13 @@ int main(int argc,char **argv){
         while(test<=FINISH && strcmp(argv[i],starts[test].option))test++;
         if(test<=FINISH){CHECK(!scenario);scenario=test;continue;}
         if(!strcmp(argv[i],"--load"))load=1;
+        else if(!strcmp(argv[i],"--movie") && i+1<argc){
+            char *end;
+            long id=strtol(argv[++i],&end,10);
+            CHECK(end!=argv[i] && !*end && id>=0 && id<12);
+            movie=(int)id;
+            captureProof=1;
+        }
         else if(!strncmp(argv[i],"--carry=",8))CHECK(decodeCarry(argv[i]+8));
         else if(!strcmp(argv[i],"--test-carry"))testCarry=1;
         else if(!strcmp(argv[i],"--test-restart"))testCarry=2;
@@ -419,6 +428,7 @@ int main(int argc,char **argv){
     CHECK(!scenario || !_stricmp(base,starts[scenario].level));
     CHECK(!garden || exitProof!=2);
     CHECK(!battle || (garden && useBuilt));
+    battlefield=garden && useBuilt;
     CHECK(!exitProof || (useBuilt && (garden || !_stricmp(base,"FEDSHIP"))));
     CHECK(!fight || garden || !_stricmp(base,"FEDSHIP"));
     relocate(name);
@@ -471,6 +481,18 @@ int main(int argc,char **argv){
     glEnableClientState(GL_VERTEX_ARRAY);glEnableClientState(GL_TEXTURE_COORD_ARRAY);
     glClearColor(.42f,.64f,.83f,1);
     ShowWindow(hwnd,SW_SHOW);
+    if(movie>=0){
+        int result=playMovie(hwnd,dc,movie);
+        CHECK(result);
+        printf("Movie %d result %d\n",movie,result);
+        goto done;
+    }
+    if(title && !saveTest){
+        int result=playMovie(hwnd,dc,2);
+        if(result<0 || (result!=2 && playMovie(hwnd,dc,0)<0))goto done;
+    }
+    int intro=!proof && !saveTest && !load && campaignMap && !battle
+              ? (title?3:levelMovie(D_800B6AD4)) : -1;
     menuInit(title,original,battle,!proof);
     if(battle)func_80013408(110);
     if(route){
@@ -547,6 +569,12 @@ int main(int argc,char **argv){
             continue;
         }
         // Build the first moving mesh and skeleton poses before drawing.
+        if(intro>=0){
+            if(playMovie(hwnd,dc,intro)<0)goto done;
+            intro=-1;
+            resetMouse();
+            now=prev=GetTickCount();
+        }
         float dt=proof || saveTest || !ticks?1.f/30:fminf(.1f,(now-prev)*.001f);
         if(!routeFrame)pending+=dt;
         while(pending>=1.f/30){
@@ -563,6 +591,10 @@ int main(int argc,char **argv){
             runTick(!proof && !saveTest && following && GetForegroundWindow()==hwnd,walkProof || (saveTest && ticks<55),fight);
             audioTick();
             if(scenario)checkStep(frames);
+            if(!proof && !saveTest && campaignMap && D_800B6AD4==campaignCount-1 && D_800B6AD8==3){
+                if(device)waveOutReset(device);
+                if(playMovie(hwnd,dc,10)<0)goto done;
+            }
             if((!proof || scenario==FINISH) && progressionAfterTick(hwnd,original))goto done;
             pending-=1.f/30;
         }
@@ -576,6 +608,7 @@ int main(int argc,char **argv){
             CameraView view=cameraBegin();
             if(shieldTest && battle){
                 eye=(Vec){-2260,-10560,-24170};yaw=1.93f;pitch=-.22f;
+                checkRanks();
             }
             glViewport(0,0,w,h);
             glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);

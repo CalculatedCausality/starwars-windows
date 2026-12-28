@@ -204,6 +204,7 @@ static void fxDome(const Shot *s,Vec p){
     glEnd();
     glEnable(GL_DEPTH_TEST);
 }
+#include "missile.h"
 static void fxShot(const Shot *s){
     Matrix m=s->matrix;
     m.t[0]=s->at.x;m.t[1]=s->at.y;m.t[2]=s->at.z;
@@ -240,20 +241,8 @@ static void fxShot(const Shot *s){
     case 5:case SHOT_THERMAL:case SHOT_BALL:fxPicture(s,p);break;
     case SHOT_STAKE:case SHOT_MISSILE:case SHOT_MISSILE_2:case SHOT_TANK:
         if(fxDepth(p)>8 && fxDepth(p)<1024){
-            fxModel(s->kind==SHOT_STAKE?&fxStake:&fxMissile,&m);
-            // The native renderer replaces ACT_FRAME. Start exhaust at
-            // ACT_TIME, when 800265E0 clears SHOT_ACTS on the missile.
-            if(s->kind!=SHOT_STAKE && !(s->flags&SHOT_ACTS)){
-                fxGlow(transform(&m,0,-60,0),25,0x489dff,.9f);
-                glBlendFunc(GL_SRC_ALPHA,GL_ONE_MINUS_SRC_ALPHA);
-                for(int i=0;i<12;i++){
-                    int d=12*i+((s->age>>3)%12);
-                    if(d>s->time/2)break;
-                    Vec puff=transform(&m,0,-63-d,d*d/1400);
-                    fxGlow(puff,13+d*.19f,0xb6b2ac,.35f*(1-d/144.f));
-                }
-                glBlendFunc(GL_SRC_ALPHA,GL_ONE);
-            }
+            if(s->kind==SHOT_STAKE)fxModel(&fxStake,&m);
+            else drawMissile(&m,s);
         }
         break;
     case SHOT_SPIN:{
@@ -303,6 +292,7 @@ static void fxHalo(NativeHalo *h){
     glDisable(GL_TEXTURE_2D);
     drawnHalos++;
 }
+#include "particles.h"
 static void drawEffects(void){
     if(!fxPictures[0])fxLoadArt();
     float c=cosf(yaw),sn=sinf(yaw),v=sinf(pitch),h=cosf(pitch);
@@ -324,6 +314,7 @@ static void drawEffects(void){
         }
     }
     for(Shot *s=D_800B6DDC;s;s=s->next)if(!(s->flags&SHOT_GONE))fxShot(s);
+    fxParticles();
     for(int i=0;i<haloCapacity;i++){
         Body *b=halos[i].body;
         if(b && b->halo==i && b->skeleton && (b->flags&BODY_THERE))fxHalo(halos+i);

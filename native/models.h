@@ -4,13 +4,48 @@
 #undef func_8008470C
 SinCos D_800828E4[1024];
 
+typedef struct {Vertex vertex;u32 tint;} ModelVertex;
 typedef struct {
     GLuint id;
     unsigned width,height,count,capacity;
-    Vertex *triangles;
+    ModelVertex *triangles;
 } Material;
 static Material *materials;
 static unsigned materialCount;
+static Material hull;
+
+// Fine armour detail in model space. Keep the original paint, markings
+// and cutouts underneath; the carrier's tiny UV islands stretch over metres.
+static void hullTexture(void){
+    u8 *rgb=malloc(512*512*3);
+    CHECK(rgb);
+    for(unsigned y=0;y<512;y++)for(unsigned x=0;x<512;x++){
+        unsigned row=y/128,u=(x+row*96)%256,v=y%128;
+        unsigned seed=(y*512+x)*2654435761u;
+        int shade=128+(int)((seed^(seed>>13))&15)-7;
+        if(u<2 || v<2)shade=52;
+        else if(u==2 || v==2)shade=190;
+        else if(u==255 || v==127)shade=89;
+        int dx=min(u,256-u)-9,dy=min(v,128-v)-9;
+        if(dx*dx+dy*dy<=6)shade=dy<0?65:176;
+        if(row==2 && u>168 && u<230 && v>30 && v<91)
+            shade=v%8<4?68:v%8==4?176:118;
+        memset(rgb+3*(y*512+x),shade,3);
+    }
+    glGenTextures(1,&hull.id);
+    glBindTexture(GL_TEXTURE_2D,hull.id);
+    glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_LINEAR_MIPMAP_LINEAR);
+    for(int size=512,level=0;;size/=2,level++){
+        glTexImage2D(GL_TEXTURE_2D,level,GL_RGB,size,size,0,GL_RGB,GL_UNSIGNED_BYTE,rgb);
+        if(size==1)break;
+        for(int y=0;y<size;y+=2)for(int x=0;x<size;x+=2){
+            u8 *p=rgb+3*(y*size+x);
+            memset(rgb+3*(y/2*(size/2)+x/2),(p[0]+p[3]+p[3*size]+p[3*size+3])/4,3);
+        }
+    }
+    free(rgb);
+}
 
 static void readMaterials(const char *name){
     unsigned size;
@@ -50,7 +85,7 @@ static void readMaterials(const char *name){
         glGenTextures(1,&m->id);
         glBindTexture(GL_TEXTURE_2D,m->id);
         glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_LINEAR);
-        glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_NEAREST);
+        glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_LINEAR);
         glTexImage2D(GL_TEXTURE_2D,0,GL_RGBA,m->width,m->height,0,GL_RGBA,GL_UNSIGNED_BYTE,rgba);
         free(rgba);
     }
@@ -58,6 +93,7 @@ static void readMaterials(const char *name){
 }
 
 static void loadModels(const char *name){
+    loadLights();
     readMaterials(name);
     for(int i=0;i<1024;i++){
         double rad=i*(6.283185307179586/1024);
@@ -84,12 +120,12 @@ static Vec transform(const Matrix *m,int x,int y,int z){
 static void reserveFace(Material *m){
     if(m->count+6<=m->capacity)return;
     m->capacity=m->capacity?2*m->capacity:256;
-    m->triangles=realloc(m->triangles,sizeof(Vertex)*m->capacity);
+    m->triangles=realloc(m->triangles,sizeof *m->triangles*m->capacity);
     CHECK(m->triangles);
 }
 // draw.c draw_shiny: interleaved coordinates and signed 5-bit normals.
 // Compute the reflection in local space, retaining UVs across continuations.
-static void shinyPart(ModelPart *part,Matrix *matrix,Vec *point,u8 uv[][2]){
+static void shinyPart(ModelPart *part,Matrix *matrix,Vec *point,u8 uv[][2],u32 tint){
     unsigned tex=(u16)part->center.pad/8;
     CHECK(tex<materialCount);
     Material *m=materials+tex;
@@ -120,13 +156,14 @@ static void shinyPart(ModelPart *part,Matrix *matrix,Vec *point,u8 uv[][2]){
         static const int order[]={0,1,2,2,1,3};
         for(int k=0;k<(faces[i]>>31?6:3);k++){
             int a=order[k],j=(faces[i]>>(8*a))&(a==3?127:255);
-            m->triangles[m->count++]=(Vertex){point[j],(uv[j][0]+.5f)/m->width,(uv[j][1]+.5f)/m->height};
+            m->triangles[m->count++]=(ModelVertex){{point[j],(uv[j][0]+.5f)/m->width,(uv[j][1]+.5f)/m->height},tint};
         }
     }
 }
-static void addPart(Model *model,int index,Matrix *matrix){
+static void addPart(Model *model,int index,Matrix *matrix,u32 tint,int armour){
     // A continuation may refer to points from the preceding part.
     Vec point[256]={0};
+    Vec local[256];
     u8 mirrorUV[256][2]={0};
     for(;;index++){
         CHECK(index<model->unk0);
@@ -134,14 +171,16 @@ static void addPart(Model *model,int index,Matrix *matrix){
         int base=part->at&127,n=part->pointCount;
         CHECK(base+n<=256);
         if(part->center.pad){
-            shinyPart(part,matrix,point,mirrorUV);
+            shinyPart(part,matrix,point,mirrorUV,tint);
             if(part->at>=0)break;
             continue;
         }
         const s16 *xy=(s16*)(D_8009A9A0->modelPoints+part->points);
         span((u8*)xy-file,n*6);
-        for(int i=0;i<n;i++)
+        for(int i=0;i<n;i++){
+            if(armour)local[base+i]=(Vec){xy[2*i],xy[2*i+1],xy[2*n+i]};
             point[base+i]=transform(matrix,xy[2*i],xy[2*i+1],xy[2*n+i]);
+        }
         const u32 *face=D_8009A9A0->modelFaces+part->firstFace;
         for(int j=0;j<part->faces;j++){
             span((u8*)face-file,12);
@@ -152,11 +191,25 @@ static void addPart(Model *model,int index,Matrix *matrix){
             reserveFace(m);
             const u8 *ids=(const u8*)(face+1);
             static const int order[]={0,1,2,2,1,3};
+            int axis=0;
+            if(armour){
+                Vec a=local[ids[0]],b=local[ids[1]],c=local[ids[2]];
+                float x=fabsf((b.y-a.y)*(c.z-a.z)-(b.z-a.z)*(c.y-a.y));
+                float y=fabsf((b.z-a.z)*(c.x-a.x)-(b.x-a.x)*(c.z-a.z));
+                float z=fabsf((b.x-a.x)*(c.y-a.y)-(b.y-a.y)*(c.x-a.x));
+                axis=z>max(x,y)?2:y>x?1:0;
+                reserveFace(&hull);
+            }
             for(int k=0;k<(quad?6:3);k++){
                 int v=order[k];
+                if(armour){
+                    Vec p=local[ids[v]];
+                    hull.triangles[hull.count++]=(ModelVertex){{point[ids[v]],
+                        (axis==0?p.y:p.x)/384.f,(axis==2?p.y:p.z)/384.f},0xffffffff};
+                }
                 const u8 *uv=(const u8*)face+(!quad && v==2?0:8+2*v);
-                m->triangles[m->count++]=(Vertex){point[ids[v]],
-                    (uv[0]+.5f)/m->width,(uv[1]+.5f)/m->height};
+                m->triangles[m->count++]=(ModelVertex){{point[ids[v]],
+                    (uv[0]+.5f)/m->width,(uv[1]+.5f)/m->height},tint};
             }
             face+=quad?4+((what>>29)&1):3;
         }
@@ -164,6 +217,7 @@ static void addPart(Model *model,int index,Matrix *matrix){
     }
 }
 static void poses(int elapsed){
+    if(elapsed>0)func_80054C04(elapsed);
     for(ListNode *n=bodies.first;n;n=n->next){
         Body *b=(Body*)(n+1);
         Skeleton *s=b->skeleton;
@@ -188,11 +242,25 @@ static void poses(int elapsed){
         }
     }
 }
+static u32 modelTint(Body *b){
+    u32 color=0;
+    if(b==D_8007A7A8->body)color=D_8007A7A8->hero.color;
+    else if(b->actor && (b->what<BODY_SHOT || b->what>=BODY_SHOTS_END))color=b->actor->color;
+    if(!color)return 0xffffffff;
+    // 128 is neutral. Fixed-function modulation saturates there.
+    u32 tint=0xff000000;
+    for(int shift=0;shift<24;shift+=8){
+        unsigned c=(color>>shift)&255;
+        tint|=min(c*2,255u)<<shift;
+    }
+    return tint;
+}
 static void drawModels(void){
     for(ListNode *n=bodies.first;n;n=n->next){
         Body *b=(Body*)(n+1);
         Skeleton *s=b->skeleton;
         if(!s || !(b->flags&BODY_THERE))continue;
+        u32 tint=modelTint(b);
         Model *model=&b->kind->model;
         for(int j=0;j<model->boneCount;j++){
             if(j<32 && !(s->drawn&(1u<<j)))continue;
@@ -202,19 +270,39 @@ static void drawModels(void){
             if(b==p->body && IS_JEDI(p) && j==p->bladeBone){
                 Matrix blade=s->bones[j];
                 for(int k=0;k<3;k++)blade.m[2][k]=blade.m[2][k]*p->bladeOut/4096;
-                if(p->bladeOut>0)addPart(model,bone->part,&blade);
-            }else addPart(model,bone->part,s->bones+j);
+                if(p->bladeOut>0)addPart(model,bone->part,&blade,0xffffffff,0);
+            }else addPart(model,bone->part,s->bones+j,tint,!_stricmp(b->kind->name,"mtt.baf"));
         }
     }
+    glPushAttrib(GL_TEXTURE_BIT|GL_CURRENT_BIT);
+    glTexEnvi(GL_TEXTURE_ENV,GL_TEXTURE_ENV_MODE,GL_MODULATE);
+    glEnableClientState(GL_COLOR_ARRAY);
     for(unsigned i=0;i<materialCount;i++){
         Material *m=materials+i;
         if(!m->count)continue;
         glBindTexture(GL_TEXTURE_2D,m->id);
-        glVertexPointer(3,GL_FLOAT,sizeof(Vertex),m->triangles);
-        glTexCoordPointer(2,GL_FLOAT,sizeof(Vertex),&m->triangles[0].u);
+        glVertexPointer(3,GL_FLOAT,sizeof(ModelVertex),m->triangles);
+        glTexCoordPointer(2,GL_FLOAT,sizeof(ModelVertex),&m->triangles[0].vertex.u);
+        glColorPointer(4,GL_UNSIGNED_BYTE,sizeof(ModelVertex),&m->triangles[0].tint);
         glDrawArrays(GL_TRIANGLES,0,m->count);
         m->count=0;
     }
+    glDisableClientState(GL_COLOR_ARRAY);
+    if(hull.count){
+        glPushAttrib(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);
+        if(!hull.id)hullTexture();
+        glBindTexture(GL_TEXTURE_2D,hull.id);
+        glColor4f(1,1,1,1);
+        glDepthFunc(GL_EQUAL);
+        glEnable(GL_BLEND);
+        glBlendFunc(GL_DST_COLOR,GL_SRC_COLOR);
+        glVertexPointer(3,GL_FLOAT,sizeof(ModelVertex),hull.triangles);
+        glTexCoordPointer(2,GL_FLOAT,sizeof(ModelVertex),&hull.triangles[0].vertex.u);
+        glDrawArrays(GL_TRIANGLES,0,hull.count);
+        hull.count=0;
+        glPopAttrib();
+    }
+    glPopAttrib();
 }
 static void freeModels(void){
     while(actors.first)func_8004E53C(&actors,actors.first+1);
@@ -230,4 +318,5 @@ static void freeModels(void){
     }
     for(unsigned i=0;i<materialCount;i++) free(materials[i].triangles);
     free(materials);
+    free(hull.triangles);
 }

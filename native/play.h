@@ -57,6 +57,56 @@ static void startGame(HDC dc,int encounter,int battle,int exitProof,int garden){
     printf("Start %s at %d %d %d angle %d encounter %d\n",D_8007A7A8->kind->name,start.x,start.y,start.z,angle,encounter);
 }
 #include "route.h"
+static int battlefield;
+static int infantry(Actor *a){
+    if(!a || a->health<=0 || !a->body || !a->body->kind)return 0;
+    const char *name=a->body->kind->name;
+    return !_stricmp(name,"baron.baf") || !_stricmp(name,"baroncom.baf");
+}
+// Choose a clear step before the recovered wall, ground and body checks.
+// Keep a lane between riflemen; let troops leave a crowded deployment rack.
+void steerSquad(Actor *a){
+    if(!battlefield || !infantry(a) || (!a->v.x && !a->v.y) ||
+       (a->flags&(ACTOR_FALLING|ACTOR_JUMPING|ACTOR_PUSHED|ACTOR_FLIES)))return;
+    static const float turns[][2]={{1,0},{.866f,.5f},{.866f,-.5f},{.5f,.866f},
+        {.5f,-.866f},{0,1},{0,-1}};
+    for(unsigned k=0;k<sizeof turns/sizeof *turns;k++){
+        int vx=lroundf(a->v.x*turns[k][0]-a->v.y*turns[k][1]);
+        int vy=lroundf(a->v.y*turns[k][0]+a->v.x*turns[k][1]);
+        int dx=vx*D_800B7780>>12,dy=vy*D_800B7780>>12;
+        int clear=1;
+        for(ListNode *n=actors.first;n;n=n->next){
+            Actor *b=(Actor*)(n+1);
+            if(a==b || abs(a->at.z-b->at.z)>128)continue;
+            int x=a->at.x-b->at.x,y=a->at.y-b->at.y;
+            if(abs(x)>256 || abs(y)>256 || !infantry(b))continue;
+            int gap=a->body->radius+b->body->radius+80;
+            int next=(x+dx)*(x+dx)+(y+dy)*(y+dy);
+            if(next<gap*gap && next<=x*x+y*y){clear=0;break;}
+        }
+        if(clear){a->v.x=vx;a->v.y=vy;return;}
+    }
+    a->v.x=a->v.y=0;
+}
+static void checkRanks(void){
+    int count=0,closest=INT_MAX;
+    for(ListNode *n=actors.first;n;n=n->next){
+        Actor *a=(Actor*)(n+1);
+        if(!infantry(a) || abs(a->at.y+10240)>2200)continue;
+        count++;
+        for(ListNode *m=n->next;m;m=m->next){
+            Actor *b=(Actor*)(m+1);
+            if(!infantry(b) || abs(a->at.z-b->at.z)>128)continue;
+            int dist=(int)hypotf(a->at.x-b->at.x,a->at.y-b->at.y);
+            closest=min(closest,dist);
+            CHECK(dist>=a->body->radius+b->body->radius);
+        }
+    }
+    if(ticks==100){
+        CHECK(count>=12);
+        printf("Battlefield infantry: %d, nearest pair %d\n",count,closest);
+    }
+}
 static void runTick(int keys,int walk,int fight){
     Player *p=D_8007A7A8;
     int actions=0,block=0;

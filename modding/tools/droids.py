@@ -79,7 +79,13 @@ def upgrade(level, data, brain, *, preserve=()):
             level.add(a['id'], [spot], health=max(1, a['health'] // 2))
             rollers += 1
         else:
-            level.add(a['id'], [spot], script=brains[a['name']])
+            # QUEEN's tank operator has 900 health because its script reacts
+            # to a single hit. Its squad mate uses the ordinary combat script.
+            health = a['health']
+            if 'SHOOT' not in ops[a['script']]:
+                health = min(health, max((d['health'] for d in droids if d['name'] == a['name']
+                                          and d['script'] in plain), default=health))
+            level.add(a['id'], [spot], script=brains[a['name']], health=health)
             added += 1
     return f'{rewired} droids rewired, {added} battle droids and {rollers} droidekas added'
 

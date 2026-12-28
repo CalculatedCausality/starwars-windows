@@ -121,7 +121,10 @@ static void advanceMoving(void){
         for(int j=0;j<4;j++){
             SVec v=c->corners[j];points[j]=(Vec){v.x,v.y,v.z};
         }
-        polygon(points,(int[]){0,1,2,3},0,(Contact){(Face*)c->face,-1-c->crate,c->crate,points[0]});
+        // The lid is stored in perimeter order. Convert it to a strip so
+        // standing on either half of the crate gives the same ground hit.
+        int lid=points[0].z==points[1].z && points[1].z==points[2].z;
+        polygon(points,(int[]){0,1,lid?3:2,lid?2:3},0,(Contact){(Face*)c->face,-1-c->crate,c->crate,points[0]});
     }
     buildSurfaces(0);
 }

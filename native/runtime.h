@@ -255,13 +255,13 @@ void func_8001ECA8(int n){}
 SVec D_80079288,D_800B6B9C[4][9];
 s32 D_8007A058[9],D_8007A07C,D_800B6CBC[2][36];
 u8 D_80078A64[88],D_80078ABC[88],D_80078B14[88];
-void func_8001FD00(int lists,SVec *at,int gravity,int width,int aging,int blend,int streak,u32 color,u32 end,int life){}
+void func_8001FD00(int lists,SVec *at,int gravity,int narrow,int aging,int blend,int streak,u32 color,u32 tail,int drag);
 SVec *func_80021188(SVec *p,SVec *v,void *kind,int how){return NULL;}
 void func_8002135C(SVec *p){}
-int func_800217C4(Body *a,Body *b,u32 c,u32 d,u32 e,u32 f,int life){return -1;}
+int func_800217C4(Body *a,Body *b,u32 c,u32 d,u32 e,u32 f,int life);
 SVec *func_80023070(int i){return NULL;}
 int func_8001ED1C(int n){return 0;}
-void func_800201C4(SVec *v,int a,int b,int c,int d){}
+void func_800201C4(SVec *at,int size,int speed,int delay,int kind);
 int func_8002138C(Body *b){return 0;}
 void func_800213E8(Body *b){}
 void func_800214FC(Body *b){}
@@ -269,9 +269,8 @@ void func_800218DC(int n){}
 int func_800230B0(int k,SVec *at,u32 a,u32 b,int c,int d,int e,int f,SVec *v,SVec *w,void *fn){return -1;}
 void func_80028238(int c,SVec *v){}
 void func_8002F340(Skeleton *s){s->hidden=-1;}
-void func_8004EB80(int n,int x,int y,int z,int what){}
-int func_8004ECE8(int n,SVec *v,int what){return -1;}
-void func_8004ED1C(SVec *v,int what){}
+void func_8004EB80(int n,int x,int y,int z,int what);
+int func_8004ECE8(int n,SVec *v,int what);
+void func_8004ED1C(SVec *v,int what);
 void func_8004FCE8(int a,int b,Body *p){}
-void func_80054CF4(int n,int on){}
-void func_800578F0(SVec *p,FaceHit *f,u32 light){}
+#include "lights.h"

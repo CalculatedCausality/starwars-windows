@@ -5,7 +5,7 @@ RUN_STATE
 
 state on
 SPEED 0
-ANIM 0 23 0
+ANIM 0 {ride} 0
 STATE {state.up}
 END
 
@@ -16,7 +16,7 @@ STATE {state.go}
 END
 
 state go
-GO 1 1 700
+GO 1 1 64
 STATE {state.fi}
 END
 
@@ -29,7 +29,7 @@ ANIM 0 9 0
 END
 :chase
 SPEED 512
-GO 1 2 512
+GO 3 2 512
 END
 
 state di

@@ -135,7 +135,11 @@ int func_8005765C(SVec *at,int unused){
     Surface *s;
     // Decorative dome triangles and hanging vines must not stop a jump.
     while((s=func_8005F880(FACE_TWO_SIDES|0x80000000u,0,0))){
-        if((s->contact.kind->flags & (FACE_HOLD|8))==(FACE_HOLD|8))continue;
+        // Ignore flat, one-sided no-way undersides and hanging vines.
+        // Keep sloping roofs in the clearance test during an ascent.
+        unsigned flags=s->contact.kind->flags;
+        if((flags&8) && ((flags&FACE_HOLD) ||
+           ((flags&FACE_NO_WAY) && !s->u.z && !s->v.z)))continue;
         if(func_8005A09C(at,s) && deltaZ>128 && deltaZ<=716 && (!low || deltaZ<low))low=deltaZ;
     }
     return low;

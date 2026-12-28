@@ -41,8 +41,7 @@ def battle(level, gate, pack=Path(__file__).resolve().parents[1] / 'packs' / 'fi
     exit_ = level.add_script((Path(pack) / 'exit.script').read_text(encoding='utf-8'), {})
     level.add(guard, [gate], script=exit_, others=[arrive], health=999)
 
-    # Only the gate needs a byte-sized reference. The engine enumerates
-    # independent spawns with a full count and stores their IDs as shorts.
+    # The gate and the carrier's passengers need byte-sized references.
     fighters = []
 
     def deploy(i):
@@ -55,6 +54,13 @@ def battle(level, gate, pack=Path(__file__).resolve().parents[1] / 'packs' / 'fi
         far = 4864 if level.g[at + 65] == 35 else radius + 512
         pack_into('<hh', level.g, at + 0x14, radius, far)
         fighters.append(i)
+
+    def upgraded(name):
+        return next(a['id'] for a in level.actors if a['name'] == name
+                    and level.g[level.record(a['id']) + 64] != a['script'])
+
+    trooper, officer = upgraded('baron'), upgraded('baroncom')
+    deploy(carrier.load(level, Path(pack), trooper, centre, z))
 
     # Leave a central aisle for the player. Re-form the existing squad
     # and its single-point routes before cloning the remaining spearmen.
@@ -74,29 +80,6 @@ def battle(level, gate, pack=Path(__file__).resolve().parents[1] / 'packs' / 'fi
 
     # Two staggered ranks, a command droid leading each wing. Use the
     # upgraded scripts, never the originals that advance the level.
-    def upgraded(name):
-        return next(a['id'] for a in level.actors if a['name'] == name
-                    and level.g[level.record(a['id']) + 64] != a['script'])
-
-    trooper, officer = upgraded('baron'), upgraded('baroncom')
-    carrier.rig(level)
-    # MAKE uses byte references. Reserve the cargo before the independent ranks.
-    mounted = level.add_script((Path(pack) / 'rack.script').read_text(encoding='utf-8'), {})
-    cargo = []
-    for wave in range(3):
-        for lane in (-156, -52, 52, 156):
-            i = level.add(trooper, [(128 - carrier.RELEASE, centre + lane, z)], script=mounted,
-                          here=False, facing=1024, health=20)
-            assert i < 256
-            pack_into('<hh', level.g, level.record(i) + 0x14, 0, 8192)
-            cargo.append(i)
-    transport = level.add_script((Path(pack) / 'carrier.script').read_text(encoding='utf-8'), {})
-    i = level.add(40, [(128, centre, z)], script=transport, others=cargo, facing=1024, health=600)
-    at = level.record(i)
-    pack_into('<I', level.g, at, 0x21)
-    level.g[at + 5] = 0
-    level.g[at + 0x18] = 2
-    deploy(i)
     for x, gap in ((-2304, 368), (-1984, 480)):
         for flank in (-1, 1):
             for rank in range(4):

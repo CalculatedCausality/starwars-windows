@@ -211,9 +211,12 @@ void func_8002DE24(int n,s16 *owner,s16 *at,int what){
     }
 }
 #include "build/audio.inc"
+#include "reverb.h"
 
 static void mixAudio(s16 *out){
     float mix[FRAMES*2]={0};
+    float send[FRAMES*2];
+    if(reverb.size)memset(send,0,sizeof send);
     for(int i=0;i<VOICE_COUNT;i++){
         Voice *v=voices+i;
         Clip *c=&v->clip;
@@ -235,6 +238,7 @@ static void mixAudio(s16 *out){
                 l*=gain;r*=gain;
             }
             mix[2*j]+=l;mix[2*j+1]+=r;
+            if(reverb.size && i>=FX_BUS){send[2*j]+=l;send[2*j+1]+=r;}
             if(fabsf(l)+fabsf(r)>16)sound=1;
             v->pos+=v->step;
         }
@@ -250,6 +254,7 @@ static void mixAudio(s16 *out){
         }
         if(!fadeFrames){free(outgoing.clip.data);outgoing=(Voice){0};}
     }
+    if(reverb.size)mixReverb(mix,send);
     for(int j=0;j<2*FRAMES;j++)out[j]=clampSample((int)mix[j]);
 }
 static void pumpAudio(void){
@@ -290,6 +295,7 @@ static void initAudio(const char *level,int output){
     FILE *exe=fopen("disc/SLES_020.34","rb");CHECK(exe);
     table(exe,0x627d4,speechEntries,sizeof speechEntries);
     table(exe,0x679d4,musicEntries,sizeof musicEntries);
+    initReverb(exe,level);
     fclose(exe);initBanks(level);
     D_80077B34.speechOn=D_80077B34.musicOn=D_80077B34.soundOn=1;
     for(int i=0;i<D_8009A9A0->emitterCount;i++)D_8009A9A0->emitters[i].channel=-1;
