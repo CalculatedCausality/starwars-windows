@@ -113,4 +113,11 @@ Gungans against the Federation army on the open ground at Theed (owner: not the 
 - `[timing] guest_cycle_scale = 3` in every `game.toml` (the build copy of `port` too, or a rebuild loses it). 3 held full speed at start-up; 8 and 2 did not. Not measured in a fight.
 - Next ceilings: the memory pool (16-bit block sizes, so 128 KB at most: replace the allocator with our own code), then characters (72) and bodies (112), then the drawing buffer (0x1b800; raising it by patching garbled the screen).
 - Native code: `modding/plugins/*.c` is copied to the build's `src/plugins/` by `build.ps1`; `port/CMakeLists.txt` compiles whatever is there. `battle_pool.c` (pack 0.7.0) replaces the pool patches: 1.9 MB pool, 320 characters, 512 bodies. Not yet run in game. Still limiting: script references to characters are one byte (ids above 255), saves truncate at 16 KiB.
-- Waiting loops (EU): frame 0x80011198, VSync 0x80060F60, CD 0x80011AB0, GPU 0x800639F0 and 0x80063A10. `modding/plugins/idle_wait.c` skips them. To switch on: add `mod_instruction_sites = [those five]` under `[recompiler]` in the build copy's `game.toml`, regenerate with `psxrecomp-game.exe --config game.toml`, rebuild, set `guest_cycle_scale = 32` and `guest_cycle_scale_batch = true`, add plugin `phantom.idle` to the pack. Never regenerate while a build runs. Next big cost: pairwise body collision at 0x8002AE80.
+
+## Direction: a true Windows port (owner, 28 Dec 2026)
+
+Owner: "it shouldn't even be a simulated PS1", "removing the PS1 element completely", at least 200 times faster. No emulator, BIOS, console memory or limits; only the disc's content is read, as ordinary files. REA is the tool for the EU executable. The recompiled build stays as the playable copy until the port can replace it; no more console speed tuning (`idle_wait.c` dropped, in Git history).
+
+- Source: tpm-decomp (MIT) has all 869 game functions as non-matching C; its desktop build is still a recompiler, so drawing, sound, input, saves and movies are ours to write. EU matches on 4 sampled functions (heap alloc 80011D00, level load 800129F8, body collisions 8002AE80, actor script 800328CC); 571 data symbols need mapping.
+- Intended shortcut (untested): build first as 32-bit x86, so the game's 32-bit pointers and file offsets work unchanged.
+- First proof: a Windows program that loads an EU level and runs the recovered actor scripts and collisions with no translated instructions.
