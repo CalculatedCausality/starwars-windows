@@ -166,9 +166,23 @@ static int progressionAfterTick(HWND hwnd,int original){
         MessageBoxA(hwnd,"Relay defence complete!","Clone Wars",MB_OK|MB_ICONINFORMATION);
         return 1;
     }
-    if(!campaignMap || (unsigned)D_800B6AD4>=campaignCount-1){
-        MessageBoxW(hwnd,D_800B6AD4==campaignCount-1?L"Campaign complete!":L"Level complete!",
-                    L"Native",MB_OK|MB_ICONINFORMATION);
+    if(campaignMap && D_800B6AD4==campaignCount-1){
+        if(!transitionTest){
+            if(device)waveOutReset(device);
+            if(playMovie(hwnd,wglGetCurrentDC(),10)<0)return 1;
+        }
+        // The title always owns a fresh FEDSHIP. New game must never
+        // resume the final level, inherit its items or replay the logos.
+        DWORD error=launchGame("",original,transitionTest?" --credits --test-cinema":" --credits");
+        if(error){
+            CHECK(!transitionTest);
+            MessageBoxA(hwnd,"Campaign complete. Windows could not reopen the main menu.",
+                        "The Final Battle",MB_OK|MB_ICONERROR);
+        }
+        return 1;
+    }
+    if(!campaignMap){
+        MessageBoxW(hwnd,L"Level complete!",L"Native",MB_OK|MB_ICONINFORMATION);
         return 1;
     }
     const char *next=campaignLevels[D_800B6AD4+1];

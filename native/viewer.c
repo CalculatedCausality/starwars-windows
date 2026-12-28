@@ -300,9 +300,11 @@ static void follow(void){
 }
 static struct {int clicks,left,right,release,guard;} mouse;
 static void resetMouse(void){memset(&mouse,0,sizeof mouse);}
+#include "movies.h"
 static int menuInput(HWND,UINT,WPARAM,LPARAM);
 static int galleryInput(HWND,UINT,WPARAM,LPARAM);
 static LRESULT CALLBACK proc(HWND hwnd,UINT msg,WPARAM w,LPARAM l){
+    if(movieInput(msg,w,l))return 0;
     if(galleryInput(hwnd,msg,w,l))return 0;
     if(menuInput(hwnd,msg,w,l))return 0;
     switch(msg){
@@ -333,7 +335,10 @@ static LRESULT CALLBACK proc(HWND hwnd,UINT msg,WPARAM w,LPARAM l){
     if(msg==WM_CLOSE || (msg==WM_KEYDOWN && w==VK_ESCAPE)){PostQuitMessage(0);return 0;}
     return DefWindowProcA(hwnd,msg,w,l);
 }
-static int down(int key){return (GetAsyncKeyState(key)&0x8000)!=0;}
+static int down(int key){
+    if(!(GetAsyncKeyState(key)&0x8000)){movieHeld[key]=0;return 0;}
+    return !movieHeld[key];
+}
 static void move(float dt){
     yaw+=dt*1.6f*(down(VK_RIGHT)-down(VK_LEFT));
     if(!D_800B84F4.asks)pitch=fmaxf(-1.55f,fminf(1.55f,pitch+dt*1.6f*(down(VK_UP)-down(VK_DOWN))));
@@ -354,7 +359,7 @@ static void move(float dt){
 #include "save.h"
 #include "play.h"
 #include "frontend.h"
-#include "movies.h"
+#include "cinema_checks.h"
 #include "gallery.h"
 #include "tour.h"
 #include "benchmark.h"
@@ -379,6 +384,7 @@ int main(int argc,char **argv){
     *wcsrchr(root,L'\\')=0;
     CHECK(SetCurrentDirectoryW(root) && SetCurrentDirectoryW(L"..\\.."));
     int title=argc==1,load=0,testCarry=0,testTransition=0;
+    int endCredits=0,cinemaTest=0;
     HANDLE restored=NULL;
     int movie=-1,modelsOnly=0,modelReel=0,rollTest=0,carrierTest=0;
     unsigned routeFrame=0,benchmark=0,renderFrames=0;
@@ -404,12 +410,12 @@ int main(int argc,char **argv){
         }
         else if(!strcmp(argv[i],"--models"))modelsOnly=1;
         else if(!strcmp(argv[i],"--reel"))modelReel=1;
+        else if(!strcmp(argv[i],"--credits"))endCredits=1;
+        else if(!strcmp(argv[i],"--test-cinema"))cinemaTest=1;
         else if(!strcmp(argv[i],"--movie") && i+1<argc){
-            char *end;
-            long id=strtol(argv[++i],&end,10);
-            CHECK(end!=argv[i] && !*end && id>=0 && id<12);
-            movie=(int)id;
-            captureProof=1;
+            CHECK(argc==3);
+            movie=routeNumber(argv[++i]);
+            CHECK(movie<MOVIE_COUNT);
         }
         else if(!strncmp(argv[i],"--carry=",8))CHECK(decodeCarry(argv[i]+8));
         else if(!strcmp(argv[i],"--test-carry"))testCarry=1;
@@ -462,6 +468,10 @@ int main(int argc,char **argv){
         else if(!name && argv[i][0]!='-')name=argv[i];
         else {fprintf(stderr,"Unexpected argument: %s\n",argv[i]);return 2;}
     }
+    if(endCredits || cinemaTest){
+        CHECK(argc==1+endCredits+cinemaTest+original);
+        title=1;
+    }
     CHECK(!(saveTest || load) || !(walkProof || fight || captureProof || exitProof || scenario));
     CHECK(!load || (!title && (!saveTest || saveTest==2)));
     CHECK(!restored || load);
@@ -483,7 +493,7 @@ int main(int argc,char **argv){
         const char *safe=getenv("TPM_ROUTE_SAFE");
         CHECK(!safe || strcmp(safe,"1"));
     }
-    if(!modelsOnly && !tour)saveLocation();
+    if(!modelsOnly && !tour && movie<0 && !cinemaTest)saveLocation();
     if(tour)tourOpen();
     if(load){
         if(!readSave(1)){
@@ -548,6 +558,15 @@ int main(int argc,char **argv){
     HGLRC rc=wglCreateContext(dc);
     CHECK(rc && wglMakeCurrent(dc,rc));
     fprintf(modelReel?stderr:stdout,"%s %s\n",glGetString(GL_VERSION),glGetString(GL_RENDERER));
+    int exitCode=0;
+    if(movie>=0){
+        ShowWindow(hwnd,SW_SHOW);
+        if(!playMovie(hwnd,dc,movie)){
+            fprintf(stderr,"Movie %d is unavailable. Prepare it with movies.py --native.\n",movie);
+            exitCode=1;
+        }
+        goto cleanupWindow;
+    }
     if(modelsOnly){
         if(!unitsReady(UNIT_COUNT)){
             fprintf(stderr,"Missing models. Run modding/tools/build_units.py first.\n");
@@ -593,7 +612,7 @@ int main(int argc,char **argv){
         cameraDistance=battle==4?900:680;
     }
     if(scenario==DOOR)cameraDistance=380;
-    initAudio(battle?"GARDEN":base,(!proof && !saveTest) || scenario==AUDIO);
+    initAudio(battle?"GARDEN":base,(!proof && !saveTest && !cinemaTest) || scenario==AUDIO);
     CHECK(!tourLast || (discImage && !device));
     recording=(campaignMap || battle) && !proof && (name==path || base==name);
     srand(1);
@@ -611,22 +630,22 @@ int main(int argc,char **argv){
     glEnable(GL_ALPHA_TEST);glAlphaFunc(GL_GREATER,.45f);
     glEnableClientState(GL_VERTEX_ARRAY);glEnableClientState(GL_TEXTURE_COORD_ARRAY);
     glClearColor(.42f,.64f,.83f,1);
-    if(!proof && !saveTest)ShowWindow(hwnd,SW_SHOW);
+    if(!proof && !saveTest && !cinemaTest)ShowWindow(hwnd,SW_SHOW);
     if(renderBench.visible)ShowWindow(hwnd,SW_SHOWNOACTIVATE);
     if(renderFrames)checkBenchmarkWindow(hwnd);
-    if(movie>=0){
-        int result=playMovie(hwnd,dc,movie);
-        CHECK(result);
-        printf("Movie %d result %d\n",movie,result);
-        goto done;
-    }
-    if(title && !saveTest){
+    if(title && !saveTest && !endCredits && !cinemaTest){
         int result=playMovie(hwnd,dc,2);
         if(result<0 || (result!=2 && playMovie(hwnd,dc,0)<0))goto done;
     }
     int intro=!proof && !saveTest && !load && campaignMap && !battle
               ? (title?3:levelMovie(D_800B6AD4)) : -1;
     menuInit(title,original,deployment,!proof);
+    if(endCredits)openCredits(1);
+    if(cinemaTest){
+        CHECK(intro==3 && campaignMap && !D_800B6AD4 && !initialCarry.level);
+        checkCinema(hwnd,dc,endCredits);
+        goto done;
+    }
     if(battle)setFallbackMusicTrack(110);
     if(benchmark){
         benchmarkSimulation(benchmark);
@@ -749,12 +768,17 @@ int main(int argc,char **argv){
                 SendMessageA(hwnd,WM_KEYDOWN,VK_RETURN,0);
                 CHECK(loadWait[0]);
             }
+            if(openMovie>=0){
+                if(menuPlayMovie(hwnd,dc)<0)goto done;
+                now=GetTickCount();
+            }
             if(openGallery){
                 openGallery=0;
                 if(modelRoom(hwnd,dc,0))goto done;
                 menuDirty=1;
                 now=GetTickCount();
             }
+            if(menuPage==CREDITS)advanceCredits(now);
             if(titleScreen)pumpAudio();
             drawMenu(hwnd,dc);
             if(saveTest==1){
@@ -804,10 +828,6 @@ int main(int argc,char **argv){
             runTick(!proof && !saveTest && following && GetForegroundWindow()==hwnd,walkProof || (saveTest && ticks<55),fight);
             audioTick();
             if(scenario)checkStep(frames);
-            if(!proof && !saveTest && campaignMap && D_800B6AD4==campaignCount-1 && D_800B6AD8==3){
-                if(device)waveOutReset(device);
-                if(playMovie(hwnd,dc,10)<0)goto done;
-            }
             if((!proof || scenario==FINISH) && progressionAfterTick(hwnd,original))goto done;
             pending-=1.f/30;
         }
@@ -923,5 +943,5 @@ done:
 cleanupWindow:
     freeUnits();
     wglMakeCurrent(NULL,NULL);wglDeleteContext(rc);ReleaseDC(hwnd,dc);DestroyWindow(hwnd);
-    return 0;
+    return exitCode;
 }

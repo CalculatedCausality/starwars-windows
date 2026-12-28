@@ -16,4 +16,4 @@ Game files are never committed or published.
 ## Remaking the disc files (run in `modding/`)
     python3 -I tools/extract.py IMAGE.bin ../disc/SLES_020.34 extracted
     python3 -I tools/dialogue.py extracted dialogue.tsv
-    python3 -I tools/movies.py IMAGE.bin movies
+    python3 -I tools/movies.py IMAGE.bin movies --native

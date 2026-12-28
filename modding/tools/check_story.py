@@ -21,7 +21,7 @@ from check_population import EXE, benchmark_env
 from level_names import CAMPAIGN, PACKED_CAMPAIGN
 
 # Spawn, original combat script and its STEP_DEAD destination, starting health.
-DEFEATS = {'RACE': (32, 34, 8, 180), 'FINAL': (132, 86, 42, 300)}
+DEFEATS = {'ESPA': (73, 62, 16, 200), 'RACE': (32, 34, 8, 180), 'FINAL': (132, 86, 42, 300)}
 # SaveHeader (including CampaignCarry), 100 InputFrames, checksum.
 HEADER_SIZE = 1612
 ENTRY_SIZE = HEADER_SIZE + 100*8 + 4
@@ -102,6 +102,7 @@ def play(root, levels, entries=None):
         advance = index + 1 < len(levels)
         if advance:
             slot.unlink(missing_ok=True)
+        if advance or level == CAMPAIGN[-1]:
             cmd.append('--test-transition')
         source = 'built' if level in PACKED_CAMPAIGN else 'extracted'
         path = f'modding/{source}/{level}.LVL'
@@ -121,6 +122,12 @@ def play(root, levels, entries=None):
             raise RuntimeError(log[-2200:])
         if level in DEFEATS:
             verify_defeat(DEFEATS[level], log[:win.start()], int(win[1]))
+        if level == CAMPAIGN[-1]:
+            after = log[win.end():]
+            for message in ('Credits returned to a fresh FEDSHIP title', 'Campaign ending returned to title'):
+                if message not in after:
+                    raise RuntimeError(f'Missing {message!r} after FINAL\n{after[-1600:]}')
+            print('   Credits, title and new game passed', flush=True)
         if advance:
             after = log[win.end():]
             for message in (f'Campaign entry {index+1} ', 'Restored 100 ticks:',

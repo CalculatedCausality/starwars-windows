@@ -106,9 +106,14 @@ static void checkRestartEntry(void){
 // Called only after an input route wins. Exercise the interactive launch
 // path, then compare its child's test save with the actual winning state.
 static void testCampaignTransition(HWND hwnd,int original){
-    CHECK(campaignMap && (unsigned)D_800B6AD4<campaignCount-1 && D_800B6AD8==3);
-    CampaignCarry expected=captureCarry(D_800B6AD4+1);
+    CHECK(campaignMap && (unsigned)D_800B6AD4<campaignCount && D_800B6AD8==3);
     transitionTest=1;
+    if(D_800B6AD4==campaignCount-1){
+        CHECK(progressionAfterTick(hwnd,original));
+        puts("Campaign ending returned to title");
+        return;
+    }
+    CampaignCarry expected=captureCarry(D_800B6AD4+1);
     saveTest=1;
     saveLocation();
     CHECK(progressionAfterTick(hwnd,original));

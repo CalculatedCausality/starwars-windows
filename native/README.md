@@ -123,9 +123,25 @@ lightning, explosions and audio mix are approximate. Scripted and dialogue
 cameras have been spot-checked in QUEEN and MAUL. Impact sparks and smoke
 are native approximations. Set `TPM_REVERB=1` for effects-only reverb
 using disc coefficients and estimated room assignments. It defaults to off.
-Optional movie files from `modding/tools/movies.py disc/*.bin modding/movies --native`
-play locally; use `--movie 0` to check the first clip. Level startup
-checks do not verify full missions, special weapons or branching conversations.
+
+## Movies and credits
+
+Run `nice -n 10 python3 -IB modding/tools/movies.py disc/*.bin modding/movies --native`
+from the project root with FFmpeg installed. This prepares all twelve clips
+locally. Choose **Movies** on the main menu for the behind-the-scenes reel,
+the story scenes or the two studio logos. Click or press Esc, Space or Enter
+to skip a clip. `native/build/level.exe --movie 0` opens a visible player
+without loading a level or a save. Missing clips do not interrupt play.
+
+**Credits** reads the names, headings and roles from the disc's `FRONT.VRM`.
+Space pauses the roll. Esc returns to the main menu. Finishing the campaign
+plays the ending, opens the credits and returns to a fresh title screen.
+The original skill rating page is not implemented.
+
+`nice -n 10 python3 -IB modding/tools/check_cinema.py` compares the twelve
+movie headers and audio lengths with the disc, exercises short excerpts,
+checks the picture orientation and tests the credits and title controls.
+Add `--visible` to play movie 0 with Windows audio.
 
 ## Campaign completion
 

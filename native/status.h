@@ -1,6 +1,8 @@
 // FRONT.VRM: glyphs, title palettes, then 4-bit pages with embedded CLUTs.
 static u8 *statusFile;
 static const u8 *statusPages[32];
+static const u8 *statusCredits;
+static unsigned statusCreditBytes;
 static unsigned statusCount;
 static struct StatusSprite {
     GLuint texture;
@@ -28,6 +30,12 @@ static void initStatusArt(void){
         CHECK(x<1024 && !(x%64) && y<512 && !(y%256));
         statusPages[x/64+y/256*16]=statusFile+pos+8;
     }
+    // The final FRONT record contains the original menu credits. A custom
+    // HUD file can omit the record without preventing normal play.
+    if(size-pos>=8 && word(statusFile+pos+4)==size-pos-8){
+        statusCredits=statusFile+pos+8;
+        statusCreditBytes=size-pos-8;
+    }
 }
 
 static void freeStatusArt(void){
@@ -35,6 +43,7 @@ static void freeStatusArt(void){
         if(statusSprites[i].texture) glDeleteTextures(1,&statusSprites[i].texture);
     free(statusSprites);statusSprites=NULL;statusCount=0;
     free(statusFile);statusFile=NULL;
+    statusCredits=NULL;statusCreditBytes=0;
     memset(statusPages,0,sizeof statusPages);
 }
 
