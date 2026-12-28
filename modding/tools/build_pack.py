@@ -14,6 +14,7 @@ import fronts
 import geonosis
 import units
 import edit_mission
+import campaign_missions
 
 root = Path(__file__).resolve().parents[1]
 ext = root / 'extracted'
@@ -22,12 +23,8 @@ out = root / 'built'
 
 
 def quest(level):
-    """The stranded astromech offers supplies; a second one patrols the wall."""
-    t = level.add_texts(['(It whistles sadly and rolls closer.)\rI know where the guards keep their supplies!',
-                         'Then show me, little one.', 'Not now. Stay out of trouble.',
-                         '(It gives a happy whistle.)\rHere! And please... get me off this ship!'])
-    script = level.add_script((pack / 'stranded-droid.script').read_text(encoding='utf-8'),
-                              dict(ask=t[0], yes=t[1], later=t[2], thanks=t[3]))
+    """E by the stationary astromech calls supplies without opening dialogue."""
+    script = level.add_script((pack / 'stranded-droid.script').read_text(encoding='utf-8'), {})
     assert level.actors[89]['name'] == 'r2blk'
     supplies = level.add(73, [(-1750, 6900, -22016)], here=False)
     level.add(89, [(-1600, 6800, -22004)], script=script, others=[supplies], facing=2048)
@@ -80,23 +77,28 @@ def battle(original, brain):
     print('BATTLE', len(verified.table), 'spawns')
 
 
+def campaign_level(name, original, brain, destination):
+    level = Level(original)
+    # FEDSHIP script 3 sets world[3] = 2 on proximity, releasing
+    # Qui-Gon's gas-room wait even before the commander has a clear shot.
+    report = droids.upgrade(level, original, brain, preserve=(3,) if name == 'FEDSHIP' else ())
+    if name == 'FEDSHIP':
+        quest(level)
+        exits(level)
+    campaign_missions.build(name, level, destination)
+    (destination / f'{name}.LVL').write_bytes(level.finish())
+    print(name, report, len(level.table), 'spawns')
+
+
 def build():
     out.mkdir(exist_ok=True)
     brain = droids.brain_source(pack)
     for name in ('FEDSHIP', 'SWAMP', 'GARDEN', 'QUEEN', 'ASSAULT', 'FINAL'):
         original = (ext / f'{name}.LVL').read_bytes()
-        level = Level(original)
-        # FEDSHIP script 3 sets world[3] = 2 on proximity, releasing
-        # Qui-Gon's gas-room wait even before the commander has a clear shot.
-        report = droids.upgrade(level, original, brain, preserve=(3,) if name == 'FEDSHIP' else ())
         if name == 'GARDEN':
             battle(original, brain)
             (out / 'GARDEN.VRM').write_bytes((ext / 'GARDEN.VRM').read_bytes())
-        elif name == 'FEDSHIP':
-            quest(level)
-            exits(level)
-        (out / f'{name}.LVL').write_bytes(level.finish())
-        print(name, report, len(level.table), 'spawns')
+        campaign_level(name, original, brain, out)
     fronts.build(ext, pack, out, brain)
     geonosis.build(ext, pack, out, brain)
     units.build(out)

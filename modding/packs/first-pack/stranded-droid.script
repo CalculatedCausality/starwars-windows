@@ -1,56 +1,32 @@
--- The stranded astromech: asks for help, then calls in medical supplies
+-- A single whistle on approach. Only an unused Activate press releases
+-- the supplies. Leave the campaign's dialogue, answers and flags alone.
 DEAD else alive
 STATE {state.di}
-RUN_STATE
 :alive
 RUN_STATE
 
-state wa                          -- wait for the player
+state wa
 SPEED 0
 ANIM 0 0 0 else near
 :near
-LESS1 1
-IF 1 2 0 else stop                -- v1 <= 0: ready to talk again
-NEAR 0 2 260 else stop
+NEAR 0 2 260
 SOUND 138 1259
 STATE {state.as}
-END
-:stop
-END
+RUN_STATE
 
-state as                          -- ask
-NEAR 0 2 420 else gone
-GO 0 1 180 else stop2          -- roll up and face the player: a talk needs both to look at each other
-TALK -1 0 {ask} else stop2
-ANSWER {yes} next no
-STATE {state.gi}
-TALK_END
-END
-:no
-ANSWER {later}
-TALK_END
-SET 1 250
-STATE {state.wa}
-END
-:gone
-TALK_END
-SET 1 50
-STATE {state.wa}
-END
-:stop2
-END
-
-state gi                          -- give
+state as
+NEAR 0 2 320 else gone
+ASK 0 0
 MAKE 0 -1
 SOUND 140 1259
-SAY -1 {thanks}
-DONE_ON 999
 STATE {state.fi}
 END
+:gone
+STATE {state.wa}
+END
 
-state fi                          -- finished
-ANIM 0 0 0 else stop3
-:stop3
+state fi
+ANIM 0 0 0
 END
 
 state di
