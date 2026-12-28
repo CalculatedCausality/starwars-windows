@@ -1,7 +1,7 @@
 """Optional encounters in the extracted campaign rooms. All spawns start asleep."""
 from field import FLOOR
 from front_terrain import GROUND
-from mission import Mission, after, blast, dead, enter, hide, move, press, stand, wake
+from mission import Mission, after, blast, dead, enter, hide, move, press, sequence, stand, wake
 
 
 def _ship(level):
@@ -138,12 +138,37 @@ def _swamp(level):
     return m
 
 
-AUTHORS = {'FEDSHIP': _ship, 'GARDEN': _garden, 'SWAMP': _swamp}
+def _palace(level):
+    # At the top of the first balcony the escort heads south. The two
+    # controls sit in the dead end to the north, clear of the patrol route.
+    deck = -21760 - FLOOR
+    # These faces are seen from above. Use the palace equipment panels;
+    # the original wall switch decal has a hole through its centre.
+    m = Mission({('pad', GROUND): 549, ('lamp', GROUND): 596,
+                 ('lid', GROUND): 3136, ('case', GROUND): 3520}, floor=None)
+    east = m.console('east', -5200, 20416, deck)
+    north = m.console('north', -5520, 20896, deck)
+    locker = m.piece('locker', (-5616, -5440, 20328, 20504), deck, 144, 'lid', 'case')
+    # A full-health arrival can still collect the rockets. Leave the bacta
+    # available on the way back from the guards farther down the balcony.
+    # Rocket 242 runs a story script that can replace it with another pickup.
+    # Both donors here use the ordinary idle item script.
+    assert level.actors[165]['name'] == 'pwrrckt1' and level.actors[243]['name'] == 'pwrbacta'
+    assert level.actors[165]['script'] == level.actors[243]['script'] == 0
+    m.group('supplies', [level.add(src, [(x, 20416, -21748)], here=False)
+                         for src, x in ((165, -5528), (243, -5200))])
+    m.when(sequence(east, north, 150), then=[
+        move(east, z=-168, ticks=14), after(15, hide(east)),
+        after(6, move(locker, z=-152, ticks=14)), after(21, hide(locker)),
+        after(22, wake('supplies'))])
+    return m
 
 
-def build(name, level, out):
+AUTHORS = {'FEDSHIP': _ship, 'GARDEN': _garden, 'SWAMP': _swamp, 'QUEEN': _palace}
+
+
+def build(name, level):
     """Call after squad upgrades and campaign additions, before Level.finish()."""
     author = AUTHORS.get(name)
     if author:
-        mission = author(level)
-        (out / f'{name}.MIS').write_text(mission.text(), encoding='ascii')
+        return author(level).text()

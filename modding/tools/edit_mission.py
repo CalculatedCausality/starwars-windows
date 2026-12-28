@@ -74,6 +74,9 @@ def level_names():
 # No builder owns a sidecar on these maps. Treat even an empty one as
 # the author's file. Never generate, replace or remove it during a rebuild.
 BLANK_MAPS = set(level_names()).difference(AUTHORS, {'CANYON', 'RELAY', 'GEONOSIS'})
+# These maps used to accept standalone exports. Only replace a script if the
+# last pack build wrote it, even if --keep has since staged another edit.
+PROMOTED_MAPS = set(AUTHORS).difference({'FEDSHIP', 'GARDEN', 'SWAMP'})
 
 
 def level_path(mission):
@@ -187,6 +190,9 @@ def validate_export(original, edited, limit, *, replay=False):
                     plates.add(t[2])
                 elif t[1] in ('press', 'dead'):
                     check(len(t) == 3 and t[2] in (buttons if t[1] == 'press' else groups))
+                elif t[1] == 'sequence':
+                    check(len(t) == 5 and t[2] != t[3] and {t[2], t[3]} <= buttons)
+                    numbers(t[4:], 1, 1)
                 else:
                     fixed.append(line)
             elif op == 'do':
@@ -299,6 +305,31 @@ def load_saved(path):
     return record
 
 
+def check_pack_script(mission):
+    """A previously standalone script belongs to the player until we wrote it."""
+    if mission.is_symlink():
+        raise ValueError(f'Existing link preserved. Move {mission} aside before rebuilding.')
+    if mission.stem.upper() not in PROMOTED_MAPS:
+        return None
+    receipt = mission.with_suffix('.MIS.sha256')
+    if receipt.is_symlink():
+        raise ValueError(f'Existing link preserved. Move {receipt} aside before rebuilding.')
+    previous = receipt.read_bytes() if receipt.exists() else None
+    if previous is not None and not re.fullmatch(rb'[0-9a-f]{64}\n', previous):
+        raise ValueError(f'Existing file preserved. Move {receipt} aside before rebuilding.')
+    if mission.exists() and (previous is None or previous[:-1].decode() != digest(mission.read_bytes())):
+        raise ValueError(f'Existing script preserved. Move {mission} aside before rebuilding.')
+    return receipt
+
+
+def write_pack_script(mission, data):
+    """Keep the last generated digest separate from the next pending edit."""
+    receipt = check_pack_script(mission)
+    atomic_write(mission, data)
+    if receipt is not None:
+        atomic_write(receipt, (digest(data) + '\n').encode('ascii'))
+
+
 def keep(mission, editor, export):
     if mission.parent.name != 'built' or export.suffix.lower() != '.mis':
         raise ValueError('Expected built/NAME.MIS and an exported .MIS')
@@ -342,7 +373,7 @@ def apply_overrides(out):
             if saved['base'] != digest(source) or saved['level'] != digest(level):
                 raise ValueError('authored MIS or LVL changed')
             validate_export(source.decode(), saved['text'], material_limit(level), replay=True)
-            atomic_write(mission, saved['text'].encode())
+            write_pack_script(mission, saved['text'].encode())
         except (OSError, ValueError, IndexError, KeyError, struct.error) as error:
             print(f'Skipped {path}: {error}. Saved edit preserved.', file=sys.stderr)
             continue

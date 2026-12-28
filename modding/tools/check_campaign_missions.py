@@ -93,6 +93,38 @@ def verify_sluice(log):
     print('GARDEN sluice cleared, thermal detonator collected, back in the courtyard')
 
 
+def verify_balcony(log, retry):
+    assert 'Mission QUEEN: 3 pieces, 2 switches' in log and 'back to the checkpoint' not in log
+    events = re.findall(r'^Switch pair east north (\w+) at (\d+)$', log, re.M)
+    order = ['armed', 'expired', 'armed', 'completed'] if retry else ['armed', 'completed']
+    assert [event for event, _ in events] == order, events
+    moments = [int(t) for _, t in events]
+    if retry:
+        # North was used first. It cannot count towards the next attempt.
+        assert log.index('button 57 ') < log.index('Switch pair east north armed') < log.index('button 56 ')
+        assert moments[1] - moments[0] == 150 and moments[2] > moments[1]
+    assert 0 < moments[-1] - moments[-2] <= 150
+    before, after = log.split('Switch pair east north completed')
+    assert 'Actor 302 ' not in before and 'Actor 303 ' not in before
+    assert 'ammo 1 0 0 0 ' in before
+    assert 'Actor 302 -5528 20416 ' in after and 'Actor 303 -5200 20416 ' in after
+    if retry:
+        # The player took fire during the failed attempt. The bacta must
+        # actually increase health, even with the rockets already collected.
+        to_bacta = after.split(' -> -5200 20416 RT\n', 1)
+        hurt = int(to_bacta[0].rsplit(' hp ', 1)[1])
+        healed = int(re.search(r'^Route .*? hp (\d+) ->', to_bacta[1], re.M)[1])
+        assert healed == min(100, hurt + 25) and hurt < healed
+        assert 'ammo 1 0 0 5 ' in to_bacta[0]
+    returned = after.rsplit('\nRoute ', 1)[1]
+    assert 'ammo 1 0 0 5 ' in returned
+    x, y, z, hp = map(int, re.search(
+        r'^\d+ tick \d+ at (-?\d+) (-?\d+) (-?\d+) heading \d+ hp (\d+)', returned).groups())
+    assert (x+5235)**2 + (y-18816)**2 <= 135**2 and z == -21760 and hp > 0
+    print('QUEEN balcony', 'after a timeout' if retry else 'first try', events,
+          'returned with five rockets, health', hp)
+
+
 def play(folder, name, route, stop):
     copyfile(route, folder / 'route.txt')
     env = {k: v for k, v in os.environ.items() if not k.upper().startswith('TPM_')}
@@ -119,7 +151,7 @@ def check(folder):
                 extracted / 'TPAGE1.BTP', extracted / 'ETITLE.VRM'):
         (folder / src).parent.mkdir(parents=True, exist_ok=True)
         copyfile(src, folder / src)
-    for name, room, stop in [('FEDSHIP', 'security', 1300), ('SWAMP', 'shoal', 1030), ('GARDEN', 'pier', 1300)]:
+    for name in b.campaign_missions.AUTHORS:
         original = (b.ext / f'{name}.LVL').read_bytes()
         b.campaign_level(name, original, b.droids.brain_source(b.pack), out)
         lines = b.Level(original).texts()
@@ -128,6 +160,7 @@ def check(folder):
         assert all(line in b.droids.BARKS.values() for line in added[len(lines):])
         for ext in ('VRM', 'VRJ'):
             copyfile(b.ext / f'{name}.{ext}', out / f'{name}.{ext}')
+    for name, room, stop in [('FEDSHIP', 'security', 1300), ('SWAMP', 'shoal', 1030), ('GARDEN', 'pier', 1300)]:
         route = Path('native/routes') / f'{name}-{room}.txt'
         # Stop in the final hold: these detours return to play without a level win.
         verify(name, play(folder, name, route, stop))
@@ -150,6 +183,20 @@ def check(folder):
     image = Path('disc/Star Wars - Episode I - The Phantom Menace (Europe).bin')
     copyfile(image, folder / image)
     verify_sluice(play(folder, 'GARDEN', Path('native/routes/GARDEN-sluice.txt'), 1480))
+    route = Path('native/routes/QUEEN-balcony.txt')
+    verify_balcony(play(folder, 'QUEEN', route, 2460), False)
+    retry = folder / 'retry.txt'
+    # Try the wrong switch, then let the five seconds elapse at the first.
+    # On the return, collect both supplies and rejoin the escort.
+    lines = route.read_text().splitlines()
+    lines[2:2] = ['-5368 20210 58 220 RT', '-5368 20644 84 100 RT',
+                  '-5520 20896 150 120 ET', '0 0 0 55 ET', '-5368 20644 84 130 RT',
+                  '-5368 20170 60 170 RT', '-5195 20100 52 100 RT']
+    start = lines.index('0 0 0 38 ET') + 1
+    lines[start:start] = ['0 0 0 185 T', '0 0 0 45 ET']
+    lines[-2:-2] = ['-5200 20416 52 135 RT', '0 0 0 22 T']
+    retry.write_text('\n'.join(lines) + '\n')
+    verify_balcony(play(folder, 'QUEEN', retry, 2950), True)
 
 
 if __name__ == '__main__':

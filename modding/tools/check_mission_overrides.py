@@ -39,7 +39,7 @@ def check_blank(root):
         (extracted / (name + '.LVL')).write_bytes(world)
     (built / 'BATTLE.LVL').write_bytes(world + b'built')
     authored = set(names) - edit_mission.BLANK_MAPS
-    assert {'SWAMP', 'FEDSHIP', 'GARDEN'} <= authored
+    assert {'SWAMP', 'FEDSHIP', 'GARDEN', 'QUEEN'} <= authored
     for name in authored:
         (built / (name + '.MIS')).write_bytes(b'floor -123\r\n')
     cli(built, '--all')
@@ -152,6 +152,90 @@ def check_paths(root):
                     add('0 0 256').replace('when\n', 'button deck\nwhen\n')):
         assert 'Skipped' in replay(invalid)
         assert mission.read_bytes() == base.encode()
+
+
+def check_sequence():
+    from mission import sequence
+    switches = ''.join(f'piece {name} {x} {x+128} 0 128 -1000 -840 1 2 0 0 0\nbutton {name}\n'
+                       for name, x in [('one', 0), ('two', 512)])
+    base = switches + 'piece gate 1024 1088 0 256 -1000 -744 1 2 0 0 0\n'
+
+    def puzzle(pair):
+        return base + f'when\nif {pair}\ndo 0 move gate 0 0 -256 30\n'
+
+    original = puzzle(sequence('one', 'two', 150))
+    edit_mission.validate_export(base, original, 7)
+    for duration in (1, 32767):
+        edit_mission.validate_export(original, puzzle(sequence('two', 'one', duration)), 7)
+    for bad in ('one one 30', 'gate two 30', 'two gone 30', 'one two 0', 'one two -1',
+                'one two 32768', 'one two 2.5', 'one two', 'one two 25 extra'):
+        try:
+            edit_mission.validate_export(base, puzzle('sequence ' + bad), 7)
+        except ValueError as exc:
+            assert 'Invalid mission export' in str(exc)
+        else:
+            raise AssertionError(f'Accepted invalid timed switches: {bad}')
+
+
+def check_promotion(root):
+    from unittest.mock import patch
+    import build_pack
+
+    mission = root / 'built' / 'QUEEN.MIS'
+    mission.parent.mkdir()
+    level = mission.with_suffix('.LVL')
+    level.write_bytes(empty_world())
+    source = b'piece door 0 64 0 64 0 256 1 2 0 0 0\nwhen\nif start\ndo 0 hide door\n'
+    receipt = mission.with_suffix('.MIS.sha256')
+
+    def rebuild():
+        edit_mission.write_pack_script(mission, source)
+        edit_mission.apply_overrides(mission.parent)
+
+    for prior in (source, b'', b'when\nif start\ndo 42 win\n'):
+        mission.write_bytes(prior)
+        try:
+            with patch.object(build_pack, 'out', mission.parent), patch.object(
+                    build_pack, 'build_levels', side_effect=AssertionError('Started a partial rebuild')):
+                build_pack.build()
+        except ValueError as exc:
+            assert 'Existing script preserved' in str(exc) and mission.read_bytes() == prior
+        else:
+            raise AssertionError('Overwrote a standalone script')
+        assert not receipt.exists()
+    mission.unlink()
+    receipt.write_bytes(b'my notes\n')
+    try:
+        rebuild()
+    except ValueError as exc:
+        assert 'Existing file preserved' in str(exc) and receipt.read_bytes() == b'my notes\n'
+        assert not mission.exists()
+    else:
+        raise AssertionError('Overwrote an unrelated receipt')
+    receipt.unlink()
+    rebuild()
+    rebuild()
+    assert mission.read_bytes() == source
+    editor, export = root / 'QUEEN.html', root / 'QUEEN-edited.MIS'
+    saved = root / 'mission-overrides' / 'QUEEN.json'
+    for n in (10, 20):
+        cli(mission, '--out', editor)
+        edited = source.replace(b'do 0 hide', f'do {n} hide'.encode())
+        export.write_bytes(edited)
+        cli(mission, '--keep', editor, export)
+        rebuild()
+        assert mission.read_bytes() == edited and receipt.read_text().strip() == edit_mission.digest(edited)
+    saved.rename(root / 'aside.json')
+    rebuild()
+    assert mission.read_bytes() == source
+    # A hand edit after the first build still belongs to the player.
+    mission.write_bytes(prior)
+    try:
+        rebuild()
+    except ValueError as exc:
+        assert 'Existing script preserved' in str(exc) and mission.read_bytes() == prior
+    else:
+        raise AssertionError('Overwrote a manual edit')
 
 
 def check(root):
@@ -272,6 +356,11 @@ def check(root):
 
 
 if __name__ == '__main__':
+    check_sequence()
+    print('Timed switches: creation, reversal, limits and invalid pairs passed')
+    with TemporaryDirectory(dir=sys.argv[1]) as folder:
+        check_promotion(Path(folder))
+    print('Standalone QUEEN exports preserved when upgrading the pack')
     with TemporaryDirectory(dir=sys.argv[1]) as folder:
         check_paths(Path(folder))
     print('Legacy shuttle replay, repeat edits and new path limits passed')

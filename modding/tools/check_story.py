@@ -14,6 +14,7 @@ from tempfile import TemporaryDirectory
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from benchmark_native import pack_files, sha256
+from campaign_missions import AUTHORS
 from check_menu_load import fingerprint
 from check_population import EXE, benchmark_env
 from level_names import CAMPAIGN, PACKED_CAMPAIGN
@@ -25,7 +26,7 @@ def snapshot(root, levels):
     for level in levels:
         if level in PACKED_CAMPAIGN and Path('modding/built', level + '.LVL') not in sources:
             raise ValueError(f'Missing built {level}.LVL. Rebuild the pack first.')
-        if level in ('FEDSHIP', 'SWAMP', 'GARDEN') and Path('modding/built', level + '.MIS') not in sources:
+        if level in AUTHORS and Path('modding/built', level + '.MIS') not in sources:
             raise ValueError(f'Missing built {level}.MIS. Rebuild the pack first.')
     sources.update((EXE, Path('disc/SLES_020.34'),
                     Path('disc/Star Wars - Episode I - The Phantom Menace (Europe).bin')))
@@ -74,6 +75,7 @@ def play(root, levels):
         win = re.search(rf'^Route won {level} at tick (\d+) health ([1-9]\d*)$', log, re.M)
         print(level, 'exit', result.returncode, win[0] if win else 'no win', flush=True)
         if (result.returncode or not win or f'Loading {path}' not in log[:win.start()] or
+                (level in AUTHORS and f'Mission {level}:' not in log[:win.start()]) or
                 'Mechanics test:' in log or
                 'EU disc image unavailable' in log or 'Failed line ' in log or
                 (index and f'Campaign entry {index} ' not in log[:win.start()])):

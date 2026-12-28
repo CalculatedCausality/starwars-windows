@@ -90,7 +90,9 @@ def campaign_level(name, original, brain, destination):
     if name == 'FEDSHIP':
         quest(level)
         exits(level)
-    campaign_missions.build(name, level, destination)
+    script = campaign_missions.build(name, level)
+    if script:
+        edit_mission.write_pack_script(destination / f'{name}.MIS', script.encode('ascii'))
     (destination / f'{name}.LVL').write_bytes(level.finish())
     print(name, report, len(level.table), 'spawns')
 
@@ -111,6 +113,10 @@ def build_levels():
 def build():
     out.mkdir(exist_ok=True)
     with edit_mission.pack_lock(out):
+        # Do not reset earlier levels' active edits only to stop at a player's
+        # standalone script later in the same build.
+        for name in campaign_missions.AUTHORS:
+            edit_mission.check_pack_script(out / f'{name}.MIS')
         build_levels()
         edit_mission.apply_overrides(out)
 
