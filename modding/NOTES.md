@@ -121,3 +121,5 @@ Owner: "it shouldn't even be a simulated PS1", "removing the PS1 element complet
 - Source: tpm-decomp (MIT) has all 869 game functions as non-matching C; its desktop build is still a recompiler, so drawing, sound, input, saves and movies are ours to write. EU matches on 4 sampled functions (heap alloc 80011D00, level load 800129F8, body collisions 8002AE80, actor script 800328CC); 571 data symbols need mapping.
 - Intended shortcut (untested): build first as 32-bit x86, so the game's 32-bit pointers and file offsets work unchanged.
 - First proof: a Windows program that loads an EU level and runs the recovered actor scripts and collisions with no translated instructions.
+
+- 28 Dec 2026: the game moved to `game/` inside the project (ignored by Git). A folder move breaks the relative disc path: `game/game.toml` now gives it in full (do the same for a build-test run with `--disc`). Bigger battle (pack 0.7.0) still does not load level 3; playable copy stays on 0.6.0.
