@@ -1,5 +1,7 @@
 // Input-only campaign tests. Each line is x y arrival-radius tick-budget keys.
 // A zero radius holds the specified inputs for the full duration.
+// C: actor, attack range, remaining health at which to stop, timeout, keys.
+// A scripted retreat can end combat while the opponent is still alive.
 static FILE *route;
 static unsigned routeLine,routeUntil;
 static void routeInput(Player *p,int *actions,int *buttons,int *block){
@@ -16,9 +18,9 @@ static void routeInput(Player *p,int *actions,int *buttons,int *block){
         int combat=!!strchr(keys,'C'),escort=!!strchr(keys,'V');
         int pending=r?hypotf(dx,dy)>r:ticks<routeUntil;
         if(combat || escort){
-            CHECK(x>=0 && x<D_8009A9A0->spawnCount && !r);
+            CHECK(x>=0 && x<D_8009A9A0->spawnCount && (!escort || !r));
             Actor *a=D_8009A9A0->spawns[x]->actor;
-            pending=escort?(!a || a->place<y):(a && a->health>0);
+            pending=escort?(!a || a->place<y):(a && a->health>r);
             if(combat && pending){
                 dx=a->at.x-p->at.x;dy=a->at.y-p->at.y;
                 if(hypotf(dx,dy)<y && ticks%11<8)*actions|=ACTION_ATTACK;

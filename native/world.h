@@ -136,14 +136,23 @@ int findLowCeilingClearance(SVec *at,int unused){
     int low=0;
     beginFaceSearch(at,0,0,NULL,0);
     Surface *s;
-    // Decorative dome triangles and hanging vines must not stop a jump.
-    while((s=findNextMatchingFace(FACE_TWO_SIDES|0x80000000u,0,0))){
-        // Ignore flat, one-sided no-way undersides and hanging vines.
-        // Keep sloping roofs in the clearance test during an ascent.
+    // hand1.c asks for (0x800, 1, 0): is_wanted in game_5D970.c
+    // includes two-sided faces. One-sided catwalks are open from below.
+    while((s=findNextMatchingFace(0x80000000u,0,0))){
+        // Ignore hanging vines and flat decorative no-way undersides.
         unsigned flags=s->contact.kind->flags;
+        if(!(flags&FACE_TWO_SIDES))continue;
         if((flags&8) && ((flags&FACE_HOLD) ||
            ((flags&FACE_NO_WAY) && !s->u.z && !s->v.z)))continue;
-        if(isPointInsideFaceXY(at,s) && deltaZ>128 && deltaZ<=716 && (!low || deltaZ<low))low=deltaZ;
+        // Narrow railing caps (32 units wide in BIGCITY) still collide
+        // with the body, but cannot cover the airborne sweep's 65-unit radius.
+        if(!isPointInsideFaceXY(at,s) || deltaZ<=128 || deltaZ>716)continue;
+        if(!s->u.z && !s->v.z){
+            float width=fmaxf(fabsf(s->u.x-s->v.x),fmaxf(fabsf(s->u.x),fabsf(s->v.x)));
+            float depth=fmaxf(fabsf(s->u.y-s->v.y),fmaxf(fabsf(s->u.y),fabsf(s->v.y)));
+            if(fminf(width,depth)<=32 && fmaxf(width,depth)>=256)continue;
+        }
+        if(!low || deltaZ<low)low=deltaZ;
     }
     return low;
 }
