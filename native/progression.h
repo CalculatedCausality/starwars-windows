@@ -25,14 +25,14 @@ static void progressionStart(const char *base){
 
 /* Pass the exact executable path separately. Only fixed campaign names
    enter the writable command line, and the child inherits the game cwd. */
-static DWORD launchNextLevel(const char *next,int original){
+static DWORD launchGame(const char *next,int original,const char *option){
     WCHAR exe[MAX_PATH],command[64];
     DWORD n=GetModuleFileNameW(NULL,exe,MAX_PATH);
     if(!n)return GetLastError();
     if(n>=MAX_PATH)return ERROR_FILENAME_EXCED_RANGE;
     char args[64];
     int len=snprintf(args,sizeof args,"level.exe %s%s%s",next,original?" --original":"",
-                     scenario==FINISH?" --capture":"");
+                     option);
     if(len<0 || (size_t)len>=sizeof args)return ERROR_INSUFFICIENT_BUFFER;
     if(!MultiByteToWideChar(CP_UTF8,0,args,-1,command,64))return GetLastError();
     STARTUPINFOW startup={0};
@@ -61,7 +61,7 @@ static int progressionAfterTick(HWND hwnd,int original){
     }
     const char *next=campaignLevels[D_800B6AD4+1];
     for(;;){
-        DWORD error=launchNextLevel(next,original);
+        DWORD error=launchGame(next,original,scenario==FINISH?" --capture":"");
         if(!error)return 1;
         char message[160];
         snprintf(message,sizeof message,"Could not start %s (Windows error %lu).\nRetry or cancel to exit.",

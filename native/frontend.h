@@ -1,0 +1,185 @@
+// A paused game and the title share one menu. Keep a fixed aspect ratio so
+// the disc artwork, text and mouse hit targets use the same coordinates.
+enum { PLAYING, ROOT_MENU, LEVELS, LOADING };
+enum { MENU_W=1280,MENU_HEIGHT=720 };
+static int menuPage,menuRow,menuEnabled,titleScreen,menuOriginal,menuBattle,saveSuccess;
+static int menuDirty,hasSave;
+static const char *menuNotice;
+static GLuint menuTexture;
+static const char *levelNames[]={
+    "The Trade Federation Ship","Swamps of Naboo","Otoh Gunga","Gardens of Theed",
+    "Escape from Theed","Mos Espa","Mos Espa Arena","Encounter in the Desert",
+    "Coruscant","Assault on Theed","The Final Battle","Gungan battle","Back"
+};
+static const char *titleOptions[]={"New game","Level select","Load game","Quit"};
+static const char *pauseOptions[]={"Resume","Save game","Load game","Restart level","Level select","Quit"};
+static int menuRows(void){return menuPage==LEVELS?campaignCount+2:titleScreen?4:6;}
+static int rowTop(void){return menuPage==LEVELS?89:titleScreen?252:195;}
+static int rowStep(void){return menuPage==LEVELS?44:56;}
+static void menuShow(int page){
+    menuPage=page;menuRow=0;menuDirty=1;menuNotice=NULL;
+    resetMouse();
+    if(page==ROOT_MENU)hasSave=readSave(0);
+}
+static void menuInit(int title,int original,int battle,int enabled){
+    menuEnabled=enabled;menuOriginal=original;menuBattle=battle;titleScreen=title;
+    if(restoring)menuShow(LOADING);
+    else if(title){menuShow(ROOT_MENU);func_8001337C(145);}
+}
+static void resumeGame(void){
+    if(titleScreen){
+        func_8001337C(-1);
+        if(device)waveOutReset(device);
+        titleScreen=0;
+    }else if(device)waveOutRestart(device);
+    menuShow(PLAYING);
+}
+static void menuLaunch(HWND hwnd,const char *level,int original,const char *option){
+    DWORD error=launchGame(level,original,option);
+    if(error)MessageBoxA(hwnd,"Windows could not start the level.","Level select",MB_ICONERROR);
+    else PostQuitMessage(0);
+}
+static void menuChoose(HWND hwnd){
+    if(menuPage==LEVELS){
+        if(menuRow==campaignCount+1){menuShow(ROOT_MENU);return;}
+        if(menuRow==campaignCount){
+            if(GetFileAttributesA("modding/built/GARDEN.LVL")==INVALID_FILE_ATTRIBUTES){
+                menuNotice="GARDEN pack missing";menuDirty=1;return;
+            }
+            menuLaunch(hwnd,"GARDEN",0," --battle");
+        }else menuLaunch(hwnd,campaignLevels[menuRow],menuOriginal,"");
+    }else if(!menuRow)resumeGame();
+    else if(menuRow==2){
+        if(readSave(0))menuLaunch(hwnd,"",0," --load");
+        else {menuNotice="No readable save";menuDirty=1;}
+    }else if(menuRow==menuRows()-1)PostQuitMessage(0);
+    else if(!titleScreen && menuRow==1){
+        if(hasSave && !saveTest && MessageBoxA(hwnd,"Replace your saved game?","Save game",
+               MB_YESNO|MB_DEFBUTTON2|MB_ICONQUESTION)!=IDYES)return;
+        saveSuccess=saveGame(ticks,menuOriginal,menuBattle);
+        menuNotice=saveSuccess?"Game saved":D_8007A7A8->dead?"Cannot save after death":"Could not save";
+        hasSave=readSave(0);menuDirty=1;
+    }else if(!titleScreen && menuRow==3){
+        if(campaignMap)menuLaunch(hwnd,campaignLevels[D_800B6AD4],menuOriginal,menuBattle?" --battle":"");
+    }else menuShow(LEVELS);
+}
+static RECT menuBounds(HWND hwnd){
+    RECT r;GetClientRect(hwnd,&r);
+    int w=min(r.right,r.bottom*MENU_W/MENU_HEIGHT),h=w*MENU_HEIGHT/MENU_W;
+    int x=(r.right-w)/2,y=(r.bottom-h)/2;
+    return (RECT){x,y,x+w,y+h};
+}
+static int menuInput(HWND hwnd,UINT msg,WPARAM key,LPARAM l){
+    if(!menuEnabled)return 0;
+    if(msg==WM_KEYDOWN && key==VK_ESCAPE){
+        if(l&(1L<<30))return 1;
+        if(!menuPage){
+            if(device)waveOutPause(device);
+            menuShow(ROOT_MENU);
+        }else if(menuPage==LEVELS)menuShow(ROOT_MENU);
+        else if(menuPage==ROOT_MENU && !titleScreen)resumeGame();
+        return 1;
+    }
+    if(!menuPage)return 0;
+    if(menuPage==LOADING)return msg==WM_KEYDOWN || msg==WM_LBUTTONDOWN || msg==WM_RBUTTONDOWN;
+    if(msg==WM_KEYDOWN){
+        int n=menuRows();
+        if(key==VK_UP || key=='W')menuRow=(menuRow+n-1)%n;
+        else if(key==VK_DOWN || key=='S')menuRow=(menuRow+1)%n;
+        else if(key==VK_HOME)menuRow=0;
+        else if(key==VK_END)menuRow=n-1;
+        else if(key==VK_RETURN && !(l&(1L<<30))){menuChoose(hwnd);return 1;}
+        menuDirty=1;menuNotice=NULL;return 1;
+    }
+    if(msg==WM_MOUSEMOVE || msg==WM_LBUTTONDOWN){
+        RECT r=menuBounds(hwnd);
+        if(r.right<=r.left || r.bottom<=r.top)return 1;
+        int x=((short)LOWORD(l)-r.left)*MENU_W/(r.right-r.left);
+        int y=((short)HIWORD(l)-r.top)*MENU_HEIGHT/(r.bottom-r.top)-rowTop();
+        if(x>=825 && x<1260 && y>=0 && y<rowStep()*menuRows()){
+            int row=y/rowStep();
+            if(row!=menuRow){menuRow=row;menuDirty=1;menuNotice=NULL;}
+            if(msg==WM_LBUTTONDOWN)menuChoose(hwnd);
+        }
+        return 1;
+    }
+    return msg==WM_RBUTTONDOWN;
+}
+static void menuImage(void){
+    BITMAPINFO bi={0};
+    bi.bmiHeader.biSize=sizeof(BITMAPINFOHEADER);
+    bi.bmiHeader.biWidth=MENU_W;bi.bmiHeader.biHeight=-MENU_HEIGHT;
+    bi.bmiHeader.biPlanes=1;bi.bmiHeader.biBitCount=32;
+    void *pixels;
+    HDC dc=CreateCompatibleDC(NULL);
+    HBITMAP image=CreateDIBSection(dc,&bi,DIB_RGB_COLORS,&pixels,NULL,0);
+    CHECK(dc && image && pixels);
+    HGDIOBJ old=SelectObject(dc,image);
+    static u16 art[240][320];
+    if(!menuTexture){
+        FILE *f=fopen("modding/extracted/ETITLE.VRM","rb");
+        CHECK(f && fread(art,sizeof art,1,f)==1);fclose(f);
+        glGenTextures(1,&menuTexture);
+    }
+    for(int y=0;y<MENU_HEIGHT;y++)for(int x=0;x<MENU_W;x++){
+        int a=x<825?min(256, min(825-x,min(y,719-y))*3):0;
+        unsigned c=x<825?art[y/3][x*320/825]:0;
+        unsigned red=(c&31)*8,green=((c>>5)&31)*8,blue=((c>>10)&31)*8;
+        ((u32*)pixels)[y*MENU_W+x]=RGB((a*blue+(256-a)*24)/256,(a*green+(256-a)*12)/256,
+            (a*red+(256-a)*4)/256);
+    }
+    SetBkMode(dc,TRANSPARENT);
+    HFONT heading=CreateFontA(-47,0,0,0,FW_BOLD,0,0,0,ANSI_CHARSET,0,0,ANTIALIASED_QUALITY,0,"Georgia");
+    HFONT item=CreateFontA(-29,0,0,0,FW_NORMAL,0,0,0,ANSI_CHARSET,0,0,ANTIALIASED_QUALITY,0,"Segoe UI");
+    HFONT hint=CreateFontA(-22,0,0,0,FW_NORMAL,0,0,0,ANSI_CHARSET,0,0,ANTIALIASED_QUALITY,0,"Segoe UI");
+    HGDIOBJ prev=SelectObject(dc,heading);
+    const char *label=menuPage==LOADING?"Restoring game":menuPage==LEVELS?"Level select":titleScreen?"Main menu":"Paused";
+    SetTextColor(dc,RGB(170,226,250));TextOutA(dc,850,rowTop()-74,label,strlen(label));
+    SelectObject(dc,item);
+    for(int i=0;menuPage!=LOADING && i<menuRows();i++){
+        int y=rowTop()+i*rowStep()+(rowStep()-36)/2;
+        const char *s=menuPage==LEVELS?levelNames[i]:titleScreen?titleOptions[i]:pauseOptions[i];
+        if(i==menuRow){
+            SetTextColor(dc,RGB(255,220,108));TextOutA(dc,827,y,">",1);
+        }else SetTextColor(dc,RGB(218,230,240));
+        if(menuPage==ROOT_MENU && i==2 && !hasSave)SetTextColor(dc,RGB(136,150,166));
+        TextOutA(dc,860,y,s,strlen(s));
+    }
+    SelectObject(dc,hint);
+    char progress[60];
+    snprintf(progress,sizeof progress,"Loading %s  %u%%",campaignLevels[D_800B6AD4],
+        saved.count?100*ticks/saved.count:0);
+    const char *hintText=menuPage==LOADING?progress:menuNotice?menuNotice:
+        menuPage==LEVELS?"Esc to go back":titleScreen?"Click or use arrows and Enter":"Esc to resume";
+    SetTextColor(dc,RGB(155,204,228));TextOutA(dc,850,670,hintText,strlen(hintText));
+    GdiFlush();
+    glBindTexture(GL_TEXTURE_2D,menuTexture);
+    glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_LINEAR);
+    glTexImage2D(GL_TEXTURE_2D,0,GL_RGB,MENU_W,MENU_HEIGHT,0,GL_BGRA_EXT,GL_UNSIGNED_BYTE,pixels);
+    SelectObject(dc,prev);SelectObject(dc,old);
+    DeleteObject(image);DeleteObject(heading);DeleteObject(item);DeleteObject(hint);DeleteDC(dc);
+    menuDirty=0;
+}
+static void drawMenu(HWND hwnd,HDC dc){
+    RECT r=menuBounds(hwnd);
+    glPushAttrib(GL_ALL_ATTRIB_BITS);
+    glViewport(r.left,r.top,r.right-r.left,r.bottom-r.top);
+    glClearColor(0,0,0,1);glClear(GL_COLOR_BUFFER_BIT);
+    glDisable(GL_DEPTH_TEST);glDisable(GL_ALPHA_TEST);glDisable(GL_BLEND);glEnable(GL_TEXTURE_2D);
+    glMatrixMode(GL_PROJECTION);glPushMatrix();glLoadIdentity();
+    glMatrixMode(GL_MODELVIEW);glPushMatrix();glLoadIdentity();
+    if(menuDirty || restoring)menuImage();
+    glBindTexture(GL_TEXTURE_2D,menuTexture);glColor3f(1,1,1);
+    glBegin(GL_QUADS);
+    glTexCoord2i(0,0);glVertex2i(-1,1);glTexCoord2i(0,1);glVertex2i(-1,-1);
+    glTexCoord2i(1,1);glVertex2i(1,-1);glTexCoord2i(1,0);glVertex2i(1,1);
+    glEnd();
+    glPopMatrix();glMatrixMode(GL_PROJECTION);glPopMatrix();glPopAttrib();
+    if(saveTest==1){
+        RECT client;GetClientRect(hwnd,&client);capture(client.right,client.bottom);
+        CopyFileA("native/build/level.bmp",menuPage==LEVELS?"native/build/select.bmp":
+            titleScreen?"native/build/title.bmp":"native/build/pause.bmp",FALSE);
+    }
+    CHECK(glGetError()==GL_NO_ERROR && SwapBuffers(dc));
+}

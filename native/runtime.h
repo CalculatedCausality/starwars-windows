@@ -125,6 +125,9 @@ static void loadTables(void){
     STATE(7A938);STATE(7A964);STATE(7A980);STATE(7A9B0);STATE(7A9E8);
 #undef STATE
     GET(0x7ab58,D_8007AB2C);
+    GET(0x7a744,D_8007A718);
+    GET(0x7a754,D_8007A728);
+    GET(0x7a764,D_8007A738);
     GET(0x7a774,D_8007A748);
     GET(0x7a284,D_8007A258);
     GET(0x79380,D_80079354);
@@ -152,6 +155,7 @@ void *func_80011CB4(int bytes){
     CHECK(p);
     return p;
 }
+static void detachSounds(void *object,unsigned size);
 void func_80011DC4(void *p){free(p);}
 // A stable address per live list member. Unlinking while iterating is safe.
 void *func_8004E498(List *l){
@@ -174,6 +178,7 @@ void func_8004E53C(List *l,void *p){
         if(n+1!=p)continue;
         if(n==l->at)l->at=n->next;
         *link=n->next;
+        detachSounds(n+1,l->size);
         free(n);l->count--;return;
     }
     CHECK(0);
@@ -237,13 +242,9 @@ void *nativeFunction(u32 address){
     default:return playerFunction(address);
     }
 }
-// Host integration still missing: audio, vibration, decorative effects,
-// scripted camera cuts, moving surfaces and crates. No console back end.
+// Host integration still missing: vibration, decorative effects and scripted camera cuts.
 void func_80010BEC(int n){}
 void func_8001185C(int n){}
-void func_8001337C(int n){}
-void func_80013408(int n){}
-void func_800144E0(int n,int *over){if(over)*over=-1;}
 void func_8001ECA8(int n){}
 SVec D_80079288,D_800B6B9C[4][9];
 s32 D_8007A058[9],D_8007A07C,D_800B6CBC[2][36];
@@ -269,13 +270,6 @@ void func_80028238(int c,SVec *v){}
 void func_80028E78(FaceHit *f,SVec *at,int a,int t){}
 void func_8002995C(int n){}
 void func_80029974(void){}
-void func_8002DFB0(int n,s16 *owner,SVec *v){}
-void func_8002E3C8(int n){}
-void func_8002E49C(int a,int b){}
-int func_8002E4F0(int a,int b,s16 *p,s16 *q,int c){return -1;}
-void func_8002ECE8(int a,int b){}
-void func_8002EE50(int a,int b){}
-int func_8002EEC4(int n){return 0;}
 void func_8002F340(Skeleton *s){s->hidden=-1;}
 void func_8004EB80(int n,int x,int y,int z,int what){}
 int func_8004ECE8(int n,SVec *v,int what){return -1;}

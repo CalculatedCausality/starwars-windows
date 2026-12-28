@@ -98,9 +98,12 @@ static void runTick(int keys,int walk,int fight){
         if(ticks==105)actions|=ACTION_JUMP;
         block=ticks>=95 && ticks<130;
     }
-    if(scenario==DOOR && ticks<18)actions|=ACTION_ATTACK;
+    if((scenario==DOOR || scenario==AUDIO) && ticks<18)actions|=ACTION_ATTACK;
     if(scenario==DOOR && ticks>=60 && ticks<100)stickY=-4096;
     if(scenario==CRATE && ticks>=2 && ticks<16){stickY=4096;actions|=ACTION_USE;}
+    int buttons=keys?(down(VK_UP)*BUTTON_UP | down(VK_DOWN)*BUTTON_DOWN |
+        (down('E')||down(VK_RETURN))*BUTTON_CROSS):0;
+    recordInput(ticks,&actions,&buttons,&block,p);
     D_80086374=D_80086814&~actions;D_80086814=actions;
     D_800B7780=D_800B6B94=136+((ticks%15)*8%15>=7);
     D_8009A9A0->time+=D_800B7780;
@@ -108,8 +111,6 @@ static void runTick(int keys,int walk,int fight){
     int before=p->around;
     Talk *t=&D_800B84F4;
     static int lastButtons;
-    int buttons=keys?(down(VK_UP)*BUTTON_UP | down(VK_DOWN)*BUTTON_DOWN |
-        (down('E')||down(VK_RETURN))*BUTTON_CROSS):0;
     D_8008635C=buttons&~lastButtons;lastButtons=buttons;
     if(t->on){
         spoke=1;

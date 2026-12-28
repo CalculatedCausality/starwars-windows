@@ -26,6 +26,16 @@ static u8 *pieceMesh(u8 *head,Frame parent,Mover *m,int frame){
     Place p;
     int event=place_at((u16*)(keys+2),flags,frame,1,&p);
     flags=key_faces(flags,event);
+    if(flags&PIECE_SOUNDS){
+        s16 *sound=(s16*)(head+4);
+        if(event&KEY_SOUND){
+            if(!(flags&PIECE_SOUND) && sound[5]<0)func_8002DE24(sound[4],sound+5,sound,16);
+            flags|=PIECE_SOUND;
+        }else{
+            flags&=~PIECE_SOUND;
+            if((event&KEY_SILENCE) && sound[5]>=0)func_8002E3C8(sound[5]);
+        }
+    }
     if((event&KEY_SHOWS) && !(flags&PIECE_SHOWN)){
         if(m->spawn<D_8009A9A0->spawnCount)D_8009A9A0->spawns[m->spawn]->flags|=1;
         flags|=PIECE_SHOWN;

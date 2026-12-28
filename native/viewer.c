@@ -1,5 +1,6 @@
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
+#include <mmsystem.h>
 #include <GL/gl.h>
 #include <stdio.h>
 #include <math.h>
@@ -47,8 +48,11 @@ static u8 *readFile(const char *name,const char *ext,unsigned *size){
     return p;
 }
 
+static unsigned levelHash;
+static unsigned fingerprint(const u8*,unsigned);
 static void relocate(const char *name){
     file=readFile(name,"LVL",&length);
+    levelHash=fingerprint(file,length);
     Level *l=D_8009A9A0=(Level*)span(0,sizeof(Level));
     // Preflight nested offsets dereferenced by the recovered loader.
     for(int i=0;i<3;i++){
@@ -111,6 +115,7 @@ static void ripple(void){
 }
 static float yaw,pitch;
 static unsigned atlasSize;
+#include "audio.h"
 #include "models.h"
 static GLuint worldTexture;
 static void textures(const char *name){
@@ -239,7 +244,14 @@ static void cells(void){
                 unsigned a=word(q),start=(word(q+4)&0x1ffff)*4;
                 for(int z=(a>>18)&127;z<a>>25;z++,start+=4){
                     CHECK(start+4<=D_8009A990-D_8009A998);
-                    block((x-128)*256,(y-128)*256,(z-128)*256,word(D_8009A998+start));
+                    int py=(y-128)*256,pz=(z-128)*256;
+                    // Coruscant stores the two sides of its mirror separately
+                    // (body.c draw_world and hand1.c block_at).
+                    if(D_800B6AD4==8){
+                        if(pz>=-0x4000){py-=0x4600;pz+=0xa00;}
+                        else pz-=0xa00;
+                    }
+                    block((x-128)*256,py,pz,word(D_8009A998+start));
                 }
             }
             p+=2;
@@ -273,7 +285,9 @@ static void follow(void){
 }
 static struct {int clicks,left,right,release,guard;} mouse;
 static void resetMouse(void){memset(&mouse,0,sizeof mouse);}
+static int menuInput(HWND,UINT,WPARAM,LPARAM);
 static LRESULT CALLBACK proc(HWND hwnd,UINT msg,WPARAM w,LPARAM l){
+    if(menuInput(hwnd,msg,w,l))return 0;
     switch(msg){
     case WM_MOUSEACTIVATE:
         if(LOWORD(l)==HTCLIENT)return MA_ACTIVATE; // deliver the activating click
@@ -318,17 +332,33 @@ static void move(float dt){
     eye.z+=d*(down('E')-down('Q'));
 }
 #include "checks.h"
-#include "play.h"
 #include "progression.h"
+#include "save.h"
+#include "play.h"
+#include "frontend.h"
 int main(int argc,char **argv){
     setvbuf(stdout,NULL,_IONBF,0);
+    // Explorer starts in native/build. Locate the assets relative to this exe.
+    WCHAR root[MAX_PATH];
+    DWORD len=GetModuleFileNameW(NULL,root,MAX_PATH);
+    CHECK(len && len<MAX_PATH);
+    *wcsrchr(root,L'\\')=0;
+    CHECK(SetCurrentDirectoryW(root) && SetCurrentDirectoryW(L"..\\.."));
+    int title=argc==1,load=0;
+    if(title){
+        DWORD ids[2];
+        if(GetConsoleProcessList(ids,2)==1)ShowWindow(GetConsoleWindow(),SW_HIDE);
+    }
     const char *name=NULL;
     int original=0,battle=0,walkProof=0,fight=0,captureProof=0,exitProof=0;
     for(int i=1;i<argc;i++){
         int test=1;
         while(test<=FINISH && strcmp(argv[i],starts[test].option))test++;
         if(test<=FINISH){CHECK(!scenario);scenario=test;continue;}
-        if(!strcmp(argv[i],"--original"))original=1;
+        if(!strcmp(argv[i],"--load"))load=1;
+        else if(!strcmp(argv[i],"--test-menu"))saveTest=title=1;
+        else if(!strcmp(argv[i],"--test-load")){saveTest=2;load=1;}
+        else if(!strcmp(argv[i],"--original"))original=1;
         else if(!strcmp(argv[i],"--battle"))battle=1;
         else if(!strcmp(argv[i],"--capture"))captureProof=1;
         else if(!strcmp(argv[i],"--test-exit"))exitProof=1;
@@ -338,7 +368,16 @@ int main(int argc,char **argv){
         else if(!name && argv[i][0]!='-')name=argv[i];
         else {fprintf(stderr,"Unexpected argument: %s\n",argv[i]);return 2;}
     }
-    if(!name)name="GARDEN";
+    CHECK(!(saveTest || load) || !(walkProof || fight || captureProof || exitProof || scenario));
+    saveLocation();
+    if(load){
+        if(!readSave(1)){
+            if(!saveTest)MessageBoxA(NULL,"The save is missing or damaged.","Load game",MB_ICONERROR);
+            return 1;
+        }
+        name=campaignLevels[saved.level];original=saved.original;battle=saved.battle;
+    }
+    if(!name)name=title?"FEDSHIP":"GARDEN";
     const char *base=strrchr(name,'/');
     if(!base)base=strrchr(name,'\\');
     base=base?base+1:name;
@@ -360,6 +399,10 @@ int main(int argc,char **argv){
     CHECK(!exitProof || (useBuilt && (garden || !_stricmp(base,"FEDSHIP"))));
     CHECK(!fight || garden || !_stricmp(base,"FEDSHIP"));
     relocate(name);
+    if(load && levelHash!=saved.levelHash){
+        if(!saveTest)MessageBoxA(NULL,"This level has changed since you saved.","Load game",MB_ICONERROR);
+        return 1;
+    }
     SVec a=D_8009A9A0->cameraFrom,b=D_8009A9A0->cameraAt;
     eye=(Vec){a.x,a.y,a.z};
     yaw=atan2f(b.x-a.x,b.y-a.y);
@@ -368,7 +411,7 @@ int main(int argc,char **argv){
     wc.style=CS_OWNDC;wc.lpfnWndProc=proc;wc.hInstance=GetModuleHandle(NULL);
     wc.hCursor=LoadCursor(NULL,IDC_ARROW);wc.lpszClassName="LevelView";
     CHECK(RegisterClassA(&wc));
-    HWND hwnd=CreateWindowA(wc.lpszClassName,"Native | W/S move   A/D turn   Shift run   Space jump   Left click/Ctrl attack   Right click/B block   E use   F free camera",
+    HWND hwnd=CreateWindowA(wc.lpszClassName,"Star Wars Episode I: The Phantom Menace",
         WS_OVERLAPPEDWINDOW,CW_USEDEFAULT,CW_USEDEFAULT,1280,800,NULL,NULL,wc.hInstance,NULL);
     CHECK(hwnd);
     HDC dc=GetDC(hwnd);
@@ -380,12 +423,15 @@ int main(int argc,char **argv){
     HGLRC rc=wglCreateContext(dc);
     CHECK(rc && wglMakeCurrent(dc,rc));
     printf("%s %s\n",glGetString(GL_VERSION),glGetString(GL_RENDERER));
+    progressionStart(base);
     textures(name);cells();loadModels(name);
     initCrates(D_8009A9A0);
     initMoving();
-    progressionStart(base);
     if(battle)cameraDistance=950;
     if(scenario==DOOR)cameraDistance=380;
+    initAudio(base,(!proof && !saveTest) || scenario==AUDIO);
+    recording=campaignMap && !proof && (name==path || base==name);
+    srand(1);
     startGame(dc,fight?(garden?10:15):-1,battle,exitProof,garden);
     prepareCheck();
     glEnable(GL_DEPTH_TEST);glEnable(GL_TEXTURE_2D);
@@ -393,6 +439,30 @@ int main(int argc,char **argv){
     glEnableClientState(GL_VERTEX_ARRAY);glEnableClientState(GL_TEXTURE_COORD_ARRAY);
     glClearColor(.42f,.64f,.83f,1);
     ShowWindow(hwnd,SW_SHOW);
+    menuInit(title,original,battle,!proof);
+    if(battle)func_80013408(110);
+    if(load){
+        for(unsigned i=0;i<saved.count;i++){
+            if(!(i%120)){
+                MSG msg;
+                while(PeekMessageA(&msg,NULL,0,0,PM_REMOVE)){
+                    if(msg.message==WM_QUIT)goto done;
+                    DispatchMessageA(&msg);
+                }
+                drawMenu(hwnd,dc);
+            }
+            advanceMoving();runTick(0,0,0);audioTick();
+        }
+        Player *p=D_8007A7A8;
+        if(p->at.x!=saved.at.x || p->at.y!=saved.at.y || p->at.z!=saved.at.z ||
+           D_800B2F10->health!=saved.health || actors.count!=saved.actors || D_800B88A0[2]!=saved.kills){
+            if(!saveTest)MessageBoxA(hwnd,"Could not reproduce the saved game.","Load game",MB_ICONERROR);
+            return 1;
+        }
+        yaw=saved.viewYaw;pitch=saved.viewPitch;restoring=0;menuShow(PLAYING);
+        printf("Restored %u ticks: %d,%d,%d health %d actors %d\n",ticks,p->at.x,p->at.y,p->at.z,saved.health,actors.count);
+        if(saveTest==2)goto done;
+    }
     DWORD prev=GetTickCount();
     int frames=0;
     float pending=0;
@@ -403,7 +473,32 @@ int main(int argc,char **argv){
             DispatchMessageA(&msg);
         }
         DWORD now=GetTickCount();
-        float dt=proof?1.f/30:fminf(.1f,(now-prev)*.001f);
+        if(menuPage){
+            if(titleScreen)pumpAudio();
+            drawMenu(hwnd,dc);
+            if(saveTest==1){
+                if(!ticks){
+                    SendMessageA(hwnd,WM_KEYDOWN,VK_DOWN,0);
+                    SendMessageA(hwnd,WM_KEYDOWN,VK_RETURN,0);
+                    CHECK(menuPage==LEVELS);
+                    drawMenu(hwnd,dc);
+                    SendMessageA(hwnd,WM_KEYDOWN,VK_ESCAPE,0);
+                    SendMessageA(hwnd,WM_KEYDOWN,VK_HOME,0);
+                    SendMessageA(hwnd,WM_KEYDOWN,VK_RETURN,0);
+                    CHECK(!menuPage);
+                }else{
+                    SendMessageA(hwnd,WM_KEYDOWN,VK_DOWN,0);
+                    SendMessageA(hwnd,WM_KEYDOWN,VK_RETURN,0);
+                    CHECK(readSave(0) && saveSuccess);
+                    goto done;
+                }
+            }
+            prev=now;
+            MsgWaitForMultipleObjects(0,NULL,FALSE,16,QS_ALLINPUT);
+            continue;
+        }
+        // Build the first moving mesh and skeleton poses before drawing.
+        float dt=proof || saveTest || !ticks?1.f/30:fminf(.1f,(now-prev)*.001f);
         pending+=dt;
         while(pending>=1.f/30){
             advanceMoving();
@@ -416,11 +511,13 @@ int main(int argc,char **argv){
                 if(frames==64)SendMessageA(hwnd,WM_RBUTTONDOWN,MK_RBUTTON,0);
                 if(frames==119)SendMessageA(hwnd,WM_RBUTTONUP,0,0);
             }
-            runTick(!proof && following && GetForegroundWindow()==hwnd,walkProof,fight);
+            runTick(!proof && !saveTest && following && GetForegroundWindow()==hwnd,walkProof || (saveTest && ticks<55),fight);
+            audioTick();
             if(scenario)checkStep(frames);
             if((!proof || scenario==FINISH) && progressionAfterTick(hwnd,original))goto done;
             pending-=1.f/30;
         }
+        if(saveTest && ticks>=100)SendMessageA(hwnd,WM_KEYDOWN,VK_ESCAPE,0);
         if(!proof && GetForegroundWindow()==hwnd) move(dt);
         if(following)follow();
         prev=now;
@@ -445,7 +542,7 @@ int main(int argc,char **argv){
             overlay(w,h);
             if(proof && frames==(battle?99:fight?41:30)) capture(w,h);
             CHECK(glGetError()==GL_NO_ERROR && SwapBuffers(dc));
-            if(++frames==(battle?180:fight?(garden?330:150):scenario==DOOR?540:scenario==MOUSE||scenario==GUARD?120:scenario==LIFT||scenario==PLATFORM?170:31) && proof){
+            if(++frames==(battle?180:fight?(garden?330:150):scenario==DOOR?540:scenario==AUDIO||scenario==MOUSE||scenario==GUARD?120:scenario==LIFT||scenario==PLATFORM?170:31) && proof){
                 if(scenario)checkWorld();
                 if(fight)checkFight(garden);
                 if(exitProof){
@@ -464,6 +561,8 @@ int main(int argc,char **argv){
         MsgWaitForMultipleObjects(0,NULL,FALSE,12,QS_ALLINPUT);
     }
 done:
+    free(inputs);
+    closeAudio();
     freeStatusArt();
     wglMakeCurrent(NULL,NULL);wglDeleteContext(rc);ReleaseDC(hwnd,dc);DestroyWindow(hwnd);
     free(waves);freeCrates();free(active);freeModels();free(mesh);free(contacts);freeSurfaces();free(file);

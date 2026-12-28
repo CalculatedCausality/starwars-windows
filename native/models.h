@@ -81,14 +81,63 @@ static Vec transform(const Matrix *m,int x,int y,int z){
     p.z=m->t[2]+(x*m->m[0][2]+y*m->m[1][2]+z*m->m[2][2])/4096.f;
     return p;
 }
+static void reserveFace(Material *m){
+    if(m->count+6<=m->capacity)return;
+    m->capacity=m->capacity?2*m->capacity:256;
+    m->triangles=realloc(m->triangles,sizeof(Vertex)*m->capacity);
+    CHECK(m->triangles);
+}
+// draw.c draw_shiny: interleaved coordinates and signed 5-bit normals.
+// Compute the reflection in local space, retaining UVs across continuations.
+static void shinyPart(ModelPart *part,Matrix *matrix,Vec *point,u8 uv[][2]){
+    unsigned tex=(u16)part->center.pad/8;
+    CHECK(tex<materialCount);
+    Material *m=materials+tex;
+    const u32 *at=D_8009A9A0->modelPoints+part->points;
+    span((const u8*)at-file,part->pointCount*8);
+    for(int i=0;i<part->pointCount;i++,at+=2){
+        int j=(part->at&127)+i;
+        Vec p=transform(matrix,(s16)at[0],(s16)(at[0]>>16),(s16)at[1]);
+        point[j]=p;
+        float v[3],n[3],dot=0,len=0;
+        for(int k=0;k<3;k++){
+            const s16 *axis=matrix->m[k];
+            v[k]=axis[0]*(eye.x-p.x)+axis[1]*(eye.y-p.y)+axis[2]*(eye.z-p.z);
+            int bits=(at[1]>>(17+5*k))&31;
+            n[k]=((bits^16)-16)/16.f;
+            dot+=v[k]*n[k];len+=v[k]*v[k];
+        }
+        float scale=128.f/sqrtf(max(1.f,len));
+        for(int k=0;k<2;k++){
+            float value=128+(2*dot*n[k]-v[k])*scale;
+            uv[j][1-k]=(u8)min(255.f,max(0.f,value));
+        }
+    }
+    const u32 *faces=D_8009A9A0->modelFaces+part->firstFace;
+    span((const u8*)faces-file,part->faces*4);
+    for(int i=0;i<part->faces;i++){
+        reserveFace(m);
+        static const int order[]={0,1,2,2,1,3};
+        for(int k=0;k<(faces[i]>>31?6:3);k++){
+            int a=order[k],j=(faces[i]>>(8*a))&(a==3?127:255);
+            m->triangles[m->count++]=(Vertex){point[j],(uv[j][0]+.5f)/m->width,(uv[j][1]+.5f)/m->height};
+        }
+    }
+}
 static void addPart(Model *model,int index,Matrix *matrix){
     // A continuation may refer to points from the preceding part.
     Vec point[256]={0};
+    u8 mirrorUV[256][2]={0};
     for(;;index++){
         CHECK(index<model->unk0);
         ModelPart *part=model->parts+index;
         int base=part->at&127,n=part->pointCount;
-        CHECK(base+n<=256 && !part->center.pad);
+        CHECK(base+n<=256);
+        if(part->center.pad){
+            shinyPart(part,matrix,point,mirrorUV);
+            if(part->at>=0)break;
+            continue;
+        }
         const s16 *xy=(s16*)(D_8009A9A0->modelPoints+part->points);
         span((u8*)xy-file,n*6);
         for(int i=0;i<n;i++)
@@ -100,11 +149,7 @@ static void addPart(Model *model,int index,Matrix *matrix){
             CHECK(tex<materialCount);
             if(quad) span((u8*)face-file,16);
             Material *m=materials+tex;
-            if(m->count+6>m->capacity){
-                m->capacity=m->capacity?2*m->capacity:256;
-                m->triangles=realloc(m->triangles,sizeof(Vertex)*m->capacity);
-                CHECK(m->triangles);
-            }
+            reserveFace(m);
             const u8 *ids=(const u8*)(face+1);
             static const int order[]={0,1,2,2,1,3};
             for(int k=0;k<(quad?6:3);k++){
@@ -130,7 +175,10 @@ static void poses(int elapsed){
         root.t[0]=b->x+b->offsetX;
         root.t[1]=b->y+b->offsetY;
         root.t[2]=b->z+b->offsetZ;
-        for(int track=0;track<4;track++)func_80030228(s->anim,elapsed,track,0);
+        for(int track=0;track<4;track++){
+            int step=func_80030228(s->anim,elapsed,track,0);
+            if(step)func_8002A37C(b,track,step);
+        }
         func_80059084(s,&root);
         s->drawn=~(s->hidden|s->flags);
         Model *model=&b->kind->model;
@@ -149,7 +197,13 @@ static void drawModels(void){
         for(int j=0;j<model->boneCount;j++){
             if(j<32 && !(s->drawn&(1u<<j)))continue;
             ModelBone *bone=model->bones+j;
-            if(bone->part>=0) addPart(model,bone->part,s->bones+j);
+            if(bone->part<0)continue;
+            Player *p=D_8007A7A8;
+            if(b==p->body && IS_JEDI(p) && j==p->bladeBone){
+                Matrix blade=s->bones[j];
+                for(int k=0;k<3;k++)blade.m[2][k]=blade.m[2][k]*p->bladeOut/4096;
+                if(p->bladeOut>0)addPart(model,bone->part,&blade);
+            }else addPart(model,bone->part,s->bones+j);
         }
     }
     for(unsigned i=0;i<materialCount;i++){

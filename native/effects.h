@@ -8,19 +8,44 @@ static Vec fxOffset(Vec p,Vec d,float n){
     return (Vec){p.x+d.x*n,p.y+d.y*n,p.z+d.z*n};
 }
 static Vec fxPoint(SVec p){return (Vec){p.x,p.y,p.z};}
+static Vec fxRight,fxUp,fxForward;
+static int fxDepth(Vec p){
+    Vec d=fxOffset(p,eye,-1);
+    return (int)(sqrtf(d.x*d.x+d.y*d.y+d.z*d.z)/8);
+}
+static float fxPixel(Vec p){
+    Vec d=fxOffset(p,eye,-1);
+    return max(4.f,d.x*fxForward.x+d.y*fxForward.y+d.z*fxForward.z)/192.f;
+}
+#include "fxart.h"
 
 // Radial sprite in the viewer's camera plane.
 static void fxGlow(Vec p,float radius,u32 color,float alpha){
-    float c=cosf(yaw),s=sinf(yaw),v=sinf(pitch);
-    Vec right={c,-s,0},up={-s*v,-c*v,cosf(pitch)};
     glBegin(GL_TRIANGLE_FAN);
     fxVertex(p,color,alpha);
     for(int i=0;i<=32;i++){
         float x=func_80084AD8(i*128)*radius/4096.f;
         float y=func_80084ADC(i*128)*radius/4096.f;
-        fxVertex(fxOffset(fxOffset(p,right,x),up,y),color,0);
+        fxVertex(fxOffset(fxOffset(p,fxRight,x),fxUp,y),color,0);
     }
     glEnd();
+}
+// One PSX pixel at each end, independent of the window resolution.
+static void fxLine(Vec a,Vec b,u32 color,float start,float end){
+    float sa=fxPixel(a),sb=fxPixel(b);
+    Vec d=fxOffset(fxOffset(b,eye,-1),fxOffset(a,eye,-1),-sb/sa);
+    float x=d.x*fxRight.x+d.y*fxRight.y,y=d.x*fxUp.x+d.y*fxUp.y+d.z*fxUp.z;
+    float len=sqrtf(x*x+y*y);
+    if(len<.001f)return;
+    Vec normal=fxOffset(fxOffset((Vec){0},fxRight,-.5f*y/len),fxUp,.5f*x/len);
+    glBegin(GL_TRIANGLE_STRIP);
+    fxVertex(fxOffset(a,normal,-sa),color,start);fxVertex(fxOffset(b,normal,-sb),color,end);
+    fxVertex(fxOffset(a,normal,sa),color,start);fxVertex(fxOffset(b,normal,sb),color,end);
+    glEnd();
+}
+static Vec fxShift(Vec p,int i){
+    if(!i)return p;
+    return fxOffset(p,i<=2?fxRight:fxUp,i&1?fxPixel(p):-fxPixel(p));
 }
 static void fxBeam(Vec a,Vec b,float radius,u32 color,float start,float end){
     Vec d=fxOffset(b,a,-1),v=fxOffset(eye,a,-1);
@@ -50,14 +75,38 @@ static void fxSaber(Body *b,int bone,int out,u32 color){
     const s16 *xy=(const s16*)(D_8009A9A0->modelPoints+part->points);
     span((const u8*)xy-file,count*6);
     const s16 *z=xy+2*count;
-    int lo=z[0],hi=z[0];
-    for(int i=1;i<count;i++){lo=min(lo,z[i]);hi=max(hi,z[i]);}
+    int lo=z[0],hi=z[0],width=0;
+    for(int i=0;i<count;i++){
+        lo=min(lo,z[i]);hi=max(hi,z[i]);
+        width=max(width,max(abs(xy[2*i]),abs(xy[2*i+1])));
+    }
     if(hi<=lo)return;
     Matrix *m=s->bones+bone;
     Vec base=transform(m,0,0,lo),tip=transform(m,0,0,lo+((hi-lo)*out>>12));
-    fxBeam(base,tip,17,color,.85f,.85f);
-    fxBeam(base,tip,5,0xffffff,1,1);
-    fxGlow(tip,10,color,.7f);
+    Vec axis=fxOffset(tip,base,-1);
+    float radius=width*sqrtf(axis.x*axis.x+axis.y*axis.y+axis.z*axis.z)/(hi-lo);
+    if(b==D_8007A7A8->body){
+        // Keep a single swept quad between consecutive attack poses. Repaints
+        // in a paused frame must use the same two samples.
+        static struct {Body *body;unsigned tick;Vec base,tip;} last,now;
+        if(now.body!=b || now.tick!=ticks){
+            last=now;
+            now.body=b;now.tick=ticks;now.base=base;now.tip=tip;
+        }
+        Vec move=fxOffset(base,last.base,-1);
+        if(last.body==b && ticks-last.tick==1 && out==4096 &&
+           D_8007A7A8->state==STATE_SABRE_ATTACK &&
+           move.x*move.x+move.y*move.y+move.z*move.z<256*256){
+            glBegin(GL_TRIANGLE_STRIP);
+            fxVertex(last.base,color,0);fxVertex(last.tip,color,0);
+            fxVertex(base,color,.1f);fxVertex(tip,color,.5f);
+            glEnd();
+        }
+    }
+    fxBeam(base,tip,radius*4,color,.85f,.85f);
+    fxBeam(base,tip,radius,0xffffff,1,1);
+    fxGlow(tip,radius*2,color,.7f);
+    fxGlow(base,radius*5,color,.35f);
 }
 
 // 8002788C and 80027AC0: local -Y follows the current flight axis,
@@ -65,42 +114,95 @@ static void fxSaber(Body *b,int bone,int out,u32 color){
 static void fxBolt(const Shot *s,const Matrix *m){
     int twin=s->kind==13 || s->kind==25;
     int small=s->kind==SHOT_SMALL;
+    int depth=fxDepth(fxPoint(s->at));
+    if(depth<(twin?1:8) || depth>=1023)return;
+    u32 grey=((1023-depth)>>3)*0x010101;
+    float fade=max(0,512-max(0,depth-(small?32:16)))/512.f;
     u32 color=0x1ff01f,tail=0x104008;
     if(twin){color=0xbf2000;tail=0x602000;}
     else if(small){color=0xffffff;tail=0xf0b070;}
     else if(s->kind==SHOT_DEST)tail=0x806030;
     else if(s->kind==1 || s->kind==SHOT_SMALL_2){color=0x2020ff;tail=0x201030;}
     int size=min(16,s->age);
-    int length=(s->time*(D_80079354[s->kind].speed>>8)+31)>>5;
-    length=min(length,small?400:260)*size/16;
-    int core=(small?64:70)*size/16;
-    float width=small || s->kind==SHOT_DEST?2:4;
+    int length=(-(int)s->time*(D_80079354[s->kind].speed>>8))>>5;
+    length=(max(length,small?-400:-260)*size)>>4;
+    int core=((small?-64:-70)*size)>>4;
+    int lines=small || s->kind==SHOT_DEST?1:5;
     for(int x=twin?16:0;x>=-16;x-=32){
-        Vec a=transform(m,x,0,0),b=transform(m,x,-core,0);
-        fxBeam(a,b,width*3,color,1,.9f);
-        fxBeam(a,b,width,0xffffff,.85f,.65f);
-        fxGlow(a,width*4,color,.85f);
-        if(length>core)fxBeam(b,transform(m,x,-length,0),width*2,tail,1,0);
+        Vec a=transform(m,x,0,0),b=transform(m,x,core,0),c=transform(m,x,length,0);
+        for(int i=0;i<lines;i++){
+            Vec mid=fxShift(b,i);
+            fxLine(fxShift(a,i),mid,i?color:grey,i?fade:1,i?fade:1);
+            fxLine(mid,c,tail,fade,0);
+        }
+        if(s->kind==SHOT_SMALL_2){
+            Vec speed=fxPoint(s->speed);
+            float n=sqrtf(speed.x*speed.x+speed.y*speed.y+speed.z*speed.z);
+            if(n>0)fxBeam(a,fxOffset(a,speed,-min(256,s->time+16)/n),12,0x182860,1,1);
+        }
     }
 }
 static void fxWave(const Shot *s,const Matrix *m){
-    // D_8007A058 in the EU data at 0x7a084; the native loader omits it.
-    static const int curve[]={0,8,12,14,15,14,12,8,0};
     int evil=s->kind==SHOT_EVIL_FORCE;
-    float size=s->own.size*(s->age+128.f)/4194304.f;
-    float intensity=max(.1f,s->own.size/8192.f);
-    for(int i=0;i<3;i++){
+    int size=s->own.size*(s->age+128)>>10;
+    float intensity=max(396,1+s->own.size/2)/4096.f;
+    for(int i=0;i<3;i++)for(int j=0;j<8;j++){
         glBegin(GL_TRIANGLE_STRIP);
-        for(int k=0;k<9;k++)for(int row=i;row<=i+1;row++){
+        for(int row=i;row<=i+1;row++)for(int col=0;col<2;col++){
+            int k=j+(col^((i+j)&1));
             u32 color=0;
             if(k>0 && k<8){
                 if(row==1)color=evil?0x102030:0x403020;
                 if(row==2)color=k==1 || k==7?(evil?0x1f2f6f:0x3f2f4f):(evil?0x304080:0x706050);
             }
-            fxVertex(transform(m,(k*64-256)*size,(row*64-256+curve[k]*6)*size,0),color,intensity);
+            fxVertex(transform(m,((k*64-256)*size)>>12,((row*64-256+fxCurve[k]*6)*size)>>12,0),color,intensity);
         }
         glEnd();
     }
+}
+// 8005DA94/8005DEE4 use the second random generator. A local seed keeps
+// redraws deterministic without consuming gameplay random numbers.
+static void fxLightning(const Shot *s){
+    int thin=s->kind==SHOT_THIN_LIGHTNING,red=s->kind==24;
+    int parts=thin?16:32;
+    Vec a=fxPoint(s->from),b=fxPoint(s->at);
+    if(!thin && !red){Vec t=a;a=b;b=t;}
+    Vec delta=fxOffset(b,a,-1),prev[3]={a,a,a};
+    u32 r=(u32)s->age*0x731u+(u16)s->from.x;
+    for(int i=1;i<parts;i++)for(int j=0;j<(thin?1:3);j++){
+        Vec q=fxOffset(a,delta,i/(float)parts);
+        if(i+1<parts){
+            u32 n=r+0x6437;
+            r=n*0x731;
+            int shift=12-j;
+            q.x+=((s32)(n<<27)>>shift)/65536.f;
+            q.y+=((s32)(n<<22)>>shift)/65536.f;
+            q.z+=((s32)(n<<17)>>shift)/65536.f;
+        }
+        u32 color=thin?0xff7f00:red?(j?0x081030:0x1f2f7f):(j?0x2f180a:0xcf6f28);
+        fxLine(prev[j],q,color,1,1);
+        prev[j]=q;
+    }
+    fxBeam(a,b,24,red?0x101040:0x2f0f1f,1,1);
+}
+static void fxDome(const Shot *s,Vec p){
+    Body *player=D_8007A7A8->body;
+    if(player)p.z=min(p.z,player->z);
+    int bright=min(255,min(s->time,8191-s->time)>>2);
+    if(bright<=0)return;
+    float px=fxPixel(p);
+    float radius=max(32*px,(32767-4194304/max(1,s->time>>2)+16)/192.f);
+    glDisable(GL_DEPTH_TEST);
+    glBegin(GL_TRIANGLE_FAN);
+    fxVertex(p,0xffffff,bright/255.f);
+    for(int i=0;i<=32;i++){
+        float x=func_80084ADC(i*128)*radius/4096.f;
+        float y=-func_80084AD8(i*128)*radius/4096.f;
+        if(y<0)y*=fabsf(fxForward.z);
+        fxVertex(fxOffset(fxOffset(p,fxRight,x),fxUp,y),0xffffff,0);
+    }
+    glEnd();
+    glEnable(GL_DEPTH_TEST);
 }
 static void fxShot(const Shot *s){
     Matrix m=s->matrix;
@@ -114,28 +216,30 @@ static void fxShot(const Shot *s){
     case 32:case SHOT_FLARE:{
         static const int rays[][2]={{20,20},{10,20},{-20,20},{-10,20},{20,-13},{-20,-13},{0,0}};
         Vec a=transform(&m,0,64,0);
-        for(int i=0;i<7;i++)fxBeam(a,transform(&m,rays[i][0],84,rays[i][1]),2,0xfff07f,1,0);
+        for(int i=0;i<7;i++)fxLine(a,transform(&m,rays[i][0],84,rays[i][1]),0xfff07f,1,0);
         break;
     }
     case SHOT_RING:{
-        float r=s->time*.5f+32;
+        int bright=(4000-s->time)>>6;
+        if(bright<=0)break;
+        u32 color=bright*0x010100+((bright+(bright>>1))>>1);
+        int scale=s->time*8+512;
+        glDisable(GL_DEPTH_TEST);
         glBegin(GL_TRIANGLE_STRIP);
         for(int i=0;i<=32;i++){
-            float x=func_80084ADC(128*i)*r/4096.f,y=func_80084AD8(128*i)*r/4096.f;
-            fxVertex(transform(&m,x,y,0),0xffffbf,max(0,4000-s->time)/16384.f);
-            fxVertex(transform(&m,x*.75f,y*.75f,0),0xffffbf,0);
+            int x=func_80084ADC(128*i),y=func_80084AD8(128*i);
+            fxVertex(transform(&m,((x>>4)*scale)>>12,((y>>4)*scale)>>12,0),color,1);
+            x-=x>>2;y-=y>>2;
+            fxVertex(transform(&m,((x>>4)*scale)>>12,((y>>4)*scale)>>12,0),0,1);
         }
         glEnd();
+        glEnable(GL_DEPTH_TEST);
         break;
     }
-    case SHOT_SPHERE:{
-        int bright=min(1020,min(s->time,8191-s->time));
-        fxGlow(p,max(32,2048-262144/max(1,s->time>>2)),0xffffff,max(0,bright)/1020.f);
-        break;
-    }
-    case SHOT_BALL:
-        fxGlow(p,40+((s->age>>3)&3)*3,0xff7f3f,1);
-        fxGlow(p,17,0xffffff,1);
+    case SHOT_SPHERE:fxDome(s,p);break;
+    case 5:case SHOT_THERMAL:case SHOT_BALL:fxPicture(s,p);break;
+    case SHOT_STAKE:case SHOT_MISSILE:case SHOT_MISSILE_2:case SHOT_TANK:
+        if(fxDepth(p)>8 && fxDepth(p)<1024)fxModel(s->kind==SHOT_STAKE?&fxStake:&fxMissile,&m);
         break;
     case SHOT_SPIN:{
         int n=s->own.trail.count;
@@ -143,35 +247,21 @@ static void fxShot(const Shot *s){
         for(int i=1;i<=min(n,7);i++){
             SVec q=s->own.trail.at[(n-i)&7];
             float fade=max(0,1024-(int)(u16)(s->age-q.pad))/1024.f;
-            fxBeam(p,fxPoint(q),6,0x3faf00,alpha,fade);
+            for(int j=0;j<5;j++)
+                fxLine(fxShift(p,j),fxShift(fxPoint(q),j),j>2?0xaf00:0x3faf00,alpha,fade);
             p=fxPoint(q);alpha=fade;
         }
         break;
     }
-    case 14:case SHOT_THIN_LIGHTNING:case 24:{
-        Vec a=fxPoint(s->from),d=fxOffset(p,a,-1),prev=a;
-        u32 color=s->kind==24?0x1f2f7f:s->kind==14?0xcf6f28:0xff7f00;
-        for(int i=1;i<=12;i++){
-            Vec q=fxOffset(a,d,i/12.f);
-            if(i<12){
-                int phase=(i*1739+(s->age>>6)*751)&4095;
-                q.x+=func_80084ADC(phase)/256.f;q.z+=func_80084AD8(phase)/256.f;
-            }
-            fxBeam(prev,q,s->kind==SHOT_THIN_LIGHTNING?3:8,color,1,1);
-            prev=q;
-        }
-        break;
-    }
-    default:
-        // Model-backed projectiles have no native model binding yet.
-        if(s->body && (s->speed.x || s->speed.y || s->speed.z)){
-            Vec last={s->body->lastX,s->body->lastY,s->body->lastZ};
-            fxBeam(p,last,8,0x2060ff,1,0);
-            fxGlow(p,15,0x80c0ff,1);
-        }
+    case 14:case SHOT_THIN_LIGHTNING:case 24:fxLightning(s);break;
     }
 }
 static void drawEffects(void){
+    if(!fxPictures[0])fxLoadArt();
+    float c=cosf(yaw),sn=sinf(yaw),v=sinf(pitch),h=cosf(pitch);
+    fxRight=(Vec){c,-sn,0};
+    fxUp=(Vec){-sn*v,-c*v,h};
+    fxForward=(Vec){sn*h,c*h,v};
     Player *p=D_8007A7A8;
     for(ListNode *n=bodies.first;n;n=n->next){
         Body *b=(Body*)(n+1);
@@ -180,7 +270,8 @@ static void drawEffects(void){
             if(IS_JEDI(p))fxSaber(b,p->bladeBone,p->bladeOut,p->who==OBI_WAN?0xff7b28:0x50ff20);
         }else{
             int blue=!_stricmp(b->kind->name,"obiwan.baf");
-            if(!blue && _stricmp(b->kind->name,"quiweap.baf") && _stricmp(b->kind->name,"quigon.baf"))continue;
+            if(!blue && _stricmp(b->kind->name,"quiweap.baf") && _stricmp(b->kind->name,"quigon.baf")
+               && _stricmp(b->kind->name,"quifinal.baf"))continue;
             for(int i=0;i<b->kind->model.boneCount;i++)
                 if(b->kind->model.bones[i].kind==9)fxSaber(b,i,4096,blue?0xff7b28:0x50ff20);
         }

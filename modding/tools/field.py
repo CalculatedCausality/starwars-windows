@@ -26,6 +26,9 @@ def _cells():
 def _height(x, y):
     # Continue the edge profile into the missing rows, then lift the
     # distant grass without amplifying the slopes along the seam.
+    if x < -25:
+        # Carry the stair landing level to its west edge before rising.
+        return _height(-25, y) + 52 * max(0, -31-x)
     if y < -52 or x > 33 or y > -20:
         u, v = min(x, 33), min(-20, max(-52, y))
         return _height(u, v) + 52 * (x-u + abs(y-v))
@@ -152,9 +155,11 @@ def lay(original):
             or world.textures != world.base + 257828 or original[header+4:header+6] != b'\x3e\x03'):
         raise ValueError('expected unextended GARDEN.LVL')
     columns = {(x//256, y//256): (z, s, n) for x, y, z, s, n in world.columns()}
-    # The distant skyline overlaps rooms outside the battlefield. Continue
-    # the same surface across them visually only while looking from the field.
-    extra = {(x, y) for y in range(-66, -14) for x in range(-25, 46)} - set(_cells())
+    # Extend past all four edges of viewer.c's field camera region, including
+    # both sides of the western stairs. Only the original open ground can
+    # participate in world.h collision; the new outer ring is scenery.
+    ground = {(x, y) for y in range(-66, -14) for x in range(-25, 46)} - columns.keys()
+    extra = {(x, y) for y in range(-78, -7) for x in range(-44, 58)} - set(_cells())
     data = bytearray(original)
     first, textures, kinds = _materials(world)
 
@@ -179,7 +184,7 @@ def lay(original):
             pool.extend(tile)
         if (x, y) in extra:
             block = geometry[tile] << 11
-            fringe.extend(pack('<hhhHI', *xy, top-256, int((x,y) in columns), block))
+            fringe.extend(pack('<hhhHI', *xy, top-256, int((x, y) not in ground), block))
             continue
         # hand1.c:block_at can write temporary objects. Retain the full
         # original vertical range and give each column private slots.

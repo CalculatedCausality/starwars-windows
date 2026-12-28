@@ -5,9 +5,25 @@ at `5131699afed0a9bb4b8889b2acf4c96c1882534d` (MIT).
 
 Build from the repository root in WSL with `bash native/build.sh`. This requires
 Clang and LLVM 14 in WSL and `toolchain/bin/i686-w64-mingw32-clang.exe`.
-Keep the repository root as the working directory. Use only trusted,
+Double-click `native/build/level.exe` to start. The game locates the repository
+from the executable. Click a menu item or use arrows and Enter. Level select
+includes all eleven levels and the custom Gungan battle. Esc pauses or goes back.
+
+Use only trusted,
 unmodified EU files: `disc/SLES_020.34` for game data tables and the
 `.LVL`, `.VRJ` and `.VRM` files in `modding/extracted/` for each level.
+Keep `FRONT.VRM`, `ETITLE.VRM` and `TPAGE1.BTP` in that directory too.
+For sound, keep `Star Wars - Episode I - The Phantom Menace (Europe).bin`
+in `disc/`. `audio.h` reads effects, speech and music from FILE.000–002,
+decodes ADPCM to stereo PCM and plays it with Windows waveOut. Missing audio
+hardware or a missing image allows silent play.
+
+**Save game** in the pause menu writes one slot at
+`%LOCALAPPDATA%\PhantomMenaceNative\game.sav`. Back it up separately.
+Loading replays recorded inputs from the start of the current level without
+drawing intermediate frames. Long sessions take longer to restore. Keep the
+same level files and game version. Changed level data is rejected, and
+restoration checks position, health, actor count and kills before resuming.
 
 Run `nice -n 10 python3 -IB modding/tools/build_pack.py` to regenerate
 six changed LVLs and GARDEN.VRM under `modding/built/`. Keep the scripts
@@ -31,7 +47,7 @@ Tap repeatedly to chain strikes, or hold for a sustained attack. The click
 that focuses the window counts. Hold right mouse or B with the saber drawn
 to block incoming shots or nearby blows.
 E interacts, arrows and Enter select replies. F toggles free flight
-(WASD, Q/E, arrows). Esc exits. Free flight leaves the game running.
+(WASD, Q/E, arrows). Free flight leaves the game running. Use Esc then Quit to exit.
 
 Append `--capture` to run 31 ticks from the level start, or `--walk` for
 forward input. `--fight` stages the player near an existing enemy (FEDSHIP
@@ -58,11 +74,18 @@ and check carrying. `FINAL --test-crate` uses forward and interact to push.
 `SWAMP --test-water` checks swimming; `FEDSHIP --test-pickup` checks healing.
 `FEDSHIP --test-finish` invokes the win action and checks SWAMP startup.
 Level transitions launch another process and reset player inventory and health.
+`FEDSHIP --test-audio` checks for non-silent music, dialogue and effects
+and buffers returned by Windows. Other encounter checks mix silently.
+`--test-menu` exercises title, level selection, pause and saving in
+`native/build/menu-test.sav`. Follow with `--test-load` to verify restoration.
+Use `GARDEN --battle --test-menu` then `--test-load` for the custom battle.
 
-Status bars use FRONT.VRM and recovered HUD routines. The Windows camera,
-surface queries, lighting and combat effects are provisional. Scripted camera
-cuts, sound, menus, saving and loading remain incomplete.
-Other levels, special weapons and branching conversations remain unverified.
+Status bars use FRONT.VRM and recovered HUD routines. The native menus use
+the disc title picture. Projectile sprites, weapon meshes and blade geometry
+come from the game. The camera, lighting, reflection mapping, saber trails,
+lightning, explosions and audio mix are approximate. Scripted camera cuts,
+reverb, missile smoke and some impact particles remain missing. Level startup
+checks do not verify full missions, special weapons or branching conversations.
 
 ## Whole-source compile inventory
 

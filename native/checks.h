@@ -1,5 +1,5 @@
 // Staged starts for repeatable checks of existing level geometry and actors.
-enum Scenario { NORMAL, DOOR, LIFT, WATER, CRATE, PICKUP, PLATFORM, MOUSE, GUARD, FINISH };
+enum Scenario { NORMAL, DOOR, LIFT, WATER, CRATE, PICKUP, PLATFORM, MOUSE, GUARD, AUDIO, FINISH };
 static enum Scenario scenario;
 static const struct {const char *option,*level;SVec at;} starts[]={
     {NULL,NULL,{0}},
@@ -11,6 +11,7 @@ static const struct {const char *option,*level;SVec at;} starts[]={
     {"--test-platform","GARDEN",{1664,-10368,-24844}},
     {"--test-mouse","FEDSHIP",{-384,-6272,-26880}},
     {"--test-guard","GARDEN",{5787,140,-25088}},
+    {"--test-audio","FEDSHIP",{-1536,8030,-22016}},
     {"--test-finish","FEDSHIP",{-1460,6272,-22016}}
 };
 static int doorBlocked(void){
@@ -19,6 +20,10 @@ static int doorBlocked(void){
 }
 static int pushed,swam,ride,chain,guarded;
 static void prepareCheck(void){
+    if(scenario==AUDIO){
+        CHECK(device && levelBank.data && staticBank.data);
+        audioProof=1;
+    }
     if(scenario==DOOR)CHECK(doorBlocked());
     if(scenario==LIFT)func_8002D470(21);
     if(scenario==PLATFORM)func_8002D470(4);
@@ -74,4 +79,8 @@ static void checkWorld(void){
     if(scenario==PICKUP)CHECK(D_800B2F10->health>40);
     if(scenario==MOUSE)CHECK(chain==2 && !mouse.clicks);
     if(scenario==GUARD)CHECK(guarded);
+    if(scenario==AUDIO){
+        printf("Played blocks: music %u speech %u effects %u returned %u\n",audible[0],audible[1],audible[2],returned);
+        CHECK(audible[0] && audible[1] && audible[2] && returned>120);
+    }
 }

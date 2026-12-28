@@ -1,0 +1,72 @@
+// Re-run the recovered game from a clean level, never serialise pointers.
+typedef struct {s8 x,y;u8 actions,block;u16 buttons;u8 combo,pad;} InputFrame;
+typedef struct {
+    unsigned version,level,original,battle,count,levelHash;
+    SVec at;
+    int health,actors,kills;
+    float viewYaw,viewPitch;
+} SaveHeader;
+static SaveHeader saved;
+static InputFrame *inputs;
+static unsigned inputCapacity;
+static int recording,saveTest;
+static wchar_t savePath[MAX_PATH],tempPath[MAX_PATH];
+static void saveLocation(void){
+    if(saveTest){
+        wcscpy(savePath,L"native\\build\\menu-test.sav");
+    }else{
+        DWORD n=GetEnvironmentVariableW(L"LOCALAPPDATA",savePath,MAX_PATH);
+        if(!n || n>MAX_PATH-48){savePath[0]=0;return;}
+        wcscat(savePath,L"\\PhantomMenaceNative");
+        CreateDirectoryW(savePath,NULL);
+        wcscat(savePath,L"\\game.sav");
+    }
+    wcscpy(tempPath,savePath);wcscat(tempPath,L".tmp");
+}
+static unsigned fingerprint(const u8 *p,unsigned size){
+    unsigned hash=2166136261u;
+    for(unsigned i=0;i<size;i++)hash=(hash^p[i])*16777619u;
+    return hash;
+}
+static void recordInput(unsigned tick,int *actions,int *buttons,int *block,Player *p){
+    if(restoring){
+        InputFrame f=inputs[tick];
+        stickX=f.x*4096;stickY=f.y*4096;
+        *actions=f.actions;*buttons=f.buttons;*block=f.block;
+        if(f.combo)p->attackIdle=1;
+    }else if(recording){
+        if(tick>=inputCapacity){
+            unsigned n=inputCapacity?inputCapacity*2:4096;
+            InputFrame *more=realloc(inputs,n*sizeof *inputs);
+            if(!more){recording=0;return;}
+            inputs=more;inputCapacity=n;
+        }
+        inputs[tick]=(InputFrame){stickX/4096,stickY/4096,*actions,*block,*buttons,p->attackIdle==1,0};
+    }
+}
+static int saveGame(unsigned count,int original,int battle){
+    if(!recording || !savePath[0] || !count || count>2000000 || D_8007A7A8->dead)return 0;
+    SaveHeader h={0x504d0001,D_800B6AD4,original,battle,count,levelHash,
+        D_8007A7A8->at,D_800B2F10->health,actors.count,D_800B88A0[2],yaw,pitch};
+    FILE *f=_wfopen(tempPath,L"wb");if(!f)return 0;
+    unsigned check=fingerprint((u8*)inputs,count*sizeof *inputs)^fingerprint((u8*)&h,sizeof h);
+    int ok=fwrite(&h,sizeof h,1,f)==1 && fwrite(inputs,sizeof *inputs,count,f)==count &&
+        fwrite(&check,sizeof check,1,f)==1;
+    if(fclose(f) || !ok)return 0;
+    return MoveFileExW(tempPath,savePath,MOVEFILE_REPLACE_EXISTING|MOVEFILE_WRITE_THROUGH);
+}
+static int readSave(int load){
+    if(!savePath[0])return 0;
+    FILE *f=_wfopen(savePath,L"rb");if(!f)return 0;
+    SaveHeader h;unsigned check;
+    int ok=fread(&h,sizeof h,1,f)==1 && h.version==0x504d0001 && h.level<campaignCount &&
+        h.battle<=1 && h.original<=1 && (!h.battle || (h.level==3 && !h.original)) &&
+        h.count && h.count<=2000000 && isfinite(h.viewYaw) && isfinite(h.viewPitch);
+    InputFrame *data=ok?malloc(h.count*sizeof *data):NULL;
+    ok=data && fread(data,sizeof *data,h.count,f)==h.count && fread(&check,sizeof check,1,f)==1 &&
+        fgetc(f)==EOF && check==(fingerprint((u8*)data,h.count*sizeof *data)^fingerprint((u8*)&h,sizeof h));
+    fclose(f);
+    if(ok && load){saved=h;inputs=data;inputCapacity=h.count;restoring=1;}
+    else free(data);
+    return ok;
+}
