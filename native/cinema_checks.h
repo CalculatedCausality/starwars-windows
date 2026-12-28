@@ -1,5 +1,5 @@
 // Use a hidden game window and messages addressed only to that window.
-// The campaign handoff checks just the credits, title and fresh first tick.
+// The campaign handoff checks the credits, results, title and fresh first tick.
 static void cinemaKey(HWND hwnd,int key){
     SendMessageA(hwnd,WM_KEYDOWN,key,0);
     SendMessageA(hwnd,WM_KEYUP,key,0);
@@ -7,12 +7,28 @@ static void cinemaKey(HWND hwnd,int key){
 static void checkFreshTitle(HWND hwnd,HDC dc){
     CHECK(!IsWindowVisible(hwnd) && !ticks && !savePath[0] && !device && !restoring);
     CHECK(titleScreen && menuPage==ROOT_MENU && !menuRow && D_800B2F10->health==100);
+    CampaignRating fresh=startRating(0,1);
+    CHECK(!endingRating.next && !memcmp(&rating,&fresh,sizeof fresh));
     drawMenu(hwnd,dc);
     cinemaKey(hwnd,VK_RETURN);
     CHECK(!titleScreen && !menuPage);
     advanceMoving();runTick(0,0,0);audioTick();
     CHECK(ticks==1 && !D_800B7818 && !D_8007A7A8->dead && D_800B6AD8==2);
     puts("Fresh FEDSHIP title and first tick passed");
+}
+static void checkRatingPage(HWND hwnd,HDC dc){
+    CHECK(menuPage==RATING && hasResults() && titleScreen && !ticks);
+    unsigned total=0;
+    for(int i=0;i<campaignCount;i++)total+=endingRating.seconds[i];
+    printf("Campaign rating %d seconds %u\n",finalRating(&endingRating),total);
+    cinemaCapture="native/build/rating.bmp";
+    drawMenu(hwnd,dc);
+    CHECK(!cinemaCapture);
+    SendMessageA(hwnd,WM_KEYDOWN,VK_RETURN,1L<<30);
+    CHECK(menuPage==RATING);
+    if(endingRating.first)SendMessageA(hwnd,WM_LBUTTONDOWN,0,0);
+    else cinemaKey(hwnd,endingRating.loads?VK_ESCAPE:VK_RETURN);
+    CHECK(menuPage==ROOT_MENU && !mouse.clicks && !mouse.left);
 }
 static void checkCinema(HWND hwnd,HDC dc,int ending){
     CHECK(!IsWindowVisible(hwnd) && titleScreen && !ticks && !savePath[0]);
@@ -22,7 +38,9 @@ static void checkCinema(HWND hwnd,HDC dc,int ending){
         advanceCredits(credits.start+5000);
         CHECK(credits.position==320);
         drawMenu(hwnd,dc);
-        advanceCredits(credits.start+300000);
+        if(endingRating.loads)cinemaKey(hwnd,VK_ESCAPE);
+        else advanceCredits(credits.start+300000);
+        if(endingRating.next)checkRatingPage(hwnd,dc);
         checkFreshTitle(hwnd,dc);
         puts("Credits returned to a fresh FEDSHIP title");
         return;

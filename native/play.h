@@ -3,7 +3,7 @@ int updatePlayerProcess(void),updateShotFlight(void),processBodyContacts(void);
 int tryBeginPlayerShotBlock(void),tryBeginPlayerMeleeBlock(void);
 void updateDialogSelection(int time),endDialog(int speaks);
 int areDialogAnswersReady(void),claimDialogInput(int important),isDialogLineActive(void),dispatchShotFrameEvents(void);
-static unsigned ticks,font;
+static unsigned font;
 #include "status.h"
 static s32 D_800B85FC,D_800B8604,D_800B8600,D_800B8628,D_800B861C;
 static u8 D_8007AB1C[4][4];

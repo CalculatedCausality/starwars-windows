@@ -6,6 +6,7 @@
 #include <math.h>
 #include <stdlib.h>
 #include <stdint.h>
+#include <limits.h>
 #include <io.h>
 #include <fcntl.h>
 #include <errno.h>
@@ -355,6 +356,7 @@ static void move(float dt){
 }
 #include "cameras.h"
 #include "checks.h"
+static unsigned ticks;
 #include "progression.h"
 #include "save.h"
 #include "play.h"
@@ -386,6 +388,7 @@ int main(int argc,char **argv){
     CHECK(SetCurrentDirectoryW(root) && SetCurrentDirectoryW(L"..\\.."));
     int title=argc==1,load=0,testCarry=0,testTransition=0;
     int endCredits=0,cinemaTest=0,returnTitle=0,failureTest=0;
+    const char *history=NULL;
     HANDLE restored=NULL;
     int movie=-1,modelsOnly=0,modelReel=0,rollTest=0,carrierTest=0;
     unsigned routeFrame=0,benchmark=0,renderFrames=0;
@@ -420,6 +423,7 @@ int main(int argc,char **argv){
             CHECK(movie<MOVIE_COUNT);
         }
         else if(!strncmp(argv[i],"--carry=",8))CHECK(decodeCarry(argv[i]+8));
+        else if(!strncmp(argv[i],"--rating=",9)){CHECK(!history);history=argv[i]+9;}
         else if(!strcmp(argv[i],"--test-carry"))testCarry=1;
         else if(!strcmp(argv[i],"--test-restart"))testCarry=2;
         else if(!strcmp(argv[i],"--test-transition"))testTransition=1;
@@ -478,13 +482,20 @@ int main(int argc,char **argv){
         else {fprintf(stderr,"Unexpected argument: %s\n",argv[i]);return 2;}
     }
     if(endCredits || cinemaTest || returnTitle){
-        CHECK(endCredits+returnTitle<=1 && argc==1+endCredits+cinemaTest+returnTitle+original);
+        CHECK(endCredits+returnTitle<=1 && argc==1+endCredits+cinemaTest+returnTitle+original+!!history);
         title=1;
     }
     CHECK(!failureTest || (name && !title && !load && !route));
     CHECK(!(saveTest || load) || !(walkProof || fight || captureProof || exitProof || scenario));
     CHECK(!load || (!title && (!saveTest || saveTest==2)));
     CHECK(!restored || load);
+    CHECK(!history || (endCredits || (name && !load && !battle && !returnTitle && !cinemaTest &&
+                       !modelsOnly && !scenario && !benchmark && !renderFrames)));
+    if(history){
+        CampaignRating *dest=endCredits?&endingRating:&rating;
+        CHECK(decodeState(history,dest,sizeof *dest));
+        CHECK(validRating(dest,endCredits?campaignCount:dest->next));
+    }
     // An input-only route can start from the exact entry sent to the
     // previous transition's child. beginCarry checks the destination.
     CHECK(!initialCarry.level || !(load || saveTest==2 || battle || scenario));
@@ -592,6 +603,11 @@ int main(int argc,char **argv){
     relocate(name);
     cameraReset();
     progressionStart(base);
+    if(history && !endCredits){
+        CHECK(campaignMap && rating.next==(unsigned)D_800B6AD4 &&
+              (initialCarry.level || rating.first==rating.next));
+    }else if(campaignMap && !restoring)rating=startRating(D_800B6AD4,1);
+    if(campaignMap && !restoring)ratingEntry();
     int standalone=campaignMap && !original && name==path && !packedCampaignLevel(base);
     const char *missionName=standalone?base:mapName;
     FILE *script=standalone || useBuilt || battle?missionOpen(missionName,standalone):NULL;
@@ -740,6 +756,10 @@ int main(int argc,char **argv){
             return 1;
         }
         yaw=saved.viewYaw;pitch=saved.viewPitch;restoring=0;menuShow(PLAYING);
+        if(campaignMap){
+            if(rating.loads<UINT_MAX)rating.loads++;
+            ratingEntry();
+        }
         printf("Restored %u ticks: %d,%d,%d health %d actors %d\n",ticks,p->at.x,p->at.y,p->at.z,saved.health,actors.count);
         if(saveTest==2)traceInventory(p);
         if(saveTest==2 && saved.initial.level)testCampaignRestart(original);

@@ -38,19 +38,21 @@ static int readCredits(void){
     }
     return credits.end>credits.first;
 }
+static int hasResults(void){return credits.ending && endingRating.next==campaignCount;}
 static void openCredits(int ending){
+    credits.ending=ending;
     if(!readCredits()){
+        if(hasResults()){menuShow(RATING);return;}
         menuNotice="Credits unavailable in FRONT.VRM.";
         menuDirty=1;
         return;
     }
-    credits.ending=ending;
     credits.position=credits.paused=0;
     credits.start=GetTickCount();
     menuShow(CREDITS);
 }
 static void leaveCredits(void){
-    menuShow(ROOT_MENU);
+    menuShow(hasResults()?RATING:ROOT_MENU);
     if(!credits.ending)menuRow=4;
 }
 static void advanceCredits(DWORD now){
@@ -82,7 +84,7 @@ static void drawCreditText(HDC dc,int x,int y,int align,const u8 *s,int length){
     SetTextAlign(dc,TA_TOP|align);
     TextOutW(dc,x,y,text,length);
 }
-static void drawCredits(HDC dc,u32 *pixels,const u16 art[240][320]){
+static void drawCreditsBackdrop(HDC dc,u32 *pixels,const u16 art[240][320]){
     // Keep the disc title above the scrolling lines, as in menu2.c.
     for(int i=0;i<MENU_W*MENU_HEIGHT;i++)pixels[i]=RGB(24,12,4);
     for(int y=0;y<110;y++)for(int x=0;x<400;x++){
@@ -93,6 +95,9 @@ static void drawCredits(HDC dc,u32 *pixels,const u16 art[240][320]){
         pixels[(y+10)*MENU_W+440+x]=RGB((a*b+(16-a)*24)/16,(a*g+(16-a)*12)/16,(a*r+(16-a)*4)/16);
     }
     SetBkMode(dc,TRANSPARENT);
+}
+static void drawCredits(HDC dc,u32 *pixels,const u16 art[240][320]){
+    drawCreditsBackdrop(dc,pixels,art);
     HFONT normal=CreateFontW(-27,0,0,0,FW_NORMAL,0,0,0,DEFAULT_CHARSET,0,0,ANTIALIASED_QUALITY,0,L"Segoe UI");
     HFONT heading=CreateFontW(-29,0,0,0,FW_SEMIBOLD,0,0,0,DEFAULT_CHARSET,0,0,ANTIALIASED_QUALITY,0,L"Segoe UI");
     HGDIOBJ old=SelectObject(dc,normal);
@@ -118,7 +123,9 @@ static void drawCredits(HDC dc,u32 *pixels,const u16 art[240][320]){
             drawCreditText(dc,664,y,TA_LEFT,column+1,strlen((const char*)column+1));
         }else drawCreditText(dc,640,y,TA_CENTER,s,strlen((const char*)s));
     }
-    const char *hint=credits.paused?"Space to resume    Esc for main menu":"Space to pause    Esc for main menu";
+    char hint[64];
+    snprintf(hint,sizeof hint,"Space to %s    Esc for %s",credits.paused?"resume":"pause",
+             hasResults()?"results":"main menu");
     SelectObject(dc,normal);
     SetTextAlign(dc,TA_TOP|TA_CENTER);
     SetTextColor(dc,RGB(155,204,228));

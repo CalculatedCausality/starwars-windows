@@ -54,11 +54,14 @@ def excerpts(folder):
 
 
 def run(root, *args, expected=0):
+    # WSL can interleave stdout and stderr one byte at a time when both
+    # point at the same pipe. Keep diagnostic messages intact.
     p = subprocess.run([str(root/EXE), *args], cwd=root, env=benchmark_env(), timeout=40,
-                       stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors='replace')
+                       capture_output=True, text=True, errors='replace')
+    log = p.stdout + p.stderr
     if p.returncode != expected:
-        raise RuntimeError(f'{args} exit {p.returncode}\n{p.stdout[-2500:]}')
-    return p.stdout
+        raise RuntimeError(f'{args} exit {p.returncode}\n{log[-2500:]}')
+    return log
 
 
 def check(root, visible, pictures):

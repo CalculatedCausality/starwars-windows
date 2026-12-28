@@ -35,6 +35,7 @@ static unsigned extendFingerprint(unsigned hash,const u8 *p,unsigned size){
 static unsigned fingerprint(const u8 *p,unsigned size){
     return extendFingerprint(2166136261u,p,size);
 }
+#include "rating_save.h"
 static void recordInput(unsigned tick,int *actions,int *buttons,int *block,Player *p){
     if(restoring){
         InputFrame f=inputs[tick];
@@ -57,11 +58,14 @@ static int saveGame(unsigned count,int original,int battle){
     SaveHeader h={0x504d0002,D_800B6AD4,original,battle,count,levelHash,
         D_8007A7A8->at,D_800B2F10->health,actors.count,D_800B88A0[2],yaw,pitch,initialCarry};
     FILE *f=_wfopen(tempPath,L"wb");if(!f)return 0;
+    inputs[0].pad=battle?0:nextRatingTag();
     unsigned check=fingerprint((u8*)inputs,count*sizeof *inputs)^fingerprint((u8*)&h,sizeof h);
     int ok=fwrite(&h,sizeof h,1,f)==1 && fwrite(inputs,sizeof *inputs,count,f)==count &&
         fwrite(&check,sizeof check,1,f)==1;
-    if(fclose(f) || !ok)return 0;
-    return MoveFileExW(tempPath,savePath,MOVEFILE_REPLACE_EXISTING|MOVEFILE_WRITE_THROUGH);
+    if(fclose(f) || !ok || !MoveFileExW(tempPath,savePath,MOVEFILE_REPLACE_EXISTING|MOVEFILE_WRITE_THROUGH))return 0;
+    ratingSaveMissed=!battle && !writeRatingFile(check);
+    if(ratingSaveMissed)fprintf(stderr,"Campaign rating not saved\n");
+    return 1;
 }
 static int readSaveChecked(int load,const CampaignCarry *expected){
     missingSaveFiles=0;
@@ -89,8 +93,10 @@ static int readSaveChecked(int load,const CampaignCarry *expected){
         missingSaveFiles=1;
         if(load)ok=0;
     }
-    if(ok && load){saved=h;initialCarry=h.initial;inputs=data;inputCapacity=h.count;restoring=1;}
-    else free(data);
+    if(ok && load){
+        saved=h;initialCarry=h.initial;inputs=data;inputCapacity=h.count;restoring=1;
+        if(!h.battle)rating=loadRating(&h,data,check);
+    }else free(data);
     return ok;
 }
 static int readSave(int load){

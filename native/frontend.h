@@ -1,6 +1,6 @@
 // A paused game and the title share one menu. Keep a fixed aspect ratio so
 // the disc artwork, text and mouse hit targets use the same coordinates.
-enum { PLAYING, ROOT_MENU, LEVELS, ARMIES, LOADING, MOVIES, CREDITS, LOSS_MENU };
+enum { PLAYING, ROOT_MENU, LEVELS, ARMIES, LOADING, MOVIES, CREDITS, LOSS_MENU, RATING };
 enum { MENU_W=1280,MENU_HEIGHT=720 };
 static int menuPage,menuRow,menuEnabled,titleScreen,menuOriginal,saveSuccess;
 static int menuDirty,hasSave;
@@ -98,6 +98,7 @@ static void openFailure(HWND hwnd){
     if(!hasSave)menuRow=campaignMap || menuBattle?1:2;
 }
 #include "credits.h"
+#include "rating_screen.h"
 static void backToBattleRow(void){
     menuShow(LEVELS);
     menuRow=campaignCount;
@@ -139,7 +140,7 @@ static void menuLoad(void){
     char option[64];
     snprintf(option,sizeof option," %s --restored=%lu",saveTest?"--test-load":"--load",
              (unsigned long)(uintptr_t)ready);
-    if(!ready || launchProcess("",0,option,NULL,ready,&loadWait[1])){
+    if(!ready || launchProcess("",0,option,NULL,NULL,ready,&loadWait[1])){
         if(ready)CloseHandle(ready);
         menuNotice="Windows could not start the saved game.";
     }else{
@@ -215,6 +216,7 @@ static void menuChoose(HWND hwnd){
                MB_YESNO|MB_DEFBUTTON2|MB_ICONQUESTION)!=IDYES)return;
         saveSuccess=saveGame(ticks,menuOriginal,menuBattle);
         menuNotice=saveSuccess?"Game saved":D_8007A7A8->dead?"Cannot save after death":"Could not save";
+        if(saveSuccess && ratingSaveMissed)menuNotice="Game saved without the rating.";
         hasSave=readSave(0);menuDirty=1;
     }else if(!titleScreen && menuRow==3)chooseRestart();
     else menuShow(LEVELS);
@@ -229,6 +231,7 @@ static int menuInput(HWND hwnd,UINT msg,WPARAM key,LPARAM l){
     if(!menuEnabled)return 0;
     if(loadWait[0] || openMovie>=0)return msg==WM_KEYDOWN || msg==WM_LBUTTONDOWN || msg==WM_RBUTTONDOWN;
     if(menuPage==CREDITS)return creditsInput(msg,key,l);
+    if(menuPage==RATING)return ratingInput(msg,key,l);
     if(msg==WM_KEYDOWN && key==VK_ESCAPE){
         if(l&(1L<<30))return 1;
         if(!menuPage){
@@ -332,6 +335,7 @@ static void menuImage(void){
         glGenTextures(1,&menuTexture);
     }
     if(menuPage==CREDITS)drawCredits(dc,pixels,art);
+    else if(menuPage==RATING)drawRating(dc,pixels,art);
     else drawOptions(dc,pixels,art);
     GdiFlush();
     glBindTexture(GL_TEXTURE_2D,menuTexture);

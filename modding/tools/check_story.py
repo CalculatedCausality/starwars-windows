@@ -8,7 +8,7 @@ import argparse
 from pathlib import Path
 import re
 from shutil import copyfile
-from struct import unpack_from
+from struct import pack, unpack_from
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
@@ -78,6 +78,21 @@ def entry(slot, index, *, check_level=False):
     return raw[52:HEADER_SIZE]
 
 
+def rating_entry(slot, index):
+    """Read the optional rating attached to a version 2 campaign test save."""
+    raw = slot.read_bytes()
+    record = slot.with_suffix('.sav.rating').read_bytes()
+    if (len(raw) < HEADER_SIZE+12 or unpack_from('<4I', raw) != (0x504d0002, index, 0, 0) or
+            len(raw) != HEADER_SIZE + 8*unpack_from('<I', raw, 16)[0] + 4 or
+            unpack_from('<I', raw, len(raw)-4)[0] != (fingerprint(raw[:HEADER_SIZE]) ^ fingerprint(raw[HEADER_SIZE:-4])) or
+            len(record) != 124 or not raw[HEADER_SIZE+7] or
+            unpack_from('<2I', record) != (0x52540001, raw[HEADER_SIZE+7]) or
+            record[8:12] != raw[-4:] or unpack_from('<I', record, 16)[0] != index or
+            unpack_from('<I', record, 120)[0] != fingerprint(record[:120])):
+        raise ValueError(f'Bad campaign rating for {CAMPAIGN[index]}')
+    return record[12:120]
+
+
 def defeat_args(target):
     return ['--require-defeat', *map(str, target[:3])]
 
@@ -93,16 +108,18 @@ def verify_defeat(target, log, finish):
 
 def play(root, levels, entries=None):
     slot = root / EXE.with_name('menu-test.sav')
-    carry = None
+    carry = history = None
+    times = []
     for index, level in enumerate(levels):
         cmd = [str(root / EXE), level, '--route', f'native/routes/{level}.txt']
         if carry is not None:
-            cmd.append('--carry=' + carry.hex())
+            cmd.extend(('--carry=' + carry.hex(), '--rating=' + history.hex()))
         if level in DEFEATS:
             cmd.extend(defeat_args(DEFEATS[level]))
         advance = index + 1 < len(levels)
         if advance:
             slot.unlink(missing_ok=True)
+            slot.with_suffix('.sav.rating').unlink(missing_ok=True)
         if advance or level == CAMPAIGN[-1]:
             cmd.append('--test-transition')
         source = 'built' if level in PACKED_CAMPAIGN else 'extracted'
@@ -123,12 +140,17 @@ def play(root, levels, entries=None):
             raise RuntimeError(log[-2200:])
         if level in DEFEATS:
             verify_defeat(DEFEATS[level], log[:win.start()], int(win[1]))
+        times.append(int(win[1]) // 30)
         if level == CAMPAIGN[-1]:
             after = log[win.end():]
-            for message in ('Credits returned to a fresh FEDSHIP title', 'Campaign ending returned to title'):
+            for message in (f'Campaign rating 9 seconds {sum(times)}\n',
+                            'Credits returned to a fresh FEDSHIP title', 'Campaign ending returned to title'):
                 if message not in after:
                     raise RuntimeError(f'Missing {message!r} after FINAL\n{after[-1600:]}')
-            print('   Credits, title and new game passed', flush=True)
+            if entries is not None:
+                with (entries / 'rating.bmp').open('xb') as out:
+                    out.write((root / EXE.with_name('rating.bmp')).read_bytes())
+            print(f'   Credits, rating 9 ({sum(times)} seconds), title and new game passed', flush=True)
         if advance:
             after = log[win.end():]
             for message in (f'Campaign entry {index+1} ', 'Restored 100 ticks:',
@@ -136,9 +158,17 @@ def play(root, levels, entries=None):
                 if message not in after:
                     raise RuntimeError(f'Missing {message!r} after {level}\n{after[-1600:]}')
             carry = entry(slot, index+1)
+            history = rating_entry(slot, index+1)
+            skills = [min(9, 4+i) for i in range(len(times))]
+            empty = [0]*(len(CAMPAIGN)-len(times))
+            # These routes never die. The isolated replay probe must not
+            # inflate the load count in the carried campaign.
+            if history != pack('<27I', 0, index+1, min(9, 5+index), 0, 0, *times, *empty, *skills, *empty):
+                raise RuntimeError(f'Wrong rating after {level}: {unpack_from("<27I", history)}')
             if entries is not None:
-                with (entries / f'{levels[index+1]}.sav').open('xb') as out:
-                    out.write(slot.read_bytes())
+                for suffix in ('.sav', '.sav.rating'):
+                    with (entries / (levels[index+1]+suffix)).open('xb') as out:
+                        out.write(slot.with_suffix(suffix).read_bytes())
             print('  ', next(line for line in after.splitlines() if line.startswith('Campaign entry ')),
                   'save, replay and restart passed', flush=True)
 

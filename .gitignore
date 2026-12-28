@@ -10,6 +10,8 @@ native/build/
 # your disc, save files and the Windows compiler: never commit
 *.sav
 *.sav.tmp
+*.sav.rating
+*.sav.rating.tmp
 *.mp4
 *.fmv
 disc/

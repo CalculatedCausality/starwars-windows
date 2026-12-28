@@ -73,22 +73,28 @@ static void progressionStart(const char *base){
 }
 
 #include "carry.h"
+#include "rating.h"
 static int transitionTest;
 
 /* Pass the executable path separately. A menu load inherits just one
    event; the caller keeps the current level until the replay sets it. */
 static DWORD launchProcess(const char *next,int original,const char *option,const CampaignCarry *carry,
-                           HANDLE ready,HANDLE *process){
-    WCHAR exe[MAX_PATH],command[96+carryChars];
+                           const CampaignRating *history,HANDLE ready,HANDLE *process){
+    enum { capacity=96+carryChars+sizeof(" --rating=")+ratingChars };
+    WCHAR exe[MAX_PATH],command[capacity];
     DWORD n=GetModuleFileNameW(NULL,exe,MAX_PATH);
     if(!n)return GetLastError();
     if(n>=MAX_PATH)return ERROR_FILENAME_EXCED_RANGE;
-    char args[96+carryChars];
+    char args[capacity];
     int len=snprintf(args,96,"level.exe %s%s%s%s",next,original?" --original":"",
                      option,carry?" --carry=":"");
     if(len<0 || len>=96)return ERROR_INSUFFICIENT_BUFFER;
-    if(carry)encodeCarry(args+len,carry);
-    if(!MultiByteToWideChar(CP_UTF8,0,args,-1,command,96+carryChars))return GetLastError();
+    if(carry)encodeState(args+len,carry,sizeof *carry);
+    if(history){
+        strcat(args," --rating=");
+        encodeState(args+strlen(args),history,sizeof *history);
+    }
+    if(!MultiByteToWideChar(CP_UTF8,0,args,-1,command,capacity))return GetLastError();
     STARTUPINFOEXW startup={0};
     PROCESS_INFORMATION child={0};
     startup.StartupInfo.cb=ready?sizeof startup:sizeof startup.StartupInfo;
@@ -118,9 +124,10 @@ static DWORD launchProcess(const char *next,int original,const char *option,cons
     *process=child.hProcess;
     return ERROR_SUCCESS;
 }
-static DWORD launchWithCarry(const char *next,int original,const char *option,const CampaignCarry *carry){
+static DWORD launchWithCarry(const char *next,int original,const char *option,
+                             const CampaignCarry *carry,const CampaignRating *history){
     HANDLE process;
-    DWORD error=launchProcess(next,original,option,carry,NULL,&process);
+    DWORD error=launchProcess(next,original,option,carry,history,NULL,&process);
     if(error)return error;
     if(scenario==FINISH || transitionTest){
         DWORD code;
@@ -133,16 +140,17 @@ static DWORD launchWithCarry(const char *next,int original,const char *option,co
     return ERROR_SUCCESS;
 }
 static DWORD launchGame(const char *next,int original,const char *option){
-    return launchWithCarry(next,original,option,NULL);
+    return launchWithCarry(next,original,option,NULL,NULL);
 }
 static DWORD restartGame(int original,int battle){
     if(battle){
         if(!customLevelReady(battle))return ERROR_FILE_NOT_FOUND;
         return launchGame(customLevelName(battle),0,transitionTest?" --capture":"");
     }
+    CampaignRating history=resultRating(0);
     return launchWithCarry(campaignLevels[D_800B6AD4],original,
                            transitionTest?(initialCarry.level?" --capture --test-restart":" --capture"):"",
-                           initialCarry.level?&initialCarry:NULL);
+                           initialCarry.level?&initialCarry:NULL,&history);
 }
 
 // actor6.c finishes the death animation with outcome 5. The script
@@ -182,7 +190,9 @@ static int progressionAfterTick(HWND hwnd,int original){
         }
         // The title always owns a fresh FEDSHIP. New game must never
         // resume the final level, inherit its items or replay the logos.
-        DWORD error=launchGame("",original,transitionTest?" --credits --test-cinema":" --credits");
+        CampaignRating history=resultRating(1);
+        DWORD error=launchWithCarry("",original,transitionTest?" --credits --test-cinema":" --credits",
+                                    NULL,&history);
         if(error){
             CHECK(!transitionTest);
             MessageBoxA(hwnd,"Campaign complete. Windows could not reopen the main menu.",
@@ -207,10 +217,11 @@ static int progressionAfterTick(HWND hwnd,int original){
         D_800B7D0C[1249]=0x52;
     }
     CampaignCarry carry=captureCarry(D_800B6AD4+1);
+    CampaignRating history=resultRating(1);
     CHECK(validCarry(&carry,D_800B6AD4+1));
     for(;;){
         const char *option=scenario==FINISH?" --capture --test-carry":transitionTest?" --test-menu":"";
-        DWORD error=launchWithCarry(next,original,option,&carry);
+        DWORD error=launchWithCarry(next,original,option,&carry,&history);
         if(!error)return 1;
         CHECK(scenario!=FINISH && !transitionTest);
         char message[160];

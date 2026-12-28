@@ -21,7 +21,8 @@ decodes ADPCM to stereo PCM and plays it with Windows waveOut. Missing audio
 hardware or a missing image allows silent play.
 
 **Save game** in the pause menu writes one slot at
-`%LOCALAPPDATA%\PhantomMenaceNative\game.sav`. Back it up separately.
+`%LOCALAPPDATA%\PhantomMenaceNative\game.sav`. Back it up together with
+`game.sav.rating` in the same folder to keep your campaign record.
 Loading replays recorded inputs from the start of the current level without
 drawing intermediate frames. Long sessions take longer to restore. Keep the
 same level files and game version. Changed level data is rejected, and
@@ -139,7 +140,7 @@ cameras have been spot-checked in QUEEN and MAUL. Impact sparks and smoke
 are native approximations. Set `TPM_REVERB=1` for effects-only reverb
 using disc coefficients and estimated room assignments. It defaults to off.
 
-## Movies and credits
+## Movies, credits and campaign rating
 
 Run `nice -n 10 python3 -IB modding/tools/movies.py disc/*.bin modding/movies --native`
 from the project root with FFmpeg installed. This prepares all twelve clips
@@ -149,14 +150,32 @@ to skip a clip. `native/build/level.exe --movie 0` opens a visible player
 without loading a level or a save. Missing clips do not interrupt play.
 
 **Credits** reads the names, headings and roles from the disc's `FRONT.VRM`.
-Space pauses the roll. Esc returns to the main menu. Finishing the campaign
-plays the ending, opens the credits and returns to a fresh title screen.
-The original skill rating page is not implemented.
+Space pauses the roll. After the final battle, watch the ending and credits
+or press Esc to skip each one. The results show the time for each winning
+attempt and your total. Click or press Enter to return to the main menu.
+Opening **Credits** from the menu goes straight back there when it finishes.
+
+A full game from the Trade Federation ship earns a rating with the EU
+disc's rank names. Skill starts at four and rises by one after each win,
+up to nine, until the first death in your campaign record. Successful loads
+in that record cost one rank each time you pass 5, 15, 40, 80 and 100 loads.
+Restart keeps your record. Loading restores it from the save, then counts
+that load. Scoring leaves combat damage and enemy placement unchanged.
+
+You can still play a version 1 or 2 save without a matching rating file.
+The results show just the times recorded from that mission onwards. This
+also applies if you start partway through the story from **Level select**.
+The optional `.rating` file is tied to the exact save. If writing it fails,
+the game confirms the save and warns you that the rating was left out.
+To undo the rating change, rebuild `3fade14` and keep the same pack. That
+version reads the same version 2 inputs and ignores the companion file.
 
 `nice -n 10 python3 -IB modding/tools/check_cinema.py` compares the twelve
 movie headers and audio lengths with the disc, exercises short excerpts,
 checks the picture orientation and tests the credits and title controls.
 Add `--visible` to play movie 0 with Windows audio.
+`nice -n 10 python3 -IB modding/tools/check_rating.py` checks ranks, missing
+or mismatched records, old saves, restarts and returning to a fresh title.
 
 ## Campaign completion
 
@@ -170,10 +189,12 @@ nice -n 10 python3 -IB modding/tools/check_story.py
 This starts on the ship, plays each route on normal health and carries the
 actual inventory, character status and story flags into the next mission.
 Each of the ten handoffs checks a save, a 100-tick replay and a restart in a
-private folder. The final check goes through the credits back to the title
-and starts a fresh game. The route checks skip intermediate rendering.
+private folder. The final check totals the mission times, verifies the
+rating after the credits and starts a fresh game from the title. The route
+checks skip intermediate rendering.
 Use `--through ESPA` to stop after the cage mission. `--entries DIR` keeps
-the verified transition saves in a new directory for recording.
+the verified transition saves and rating files in a new directory for
+recording, plus `rating.bmp` when the campaign ends.
 
 | Mission | Win tick | Health left | Route |
 | --- | ---: | ---: | --- |

@@ -48,27 +48,31 @@ static CampaignCarry captureCarry(unsigned level){
 
 // Fixed-length hex fits CreateProcessW without quoting or inherited handles.
 // No shared filename, global environment change or save slot is involved.
-static void encodeCarry(char *out,const CampaignCarry *c){
+static void encodeState(char *out,const void *data,size_t size){
     const char digits[]="0123456789abcdef";
-    const u8 *bytes=(const u8*)c;
-    for(size_t i=0;i<sizeof *c;i++){
+    const u8 *bytes=data;
+    for(size_t i=0;i<size;i++){
         *out++=digits[bytes[i]>>4];
         *out++=digits[bytes[i]&15];
     }
     *out=0;
 }
-static int decodeCarry(const char *text){
-    if(initialCarry.level || strlen(text)!=carryChars)return 0;
-    CampaignCarry c;
-    u8 *bytes=(u8*)&c;
-    for(unsigned i=0;i<carryChars;i++){
+static int decodeState(const char *text,void *data,size_t size){
+    if(strlen(text)!=2*size)return 0;
+    u8 *bytes=data;
+    for(size_t i=0;i<2*size;i++){
         int ch=text[i];
         int digit=ch>='0' && ch<='9'?ch-'0':ch>='a' && ch<='f'?ch-'a'+10:-1;
         if(digit<0)return 0;
         if(i&1)bytes[i/2]|=digit;
         else bytes[i/2]=digit<<4;
     }
-    if(!c.level || !validCarry(&c,c.level))return 0;
+    return 1;
+}
+static int decodeCarry(const char *text){
+    if(initialCarry.level)return 0;
+    CampaignCarry c;
+    if(!decodeState(text,&c,sizeof c) || !c.level || !validCarry(&c,c.level))return 0;
     initialCarry=c;
     return 1;
 }
