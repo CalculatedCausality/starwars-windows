@@ -60,7 +60,6 @@ static int customLevelReady(int id){
 
 /* Recovered actor code indexes lighting tables with D_800B6AD4. Keep
    its default index for custom maps and track membership separately. */
-static int campaignMap;
 static void progressionStart(const char *base){
     campaignMap=0;
     D_800B6AD4=0;

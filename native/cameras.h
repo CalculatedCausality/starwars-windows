@@ -171,8 +171,6 @@ static void cameraBelowRoof(const Viewer *v){
     eye.z=fminf(eye.z,ceiling-64);
 }
 
-static int campaignMap; // defined in progression.h, included after cameras.h
-
 // Shorten the ordinary follow arm along its original sight line. Test both
 // sides without changing gameplay contacts. Scripted maps also have moving
 // pieces in the grid after the fixed triangles.

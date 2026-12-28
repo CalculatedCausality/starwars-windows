@@ -34,7 +34,7 @@ source += world[world.index('typedef struct {Vec a,u,v,n;'):world.index('static 
 source += 'static Surface *surfaces;\n'
 source += world[world.index('static Vec sub'):world.index('static SVec narrow')]
 source += world[world.index('static int cell'):world.index('static unsigned fixedVertices')]
-source += viewer[viewer.index('static float cameraDistance'):viewer.index('static struct {int clicks')]
+source += viewer[viewer.index('static int campaignMap;'):viewer.index('static struct {int clicks')]
 source += cameras[cameras.index('static void cameraBelowRoof'):]
 source += r'''
 static void check(Vec want){
@@ -67,7 +67,11 @@ int main(void){
     following=0;check(eye);following=1;
     mission=1;
     follow();assert(!sweeps);
-    battlefield=1;follow();assert(sweeps==1);battlefield=0;
+    campaignMap=0;
+    follow();assert(!battlefield && sweeps==1); // unlisted map with its own MIS
+    battlefield=1;follow();assert(sweeps==2);
+    battlefield=0;mission=0;follow();assert(sweeps==2);
+    campaignMap=1;mission=1;
     eye=(Vec){780,64,125};
     check((Vec){518,64,125});
     b->fixed=1;check((Vec){518,64,125}); // moving panel in front of a static wall
