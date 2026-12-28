@@ -110,5 +110,7 @@ int saberDamage(void *victim,void *source,int damage){
     // absorb half of blade and bolt damage, always allowing progress.
     if(a->body->halo>=0 && (blade || by->what==BODY_SHOT) &&
        a->kind && !_strnicmp(a->kind->name,"destroyr",8))return (damage+1)/2;
+    // Heavy plating resists blaster bolts. A blade still cuts at full strength.
+    if(by->what==BODY_SHOT && assaultBody(a->body))return (damage*2+2)/3;
     return damage;
 }

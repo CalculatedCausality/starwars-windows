@@ -503,7 +503,17 @@ int main(int argc,char **argv){
     initMoving();
     if(useBuilt || battle>=2)missionLoad(name);
     if(battle==1)cameraDistance=950;
-    if(battle>=2){loadUnits(battle==4?SCOUT+1:LEADER+1);cameraDistance=battle==4?900:680;}
+    if(battle>=2){
+        int count=assaultRequired()?ASSAULT_DROID+1:battle==4?SCOUT+1:LEADER+1;
+        if(!unitsReady(count)){
+            const char *message="Missing unit models. Rebuild the level pack.";
+            fprintf(stderr,"%s\n",message);
+            if(!proof && !saveTest)MessageBoxA(hwnd,message,"Level select",MB_ICONERROR);
+            return 1;
+        }
+        loadUnits(count);
+        cameraDistance=battle==4?900:680;
+    }
     if(scenario==DOOR)cameraDistance=380;
     initAudio(battle?"GARDEN":base,(!proof && !saveTest) || scenario==AUDIO);
     recording=(campaignMap || battle) && !proof && (name==path || base==name);
@@ -764,6 +774,7 @@ done:
     freeStatusArt();
     free(waves);freeCrates();free(active);freeModels();free(mesh);free(contacts);freeSurfaces();free(file);
     free(halos);free(squad);free(tankPilots);free(mission.states);
+    assaultReset();
 cleanupWindow:
     freeUnits();
     wglMakeCurrent(NULL,NULL);wglDeleteContext(rc);ReleaseDC(hwnd,dc);DestroyWindow(hwnd);

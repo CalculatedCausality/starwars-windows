@@ -58,6 +58,7 @@ static void startGame(HDC dc,int encounter,int battle,int exitProof){
 #include "walkers.h"
 #include "mission.h"
 #include "tanks.h"
+#include "assault.h"
 static int infantry(Actor *a){
     if(!a || a->health<=0 || !a->body || !a->body->kind)return 0;
     const char *name=a->body->kind->name;
@@ -68,6 +69,7 @@ static int infantry(Actor *a){
 void steerSquad(Actor *a){
     tankMove(a);
     squadMove(a);
+    assaultMove(a);
     if(!battlefield || !infantry(a) || (!a->v.x && !a->v.y) ||
        (a->flags&(ACTOR_FALLING|ACTOR_JUMPING|ACTOR_PUSHED|ACTOR_FLIES)))return;
     static const float turns[][2]={{1,0},{.866f,.5f},{.866f,-.5f},{.5f,.866f},
@@ -236,6 +238,7 @@ static void runTick(int keys,int walk,int fight){
     tickHalos();
     if(battlefield>=2)troopTick();
     walkerTick();
+    assaultTick();
     missionTick(p);
     cameraTick();
     if(p->blocked && p->action==updatePlayerShotBlock)parries++;

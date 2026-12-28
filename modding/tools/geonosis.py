@@ -151,6 +151,11 @@ def army(level, original, pack, brain):
     for y in (-1536, 1536):
         deploy('guard', 118, rollers, 12288, y, 60)
     squad('guard', 11776, 0, 5)
+    # Append reinforcements so existing actor references keep their meaning.
+    assault = level.add_script((pack/'assault.script').read_text(), {})
+    for group, x, y in (('ambush', 3584, 0), ('foundry', 8960, -624),
+                        ('guard', 12672, -1088), ('guard', 12672, 1088)):
+        deploy(group, 10, assault, x, y, 56)
     level.table = level.table[first:]
     return groups
 

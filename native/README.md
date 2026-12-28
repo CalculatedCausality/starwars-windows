@@ -186,6 +186,12 @@ needs its matching `.MIS` file, including when launching with an explicit path.
 shield gate; a gorge with a rockfall, a breaking bridge and an ambush; a droid
 foundry with a ferry, a sliding bridge and crushers; and an AT-AT in the arena.
 `walkers.h` draws the walkers over hidden tank actors and fires from their cannons.
+Four B2 super battle droids guard the gorge, foundry and arena. They track
+one opponent through a three-shot burst, firing from the wrist on frames
+12, 18 and 24. Blaster damage is reduced by a third, rounded up; the saber
+deals full damage. `TPM_ASSAULT_TRACE=1` logs shots and deaths.
+`python3 -B modding/tools/check_geonosis.py` checks both five-model and
+six-model packs, including a missing required model, in a disposable folder.
 
 `native/routes/GEONOSIS.txt` plays it through; run it with `TPM_ROUTE_SAFE=1`
 (the scripted player cannot dodge, so its health is held). Add `--tour` to film
