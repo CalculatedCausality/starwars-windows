@@ -5,11 +5,25 @@ STATE {state.di}
 :live
 RUN_STATE
 
+-- Let the two ranks come into view, then launch a staggered charge.
+state wa
+CALC 3 3 32
+CALC 3 1 24
+STATE {state.rd}
+END
+
+state rd
+LESS1 3
+IF 3 0 0 else ready
+STATE {state.go}
+:ready
+END
+
 state go
 -- Regroup if the player moves on. GO uses goals, unlike NEAR and SHOOT:
 -- 3 follows the player and 4 pursues the nearest side-2 actor.
-NEAR 0 2 2816 else follow
-NEAR 2 2 2560 else follow
+NEAR 0 2 4352 else follow
+NEAR 2 2 3328 else follow
 NEAR 2 2 1408 else advance
 CLEAR_SHOT 2 else spread
 SPEED 0

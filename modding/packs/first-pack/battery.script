@@ -1,0 +1,47 @@
+-- Stationary Federation guns. Each crew pauses independently between volleys.
+DEAD else live
+STATE {state.di}
+:live
+RUN_STATE
+
+state wa
+SPEED 0
+NEAR 1 2 {reach} else wait
+CLEAR_SHOT 1 else wait
+CALC 0 3 48
+CALC 0 1 64
+STATE {state.fi}
+:wait
+END
+
+state fi
+NEAR 1 2 {reach} else rest
+CLEAR_SHOT 1 else rest
+SHOOT {shot} 0 1 {anim}
+LESS1 0
+IF 0 0 0 else done
+:rest
+CALC 0 3 60
+CALC 0 1 48
+STATE {state.co}
+:done
+END
+
+state co
+LESS1 0
+IF 0 0 0 else idle
+STATE {state.wa}
+:idle
+END
+
+state di
+MORE1 1
+IF 1 0 1 else smoke
+EFFECT 20 1 2
+SOUND 61 105
+END
+:smoke
+IF 1 1 20 else fading
+DIE 6
+:fading
+END

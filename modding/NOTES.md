@@ -107,3 +107,8 @@ Gungans against the Federation army on the open ground at Theed (owner: not the 
 - LVL: cameras 16 × 16 bytes at +0x4C (and +0x2C.. +0x44); triggers count/offset +0x158/+0x15C, six s16: x,y,z,state,action,radius.
 - First experiment: near the ship's start, swap one column's block word for another existing one (same file size); check look and collision. Then move a vertex (copy the shared geometry first), then copy a section, then a new room.
 - Sources: tpm-decomp `load.c:94-158,268-308`, `hand1.c:144-157,468-502,824-852`, `game_5D970.c:290-439`, `include/game.h:143-182`. Unknown: growth limits, lighting and moving parts, any visibility data.
+
+## Limits (owner, 28 Dec 2026: "you shouldn't be limited by the same kind of things that the original version of them")
+
+- `[timing] guest_cycle_scale = 3` in every `game.toml` (the build copy of `port` too, or a rebuild loses it). 3 held full speed at start-up; 8 and 2 did not. Not measured in a fight.
+- Next ceilings: the memory pool (16-bit block sizes, so 128 KB at most: replace the allocator with our own code), then characters (72) and bodies (112), then the drawing buffer (0x1b800; raising it by patching garbled the screen).
