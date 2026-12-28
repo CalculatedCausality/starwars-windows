@@ -75,9 +75,9 @@ class Mission:
                           f'{kind(top)} {kind(side or top)} {int(hidden)} {int(restores)} {int(crushes)}')
         return name
 
-    def console(self, name, x, y, z=0):
+    def console(self, name, x, y, z=0, *, half_depth=64):
         """A waist-high switch; the player faces any side of it and presses use."""
-        self.piece(name, (x-64, x+64, y-64, y+64), z, 160, 'pad', 'lamp')
+        self.piece(name, (x-64, x+64, y-half_depth, y+half_depth), z, 160, 'pad', 'lamp')
         self.lines.append(f'button {name}')
         return name
 

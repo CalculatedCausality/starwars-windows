@@ -40,7 +40,7 @@ def check_blank(root):
         (extracted / (name + '.LVL')).write_bytes(world)
     (built / 'BATTLE.LVL').write_bytes(world + b'built')
     authored = set(names) - edit_mission.BLANK_MAPS
-    assert {'SWAMP', 'FEDSHIP', 'GARDEN', 'QUEEN', 'ESPA', 'ASSAULT'} <= authored
+    assert {'SWAMP', 'FEDSHIP', 'GUNGA', 'GARDEN', 'QUEEN', 'ESPA', 'ASSAULT'} <= authored
     for name in authored:
         (built / (name + '.MIS')).write_bytes(b'floor -123\r\n')
     cli(built, '--all')
@@ -57,9 +57,9 @@ def check_blank(root):
     assert 'Existing file preserved' in cli(built, '--all', fails=True)
     assert unrelated.read_bytes() == b'<html>Handmade</html>'
 
-    mission, editor = built / 'GUNGA.MIS', built / 'GUNGA.html'
-    level, exported = extracted / 'GUNGA.LVL', root / 'GUNGA-edited.MIS'
-    saved = root / 'mission-overrides' / 'GUNGA.json'
+    mission, editor = built / 'RACE.MIS', built / 'RACE.html'
+    level, exported = extracted / 'RACE.LVL', root / 'RACE-edited.MIS'
+    saved = root / 'mission-overrides' / 'RACE.json'
     first = b'piece solid1 0 64 0 64 -1000 -744 1 2 0 0 0\n'
     second = first.replace(b'-744', b'-700')
 
@@ -478,7 +478,7 @@ if __name__ == '__main__':
     with TemporaryDirectory(dir=sys.argv[1]) as folder:
         check_windows_override(Path(folder))
     print('Existing Windows CRLF campaign override reapplied after regeneration')
-    for name in ('QUEEN', 'ESPA', 'ASSAULT'):
+    for name in sorted(edit_mission.PROMOTED_MAPS):
         with TemporaryDirectory(dir=sys.argv[1]) as folder:
             check_promotion(Path(folder), name)
         print(f'Standalone {name} exports preserved when upgrading the pack')

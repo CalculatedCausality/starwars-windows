@@ -1,7 +1,7 @@
 """Optional encounters in the extracted campaign rooms. All spawns start asleep."""
 from field import FLOOR
 from front_terrain import GROUND
-from mission import Mission, after, blast, camera, dead, enter, hide, move, press, run, sequence, stand, wake
+from mission import Mission, after, blast, camera, dead, enter, hide, move, press, run, sequence, stand, start, wake
 
 
 def _ship(level):
@@ -138,6 +138,46 @@ def _swamp(level):
     return m
 
 
+def _gunga(level):
+    # Along the south wall of the entrance bubble, clear of the centre disc.
+    deck = -20096 - FLOOR
+    m = Mission({('pad', GROUND): 1553, ('lamp', GROUND): 2641,
+                 ('east', GROUND): 1064, ('west', GROUND): 1063,
+                 ('shell', GROUND): 2636}, floor=None)
+    # Let the opening scene finish before the first switch rises.
+    east = m.console('ebb', -14720, -6592, deck-168)
+    foot = m.piece('foot', (-14784, -14656, -6656, -6528), deck-192, 24, 'shell', 'lamp')
+    m.when(start(), then=[after(370, move(p, z=192, ticks=20)) for p in (east, foot)])
+    west = m.console('flood', -15488, -6592, deck-168)
+    stem = m.piece('stem', (-15552, -15424, -6656, -6528), deck-288, 120, 'shell', 'lamp')
+    wave = []
+    for i, material in enumerate(('east', 'pad', 'pad', 'west')):
+        x = -14592-256*i
+        leaf = m.piece(f'leaf{i}', (x-256, x, -6528, -6272),
+                       deck-120, 144, material, 'lamp')
+        if i:
+            wave.append(after(5*(i-1), move(leaf, z=i*32, ticks=15)))
+    # The stairs stay open on timeout. Each new press restarts the clock.
+    m.when(press(east), then=[*wave, after(10, move(west, z=288, ticks=24)),
+                              after(10, move(stem, z=288, ticks=24))])
+    open_fan = [
+        move(east, ticks=18), move(west, ticks=18),
+        move(foot, ticks=18), move(stem, ticks=18),
+        after(19, hide(foot)), after(19, hide(stem)),
+        after(19, hide(east)), after(19, hide(west)),
+        after(20, move('leaf2', z=96, ticks=12)),
+        after(24, move('leaf1', z=96, ticks=16)),
+        after(28, move('leaf0', z=96, ticks=20)),
+        after(12, camera((-14800, -6000, deck+720), (-15192, -6470, deck+124), 65))]
+    for i, height in enumerate((208, 144, 80, 144, 208)):
+        x = -15584+192*i
+        rib = m.piece(f'rib{i}', (x, x+192, -6656, -6528),
+                      deck-height-296, height, 'shell', 'lamp')
+        open_fan.append(after(22+6*abs(i-2), move(rib, z=height+296, ticks=26)))
+    m.when(sequence(east, west, 165), then=open_fan)
+    return m
+
+
 def _palace(level):
     # At the top of the first balcony the escort heads south. The two
     # controls sit in the dead end to the north, clear of the patrol route.
@@ -195,30 +235,40 @@ def _assault(level):
     deck = -22272 - FLOOR
     m = Mission({('pad', GROUND): 566, ('lamp', GROUND): 570,
                  ('grate', GROUND): 639, ('steel', GROUND): 190}, floor=None)
-    apron = m.piece('apron', (-17216, -16928, -18000, -17792), deck, 32, 'grate', 'steel')
-    control = m.console('hoist', -17072, -17744, deck+32)
-    lift = [move(apron, z=128, ticks=24), move(control, z=128, ticks=24),
+    # Guards 41 and 45 run directly across the hoist. Recess the assembly,
+    # keeping only the shallow control between their path and the wall.
+    apron = m.piece('apron', (-17216, -16928, -18000, -17744), deck-168, 160, 'grate', 'steel')
+    control = m.console('hoist', -17072, -17712, deck, half_depth=32)
+    m.when(enter((-17500, -16864, -18304, -17664)), then=[move(apron, z=40, ticks=12)])
+    lift = [move(apron, z=168, ticks=24), move(control, z=160, ticks=24),
             camera((-17112, -18540, deck+566), (-17440, -17848, deck+168), 49)]
     for i in range(3):
         x = -17216-128*i
         span = m.piece(f'tread{i}', (x-128, x, -18000, -17696),
-                       deck-104, 96, 'grate', 'steel')
+                       deck-168, 160, 'grate', 'steel')
         lift.append(after(i*9, move(span, z=168, ticks=24)))
-    m.when(stand(apron), press(control), then=lift)
-    # Guard 45 walks east to x=-18071; leave his destination clear.
-    latch = m.piece('latch', (-17760, -17600, -18000, -17696), deck, 160, 'pad', 'steel')
-    m.piece('bay', (-17952, -17760, -18000, -17696), deck, 160, 'grate', 'steel')
+    latch = m.piece('latch', (-17760, -17600, -18000, -17696), deck-168, 160, 'pad', 'steel')
+    bay = m.piece('bay', (-17952, -17760, -18000, -17696), deck-168, 160, 'grate', 'steel')
     shutter = m.piece('shutter', (-17952, -17760, -18000, -17696),
-                      deck+160, 256, 'lamp', 'steel')
+                      deck-264, 256, 'lamp', 'steel')
+    m.when(stand(apron), press(control), then=[*lift, move(bay, z=168, ticks=18),
+           move(latch, z=168, ticks=18), move(shutter, z=424, ticks=23)])
     assert level.actors[186]['name'] == 'pwrrckt1'
     m.group('rockets', [m.pickup(level, 186, (-17856, -17848, -22100))])
-    m.when(press(control), stand(latch), then=[move(shutter, z=-264, ticks=18),
+    m.when(press(control), stand(latch), then=[move(shutter, ticks=18),
                                               after(19, hide(shutter)), after(20, wake('rockets'))])
+    # The corridor leads into the escort scene. Clear the route even if
+    # the player starts the lift but leaves without opening the shutter.
+    retract = []
+    for piece in m.pieces:
+        retract.extend([move(piece, z=-168 if piece == control else 0, ticks=18),
+                        after(19, hide(piece))])
+    m.when(enter((-20000, -12000, -16640, -15000)), then=retract)
     return m
 
 
-AUTHORS = {'FEDSHIP': _ship, 'GARDEN': _garden, 'SWAMP': _swamp, 'QUEEN': _palace,
-           'ESPA': _espa, 'ASSAULT': _assault}
+AUTHORS = {'FEDSHIP': _ship, 'SWAMP': _swamp, 'GUNGA': _gunga, 'GARDEN': _garden,
+           'QUEEN': _palace, 'ESPA': _espa, 'ASSAULT': _assault}
 
 
 def build(name, level):

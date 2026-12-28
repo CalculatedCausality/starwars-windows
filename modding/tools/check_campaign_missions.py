@@ -96,11 +96,22 @@ def verify_sluice(log):
     print('GARDEN sluice cleared, thermal detonator collected, back in the courtyard')
 
 
+def verify_guards(log):
+    # The two guards wait at waypoint 1 during the detour. Once the player
+    # turns east, both must cross the former lift site and round the corner.
+    for guard in (41, 45):
+        tracks = [tuple(map(int, m)) for m in re.findall(
+            rf'^Actor {guard} (-?\d+) (-?\d+) (-?\d+) health [1-9]\d* .* place (\d+) ', log, re.M)]
+        assert any(x < -17216 and y < -17664 and place == 1 for x, y, z, place in tracks)
+        assert any(x > -16864 and y > -16000 and z == -22272 and place == 3
+                   for x, y, z, place in tracks), (guard, tracks[-5:])
+
+
 def verify_hoist(log):
-    assert 'Mission ASSAULT: 8 pieces, 1 switches, 2 rules' in log
+    assert 'Mission ASSAULT: 8 pieces, 1 switches, 4 rules' in log
     assert 'Mechanics test:' not in log and 'back to the checkpoint' not in log
     rows = re.findall(r'Route (\d+) tick \d+ at (-?\d+) (-?\d+) (-?\d+) heading -?\d+ hp (\d+)', log)
-    assert [int(row[0]) for row in rows] == list(range(1, 13))
+    assert [int(row[0]) for row in rows] == list(range(1, 14))
     assert all(row[-1] == '100' for row in rows)
     assert rows[0][1:4] == ('-16640', '-18432', '-22272')
     assert rows[3][3] == '-22240' and all(row[3] == '-22112' for row in rows[4:10])
@@ -112,10 +123,11 @@ def verify_hoist(log):
     assert 'Actor 45 -18071 -17862 -22272 health 10 state 1 label 2 place 1' in pickup
     assert 'Actor 271 ' not in pickup.split('Route 8 tick ')[1]
     assert 'ammo 1 0 0 5 ' in pickup.split('Route 12 tick ')[1]
-    for row, target in zip(rows[-2:], (-18432, -15750)):
+    for row, target in zip(rows[10:12], (-18432, -15750)):
         x, y, z = map(int, row[1:4])
         assert (x+16640)**2 + (y-target)**2 <= 115**2 and z == -22272
-    print('ASSAULT: five rockets, guard in position, returned to main route at full health')
+    verify_guards(log)
+    print('ASSAULT: five rockets, both guards through, returned to the escort at full health')
 
 
 def check_hoist(folder):
@@ -138,13 +150,13 @@ def check_hoist(folder):
 
     # Keep speech timing enabled, including when leaving the room normally.
     copyfile('native/routes/ASSAULT-hoist.txt', folder / 'route.txt')
-    log = run(exe, 'ASSAULT', '--route', 'route.txt', '--route-frame', '630', '--test-route-save')
+    log = run(exe, 'ASSAULT', '--route', 'route.txt', '--route-frame', '871', '--test-route-save')
     verify_hoist(log)
-    assert 'Saved route at tick 630' in log and 'EU disc image unavailable' not in log
+    assert 'Saved route at tick 871' in log and 'EU disc image unavailable' not in log
     slot = save.read_bytes()
     assert unpack_from('<I', slot, 20)[0] == fingerprint(level + original)
     restored = run(exe, '--test-load')
-    assert 'Mission ASSAULT:' in restored and 'ammo 1 0 0 5 ' in restored.split('Restored 630 ticks:')[1]
+    assert 'Mission ASSAULT:' in restored and 'ammo 1 0 0 5 ' in restored.split('Restored 871 ticks:')[1]
     for changed in (original + b'\n', original.split(b'\n', 1)[1], None):
         if changed is None:
             script.unlink()
@@ -157,24 +169,57 @@ def check_hoist(folder):
     script.write_bytes(original.replace(b'\r\n', b'\n').replace(b'\n', b'\r\n'))
     opening = Path('native/routes/ASSAULT.txt').read_text().splitlines()[:3]
     route = folder / 'bypass.txt'
-    route.write_text(''.join(line + 'T\n' for line in opening))
-    bypass = play(folder, 'ASSAULT', route, 376)
-    assert 'Mission ASSAULT: 8 pieces, 1 switches, 2 rules' in bypass
+    route.write_text(''.join(line + 'TG\n' for line in opening))
+    bypass = play(folder, 'ASSAULT', route, 406)
+    assert 'Mission ASSAULT: 8 pieces, 1 switches, 4 rules' in bypass
     assert 'Actor 271 ' not in bypass and 'Route 3 tick 241 at -15239 -15765 -22272' in bypass
-    assert 'Frame 376 scripted 1 camera 15 talk 1' in bypass
+    assert 'Frame 406 scripted 1 camera 15 talk 1' in bypass
+    verify_guards(bypass)
     print('ASSAULT: old save, pickup replay, changed script rejection and dialogue bypass passed')
+
+
+def stage_overlay(folder, name):
+    for suffix in ('LVL', 'VRJ', 'VRM'):
+        asset = b.ext / f'{name}.{suffix}'
+        copyfile(asset, folder / 'modding/extracted' / asset.name)
+    level = (folder / 'modding/extracted' / f'{name}.LVL').read_bytes()
+    built = folder / 'modding/built'
+    b.campaign_script(name, b.Level(level), built)
+    script = (built / f'{name}.MIS').read_bytes()
+    assert not (built / f'{name}.LVL').exists()
+    return level, script
+
+
+def check_fan(folder):
+    stage_overlay(folder, 'GUNGA')
+    log = play(folder, 'GUNGA', Path('native/routes/GUNGA-fan.txt'), 1150)
+    assert 'Mission GUNGA: 13 pieces, 2 switches, 3 rules' in log
+    assert 'back to the checkpoint' not in log and 'EU disc image unavailable' not in log
+    rows = re.findall(r'^Route (\d+) tick \d+ at (-?\d+) (-?\d+) (-?\d+) heading -?\d+ hp (\d+)', log, re.M)
+    assert [int(r[0]) for r in rows] == list(range(1, 18))
+    assert all(r[4] == '100' for r in rows)
+    assert re.search(r'^tick 100 at .* talk 1$', log, re.M)
+    assert re.search(r'^tick 400 at .* talk 0$', log, re.M)
+    events = re.findall(r'^Switch pair ebb flood (\w+) at (\d+)$', log, re.M)
+    assert [e for e, _ in events] == ['armed', 'expired', 'armed', 'completed']
+    first, expired, retry, done = (int(t) for _, t in events)
+    assert first > 400 and expired-first == 165 and expired < retry < done <= retry+165
+    assert rows[5][3] == '-20072'
+    out, back = log.split('Route 13 tick ')
+    for z in (-20040, -20008):
+        assert re.search(fr'^Ground \d+ at -\d+ -\d+ {z} flags 10080000 distance 0 ', out, re.M)
+    assert 'button 55 ' in out and 'button 56 ' in out
+    assert all(r[3] == '-19976' for r in rows[9:14])
+    assert re.search(r'^Ground \d+ at -15\d{3} -64\d\d -19976 flags 10080000 distance 0 ', back, re.M)
+    x, y, z = map(int, rows[-1][1:4])
+    assert (x+12160)**2 + (y+6016)**2 <= 170**2 and z == -20096
+    assert 'Frame 1150 scripted 0 camera 0 talk 0' in log
+    print('GUNGA: timeout, retry, level return and next room at full health', first, expired, retry, done)
 
 
 def check_freight(folder):
     exe = (folder / 'native/build/level.exe').resolve()
-    for suffix in ('LVL', 'VRJ', 'VRM'):
-        asset = b.ext / f'ESPA.{suffix}'
-        copyfile(asset, folder / 'modding/extracted' / asset.name)
-    level = (folder / 'modding/extracted/ESPA.LVL').read_bytes()
-    built = folder / 'modding/built'
-    b.campaign_script('ESPA', b.Level(level), built)
-    script = (built / 'ESPA.MIS').read_bytes()
-    assert not (built / 'ESPA.LVL').exists()
+    level, script = stage_overlay(folder, 'ESPA')
     # Observe the normal campaign route through the escape. Q reports the
     # surface underfoot; T samples nearby actors and moving gates.
     lines = Path('native/routes/ESPA.txt').read_text().splitlines()
@@ -306,6 +351,7 @@ def check(folder):
     image = Path('disc/Star Wars - Episode I - The Phantom Menace (Europe).bin')
     copyfile(image, folder / image)
     check_hoist(folder)
+    check_fan(folder)
     check_freight(folder)
     verify_sluice(play(folder, 'GARDEN', Path('native/routes/GARDEN-sluice.txt'), 1480))
     route = Path('native/routes/QUEEN-balcony.txt')

@@ -183,19 +183,26 @@ observed the cage creature, the pit creature and Maul alive, then verified
 their death flags, health and script labels at ticks 7,067, 5,576 and 27,660
 respectively. The cage is optional when playing by hand.
 
+**Otoh Gunga:** After the opening conversation, look along the south wall
+of the first bubble. Press E at the eastern switch, run up the rising steps
+and press the flashing western switch within 5.5 seconds. The steps level
+out and a shell fan opens. If time runs out, use the eastern switch again.
+
 **Mos Espa:** Step onto the metal grate at the top of the market ramp. Wait
 until the sliding section reaches the lift, then cross west and turn south
 off the far end of the walkway. The lift keeps cycling if you miss a ride.
 In the cage, jump and use Force Push against the guard on the ledge. The
 health pickup is behind him. Break the power unit below to open the gate.
 
-**Assault on Theed:** Head left from the opening aisle and press E at the
-hoist. Cross the three rising sections and step on the plate at the far end
-to uncover five rockets. You can also go straight to the escort.
+**Assault on Theed:** Before joining the escort, head left from the opening
+aisle. Step onto the rising platform and press E at the wall control.
+Cross the three rising sections and step on the plate to uncover five
+rockets. The hoist retracts as you leave the room so the guards can follow.
 
 `nice -n 10 python3 -IB modding/tools/check_campaign_missions.py` exercises
-the detours in a private pack. It replays saves after both the cage escape
-and the rocket pickup and checks the normal escort route past the hoist.
+the detours in a private pack. It checks a timeout and retry in Otoh Gunga,
+replays saves after the cage escape and the rocket pickup, and checks the
+guards' progress both with and without the hoist detour.
 For a separate campaign route check, `--route-frame N --test-route-save`
 writes `native/build/menu-test.sav` at tick N. It requires normal health.
 
@@ -330,7 +337,7 @@ counts from the trigger, so change it too if you lengthen an earlier shot.
 Hand-written shots outside the editor's range are preserved as read-only
 actions. In `QUEEN.html`, the balcony rule shows the open locker for 55 ticks.
 
-**Maps with their own pack scripts:** FEDSHIP, SWAMP, GARDEN, QUEEN, ESPA,
+**Maps with their own pack scripts:** FEDSHIP, SWAMP, GUNGA, GARDEN, QUEEN, ESPA,
 ASSAULT, CANYON, RELAY and GEONOSIS. Save a separate `GEONOSIS-edited.MIS`,
 then keep the edit for matching builds:
 
@@ -346,7 +353,7 @@ file aside to return to the authored level, then rebuild. Generate a fresh
 HTML file after rebuilding to edit the current version. A second export cannot
 replace an edit still waiting for its first rebuild.
 
-If you already have a standalone `QUEEN.MIS`, `ESPA.MIS` or `ASSAULT.MIS`,
+If you already have a standalone `GUNGA.MIS`, `QUEEN.MIS`, `ESPA.MIS` or `ASSAULT.MIS`,
 the builder stops before overwriting it. Move your file somewhere safe,
 rebuild, then open the new editor to reapply your changes. Keep each
 generated `.MIS.sha256` beside its `.MIS` so the builder can recognise
@@ -354,7 +361,7 @@ its own output. Use the same Python platform when rebuilding an override:
 line endings count towards the saved fingerprint.
 
 **Other maps:** Keep your exported script separately and copy it to
-`modding/built/NAME.MIS`, for example `modding/built/GUNGA.MIS`. Back up
+`modding/built/NAME.MIS`, for example `modding/built/RACE.MIS`. Back up
 any existing script first. The builder leaves these files alone. Move the
 copy aside to undo the edit. Check your script again if the level changes.
 Use `BATTLE.html` and `BATTLE.MIS` for all three Gungan battle sizes.
@@ -380,7 +387,8 @@ level of that name, including a built campaign level:
 
 - `piece(name, box, z, height, top, side)`: a solid block that can be stood on.
   `hidden`, `restores` (whole again after a fall) and `crushes`.
-- `console(name, x, y)`: a switch the player uses with the use key.
+- `console(name, x, y)`: a switch the player uses with the use key. Set
+  `half_depth=32` for a shallow wall control, or leave it at 64.
 - `shuttle(piece, x, y, z, period, pause)`: a lift, ferry or crusher.
 - `smoke(x, y, z, period, size, colour)` and `embers(x, y, z, period, colour)`:
   local effects in ticks, with colour in `0xBBGGRR`. `dressing.Kit` builds
