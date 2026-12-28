@@ -1,6 +1,6 @@
 -- The squad droid. One brain for every battle droid on every level.
 -- Shared signal: world number 0 == 3 means "a droid has seen or lost someone" (the game's own droids use it too).
--- v1: thinking timer   v2: move timer   v3: just been hit   v4: chatter timer
+-- v1: thinking timer   v2: move timer   v3: just been hit
 -- {k0}..{k3}, {aim}, {death} come from the level's own droid, so each model keeps its weapon and animations.
 DEAD else alive
 WORLD_SET_FOR 0 3 384
@@ -13,7 +13,7 @@ SET 3 1
 :unhurt
 RUN_STATE
 
-state wa                          -- off duty: chat, shuffle about, keep an eye out
+state wa                          -- off duty: shuffle about, keep an eye out
 SPEED 0
 WORLD_IS 0 3 else look
 NEAR 1 2 3072 else look
@@ -32,24 +32,6 @@ IF 3 0 1 else quiet               -- shot from out of sight: go looking
 STATE {state.hu}
 END
 :quiet
-DONE {asked} else own             -- a comrade asked for a report
-NEAR 0 2 2048 else own
-LESS1 4
-IF 4 2 0 else done
-SAY -1 {answer}
-DONE_OFF {asked}
-CALC 4 3 500
-CALC 4 1 400
-END
-:own
-LESS1 4
-IF 4 2 0 else wander
-CALC 4 3 700
-CALC 4 1 500
-NEAR 0 2 2048 else wander
-SAY -1 {report}
-DONE_ON {asked}
-END
 :wander
 LESS1 1
 IF 1 2 0 else done

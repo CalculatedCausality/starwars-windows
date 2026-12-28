@@ -74,3 +74,5 @@ Port commit 6c9283a, test build. Intro movies, title screen, new game, first lev
 - The test build (`PSX_DEBUG_TOOLS=ON`) runs about 24 frames a second even with no mods. Measure speed only in the playable build with `PCORES=1` (`test/clean.ps1`), which held 50.
 - The drawing-buffer table at 0x80077a84 must stay at the game's size (0x60000 garbled the screen).
 - Walking test route from the start: (-1420,7500) → (-1420,8100) → (-1400,8700); `nav.py` often gets stuck in the meeting room. Warping leaves the camera behind.
+
+- Owner (28 Dec 2026): "I don't really want you to be adding custom dialogue in random ways". Add no invented lines; droids use the game's own shouts.

@@ -5,7 +5,6 @@ from scripts import Level as Decoded, OPS
 # A script using any of these moves the story on: its droid keeps it.
 STORY = {'DONE_ON', 'DONE_OFF', 'DONE_SET', 'MAKE', 'TRIGGER', 'CAMERA', 'SCENE', 'TALK', 'PLAYER_ACT',
          'FACES', 'FACES_ON', 'FACES_OFF', 'PART', 'PART_ON', 'PART_OFF', 'SET_SIDE', 'EMITTER', 'SPECIAL'}
-ASKED = 970  # a flag no script in the game uses: "a report was asked for"
 # The game's own droid shouts, by line number, where the level has them (they have voices).
 BARKS = {'spot': (2276, 'There they are!'), 'down': (2275, 'Security breach!'), 'attack': (2274, 'Shoot to kill!')}
 
@@ -51,7 +50,6 @@ def upgrade(level, data, brain):
             say[key] = hit[0]
         else:
             missing.append((key, fallback))
-    missing += [('report', 'Unit four, report.'), ('answer', 'Roger, roger. All clear here.')]
     for (key, _), i in zip(missing, level.add_texts([t for _, t in missing])):
         say[key] = i
 
@@ -60,7 +58,7 @@ def upgrade(level, data, brain):
         mine = sorted({a['script'] for a in droids if a['name'] == model and a['script'] in plain})
         shot, aim, death = kit(dec, mine or sorted(plain))
         shot = shot or [1, 0, 1, 4]
-        brains[model] = level.add_script(brain, dict(say, asked=ASKED, aim=aim, death=death,
+        brains[model] = level.add_script(brain, dict(say, aim=aim, death=death,
                                                      k0=shot[0], k1=shot[1], k2=shot[2], k3=shot[3]))
 
     rewired = added = rollers = 0
