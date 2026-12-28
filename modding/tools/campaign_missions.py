@@ -1,7 +1,7 @@
 """Optional encounters in the extracted campaign rooms. All spawns start asleep."""
 from field import FLOOR
 from front_terrain import GROUND
-from mission import Mission, after, blast, dead, hide, move, press, wake
+from mission import Mission, after, blast, dead, hide, move, press, stand, wake
 
 
 def _ship(level):
@@ -71,9 +71,36 @@ def _garden(level):
     return m
 
 
+def _swamp(level):
+    # The eastern edge of the starting shoal, inside the bank at x=13568.
+    # Both arms stay raised so the player can retrace the bend to the shoal.
+    shoal = -25856 - FLOOR
+    m = Mission({('moss', GROUND): 608, ('bark', GROUND): 103,
+                 ('rock', GROUND): 265}, floor=None)
+    plate = m.piece('float', (12032, 12480, -16352, -15904), shoal-192, 224, 'moss', 'bark')
+    span = m.piece('raft', (12480, 12928, -16320, -15936), shoal-320, 192, 'rock', 'bark')
+    bend = m.piece('bend', (12928, 13376, -16352, -15904), shoal-320, 192, 'moss', 'bark')
+    m.when(stand(plate), then=[move(plate, z=128, ticks=24),
+                               move(span, z=288, ticks=24), move(bend, z=288, ticks=24)])
+    rise = []
+    for i in range(3):
+        y = -15904 + 320*i
+        log = m.piece(f'log{i}', (12960, 13344, y, y+320), shoal-320, 192, 'rock', 'bark')
+        rise.append(after(8*i, move(log, z=288, ticks=20)))
+    m.when(stand(bend), then=rise)
+    end = m.piece('nest', (12864, 13440, -14944, -14368), shoal-256, 416, 'moss', 'bark')
+    assert level.actors[204]['name'] == 'pwrgball'
+    m.group('cache', [level.add(204, [(13152, -14512, FLOOR+shoal+172)], here=False)])
+    m.when(stand(end), then=[wake('cache')])
+    return m
+
+
+AUTHORS = {'FEDSHIP': _ship, 'GARDEN': _garden, 'SWAMP': _swamp}
+
+
 def build(name, level, out):
     """Call after squad upgrades and campaign additions, before Level.finish()."""
-    author = {'FEDSHIP': _ship, 'GARDEN': _garden}.get(name)
+    author = AUTHORS.get(name)
     if author:
         mission = author(level)
         (out / f'{name}.MIS').write_text(mission.text(), encoding='ascii')

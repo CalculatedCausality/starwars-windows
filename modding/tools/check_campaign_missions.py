@@ -1,4 +1,4 @@
-"""Check both detours and the astromech from fresh starts in a private pack."""
+"""Check the three campaign detours and astromech from fresh starts in a private pack."""
 import os
 from pathlib import Path
 import re
@@ -15,7 +15,7 @@ def verify(name, log):
     assert 'Mechanics test:' not in log and 'back to the checkpoint' not in log
     assert f'Mission {name}:' in log
     routes = re.findall(r'Route (\d+) tick \d+ at (-?\d+) (-?\d+) (-?\d+) heading -?\d+ hp (\d+)', log)
-    assert [int(row[0]) for row in routes] == list(range(1, 14))
+    assert [int(row[0]) for row in routes] == list(range(1, 13 if name == 'SWAMP' else 14))
     assert routes[0][-1] == '100'
     _, x, y, z, hp = map(int, routes[-1])
     assert hp > 0
@@ -28,7 +28,17 @@ def verify(name, log):
         assert 'Actor 163 ' not in before + combat
         assert 'Actor 163 -3464 9336 -22016' in locker
         assert int(routes[8][-1]) < int(routes[10][-1]) == 100
+    elif name == 'SWAMP':
+        assert all(row[-1] == '100' for row in routes)
+        assert int(routes[1][3]) < int(routes[2][3]) == -25696
+        before, landing = log.split('Route 6 tick ')
+        assert re.search(r'Trace \d+ 131\d\d -15\d{3} -25696 ', before)
+        assert 'Actor 259 ' not in before and 'ammo 1 0 0 0 0 0 ' in before
+        assert 'Actor 259 13152 -14512 -25696 ' in landing
+        assert 'ammo 1 0 0 0 0 4 ' in landing.split('Route 12 tick ')[1]
+        assert (x-11776)**2 + (y+16128)**2 <= 70**2 and z == -25856
     else:
+        assert name == 'GARDEN'
         assert (x+7424)**2 + (y+9856)**2 <= 90**2 and z == -24576
         before, crossing = log.split('Route 9 tick ')
         bridge, cache = crossing.split('Route 10 tick ')
@@ -43,7 +53,7 @@ def verify(name, log):
 
 def play(folder, name, route, stop):
     copyfile(route, folder / 'route.txt')
-    env = {k: v for k, v in os.environ.items() if not k.startswith('TPM_')}
+    env = {k: v for k, v in os.environ.items() if not k.upper().startswith('TPM_')}
     # Some scenarios open the application data directory. Keep it private too.
     env.update(LOCALAPPDATA='.', WSLENV='LOCALAPPDATA/w')
     result = subprocess.run([str((folder / 'native/build/level.exe').resolve()), name,
@@ -67,7 +77,7 @@ def check(folder):
                 extracted / 'TPAGE1.BTP', extracted / 'ETITLE.VRM'):
         (folder / src).parent.mkdir(parents=True, exist_ok=True)
         copyfile(src, folder / src)
-    for name, room in [('FEDSHIP', 'security'), ('GARDEN', 'pier')]:
+    for name, room, stop in [('FEDSHIP', 'security', 1300), ('SWAMP', 'shoal', 1030), ('GARDEN', 'pier', 1300)]:
         original = (b.ext / f'{name}.LVL').read_bytes()
         b.campaign_level(name, original, b.droids.brain_source(b.pack), out)
         lines = b.Level(original).texts()
@@ -78,7 +88,7 @@ def check(folder):
             copyfile(b.ext / f'{name}.{ext}', out / f'{name}.{ext}')
         route = Path('native/routes') / f'{name}-{room}.txt'
         # Stop in the final hold: these detours return to play without a level win.
-        verify(name, play(folder, name, route, 1300))
+        verify(name, play(folder, name, route, stop))
 
     # Release E after the intro, approach and wait, then press it repeatedly.
     log = play(folder, 'FEDSHIP', Path('native/routes/FEDSHIP-supplies.txt'), 1040)
