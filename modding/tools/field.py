@@ -8,6 +8,9 @@ from map import World
 FLOOR = -24576
 FLAGS = 0x28004000  # original walkable grass, kind 16
 CORNERS = ((0, 0), (1, 0), (0, 1), (1, 1))
+# Small foreground groups frame the two sides of the fight.
+FRINGE = {(-23, -44), (-23, -43), (-19, -34), (-18, -34), (-13, -33),
+          (-9, -34), (-4, -33), (-2, -38), (-17, -47), (-16, -48), (-12, -47)}
 
 
 def _cells():
@@ -68,8 +71,8 @@ def _tile(x, y, heights, first):
     # Stable scatter, independent of iteration order. Group bushes away
     # from the battle lines, in small clumps with gaps between them.
     seed = ((x*73856093 ^ y*19349663) * 2654435761) & 0xffffffff
-    bush = (x >= -25 and (y >= -34 or y < -46 or x >= -2)
-            and seed % 11 < 2 and sin(.72*x + .27*y) + cos(.83*y) > .72)
+    bush = (x, y) in FRINGE or (x >= -25 and (y >= -34 or y < -46 or x >= -2)
+                               and seed % 11 < 2 and sin(.72*x + .27*y) + cos(.83*y) > .72)
     patch = sin(.53*x + .39*y) + cos(.58*y - .21*x)
     material = 2 if bush else int(patch > 1.38)
     kind = first + 8*material + (seed >> 29)
@@ -113,7 +116,11 @@ def _check(data, expected, first):
         seen.add(xy)
         if xy in expected:
             low, slot, n, top, corners, shades = expected[xy]
-            if (z, start, count) != (low, slot, n) or shades + 4*(n+1) > world.textures:
+            cell = world.base + 8*((y//256+128-world.first)*256 + x//256+128)
+            lights = world.base + 4*((world.word(cell) & 0x3ffff) - 128)
+            if ((z, start, count, lights) != (low, slot, n, shades)
+                    or shades + 4*(n+1) > world.textures
+                    or max(data[shades:shades+4*(n+1)]) > 19):
                 raise ValueError(f'wrong grass stack at {xy}')
         for i in range(count):
             height = z + 256*i
@@ -158,6 +165,10 @@ def lay(original):
         z, n = columns[xy]
         vertices = [(x+a, y+b) for a, b in CORNERS]
         heights = [_height(*v) for v in vertices]
+        if any(abs(heights[a]-heights[b]) > 80 for a,b in ((0,1), (0,2), (1,3), (2,3))):
+            raise ValueError(f'steep grass slope at {xy}')
+        if -22 <= x < -3 and -46 <= y < -34 and heights != [FLOOR]*4:
+            raise ValueError(f'fight area is not level at {xy}')
         top, tile = _tile(x, y, heights, first)
         if tile not in geometry:
             geometry[tile] = (world.textures + len(pool) - world.base) // 4
