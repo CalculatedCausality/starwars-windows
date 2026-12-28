@@ -171,6 +171,38 @@ static void cameraBelowRoof(const Viewer *v){
     eye.z=fminf(eye.z,ceiling-64);
 }
 
+static int campaignMap; // defined in progression.h, included after cameras.h
+
+// Shorten the ordinary follow arm along its original sight line. Test both
+// sides of static triangles without advancing the gameplay contact search.
+static void cameraClipFollow(void){
+    const Player *p=D_8007A7A8;
+    Vec target={p->at.x,p->at.y,p->at.z+125},arm=sub(eye,target);
+    float best=2.0f;
+    for(int y=cell(fminf(target.y,eye.y));y<=cell(fmaxf(target.y,eye.y));y++)
+    for(int x=cell(fminf(target.x,eye.x));x<=cell(fmaxf(target.x,eye.x));x++){
+        const Bucket *b=&grid[y][x];
+        for(unsigned i=0;i<b->fixed;i++){
+            const Surface *s=surfaces+b->items[i];
+            if(!(s->contact.kind->flags&(FACE_NO_STAND|FACE_NO_WAY)))continue;
+            float speed=dot(arm,s->n);
+            if(fabsf(speed)<.0001f)continue;
+            Vec start=sub(target,s->a);
+            float t=-dot(start,s->n)/speed;
+            if(t<=0 || t>1 || t>=best)continue;
+            Vec hit=addScaled(start,arm,t);
+            float area=dot(cross(s->u,s->v),s->n);
+            float u=dot(cross(hit,s->v),s->n),v=dot(cross(s->u,hit),s->n);
+            float eps=area*.00001f;
+            if(u>=-eps && v>=-eps && u+v<=area+eps)best=t;
+        }
+    }
+    if(best<=1){
+        float margin=fminf(best*.5f,32/sqrtf(dot(arm,arm)));
+        eye=addScaled(target,arm,best-margin);
+    }
+}
+
 // Scope to rendering (including billboards and effects); saveGame and
 // keyboard orbit always see the original manual view.
 typedef struct {Vec eye;float yaw,pitch;} CameraView;
@@ -183,7 +215,7 @@ static CameraView cameraBegin(void){
             cameraBelowRoof(v);
         yaw=-v->unk1C[1]/651.89865f;
         pitch=(((v->unk1C[0]+2048)&4095)-2048)/651.89865f;
-    }
+    }else if(following && campaignMap && !missionActive())cameraClipFollow();
     return savedView;
 }
 static void cameraEnd(CameraView view){
