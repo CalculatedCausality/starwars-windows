@@ -1,7 +1,7 @@
 // Native triangle index for the recovered ground, sight and movement queries.
 #include "build/ground.inc"
 typedef struct {Vec a,u,v,n;Contact contact;} Surface;
-typedef struct {unsigned *items,count,fixed,cap;} Bucket;
+typedef struct {unsigned *items,count,fixed,cap;float fixedZ;} Bucket;
 static Bucket grid[128][128],*bucket;
 static unsigned cursor;
 static int searchX,searchY,firstX,lastX,lastY;
@@ -43,6 +43,11 @@ static void buildSurfaces(int fixed){
             // Ground queries keep the first face on ties. Put pressure
             // plates ahead of coplanar art, preserving all other surfaces.
             unsigned slot=bkt->count++;
+            if(fixed){
+                if(!slot)bkt->fixedZ=a.z;
+                if(bkt->fixedZ!=a.z || s->n.x || s->n.y || fabsf(s->n.z)!=1)
+                    bkt->fixedZ=NAN;
+            }
             if(fixed && (s->contact.kind->flags&FACE_BUTTON) && slot){
                 memmove(bkt->items+1,bkt->items,slot*sizeof *bkt->items);
                 slot=0;
@@ -165,7 +170,10 @@ int findSphereSweepHitFace(SVec *from,SVec *to,int up,int radius,int mask,int ho
     for(int y=cell(fminf(a.y,b.y)-radius);y<=cell(fmaxf(a.y,b.y)+radius);y++)
     for(int x=cell(fminf(a.x,b.x)-radius);x<=cell(fmaxf(a.x,b.x)+radius);x++){
         Bucket *g=&grid[y][x];
-        for(unsigned i=0;i<g->count;i++){
+        // For coplanar fixed faces with normals (0,0,±1), the distance
+        // rejection below is identical. NaN keeps mixed buckets on the full path.
+        unsigned first=fabsf(a.z-g->fixedZ)>radius+fabsf(dir.z)?g->fixed:0;
+        for(unsigned i=first;i<g->count;i++){
             Surface *s=surfaces+g->items[i];
             if(s->contact.crate>=0 && !crateVisible(s->contact.crate))continue;
             unsigned flags=s->contact.kind->flags;

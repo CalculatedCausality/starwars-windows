@@ -238,13 +238,33 @@ static void freeBatches(void){
         free(b);
     }
 }
+#ifdef __SSE2__
+#include <emmintrin.h>
+#endif
 static void emitBatch(const PartBatch *batch,const ModelPart *part,Matrix *matrix,u32 tint){
     Vec point[257];
     point[256]=(Vec){0}; // Unwritten slots in the original zeroed point array.
     const s16 *xy=batch->xy;
     int n=part->pointCount;
+#ifdef __SSE2__
+    // One lane per output axis. Pair x,y and z,0 so both multiply-adds
+    // and the final sum wrap at 32 bits before the single float conversion.
+    const s16 (*m)[3]=matrix->m;
+    __m128i ab=_mm_set_epi16(0,0,m[1][2],m[0][2],m[1][1],m[0][1],m[1][0],m[0][0]);
+    __m128i mz=_mm_set_epi32(0,m[2][2],m[2][1],m[2][0]);
+    __m128 t=_mm_set_ps(0,matrix->t[2],matrix->t[1],matrix->t[0]);
+    for(int i=0;i<n;i++){
+        int pair;
+        memcpy(&pair,xy+2*i,sizeof pair);
+        __m128i sum=_mm_add_epi32(_mm_madd_epi16(_mm_set1_epi32(pair),ab),
+                                  _mm_madd_epi16(_mm_set1_epi32((u16)xy[2*n+i]),mz));
+        __m128 p=_mm_add_ps(t,_mm_mul_ps(_mm_cvtepi32_ps(sum),_mm_set1_ps(1/4096.f)));
+        memcpy(point+i,&p,sizeof(Vec));
+    }
+#else
     for(int i=0;i<n;i++)
         point[i]=transform(matrix,xy[2*i],xy[2*i+1],xy[2*n+i]);
+#endif
     const ModelCorner *c=batch->corners;
     for(unsigned r=0;r<batch->runCount;r++){
         ModelRun run=batch->runs[r];

@@ -96,6 +96,25 @@ static int checkedOutside(const ModelView *v,const PartBatch *batch,const Matrix
     return skip;
 }
 static void edges(void){
+    // Misaligned XY pairs, overflowing products/sums and float rounding boundaries.
+    s16 storage[]={0,-32768,-32768,32767,32767,-4097,4095,-32768,32767,-1};
+    const s16 *xy=storage+1;
+    Matrix pose={.m={{-32768,32767,4097},{-32768,32767,-1},{-32768,32767,1}},
+                 .t={0,16777217,-16777217}};
+    ModelPart part={.pointCount=3};
+    ModelCorner corners[]={{2,1,2},{0,3,4},{1,5,6}};
+    ModelVertex out[3];
+    Material mat={.triangles=out,.capacity=3};
+    ModelRun run={&mat,3};
+    PartBatch batch={xy,corners,&run,1};
+    emitBatch(&batch,&part,&pose,123);
+    CHECK(mat.count==3);
+    for(int k=0;k<3;k++){
+        int i=corners[k].point;
+        Vec p=transform(&pose,xy[2*i],xy[2*i+1],xy[6+i]);
+        ModelVertex expected={{p,corners[k].u,corners[k].v},123};
+        CHECK(!memcmp(&expected,out+k,sizeof expected));
+    }
     camera(0,0,1);
     ModelView v=modelView();
     s16 points[]={-10,0,10,0,0,0};
@@ -213,10 +232,10 @@ int main(int argc,char **argv){
         drawModels();
         double ms=1000.*(clock()-start)/CLOCKS_PER_SEC;
         unsigned vertices=hull.count;
-        flush(&hull,!bench && !randomize);
+        flush(&hull,!bench);
         for(unsigned i=0;i<materialCount;i++){
             vertices+=materials[i].count;
-            flush(materials+i,!bench && !randomize);
+            flush(materials+i,!bench);
         }
         CHECK(vertices || randomize);
         if(frame==(bench?4:0))fprintf(stderr,"%u bodies, %u vertices, %d shiny and %d continuing parts\n",
@@ -268,8 +287,10 @@ def check(folder):
     current = Path('native/models.h').read_text()
     if 'outsideView(' not in current:
         raise ValueError('Candidate lacks the visibility check; refusing to skip the frustum tests')
-    for exe, models in [(old, original), (batch, cached), (new, current)]:
-        subprocess.run(['clang', '-O2', '-std=gnu11', '-fwrapv', '-fno-strict-aliasing',
+    scalar = folder / 'scalar'
+    for exe, models in [(old, original), (batch, cached), (scalar, current), (new, current)]:
+        flags = ['-U__SSE2__'] if exe == scalar else []
+        subprocess.run(['clang', '-O2', '-std=gnu11', '-fwrapv', '-fno-strict-aliasing', *flags,
                         '-x', 'c', '-', '-lm', '-o', exe], input=source(models), text=True, check=True)
     battle = 'modding/built/BATTLE'
     for level, mode in [('modding/extracted/BIGCITY', []), (battle, []), (battle, ['infantry'])]:
@@ -281,14 +302,18 @@ def check(folder):
         visible = [*assets, *([] if mode else ['all']), 'visible']
         if subprocess.check_output([new, *visible]) != subprocess.check_output([old, *visible]):
             raise ValueError(f'{level}: visible streams differ')
-    subprocess.run([new, *assets, 'random'], check=True)
+    random = [*assets, 'random']
+    expected = subprocess.check_output([scalar, *random])
+    if subprocess.check_output([new, *random]) != expected:
+        raise ValueError('Randomized material streams differ from scalar')
+    print(f'{len(expected)} randomized bytes identical to scalar')
     times = []
-    for exe in [old, batch, new]:
+    for exe in [old, batch, scalar, new]:
         samples = subprocess.check_output([exe, *assets, 'bench'], text=True)
         times.append(statistics.median(map(float, samples.splitlines())))
     print(f'1024 alternating baron/gunggrd, 30 warm frames, median CPU ms: '
-          f'original {times[0]:.3f}, cached {times[1]:.3f}, culled {times[2]:.3f} '
-          f'({times[1]/times[2]:.2f}x vs cached)')
+          f'original {times[0]:.3f}, cached {times[1]:.3f}, scalar culled {times[2]:.3f}, '
+          f'current {times[3]:.3f} ({times[2]/times[3]:.2f}x vs scalar)')
 
 
 if __name__ == '__main__':
