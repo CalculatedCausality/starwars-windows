@@ -38,6 +38,22 @@ typedef int32_t s32;
 typedef struct {float x,y,z;} Vec;
 typedef struct {Vec p;float u,v;} Vertex;
 static Vec eye;
+enum {GL_PROJECTION_MATRIX,GL_MODELVIEW_MATRIX};
+static float projection[16],viewMatrix[16];
+static double yaw,pitch,aspect;
+static void glGetFloatv(int which,float *out){
+    memcpy(out,which==GL_PROJECTION_MATRIX?projection:viewMatrix,sizeof projection);
+}
+static void camera(double heading,double tilt,double ratio){
+    yaw=heading; pitch=tilt; aspect=ratio;
+    double s=sin(yaw),c=cos(yaw),t=sin(pitch),d=cos(pitch);
+    float a[]={c,-s*t,-s*d,0,-s,-c*t,-c*d,0,0,d,-t,0,0,0,0,1};
+    for(int i=0;i<3;i++)a[12+i]=-a[i]*eye.x-a[4+i]*eye.y-a[8+i]*eye.z;
+    memcpy(viewMatrix,a,sizeof a);
+    projection[0]=1.6/aspect;
+    projection[5]=1.6;
+    projection[11]=-1;
+}
 static struct {u32 *modelPoints,*modelFaces;} level,*D_8009A9A0=&level;
 typedef struct {char *name;Model model;} Kind;
 typedef struct {Matrix bones[256];u32 drawn;} Skeleton;
@@ -51,6 +67,53 @@ static int battlefield;
 static int troopSlot(Body *b){return -1;}
 static int walkerBody(Body *b){return 0;}
 static int assaultBody(Body *b){return 0;}
+'''
+
+VISIBILITY = r'''
+static unsigned tested,omitted;
+static int verify;
+// Independent double-precision camera, with one shared outcode required
+// for the entire point set (vertices on opposite sides may span the view).
+static unsigned outcode(Vec p){
+    double x=(double)p.x-eye.x,y=(double)p.y-eye.y,z=(double)p.z-eye.z;
+    double right=cos(yaw)*x-sin(yaw)*y,forward=sin(yaw)*x+cos(yaw)*y;
+    double up=cos(pitch)*z-sin(pitch)*forward;
+    double depth=cos(pitch)*forward+sin(pitch)*z;
+    return (depth<4) | ((right>depth*.625*aspect)<<1) | ((-right>depth*.625*aspect)<<2)
+           | ((up>depth*.625)<<3) | ((-up>depth*.625)<<4);
+}
+static int checkedOutside(const ModelView *v,const PartBatch *batch,const Matrix *m,int n){
+    int skip=outsideView(v,batch,m);
+    if(verify && batch->xy){
+        const s16 *xy=batch->xy;
+        unsigned common=31;
+        for(int i=0;i<n;i++)
+            common&=outcode(transform(m,xy[2*i],xy[2*i+1],xy[2*n+i]));
+        CHECK(!skip || (common && batch->extent>0));
+        tested++;
+        omitted+=skip;
+    }
+    return skip;
+}
+static void edges(void){
+    camera(0,0,1);
+    ModelView v=modelView();
+    s16 points[]={-10,0,10,0,0,0};
+    PartBatch b={.xy=points,.extent=10/4096.f};
+    Matrix m={.m={{4096,0,0},{0,4096,0},{0,0,4096}},.t={110,160,0}};
+    CHECK(!outcode(transform(&m,-10,0,0)) && !outsideView(&v,&b,&m));
+    m.t[0]=0;m.t[1]=4; // Both points outside, line through the frustum.
+    CHECK(!(outcode(transform(&m,-10,0,0)) & outcode(transform(&m,10,0,0))));
+    CHECK(!outsideView(&v,&b,&m));
+    m.t[1]=-200;
+    CHECK(outsideView(&v,&b,&m));
+    viewMatrix[0]=NAN;
+    ModelView invalid=modelView();
+    CHECK(!outsideView(&invalid,&b,&m));
+    b.extent=0;
+    CHECK(!outsideView(&v,&b,&m));
+    projection[0]=projection[5]=0;
+}
 '''
 
 MAIN = r'''
@@ -102,7 +165,10 @@ int main(int argc,char **argv){
             continued+=m->parts[j].at<0;
         }
     }
-    int infantry=argc>3,bench=argc>4;
+    int infantry=argc>3 && !strcmp(argv[3],"infantry"),bench=argc>4 && !strcmp(argv[4],"bench");
+    int randomize=argc>4 && !strcmp(argv[4],"random");
+    int visible=argc>4 && !strcmp(argv[4],"visible");
+    VERIFY
     if(infantry)CHECK(teams[0] && teams[1]);
     unsigned count=infantry?1024:kinds;
     struct Entry {ListNode node;Body body;Skeleton pose;} *entries=calloc(count,sizeof *entries);
@@ -116,9 +182,10 @@ int main(int argc,char **argv){
         e->pose.drawn=~0u;
         for(int j=0;j<e->body.kind->model.boneCount;j++)
             e->pose.bones[j]=(Matrix){.m={{3456,123,98},{-234,3689,11},{67,23,4096}},
-                                      .t={(int)i*13,j*37,-j}};
+                                      .t={infantry?((int)(i%32)-16)*500:(int)i*13,
+                                          infantry?((int)(i/32)-16)*500:j*37,infantry?j*10:-j}};
     }
-    for(int frame=0;frame<(bench?34:3);frame++){
+    for(int frame=0;frame<(bench?34:randomize?20:3);frame++){
         if(!bench){
             eye.x+=123;
             for(unsigned i=0;i<count;i++){
@@ -127,17 +194,32 @@ int main(int argc,char **argv){
                 for(int j=0;j<256;j++)entries[i].pose.bones[j].t[1]+=73;
             }
         }
+        if(visible || bench){
+            eye=(Vec){0,0,visible?30000:3500};
+            camera(0,visible?-M_PI/2:-.42,16./9);
+        }
+        if(randomize){
+            eye=(Vec){rand()%40000-20000,rand()%40000-20000,rand()%40000-20000};
+            camera(rand()%6283*.001,rand()%3142*.001-1.571,(rand()%400+10)*.01);
+            for(unsigned i=0;i<count;i++)for(int j=0;j<entries[i].body.kind->model.boneCount;j++){
+                Matrix *m=entries[i].pose.bones+j;
+                for(int k=0;k<3;k++){
+                    m->t[k]=rand()%60000-30000;
+                    for(int l=0;l<3;l++)m->m[k][l]=(s16)rand();
+                }
+            }
+        }
         clock_t start=clock();
         drawModels();
         double ms=1000.*(clock()-start)/CLOCKS_PER_SEC;
         unsigned vertices=hull.count;
-        flush(&hull,!bench);
+        flush(&hull,!bench && !randomize);
         for(unsigned i=0;i<materialCount;i++){
             vertices+=materials[i].count;
-            flush(materials+i,!bench);
+            flush(materials+i,!bench && !randomize);
         }
-        CHECK(vertices);
-        if(!frame)fprintf(stderr,"%u bodies, %u vertices, %d shiny and %d continuing parts\n",
+        CHECK(vertices || randomize);
+        if(frame==(bench?4:0))fprintf(stderr,"%u bodies, %u vertices, %d shiny and %d continuing parts\n",
                           count,vertices,shiny,continued);
         if(bench && frame>=4)printf("%.6f\n",ms);
     }
@@ -159,19 +241,34 @@ def source(models):
     viewer = Path('native/viewer.c').read_text()
     types = (section(game, 'typedef struct {\n    s16 x, y, z, pad;', '} Matrix;') + '} Matrix;\n'
              + section(game, '/* ---- what an actor looks like', 'struct Body;'))
+    visibility = 'outsideView(' in models
+    draw = section(models, 'static void drawModels(', '    glPushAttrib')
+    if visibility:
+        draw = draw.replace('outsideView(&view,cached,s->bones+j)',
+                            'checkedOutside(&view,cached,s->bones+j,part->pointCount)')
+        assert 'checkedOutside(' in draw
     return (HOST.replace('static Vec eye;', types + 'static Vec eye;')
             + section(viewer, '#define CHECK(', 'static int useBuilt')
             + section(models, 'typedef struct {Vertex vertex;', '// Fine armour')
             + section(models, 'static Vec transform(', 'static void poses(')
-            + section(models, 'static void drawModels(', '    glPushAttrib') + '}\n'
-            + MAIN.replace('CLEANUP', 'freeBatches();' if 'freeBatches(' in models else ''))
+            + (VISIBILITY if visibility else '') + draw + '}\n'
+            + MAIN.replace('VERIFY', 'edges(); verify=randomize;' if visibility else '')
+            .replace('CLEANUP', '''if(randomize){
+                CHECK(omitted && omitted<tested);
+                fprintf(stderr,"%u of %u parts omitted, all beyond a common plane\\n",omitted,tested);
+            }
+            freeBatches();''' if visibility else ('freeBatches();' if 'freeBatches(' in models else '')))
 
 
 def check(folder):
     original = subprocess.check_output(['git', 'show', '01b7d701e4dbe3d710a7d5b97f74e35581b762f8:native/models.h'],
                                        text=True)
-    old, new = folder / 'old', folder / 'new'
-    for exe, models in [(old, original), (new, Path('native/models.h').read_text())]:
+    cached = subprocess.check_output(['git', 'show', '89d9392:native/models.h'], text=True)
+    old, batch, new = folder / 'old', folder / 'batch', folder / 'new'
+    current = Path('native/models.h').read_text()
+    if 'outsideView(' not in current:
+        raise ValueError('Candidate lacks the visibility check; refusing to skip the frustum tests')
+    for exe, models in [(old, original), (batch, cached), (new, current)]:
         subprocess.run(['clang', '-O2', '-std=gnu11', '-fwrapv', '-fno-strict-aliasing',
                         '-x', 'c', '-', '-lm', '-o', exe], input=source(models), text=True, check=True)
     battle = 'modding/built/BATTLE'
@@ -181,12 +278,17 @@ def check(folder):
         if subprocess.check_output([new, *assets]) != expected:
             raise ValueError(f'{level}: material streams differ')
         print(f'{level} {"infantry" if mode else "all kinds"}: {len(expected)} bytes identical across three frames')
+        visible = [*assets, *([] if mode else ['all']), 'visible']
+        if subprocess.check_output([new, *visible]) != subprocess.check_output([old, *visible]):
+            raise ValueError(f'{level}: visible streams differ')
+    subprocess.run([new, *assets, 'random'], check=True)
     times = []
-    for exe in [old, new]:
+    for exe in [old, batch, new]:
         samples = subprocess.check_output([exe, *assets, 'bench'], text=True)
         times.append(statistics.median(map(float, samples.splitlines())))
     print(f'1024 alternating baron/gunggrd, 30 warm frames, median CPU ms: '
-          f'{times[0]:.3f} -> {times[1]:.3f} ({times[0]/times[1]:.2f}x)')
+          f'original {times[0]:.3f}, cached {times[1]:.3f}, culled {times[2]:.3f} '
+          f'({times[1]/times[2]:.2f}x vs cached)')
 
 
 if __name__ == '__main__':

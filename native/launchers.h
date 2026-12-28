@@ -153,15 +153,17 @@ static void slingSpar(Vec a,Vec b,float r,float tip,u32 color){
         glEnd();
     }
 }
-static void slingFrame(FieldSling *s,float pull){
-    const u32 wood=0x39669e,brass=0x69c0ee,reed=0x78b3c4,leather=0x283753;
-    Vec cup=slingCup(pull);
-    glPushMatrix();
-    glTranslatef(s->base.x,s->base.y,s->base.z);
-    glRotatef(57.29578f*atan2f(s->axis.y,s->axis.x),0,0,1);
-    for(int side=-1;side<=1;side+=2){
+// Each side is rigid in launcher space. Keep its list before that side's
+// moving straps, including when list allocation falls back to immediate mode.
+static void slingTruss(int side,Vec horn,u32 brass,u32 reed,u32 leather){
+    static GLuint truss[2];
+    GLuint *list=&truss[side>0];
+    if(!*list){
+        *list=glGenLists(1);
+        if(*list)glNewList(*list,GL_COMPILE);
+        const u32 wood=0x39669e;
         Vec heel={-163,side*115,20},toe={151,side*115,20};
-        Vec hip={-20,side*85,133},bend={32,side*139,238},horn={71,side*161,374};
+        Vec hip={-20,side*85,133},bend={32,side*139,238};
         slingSpar(heel,toe,22,25,wood);
         slingSpar(toe,(Vec){180,side*102,55},25,9,brass);
         slingSpar(heel,hip,18,32,wood);
@@ -183,6 +185,19 @@ static void slingFrame(FieldSling *s,float pull){
             Vec band=fxOffset(horn,fxOffset(bend,horn,-1),.05f+j*.105f);
             slingSpar(band,fxOffset(band,fxOffset(bend,horn,-1),.06f),16+j,17+j,brass);
         }
+        if(*list)glEndList();
+    }
+    if(*list)glCallList(*list);
+}
+static void slingFrame(FieldSling *s,float pull){
+    const u32 brass=0x69c0ee,reed=0x78b3c4,leather=0x283753;
+    Vec cup=slingCup(pull);
+    glPushMatrix();
+    glTranslatef(s->base.x,s->base.y,s->base.z);
+    glRotatef(57.29578f*atan2f(s->axis.y,s->axis.x),0,0,1);
+    for(int side=-1;side<=1;side+=2){
+        Vec horn={71,side*161,374};
+        slingTruss(side,horn,brass,reed,leather);
         Vec rim={cup.x-10,side*48,cup.z-23};
         slingSpar(horn,rim,6,9,leather);
         slingSpar((Vec){59,side*155,333},rim,4,6,reed);

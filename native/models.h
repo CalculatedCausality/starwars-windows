@@ -170,7 +170,47 @@ typedef struct {
     ModelCorner *corners;
     ModelRun *runs;
     unsigned runCount;
+    float extent;
 } PartBatch;
+
+// viewer.c has already installed the eye, pitch, yaw and aspect. Use its
+// actual GL rotations (including degree rounding), once per frame.
+typedef struct {float view[16],sx,sy;} ModelView;
+static ModelView modelView(void){
+    ModelView v={0};
+    float projection[16]={0};
+    glGetFloatv(GL_PROJECTION_MATRIX,projection);
+    glGetFloatv(GL_MODELVIEW_MATRIX,v.view);
+    if(projection[11]!=-1 || projection[8]!=0 || projection[9]!=0 ||
+       !isfinite(projection[0]) || !isfinite(projection[5]))return v;
+    for(int i=0;i<16;i++)if(!isfinite(v.view[i]))return v;
+    v.sx=projection[0];
+    v.sy=projection[5];
+    return v;
+}
+static int outsideView(const ModelView *v,const PartBatch *batch,const Matrix *m){
+    if(!(batch->extent>0 && v->sx>0 && v->sy>0))return 0;
+    const float *a=v->view;
+    float x=m->t[0],y=m->t[1],z=m->t[2];
+    // Each world component moves at most max(|matrix entry|) times
+    // max(|px|+|py|+|pz|)/4096. Signed wrap can only reduce its magnitude.
+    int scale=0;
+    for(int i=0;i<3;i++)for(int j=0;j<3;j++){
+        int s=abs((int)m->m[i][j]);
+        if(s>scale)scale=s;
+    }
+    // A rotation row has L1 norm <= sqrt(3). Round up to 2 and allow
+    // extra error for float vertex, camera translation and GL dot products.
+    float pad=2*batch->extent*scale+1+0.00001f*(fabsf(x)+fabsf(y)+fabsf(z)
+                                             +fabsf(a[12])+fabsf(a[13])+fabsf(a[14]));
+    float depth=-(a[2]*x+a[6]*y+a[10]*z+a[14])+pad;
+    if(depth<4)return 1;
+    float right=a[0]*x+a[4]*y+a[8]*z+a[12];
+    float up=a[1]*x+a[5]*y+a[9]*z+a[13];
+    // Only reject across a common plane. Leave the far plane to GL:
+    // clip-space depth loses precision there.
+    return (fabsf(right)-pad)*v->sx>depth || (fabsf(up)-pad)*v->sy>depth;
+}
 typedef struct ModelBatch {
     struct ModelBatch *next;
     Model *model;
@@ -245,6 +285,10 @@ static void addPart(Model *model,int index,Matrix *matrix,u32 tint,int armour,Pa
             CHECK(!part->faces || (batch->runs && corner));
         }
         for(int i=0;i<n;i++){
+            if(batch){
+                float extent=(abs(xy[2*i])+abs(xy[2*i+1])+abs(xy[2*n+i]))/4096.f;
+                if(extent>batch->extent)batch->extent=extent;
+            }
             if(armour)local[base+i]=(Vec){xy[2*i],xy[2*i+1],xy[2*n+i]};
             point[base+i]=transform(matrix,xy[2*i],xy[2*i+1],xy[2*n+i]);
         }
@@ -283,6 +327,7 @@ static void addPart(Model *model,int index,Matrix *matrix,u32 tint,int armour,Pa
                 float u=(uv[0]+.5f)/m->width,t=(uv[1]+.5f)/m->height;
                 if(batch){
                     unsigned id=ids[v]-base;
+                    if(id>=(unsigned)n)batch->extent=0; // World origin, not bone-relative.
                     *corner++=(ModelCorner){id<(unsigned)n?id:256,u,t};
                 }
                 m->triangles[m->count++]=(ModelVertex){{point[ids[v]],u,t},tint};
@@ -336,6 +381,7 @@ static void drawWalkers(void);
 static int assaultBody(Body *b);
 static void drawAssault(void);
 static void drawModels(void){
+    ModelView view=modelView();
     for(ListNode *n=bodies.first;n;n=n->next){
         Body *b=(Body*)(n+1);
         Skeleton *s=b->skeleton;
@@ -354,6 +400,7 @@ static void drawModels(void){
             ModelPart *part=model->parts+bone->part;
             PartBatch *cached=batch && part->at>=0 && !part->center.pad?batch->parts+bone->part:NULL;
             Player *p=D_8007A7A8;
+            if(b!=p->body && cached && outsideView(&view,cached,s->bones+j))continue;
             if(b==p->body && IS_JEDI(p) && j==p->bladeBone){
                 Matrix blade=s->bones[j];
                 for(int k=0;k<3;k++)blade.m[2][k]=blade.m[2][k]*p->bladeOut/4096;

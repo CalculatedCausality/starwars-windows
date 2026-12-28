@@ -111,7 +111,27 @@ static void domeGenerator(Vec c){
     }
 }
 
-static void domeSurface(Vec c,float time,float power){
+// Both domes use the same normals and wave, and adjacent strips share
+// a row. Only position and grazing light depend on the individual dome.
+typedef struct {Vec n;float wave;} DomeSample;
+static DomeSample domeGrid[25][73];
+static void domeWaves(float time){
+    static int ready;
+    for(int i=0;i<=72;i++){
+        float angle=i*.08726646f,drift=sinf(7*angle+time);
+        for(int k=0;k<=24;k++){
+            DomeSample *sample=&domeGrid[k][i];
+            if(!ready){
+                float t=k*.06544985f;
+                sample->n=domePolar((Vec){0},cosf(t),angle,sinf(t));
+            }
+            float z=sample->n.z;
+            sample->wave=sinf(19*z+drift*(1-z)-time*2);
+        }
+    }
+    ready=1;
+}
+static void domeSurface(Vec c,float power){
     Vec view=sub(eye,c);
     int inside=dot(view,view)<domeRadius*domeRadius;
     // Grazing angles catch the most light. A wave sweeps up the shell as
@@ -119,13 +139,11 @@ static void domeSurface(Vec c,float time,float power){
     for(int j=0;j<24;j++){
         glBegin(GL_TRIANGLE_STRIP);
         for(int i=0;i<=72;i++){
-            float angle=i*.08726646f,drift=sinf(7*angle+time);
             for(int k=j;k<=j+1;k++){
-                float t=k*.06544985f;
-                Vec n=domePolar((Vec){0},cosf(t),angle,sinf(t));
+                Vec n=domeGrid[k][i].n;
                 Vec p=addScaled(c,n,domeRadius),ray=sub(eye,p);
                 float edge=1-fabsf(dot(ray,n))/sqrtf(fmaxf(1,dot(ray,ray)));
-                float wave=sinf(19*n.z+drift*(1-n.z)-time*2);
+                float wave=domeGrid[k][i].wave;
                 float crest=fmaxf(0,1-12*fabsf(power*1.2f-n.z));
                 float alpha=.035f+.025f*power+.015f*wave+.48f*edge*edge*edge+.34f*crest;
                 fxVertex(p,wave>0?0xffac53:0xfa884a,inside?.48f*alpha:alpha);
@@ -160,10 +178,18 @@ static void domeRipple(DomeImpact hit,float age){
 static void drawDomes(void){
     float time=ticks*.092f,power=fminf(1,ticks/48.f);
     glDisable(GL_BLEND);glDepthMask(GL_TRUE);
-    for(int i=0;i<2;i++)domeGenerator(domeCenters[i]);
+    static GLuint generators;
+    if(!generators){
+        generators=glGenLists(1);
+        if(generators)glNewList(generators,GL_COMPILE);
+        for(int i=0;i<2;i++)domeGenerator(domeCenters[i]);
+        if(generators)glEndList();
+    }
+    if(generators)glCallList(generators);
     glDepthMask(GL_FALSE);glEnable(GL_BLEND);
     glBlendFunc(GL_SRC_ALPHA,GL_ONE_MINUS_SRC_ALPHA);
-    for(int i=0;i<2;i++)domeSurface(domeCenters[i],time,power);
+    domeWaves(time);
+    for(int i=0;i<2;i++)domeSurface(domeCenters[i],power);
     glBlendFunc(GL_SRC_ALPHA,GL_ONE);
     for(int i=0;i<2;i++){
         Vec c=domeCenters[i],p=c;
