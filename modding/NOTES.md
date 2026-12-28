@@ -72,6 +72,18 @@ Port commit 6c9283a, test build. Intro movies, title screen, new game, first lev
 - Squad droids and extra droids on six levels, 72-character limit, bigger pool. All 11 levels loaded in the test build; 50 fps at start-up in the playable copy (not measured in a fight).
 - Roll back: `PhantomMenace\build-tools\previous\pack-0.3.0` and `saves-before-0.4.0`.
 
+## Next new mission: the Gungan battle (owner, 28 Dec 2026)
+
+Gungans against the Federation army on the open ground at Theed (owner: not the swamp), which the game lacks. Gungan soldiers (`gunggrd`) are only in GUNGA, so their models must be brought to a Theed level or a new field built with `tools/map.py`. Voices: designed, never cloned from the game's performers; ElevenLabs costs need the owner's yes, and no lines without their ask.
+
+### Gungan battle plan (static research, untested)
+
+- Base level GARDEN (has tanks, MTTs, STAPs). No level has a broad green field: build one by repeating floor blocks. Green floor textures 18 (5x27 strip at 13824,1536,-24576), 97, 555.
+- Import `gunggrd` (GUNGA model kind 2) as GARDEN kind 35: kind table LVL +0x18/+0x1C (116-byte record at 235656; 19 parts at 69232; 20 bones at 69688; record pointers +0x44/+0x50), point/face pools +0/+4 (rebase each part's 16-bit indices), animation data [91044,99836) (kind +0x3C, descriptors +0x1C/+0x20), placement record model byte +0x41.
+- Hard part: 17 VRM textures (16-32) must be repacked into free video memory with face bits 16-25 rewritten. Sounds (+0x160/+0x164, +0x1AC, PCV) off at first. A playable Gungan would also need hero table, animation and weapon mapping.
+- First experiment: one silent standing guard with a borrowed GARDEN texture.
+- Sources: tpm-decomp `load.c:134-279`, `include/game.h:154-374`, `draw.c:267-337`, `actor4.c:1001-1018`.
+
 ## Squad droid findings (28 Dec 2026)
 
 - `SHOOT kind width target anim` must run every frame and sets that animation itself: playing another animation in the same spell resets it and the droid never fires. Animation 9 in the game's scripts is the aim-while-blocked pose.
