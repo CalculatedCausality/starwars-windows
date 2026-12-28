@@ -6,6 +6,7 @@ import sys
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from level import Level
+from level_names import PACKED_CAMPAIGN
 import droids
 import models
 import field
@@ -92,7 +93,7 @@ def campaign_level(name, original, brain, destination):
 
 def build_levels():
     brain = droids.brain_source(pack)
-    for name in ('FEDSHIP', 'SWAMP', 'GARDEN', 'QUEEN', 'ASSAULT', 'FINAL'):
+    for name in PACKED_CAMPAIGN:
         original = (ext / f'{name}.LVL').read_bytes()
         if name == 'GARDEN':
             battle(original, brain)

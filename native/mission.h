@@ -50,13 +50,33 @@ static int missionGroup(const char *name){
     for(int i=0;i<mission.groups;i++)if(!strcmp(mission.group[i].name,name))return i;
     fprintf(stderr,"Mission: no group %s\n",name);exit(1);
 }
-static void missionLoad(const char *level){
-    char path[MAX_PATH],line[512];
+// A bare campaign name may use an editor script with the extracted LVL.
+// Keep the same file open from the save check through parsing. Older saves
+// contain the LVL fingerprint alone and never played with this overlay.
+static FILE *missionOpen(const char *level,int standalone){
+    char path[MAX_PATH];
+    CHECK(snprintf(path,sizeof path,"%s%s.MIS",useBuilt || standalone?"modding/built/":"",level)<MAX_PATH);
+    if(!standalone){
+        FILE *f=fopen(path,"r");
+        CHECK(f || battlefield<2);
+        return f;
+    }
+    if(restoring && levelHash==saved.levelHash)return NULL;
+    FILE *f=_fsopen(path,"rb",_SH_DENYWR);
+    if(!f){CHECK(errno==ENOENT);return NULL;}
+    u8 bytes[4096];
+    unsigned hash=levelHash;
+    size_t n;
+    while((n=fread(bytes,1,sizeof bytes,f))!=0)hash=extendFingerprint(hash,bytes,n);
+    CHECK(!ferror(f));
+    if(!ftell(f)){fclose(f);return NULL;}
+    CHECK(!fseek(f,0,SEEK_SET));
+    levelHash=hash!=levelHash?hash:~hash;
+    return f;
+}
+static void missionLoad(const char *level,FILE *f){
+    char line[512];
     memset(&mission,0,sizeof mission);
-    // Explicit level paths select their own sidecar, just like LVL/VRJ/VRM.
-    CHECK(snprintf(path,sizeof path,"%s%s.MIS",useBuilt?"modding/built/":"",level)<MAX_PATH);
-    FILE *f=fopen(path,"r");
-    if(!f){CHECK(battlefield<2);return;}
     mission.on=1;
     MissionRule *rule=NULL;
     while(fgets(line,sizeof line,f)){
@@ -154,6 +174,7 @@ static void missionLoad(const char *level){
             fprintf(stderr,"Mission: unknown line %s",line);exit(1);
         }
     }
+    CHECK(!ferror(f));
     fclose(f);
     // The disc's button action marks a number in the level's mover states.
     // Give ours numbers past the real movers, in a longer copy of that list.

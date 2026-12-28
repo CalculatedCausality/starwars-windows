@@ -16,6 +16,7 @@ if __name__ == '__main__':
     sys.path.insert(0, str(Path(__file__).resolve().parent))
 from map import World
 from campaign_missions import AUTHORS
+from level_names import CAMPAIGN, CUSTOM
 
 
 def terrain(data, level_name):
@@ -67,16 +68,7 @@ def digest(data):
 
 
 def level_names():
-    """Keep the filenames and ordering of the native campaign and custom menus."""
-    header = Path(__file__).resolve().parents[2] / 'native' / 'progression.h'
-    source = header.read_text(encoding='utf-8')
-    names = []
-    for table in ('campaignLevels', 'customLevels'):
-        match = re.search(rf'\b{table}\s*\[\s*\]\s*=\s*\{{([^}}]+)\}}', source)
-        if not match:
-            raise ValueError(f'Missing {table} in {header}')
-        names.extend(re.findall(r'"([A-Z0-9_]+)"', match[1]))
-    return names
+    return CAMPAIGN + CUSTOM
 
 
 # No builder owns a sidecar on these maps. Treat even an empty one as

@@ -8,6 +8,17 @@ static const char *const campaignLevels[]={
 };
 enum { campaignCount=sizeof campaignLevels/sizeof campaignLevels[0] };
 
+/* build_pack.py writes replacement LVLs for these maps. Their scripts
+   reference additional spawns, so never attach them to a fallback LVL. */
+static const char *const packedCampaign[]={
+    "FEDSHIP","SWAMP","GARDEN","QUEEN","ASSAULT","FINAL"
+};
+static int packedCampaignLevel(const char *base){
+    for(unsigned i=0;i<sizeof packedCampaign/sizeof *packedCampaign;i++)
+        if(!_stricmp(base,packedCampaign[i]))return 1;
+    return 0;
+}
+
 /* SaveHeader.battle uses these stable indices; zero is the campaign. */
 static const char *const customLevels[]={NULL,"BATTLE","CANYON","RELAY","GEONOSIS"};
 enum { customCount=sizeof customLevels/sizeof customLevels[0]-1 };

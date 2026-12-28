@@ -25,10 +25,12 @@ static void saveLocation(void){
     }
     wcscpy(tempPath,savePath);wcscat(tempPath,L".tmp");
 }
-static unsigned fingerprint(const u8 *p,unsigned size){
-    unsigned hash=2166136261u;
+static unsigned extendFingerprint(unsigned hash,const u8 *p,unsigned size){
     for(unsigned i=0;i<size;i++)hash=(hash^p[i])*16777619u;
     return hash;
+}
+static unsigned fingerprint(const u8 *p,unsigned size){
+    return extendFingerprint(2166136261u,p,size);
 }
 static void recordInput(unsigned tick,int *actions,int *buttons,int *block,Player *p){
     if(restoring){

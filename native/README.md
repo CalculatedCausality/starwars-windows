@@ -29,8 +29,8 @@ restoration checks position, health, actor count and kills before resuming.
 
 Run `nice -n 10 python3 -IB modding/tools/build_pack.py` to regenerate
 six changed campaign LVLs, the original GARDEN.VRM, the custom units and the
-standalone maps under `modding/built/`. Keep the scripts
-and original files; the ignored output is disposable. Bare level names
+standalone maps under `modding/built/`. Keep the scripts, original files
+and any of your own edits (see **Level editor**). Bare level names
 prefer built data and use extracted files for unchanged assets.
 `--original` forces extracted data. Explicit paths select files directly.
 Rebuild the pack for the shared disc shouts 2274–2276. Squad shouts share
@@ -250,6 +250,14 @@ replace an edit still waiting for its first rebuild.
 `modding/built/NAME.MIS`, for example `modding/built/GUNGA.MIS`. Back up
 any existing script first. The builder leaves these files alone. Move the
 copy aside to undo the edit. Check your script again if the level changes.
+
+Start the level from **Level select** or by name. GUNGA, ESPA, RACE, MAUL
+and BIGCITY use the extracted level and artwork with your script.
+`--original` and explicit paths to these extracted levels skip the script.
+Saves made on these five maps before you added a script still load without
+it. A save made with a script needs the exact same file to replay. Restore
+the copy you used when saving if the game reports a change.
+
 To refresh a single editor, use:
 
 ```

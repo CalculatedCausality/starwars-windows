@@ -8,6 +8,8 @@
 #include <stdint.h>
 #include <io.h>
 #include <fcntl.h>
+#include <errno.h>
+#include <share.h>
 #undef near
 #undef far
 #include "build/relocate.inc"
@@ -511,21 +513,27 @@ int main(int argc,char **argv){
     }
     relocate(name);
     cameraReset();
+    progressionStart(base);
+    int standalone=campaignMap && !original && name==path && !packedCampaignLevel(base);
+    const char *missionName=standalone?base:name;
+    FILE *script=standalone || useBuilt || battle>=2?missionOpen(missionName,standalone):NULL;
     if(load && levelHash!=saved.levelHash){
-        if(!saveTest)MessageBoxA(NULL,"This level has changed since you saved.","Load game",MB_ICONERROR);
+        if(script)fclose(script);
+        const char *message="The level or mission script has changed since you saved.";
+        fprintf(stderr,"%s\n",message);
+        if(!saveTest)MessageBoxA(NULL,message,"Load game",MB_ICONERROR);
         return 1;
     }
     SVec a=D_8009A9A0->cameraFrom,b=D_8009A9A0->cameraAt;
     eye=(Vec){a.x,a.y,a.z};
     yaw=atan2f(b.x-a.x,b.y-a.y);
     pitch=atan2f(b.z-a.z,hypotf(b.x-a.x,b.y-a.y));
-    progressionStart(base);
     CHECK(!(benchmark || renderFrames) || campaignMap || battle);
     if(battle)D_800B6AD4=3; // Garden's player, audio and lighting tables; no campaign progression
     textures(name);cells();loadModels(name);
     initCrates(D_8009A9A0);
     initMoving();
-    if(useBuilt || battle>=2)missionLoad(name);
+    if(script)missionLoad(missionName,script);
     if(battle==1)cameraDistance=950;
     if(battle>=2){
         int count=assaultRequired()?ASSAULT_DROID+1:battle==4?SCOUT+1:LEADER+1;

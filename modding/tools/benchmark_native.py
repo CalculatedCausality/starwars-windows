@@ -12,6 +12,10 @@ from statistics import median
 import subprocess
 import sys
 
+if __name__ == '__main__':
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+from level_names import EXTRACTED_CAMPAIGN
+
 ROOT = Path(__file__).resolve().parents[2]
 EXE = ROOT / "native/build/level.exe"
 
@@ -30,7 +34,7 @@ def pack_files(level):
     custom = (built / f"{level}.LVL").is_file()
     for ext in ("LVL", "VRJ", "VRM", "MIS"):
         name = f"{level}.{ext}"
-        if custom and (built / name).is_file():
+        if (custom or (ext == "MIS" and level in EXTRACTED_CAMPAIGN)) and (built / name).is_file():
             yield built / name
         elif ext != "MIS" and (extracted / name).is_file():
             yield extracted / name
