@@ -31,8 +31,7 @@ static void fxGlow(Vec p,float radius,u32 color,float alpha){
     glEnd();
 }
 // One PSX pixel at each end, independent of the window resolution.
-static void fxLine(Vec a,Vec b,u32 color,float start,float end){
-    float sa=fxPixel(a),sb=fxPixel(b);
+static void fxScaledLine(Vec a,Vec b,float sa,float sb,u32 color,float start,float end){
     Vec d=fxOffset(fxOffset(b,eye,-1),fxOffset(a,eye,-1),-sb/sa);
     float x=d.x*fxRight.x+d.y*fxRight.y,y=d.x*fxUp.x+d.y*fxUp.y+d.z*fxUp.z;
     float len=sqrtf(x*x+y*y);
@@ -42,6 +41,9 @@ static void fxLine(Vec a,Vec b,u32 color,float start,float end){
     fxVertex(fxOffset(a,normal,-sa),color,start);fxVertex(fxOffset(b,normal,-sb),color,end);
     fxVertex(fxOffset(a,normal,sa),color,start);fxVertex(fxOffset(b,normal,sb),color,end);
     glEnd();
+}
+static void fxLine(Vec a,Vec b,u32 color,float start,float end){
+    fxScaledLine(a,b,fxPixel(a),fxPixel(b),color,start,end);
 }
 static Vec fxShift(Vec p,int i){
     if(!i)return p;
@@ -130,10 +132,18 @@ static void fxBolt(const Shot *s,const Matrix *m){
     int lines=small || s->kind==SHOT_DEST?1:5;
     for(int x=twin?16:0;x>=-16;x-=32){
         Vec a=transform(m,x,0,0),b=transform(m,x,core,0),c=transform(m,x,length,0);
+        float sa=fxPixel(a),sb=fxPixel(b),sc=fxPixel(c);
         for(int i=0;i<lines;i++){
-            Vec mid=fxShift(b,i);
-            fxLine(fxShift(a,i),mid,i?color:grey,i?fade:1,i?fade:1);
-            fxLine(mid,c,tail,fade,0);
+            Vec head=a,mid=b;
+            if(i){
+                Vec axis=i<=2?fxRight:fxUp;
+                head=fxOffset(a,axis,i&1?sa:-sa);
+                mid=fxOffset(b,axis,i&1?sb:-sb);
+            }
+            // The shifted midpoint has one pixel scale shared by both segments.
+            float sm=i?fxPixel(mid):sb;
+            fxScaledLine(head,mid,i?fxPixel(head):sa,sm,i?color:grey,i?fade:1,i?fade:1);
+            fxScaledLine(mid,c,sm,sc,tail,fade,0);
         }
         if(s->kind==SHOT_SMALL_2){
             Vec speed=fxPoint(s->speed);
@@ -271,23 +281,34 @@ static void fxHalo(NativeHalo *h){
     if(depth<16 || depth>=1024 || fade<=0 || h->size<=0)return;
     float radius=h->size*5.333333f;
     float r=(h->color&255)/48.f,g=((h->color>>8)&255)/48.f,bv=((h->color>>16)&255)/48.f;
+    Vec dir[65],row[65];
+    for(int i=0;i<=64;i++){
+        float angle=i*.09817477f;
+        dir[i]=fxOffset((Vec){0},fxRight,cosf(angle));
+        dir[i]=fxOffset(dir[i],fxUp,sinf(angle));
+    }
+    float alpha=0;
     glEnable(GL_TEXTURE_2D);
     glBindTexture(GL_TEXTURE_2D,fxPictures[6]);
-    for(int j=0;j<8;j++){
-        glBegin(GL_TRIANGLE_STRIP);
+    // Keep the previous ring for the first vertex of each strip pair.
+    for(int k=0;k<=8;k++){
+        float t=k*.19634954f,z=cosf(t),width=radius*sinf(t);
+        float nextAlpha=fminf(1,fade)*(.14f+.86f*powf(1-z,3));
+        if(k)glBegin(GL_TRIANGLE_STRIP);
         for(int i=0;i<=64;i++){
-            float angle=i*.09817477f;
-            Vec dir=fxOffset((Vec){0},fxRight,cosf(angle));
-            dir=fxOffset(dir,fxUp,sinf(angle));
-            for(int k=j;k<=j+1;k++){
-                float t=k*.19634954f,z=cosf(t);
-                Vec v=fxOffset(fxOffset(center,dir,radius*sinf(t)),fxForward,-radius*z);
-                glColor4f(r,g,bv,fminf(1,fade)*(.14f+.86f*powf(1-z,3)));
+            Vec v=fxOffset(fxOffset(center,dir[i],width),fxForward,-radius*z);
+            if(k){
+                glColor4f(r,g,bv,alpha);
+                glTexCoord2f(i*.25f,(k-1)*.125f);
+                glVertex3f(row[i].x,row[i].y,row[i].z);
+                glColor4f(r,g,bv,nextAlpha);
                 glTexCoord2f(i*.25f,k*.125f);
                 glVertex3f(v.x,v.y,v.z);
             }
+            row[i]=v;
         }
-        glEnd();
+        if(k)glEnd();
+        alpha=nextAlpha;
     }
     glDisable(GL_TEXTURE_2D);
     drawnHalos++;
@@ -306,9 +327,12 @@ static void drawEffects(void){
         if(b==p->body){
             if(IS_JEDI(p))fxSaber(b,p->bladeBone,p->bladeOut,p->who==OBI_WAN?0xff7b28:0x50ff20);
         }else{
-            int blue=!_stricmp(b->kind->name,"obiwan.baf");
-            if(!blue && _stricmp(b->kind->name,"quiweap.baf") && _stricmp(b->kind->name,"quigon.baf")
-               && _stricmp(b->kind->name,"quifinal.baf"))continue;
+            const char *name=b->kind->name;
+            int blue=name[0]=='o' || name[0]=='O';
+            if(blue){
+                if(_stricmp(name,"obiwan.baf"))continue;
+            }else if((name[0]!='q' && name[0]!='Q') || (_stricmp(name,"quiweap.baf")
+                     && _stricmp(name,"quigon.baf") && _stricmp(name,"quifinal.baf")))continue;
             for(int i=0;i<b->kind->model.boneCount;i++)
                 if(b->kind->model.bones[i].kind==9)fxSaber(b,i,4096,blue?0xff7b28:0x50ff20);
         }
