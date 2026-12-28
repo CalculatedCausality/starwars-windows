@@ -1,4 +1,5 @@
 """Build the changed native level files from modding/extracted."""
+from os import linesep
 from pathlib import Path
 from struct import pack_into
 import sys
@@ -92,7 +93,10 @@ def campaign_level(name, original, brain, destination):
         exits(level)
     script = campaign_missions.build(name, level)
     if script:
-        edit_mission.write_pack_script(destination / f'{name}.MIS', script.encode('ascii'))
+        # Match the original Path.write_text bytes. Existing --keep records
+        # made by Windows Python include CRLF in their base fingerprints.
+        data = script.replace('\n', linesep).encode('ascii')
+        edit_mission.write_pack_script(destination / f'{name}.MIS', data)
     (destination / f'{name}.LVL').write_bytes(level.finish())
     print(name, report, len(level.table), 'spawns')
 

@@ -8,6 +8,7 @@ import struct
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import edit_mission
@@ -177,8 +178,35 @@ def check_sequence():
             raise AssertionError(f'Accepted invalid timed switches: {bad}')
 
 
+def check_windows_override(root):
+    import build_pack
+
+    built = root / 'built'
+    built.mkdir()
+    mission = built / 'GARDEN.MIS'
+    level = mission.with_suffix('.LVL')
+    world = empty_world()
+    level.write_bytes(world)
+    script = 'piece door 0 64 0 64 0 256 1 2 0 0 0\nwhen\nif start\ndo 0 hide door\n'
+    original = script.replace('\n', '\r\n').encode()
+    mission.write_bytes(original)
+    editor, export = root / 'GARDEN.html', root / 'GARDEN-edited.MIS'
+    cli(mission, '--out', editor)
+    edited = original.replace(b'do 0 hide', b'do 20 hide')
+    export.write_bytes(edited)
+    cli(mission, '--keep', editor, export)
+    # Regenerate the base as Windows Python would, without any disc content.
+    with (patch.object(build_pack, 'linesep', '\r\n'), patch.object(build_pack, 'Level') as level_type,
+          patch.object(build_pack.droids, 'upgrade', return_value='test'),
+          patch.object(build_pack.campaign_missions, 'build', return_value=script)):
+        level_type.return_value.finish.return_value = world
+        build_pack.campaign_level('GARDEN', world, None, built)
+    assert mission.read_bytes() == original
+    edit_mission.apply_overrides(built)
+    assert mission.read_bytes() == edited
+
+
 def check_promotion(root):
-    from unittest.mock import patch
     import build_pack
 
     mission = root / 'built' / 'QUEEN.MIS'
@@ -358,6 +386,9 @@ def check(root):
 if __name__ == '__main__':
     check_sequence()
     print('Timed switches: creation, reversal, limits and invalid pairs passed')
+    with TemporaryDirectory(dir=sys.argv[1]) as folder:
+        check_windows_override(Path(folder))
+    print('Existing Windows CRLF campaign override reapplied after regeneration')
     with TemporaryDirectory(dir=sys.argv[1]) as folder:
         check_promotion(Path(folder))
     print('Standalone QUEEN exports preserved when upgrading the pack')
