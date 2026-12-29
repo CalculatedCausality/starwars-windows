@@ -111,6 +111,8 @@ static void advanceMoving(void){
         worldChanged=0;
     }
     vertices=fixedVertices;
+    terrainDraw.count=terrainDraw.fixed;
+    animCount=animFixed;
     Frame identity={{0},{1,0,0},{0,1,0},{0,0,1}};
     for(unsigned i=0;i<count;i++){
         Mover *m=active[i].m;

@@ -189,7 +189,7 @@ static void cameraBelowRoof(const Viewer *v){
 // Shorten the ordinary follow arm along its original sight line. Test both
 // sides without changing gameplay contacts. Scripted maps also have moving
 // pieces in the grid after the fixed triangles.
-static Vec cameraTraceArm(Vec target,Vec want,const Surface **hitFace){
+static Vec cameraTraceArm(Vec target,Vec want,const Surface **hitFace,int overheadTrim){
     Vec arm=sub(want,target);
     float best=2.0f;
     int moving=missionActive();
@@ -201,8 +201,12 @@ static Vec cameraTraceArm(Vec target,Vec want,const Surface **hitFace){
             const Surface *s=surfaces+b->items[i];
             if(s->contact.crate>=0 && !crateVisible(s->contact.crate))continue;
             unsigned flags=s->contact.kind->flags;
-            // A pitched view can also cross a lintel's plain vertical trim.
-            if(!(flags&(FACE_NO_STAND|FACE_NO_WAY)) &&
+            if(overheadTrim){
+                // Flat, textured grilles above passages can be marked as
+                // sliding surfaces, with neither of the wall bits set.
+                if(flags!=(FACE_SLIDES|8) || s->u.z || s->v.z ||
+                   !(s->contact.kind->unk4&4095) || s->a.z<=target.z+256)continue;
+            }else if(!(flags&(FACE_NO_STAND|FACE_NO_WAY)) &&
                (flags || !arm.z || fabsf(s->n.z)>.8f))continue;
             float speed=dot(arm,s->n);
             if(fabsf(speed)<.0001f)continue;
@@ -227,7 +231,7 @@ static Vec cameraTraceArm(Vec target,Vec want,const Surface **hitFace){
 }
 
 static Vec cameraClearArm(Vec target,Vec want){
-    return cameraTraceArm(target,want,NULL);
+    return cameraTraceArm(target,want,NULL,0);
 }
 
 // A fixed shot can outlast its scene. Walking out of the meeting room
@@ -304,7 +308,7 @@ static void cameraClipFollow(void){
     const Player *p=D_8007A7A8;
     Vec target={p->at.x,p->at.y,p->at.z+125},want=eye;
     const Surface *hit=NULL;
-    eye=cameraTraceArm(target,want,&hit);
+    eye=cameraTraceArm(target,want,&hit,0);
     // A steep manual view also has little horizontal reach. Leave it alone
     // when nothing blocks the requested position.
     if(!hit)return;
@@ -381,6 +385,9 @@ static CameraView cameraBegin(void){
                 yaw=atan2f(head.x-want.x,head.y-want.y);
                 cameraTightSpace(head,raw);
             }
+            // Clip the final ground view along its sight line. Re-aiming
+            // or seeking a higher angle here can put us above the grille.
+            if(eye.z>head.z+256)eye=cameraTraceArm(head,eye,NULL,1);
         }
     }else if(following && campaignMap)cameraClipFollow();
     return savedView;

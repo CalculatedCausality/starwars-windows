@@ -13,6 +13,8 @@ static s16 D_8007AB04[12];
 static unsigned parries,jumped,spoke,swings;
 static Spawn *target;
 static int teleports,balls,opposing;
+static void noticeStart(int level);
+static void stepsLoad(FILE *exe);
 #include "shocks.h"
 static void startGame(HDC dc,int encounter,int battle,int exitProof){
     shockTrace=getenv("TPM_SHOCK_TRACE")!=NULL;
@@ -22,7 +24,10 @@ static void startGame(HDC dc,int encounter,int battle,int exitProof){
     table(art,0x7ab48-0xf800,D_8007AB1C,sizeof D_8007AB1C);
     table(art,0x7ab30-0xf800,D_8007AB04,sizeof D_8007AB04);
     table(art,0x82740-0xf800,heights,sizeof heights);
+    stepsLoad(art);
+    CHECK(hazeLoad(art));
     fclose(art);
+    noticeStart(campaignMap?D_800B6AD4:-1);
     D_800B8620=100;
     D_80077B34.subtitles=1;
     Level *l=D_8009A9A0;
@@ -58,6 +63,7 @@ static void startGame(HDC dc,int encounter,int battle,int exitProof){
     SelectObject(dc,old);DeleteObject(face);
     printf("Start %s at %d %d %d angle %d encounter %d\n",D_8007A7A8->kind->name,start.x,start.y,start.z,angle,encounter);
 }
+#include "sidestep.h"
 #include "route.h"
 #include "squad.h"
 #include "walkers.h"
@@ -167,6 +173,9 @@ static void checkRanks(void){
 static void text(int x,int y,const char *s){
     glRasterPos2i(x,y);glListBase(font);glCallLists(strlen(s),GL_UNSIGNED_BYTE,s);
 }
+static int discLabel(unsigned index,WCHAR text[64]);
+#include "notices.h"
+#include "captions.h"
 static void objectiveLine(int w,int y,const char *line){
     int width=0;
     for(const unsigned char *s=(const unsigned char *)line;*s;s++)width+=glyphWidth[*s];
@@ -176,6 +185,7 @@ static void objectiveLine(int w,int y,const char *line){
     glColor3f(1,1,1);
 }
 #include "effects.h"
+#include "footsteps.h"
 #include "breakup.h"
 #include "domes.h"
 #include "launchers.h"
@@ -197,10 +207,12 @@ static void stopAtDeck(Player *p,int beforeZ){
 }
 static void runTick(int keys,int walk,int fight){
     Player *p=D_8007A7A8;
+    if(ticks)noticeTick();
     int actions=0,block=0;
     stickX=0;stickY=walk?4096:0;
     if(keys){
         stickX=4096*(down('A')-down('D'));stickY=4096*(down('W')-down('S'));
+        actions|=sidestepAction(down(VK_MENU),stickX);
         if(down(VK_CONTROL))actions|=ACTION_ATTACK;
         if(down('Q'))actions|=ACTION_FORCE;
         if(down('X'))actions|=ACTION_NEXT_WEAPON;
@@ -236,12 +248,14 @@ static void runTick(int keys,int walk,int fight){
     if(scenario==CRATE && ticks>=2 && ticks<16){stickY=4096;actions|=ACTION_USE;}
     int buttons=keys?(down(VK_UP)*BUTTON_UP | down(VK_DOWN)*BUTTON_DOWN |
         (down('E')||down(VK_RETURN))*BUTTON_CROSS):0;
+    if(keys && !restoring && !route)gamepadInput(&stickX,&stickY,&actions,&buttons,&block);
     if(route)routeInput(p,&actions,&buttons,&block);
     recordInput(ticks,&actions,&buttons,&block,p);
     int use=(actions&~D_80086814&ACTION_USE)!=0;
     D_80086374=D_80086814&~actions;D_80086814=actions;
     D_800B7780=D_800B6B94=136+((ticks%15)*8%15>=7);
     D_8009A9A0->time+=D_800B7780;
+    animateTerrain();
     D_800B7790=&controls;
     int before=p->around;
     Talk *t=&D_800B84F4;
@@ -309,6 +323,8 @@ static void runTick(int keys,int walk,int fight){
     // relative to the final heading when a floor camera hands control back.
     if(following)yaw-=(p->around-before)/651.89865f;
     cameraTick();
+    updateEffectTriggers();
+    stepsTick();
     if(p->blocked && p->action==updatePlayerShotBlock)parries++;
     D_800B84F8=D_800B84F4.on;
     if(++ticks==1 || ticks==31 || (fight && (ticks%60==0 || ticks==150))){
@@ -363,16 +379,20 @@ static void overlay(int w,int h){
     glEnable(GL_DEPTH_TEST);glDepthMask(GL_FALSE);
     glEnable(GL_BLEND);glBlendFunc(GL_SRC_ALPHA,GL_ONE);
     drawEffects();
+    stepsDraw();
     drawHoldPlates();
     if(battlefield==1){drawLaunchers();drawDomes();}
     glDisable(GL_BLEND);
     glDisable(GL_DEPTH_TEST);
     glMatrixMode(GL_PROJECTION);glPushMatrix();glLoadIdentity();glOrtho(0,320,240,0,-1,1);
     glMatrixMode(GL_MODELVIEW);glPushMatrix();glLoadIdentity();
-    static unsigned lastDraw;
-    statusDraw((ticks-lastDraw)*D_800B7780);lastDraw=ticks;
+    if(cinematicBars){
+        // video.c displays the middle 180 of the original 240 lines.
+        glColor3f(0,0,0);glRecti(0,0,320,30);glRecti(0,210,320,240);
+    }else statusDraw();
     glMatrixMode(GL_PROJECTION);glLoadIdentity();glOrtho(0,w,h,0,-1,1);
     glMatrixMode(GL_MODELVIEW);glColor3f(1,1,1);
+    noticeDraw(w,h);
     if(D_8007A7A8->dead)text(w/2-75,h/2,"Mission failed");
     if(mission.on && mission.objective[0])objectiveLine(w,34,mission.objective);
     if(mission.countdown || mission.retry){
@@ -388,20 +408,7 @@ static void overlay(int w,int h){
         int y=34+(mission.objective[0]?28:0)+(mission.countdown || mission.retry?28:0);
         objectiveLine(w,y,line);
     }
-    Talk *t=&D_800B84F4;
-    if(t->on && !t->wait && t->text>=0 && t->end>D_8009A9A0->time){
-        int count=t->answersNow?t->count:0;
-        int y=h-50-26*max(1,t->lines);
-        for(int i=-1;i<count;i++){
-            int id=i<0?t->text:t->answers[i].text;
-            char line[512];snprintf(line,sizeof line,"%s",(char*)TALK_TEXT(id)+1);
-            for(char *s=strtok(line,"\r\n");s;s=strtok(NULL,"\r\n"),y+=26){
-                int x=max(12,w/2-(int)strlen(s)*5);
-                glColor3f(0,0,0);text(x+2,y+2,s);
-                glColor3f(1,1,i==t->at?.15f:1);text(x,y,s);
-            }
-        }
-    }
+    captionsDraw(w,h);
     glPopMatrix();glMatrixMode(GL_PROJECTION);glPopMatrix();
     glPopAttrib();
 }

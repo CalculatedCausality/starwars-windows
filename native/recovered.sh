@@ -3,13 +3,28 @@
 # Windows frame loop. Host services are supplied by the native executable.
 set -euo pipefail
 cd "$(dirname "$0")"
+# Share the exact platform substitutions with the portable simulations.
+# Widen each product before summing, for both trigger entry and rearming.
+level_effects(){
+    sed -e '482,500s/ \* / * 1LL * /g' \
+        -e '527i\extern int movementRandom(void), movementReady(Body*), movementBone(Body*,int,SVec*), movementDrop(SVec*,u32,SVec*);' \
+        -e '523,926s/rand()/movementRandom()/g' \
+        -e '596,597c\        if (movementDrop(at,color,&v)==-1) {' \
+        -e '604c\    SVec local={0}, *at=&local;' \
+        -e '640c\    if(!movementBone(D_800B8958,kind,&at))return;' \
+        -e '676i\    if(!movementReady(body))return;'
+}
+if [[ ${1:-} == --level-effects ]]; then
+    level_effects <src/level.c
+    exit
+fi
 mkdir -p build
 export TMPDIR="$PWD/build"
 units=(actor{1..6} body task level hud object2 object1 main game_57738)
 objects=()
 for unit in "${units[@]}"; do
     out="build/$unit.bc"
-    if [[ ! -f "$out" || src/$unit.c -nt "$out" || recovered.sh -nt "$out" || bridge.h -nt "$out" || -n $(find include -name '*.h' -newer "$out" -print -quit) ]]; then
+    if [[ ! -f "$out" || src/$unit.c -nt "$out" || recovered.sh -nt "$out" || bridge.h -nt "$out" || rt_gte.h -nt "$out" || -n $(find include -name '*.h' -newer "$out" -print -quit) ]]; then
         source=src/$unit.c
         if [[ $unit == main ]]; then
             # The original reads a freed shot after leaving the world.
@@ -23,7 +38,7 @@ for unit in "${units[@]}"; do
                 -e '348,401c\    if(anim_marks(p,MARK_ENDED) || (p->strike>=12 && p->strike<=17 && anim_marks(p,MARK_PASSED))){\
         extern int saberNext(int); int strike=saberNext(1);\
         if(strike>=0)startPlayerMeleeStrike(strike); else then=ENDS;\
-    }' "$source" >build/actor6-native.c
+    }' -e '1445c\    return \&D_8007A7A8->hero;' "$source" >build/actor6-native.c
             source=build/actor6-native.c
         elif [[ $unit == actor3 ]]; then
             # Reserve the unused body word for the shooter's spawn index.
@@ -55,7 +70,7 @@ s32 crateVisible(s32 n) {\
             Crate* other = &D_800B897C[index];' \
                 -e '1334,1337c\    if (hit.face && (FACE_FLAGS(hit.face) & FACE_CRATE)) c->lands[0] = hit.crate;' \
                 -e '1355i\    if ((u32)n >= (u32)D_8007AC48) return 0;' \
-                "$source" >build/level-native.c
+                "$source" | level_effects >build/level-native.c
             source=build/level-native.c
         elif [[ $unit == object1 ]]; then
             # OpenGL replaces ACT_FRAME packet writes. Preserve homing before
@@ -86,9 +101,10 @@ done
 roots+=,handleActorTouch,handlePlayerTouch,updatePlayerMeleeBlock,tryBeginPlayerShotBlock,tryBeginPlayerMeleeBlock,enterPlayerStandState,createBody,assignBodyKind,destroyBody,playBodyAnimation,findBodyBoneByKind,updatePlayerAttackAndJumpTimers,endPlayerMeleeStrike,resetDialogState
 roots+=,updateShotFlight,handleShotTouch,dispatchShotFrameEvents,destroyShot,fireShot,endDialog,extendDialogTimeout,isDialogLineActive,releaseDialogInput
 roots+=,notifyBodyOfContact,getBoneBoundingSphere,resolveShotImpact
+roots+=,updatePlayerMovementEffects,updateEffectTriggers
 # Keep camera, effects and linked-list storage on the Windows side.
 host=()
-for f in spawnShotLight setCameraTarget overrideLevelCamera clearLevelCameraOverride configureLevelCamera switchPlayerInventory releaseObjectList copyListCursor prependListItem firstListItem nextListItem removeListItem spawnImpactEffectAtCoords spawnTriggeredEffect spawnImpactEffectAtPoint updatePlayerMovementEffects updateActorGroundLighting slideAlongWall rotateVectorByTranspose rotateByTransposeAndTranslate buildEulerTransformMatrix; do
+for f in spawnShotLight setCameraTarget overrideLevelCamera clearLevelCameraOverride configureLevelCamera switchPlayerInventory releaseObjectList copyListCursor prependListItem firstListItem nextListItem removeListItem spawnImpactEffectAtCoords spawnTriggeredEffect spawnImpactEffectAtPoint updateActorGroundLighting slideAlongWall rotateVectorByTranspose rotateByTransposeAndTranslate buildEulerTransformMatrix; do
     host+=("--func=$f")
 done
 nice -n 10 llvm-extract-14 --delete "${host[@]}" build/all.bc -o build/logic.bc

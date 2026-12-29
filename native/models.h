@@ -48,58 +48,103 @@ static void hullTexture(void){
     free(rgb);
 }
 
-static void readMaterials(const char *name){
-    unsigned size;
-    u8 *data=readFile(name,"VRM",&size);
-    CHECK(size>=8 && word(data)<=size-8 && !(word(data)%8));
-    materialCount=word(data)/8;
-    materials=calloc(materialCount,sizeof *materials);
-    CHECK(materials);
+static void freeMaterialData(Material *table,unsigned count){
+    for(unsigned i=0;i<count;i++){
+        if(table[i].id)glDeleteTextures(1,&table[i].id);
+        free(table[i].triangles);
+    }
+    free(table);
+}
+
+// Publish only a complete set. Reflective parts address materials with
+// a 16-bit byte offset; a tiny descriptor can expand to a 256x256 texture.
+static int readMaterialData(const u8 *data,unsigned size){
+    if(materials || !data || size<8)return 0;
+    unsigned bytes=word(data);
+    if(!bytes || bytes>65536 || bytes>size-8 || bytes%8)return 0;
+    unsigned count=bytes/8,pos=4+bytes;
     const u8 *pages[16]={0};
-    unsigned pos=4+word(data);
-    CHECK((size-pos-4)%32776==0 && word(data+pos)==(size-pos-4)/32776);
+    if((size-pos-4)%32776 || word(data+pos)!=(size-pos-4)/32776 ||
+       word(data+pos)>16)return 0;
     for(pos+=4;pos<size;pos+=32776){
         unsigned x=word(data+pos);
-        CHECK(x<1024 && !(x%64) && word(data+pos+4)==256);
+        if(x>=1024 || x%64 || word(data+pos+4)!=256 || pages[x/64])return 0;
         pages[x/64]=data+pos+8;
     }
-    for(unsigned i=0;i<materialCount;i++){
+    Material *table=calloc(count,sizeof *table);
+    if(!table)return 0;
+    unsigned remaining=32*1024*1024,largest=0;
+    u8 *rgba=NULL;
+    for(unsigned i=0;i<count;i++){
+        const u8 *desc=data+4+8*i;
+        u32 t=word(desc),window=word(desc+4);
+        unsigned row=(t&65535)>>6;
+        if(!pages[(t>>16)&15] || !pages[(t>>2)&15] || row<256 || row>=512)goto fail;
+        Material *m=table+i;
+        m->width=(32-(window&31))*8;
+        m->height=(32-((window>>5)&31))*8;
+        unsigned n=m->width*m->height*4;
+        if(n>remaining)goto fail;
+        remaining-=n;
+        if(n>largest)largest=n;
+    }
+    rgba=malloc(largest);
+    if(!rgba)goto fail;
+    for(unsigned i=0;i<count;i++){
         const u8 *desc=data+4+8*i;
         u32 t=word(desc),window=word(desc+4);
         unsigned palette=t&65535,mx=window&31,my=(window>>5)&31;
         unsigned sx=((window>>10)&mx)*8,sy=((window>>15)&my)*8;
         const u8 *page=pages[(t>>16)&15],*colors=pages[(palette>>2)&15];
-        CHECK(page && colors && (palette>>6)>=256 && (palette>>6)<512);
         colors+=((palette>>6)-256)*128+(palette&3)*32;
-        Material *m=materials+i;
-        m->width=(32-mx)*8;m->height=(32-my)*8;
-        u8 *rgba=malloc(m->width*m->height*4);
-        CHECK(rgba);
+        Material *m=table+i;
         for(unsigned y=0;y<m->height;y++) for(unsigned x=0;x<m->width;x++){
             unsigned index=(page[(sy+y)*128+(sx+x)/2]>>(4*(x&1)))&15;
-            u16 c=((const u16*)colors)[index];
+            u16 c;
+            memcpy(&c,colors+2*index,sizeof c);
             u8 *out=rgba+4*(y*m->width+x);
             for(int channel=0;channel<3;channel++)
                 out[channel]=((c>>(5*channel))&31)*255/31;
             out[3]=c?255:0;
         }
         glGenTextures(1,&m->id);
+        if(glGetError()!=GL_NO_ERROR || !m->id)goto fail;
         glBindTexture(GL_TEXTURE_2D,m->id);
+        if(glGetError()!=GL_NO_ERROR)goto fail;
         glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_LINEAR);
         glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_LINEAR);
         glTexImage2D(GL_TEXTURE_2D,0,GL_RGBA,m->width,m->height,0,GL_RGBA,GL_UNSIGNED_BYTE,rgba);
-        free(rgba);
+        if(glGetError()!=GL_NO_ERROR)goto fail;
     }
+    free(rgba);
+    materials=table;
+    materialCount=count;
+    return 1;
+fail:
+    free(rgba);
+    freeMaterialData(table,count);
+    return 0;
+}
+
+static void readMaterials(const char *name){
+    unsigned size;
+    u8 *data=readFile(name,"VRM",&size);
+    int ok=readMaterialData(data,size);
     free(data);
+    CHECK(ok);
+}
+
+static void initModelAngles(void){
+    for(int i=0;i<1024;i++){
+        double rad=i*(6.283185307179586/1024);
+        D_800828E4[i]=(SinCos){lround(sin(rad)*4096),lround(cos(rad)*4096)};
+    }
 }
 
 static void loadModels(const char *name){
     loadLights();
     readMaterials(name);
-    for(int i=0;i<1024;i++){
-        double rad=i*(6.283185307179586/1024);
-        D_800828E4[i]=(SinCos){lround(sin(rad)*4096),lround(cos(rad)*4096)};
-    }
+    initModelAngles();
     Level *level=D_8009A9A0;
     for(int i=0;i<level->unk18;i++){
         BodyKind *kind=level->unk1C[i];
@@ -489,7 +534,10 @@ static void freeModels(void){
         D_800B6DDC=s->next;
         free(s);
     }
-    for(unsigned i=0;i<materialCount;i++) free(materials[i].triangles);
-    free(materials);
+    freeMaterialData(materials,materialCount);
+    materials=NULL;
+    materialCount=0;
+    if(hull.id)glDeleteTextures(1,&hull.id);
     free(hull.triangles);
+    hull=(Material){0};
 }

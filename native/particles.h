@@ -107,7 +107,8 @@ void spawnTriggeredEffect(SVec *at,int what){
         spawnSparkBurst(1,at,32,1,192,1,1,0xffffff,0xffffff,2000);break;
     case 20:
         spawnSparkBurst(4,at,32,1,192,1,1,0x3f7f7f,0xffffff,1500);
-        spawnOrQueueExplosion(at,384,2048,15,ticks&1);break;
+        spawnOrQueueExplosion(at,384,2048,15,ticks&1);
+        fxTriggeredExplosionAudio(at);break;
     case 32:case 33:fxFlash(at,what==32?5:8,0,8,what==32?0x7f7f7f:0xffffff,0);break;
     }
 }

@@ -1,6 +1,22 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")"
+# Advance all four meters at the simulation rate. A replay or a capture
+# can run thousands of ticks before the first draw.
+status_code(){
+    sed -n '506,511p;519,546p' src/hud.c | sed 's/\bfollow(/hudFollow(/g'
+    echo 'static void statusTick(s32 time){'
+    sed -n '583,586p' src/hud.c | sed 's/follow(/hudFollow(/g'
+    echo '    if(cinematicBars)return;'
+    sed -n '599,610p' src/hud.c
+    echo '} static void statusDraw(void){s32 bright;u8 color[4];'
+    sed -n '611,689p' src/hud.c
+    echo '}'
+}
+if [[ ${1:-} == --status ]]; then
+    status_code
+    exit
+fi
 mkdir -p build
 # Invalidate the previous receipt even if compilation fails before linking.
 : >build/level.exe.sha256
@@ -30,14 +46,7 @@ EOF
     3000,3005p;3013p;3015,3023p' src/hand1.c
     sed -n '11,27p;33,43p' src/sound.c | sed 's/D_8009A9A4\[/((u32*)D_8009A9A4)[/g;s/(what\[0\] \& 0xFFFFFF)/what[0]/;s/ADDR24(what\[0\])/(u32*)what[0]/'
 } >build/moving.inc
-{
-    sed -n '506,511p;519,546p' src/hud.c | sed 's/\bfollow(/hudFollow(/g'
-    echo 'static void statusTick(s32 time){'
-    sed -n '583,586p' src/hud.c | sed 's/follow(/hudFollow(/g'
-    echo '} static void statusDraw(s32 time){s32 bright;u8 color[4];'
-    sed -n '599,689p' src/hud.c
-    echo '}'
-} >build/status.inc
+status_code >build/status.inc
 bash recovered.sh
 # Animation timing, key interpolation and bone composition. Keep the full
 # native model pointer, and avoid deriving keys from inactive null tracks.

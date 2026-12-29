@@ -16,9 +16,10 @@ source = r'''
 #include <string.h>
 #define FACE_NO_STAND 3
 #define FACE_NO_WAY 4
+#define FACE_SLIDES 0x10
 #define FACE_TWO_SIDES 0x800
 typedef struct {float x,y,z;} Vec;
-typedef struct {unsigned flags;} Face;
+typedef struct {unsigned flags,unk4;} Face;
 typedef struct {Face *kind;int crate;} Contact;
 typedef struct {short x,y,z;} SVec;
 typedef struct {Vec at;int around,mode;} Player;
@@ -227,6 +228,24 @@ int main(void){
         cameraEnd(saved);
         assert(yaw==bearing && pitch==-.44f && shotCamera.groundBlend==i);
     }
+    // A textured overhead grille crosses the arm even when the eye is
+    // outside its footprint. Preserve the ground camera angles on entry.
+    Face grate={FACE_SLIDES|8,36};
+    Surface panel={{170,0,560},{0,256,0},{-256,0,0},{0,0,1},{&grate,-1}};
+    surfaces=&panel;
+    *b=(Bucket){room,1,1,1};
+    shotCamera.view=(Viewer){.x=216,.y=64,.z=819,.at={64,64,0},.unk1C={0,1024}};
+    shotCamera.groundBlend=cameraBlendTicks;
+    player.around=1024;yaw=-bearing/2;
+    Vec high={216,64,819};
+    assert(cameraClearArm(head,high).z==high.z);
+    CameraView original=cameraBegin();
+    assert(eye.z<560 && eye.z>525 && eye.x<170);
+    assert(fabsf((eye.x-64)*694-(eye.z-125)*152)<.02f);
+    assert(fabsf(yaw-original.yaw)<.0001f && fabsf(pitch-atan2f(-694,152))<.0001f);
+    cameraEnd(original);
+    grate.unk4=0;check(high);
+    grate.unk4=36;shotCamera.fixed=1;check(high);
     following=0;
     check(eye);
 }

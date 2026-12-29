@@ -60,6 +60,8 @@ static void relocate(const char *name){
     levelHash=fingerprint(file,length);
     Level *l=D_8009A9A0=(Level*)span(0,sizeof(Level));
     // Preflight nested offsets dereferenced by the recovered loader.
+    CHECK((unsigned)l->triggerCount<=65535);
+    if(l->triggerCount)span(word(file+0x15c),l->triggerCount*sizeof(Trigger));
     for(int i=0;i<3;i++){
         unsigned at=(unsigned[]){24,32,332}[i];
         u32 count=word(file+at);
@@ -72,7 +74,7 @@ static void relocate(const char *name){
     }
     u8 *world=span(word(file+20),28);
     unsigned last=0;
-    for(int i=8;i<=20;i+=4){
+    for(int i=8;i<=24;i+=4){
         unsigned off=word(world+i);
         CHECK(off>last && off<=length-(world+28-file));
         last=off;
@@ -123,50 +125,7 @@ static unsigned atlasSize;
 #include "audio.h"
 #include "units.h"
 #include "models.h"
-#include "city.h"
-static GLuint worldTexture;
-static void textures(const char *name){
-    // VRJ contains 256 strips of 4-bit indices and 16-entry RGB555 palettes.
-    unsigned size;
-    u8 *data=readFile(name,"VRJ",&size);
-    unsigned stride=word(data)&65535;
-    CHECK(stride>=16 && size==4+stride*512);
-    u16 *pixels=(u16*)(data+4);
-    unsigned count=(D_8009A994-D_8009A990)/24;
-    atlasSize=1024;
-    while(atlasSize<4096 && atlasSize*atlasSize<count*64*64) atlasSize*=2;
-    CHECK(count<=4096);
-    unsigned extra[128],total=count;
-    if(D_800B6AD4==8){
-        CHECK(stride>=32);
-        total=cityPictures(count,extra);
-    }
-    // Reserve the final slot in the city for collision-only faces.
-    CHECK(total+(D_800B6AD4==8)<=atlasSize*atlasSize/4096);
-    u8 *rgba=calloc(atlasSize*atlasSize,4);
-    CHECK(rgba);
-    for(unsigned i=0;i<total;i++){
-        u8 *desc=D_8009A990+(i<count?24*i:12*extra[i-count]);
-        u32 t=word(desc);
-        int x0=((t&15)-5)*256+((t>>15)&255), y0=(t>>23)&255;
-        unsigned pal=(t>>6)&255;
-        unsigned ox=i*64%atlasSize,oy=i*64/atlasSize*64;
-        for(int y=0;y<64;y++) for(int x=0;x<64;x++){
-            int sx=x0+x,sy=y0+y;
-            if(sx<0 || sx>=stride*4 || sy>=256) continue;
-            int index=(pixels[sy*stride+sx/4]>>(4*(sx%4)))&15;
-            u16 c=pixels[pal*stride+index+(i<count?0:16)];
-            u8 *out=rgba+4*((oy+y)*atlasSize+ox+x);
-            for(int k=0;k<3;k++) out[k]=((c>>(5*k))&31)*255/31;
-            out[3]=c?255:0;
-        }
-    }
-    glGenTextures(1,&worldTexture);glBindTexture(GL_TEXTURE_2D,worldTexture);
-    glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_LINEAR);
-    glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_LINEAR);
-    glTexImage2D(GL_TEXTURE_2D,0,GL_RGBA,atlasSize,atlasSize,0,GL_RGBA,GL_UNSIGNED_BYTE,rgba);
-    free(data);free(rgba);
-}
+#include "terrain_draw.h"
 static Vec point(int x,int y,int z,u32 b,int u,int v,int h){
     if(b&0x40000000) u=(256-u)&511;
     if(b&0x80000000) v=(256-v)&511;
@@ -178,37 +137,36 @@ static unsigned take(u8 **p){
     *p+=4;
     return word(*p-4);
 }
-static void polygon(Vec *points,int *ids,unsigned kind,Contact contact){
+static void terrainPolygon(Vec *points,int *ids,unsigned kind,Contact contact,unsigned flip,const unsigned *colors){
     CHECK(kind<(D_80099128-D_8009A994)/8);
     unsigned tex=word(D_8009A994+8*kind+4)&4095;
-    CHECK(tex<(D_8009A994-D_8009A990)/24);
-    u8 *uv=D_8009A990+24*tex+4;
+    CHECK(tex<terrainDraw.tiles.count);
     if(vertices+6>capacity){
         capacity=capacity?capacity*2:65536;
         mesh=realloc(mesh,sizeof(Vertex)*capacity);
         contacts=realloc(contacts,sizeof(Contact)*(capacity/3+1));
-        CHECK(mesh && contacts);
+        CHECK(mesh && contacts && worldReserve(&terrainDraw,capacity));
     }
-    int order[]={0,1,2,2,1,3};
-    for(int j=0;j<(ids[2]==ids[3]?3:6);j++){
-        int k=order[j];
-        float u=tex*64%atlasSize+uv[k*2]+.5f;
-        float v=tex*64/atlasSize*64+uv[k*2+1]+.5f;
-        // hand1.c draw_blocks and piece_faces: texture zero marks
-        // collision only. Sample an empty atlas slot without removing
-        // contacts or blanking picture zero used by distant terrain.
-        if(D_800B6AD4==8 && !tex)u=v=atlasSize-.5f;
+    unsigned first=vertices,count=ids[2]==ids[3]?3:6;
+    for(unsigned j=0;j<count;j++){
         if(j%3==0)contacts[vertices/3]=contact;
-        mesh[vertices++]=(Vertex){points[ids[k]],u/atlasSize,v/atlasSize};
+        mesh[vertices++].p=points[ids[triangleOrder[j]]];
     }
+    paintFace(first,count,tex,flip,colors,ids);
     faces++;
 }
-static void block(int x,int y,int z,u32 b){
+static void polygon(Vec *points,int *ids,unsigned kind,Contact contact){
+    terrainPolygon(points,ids,kind,contact,0,NULL);
+}
+static void block(int x,int y,int z,u32 b,unsigned a,int layer){
     if(!b) return;
     unsigned delta=(b>>9)&0xffffc;
     CHECK(delta<D_8009A990-D_8009A998);
     u8 *p=D_8009A998+delta;
     Vec points[32]={0};
+    unsigned colors[32]={0};
+    if(!battlefield)worldColors(colors,D_8009A998,D_8009A990-D_8009A998,
+                               D_8009A99C,512,a,b,layer);
     for(int i=0;i<8;i++) points[i+1]=point(x,y,z,b,(i&1)*256,(i&2)*128,(i&4)*64);
     unsigned head;
     do{
@@ -218,22 +176,22 @@ static void block(int x,int y,int z,u32 b){
             unsigned w=take(&p);
             if(w&0x80000)ripples|=1u<<(w>>27);
             points[w>>27]=point(x,y,z,b,((w>>3)&255)*2,((w>>11)&255)*2,256-((w>>20)&127)*4);
+            colors[w>>27]=colors[1+(w&7)];
         }
         for(int i=(head>>6)&63;i>=0;i--){
             unsigned w=take(&p),kind=w&4095;
             if(!kind) kind=take(&p);
-            if(!(w>>27)){take(&p);continue;}
+            if(!(w>>27)){sceneryAdd(x,y,z,b,points,w,kind,take(&p));continue;}
             int ids[]={w>>27,(w>>22)&31,(w>>17)&31,(w>>12)&31};
             unsigned first=vertices;
             CHECK(kind<(D_80099128-D_8009A994)/8);
             Face *face=(Face*)(D_8009A994+8*kind);
             // Dressing is visual only, including for unfiltered sight rays.
             if(battlefield && face->flags==0x80000000u)face=NULL;
-            polygon(points,ids,kind,(Contact){face,0,-1});
+            terrainPolygon(points,ids,kind,(Contact){face,0,-1},worldWinding(b),battlefield?NULL:colors);
             if(ripples){
-                int order[]={0,1,2,2,1,3};
                 for(unsigned j=first;j<vertices;j++)
-                    if(ripples&(1u<<ids[order[j-first]]))waterVertex(j);
+                    if(ripples&(1u<<ids[triangleOrder[j-first]]))waterVertex(j);
             }
         }
     }while(head&32);
@@ -241,6 +199,8 @@ static void block(int x,int y,int z,u32 b){
 static void cells(void){
     cityRuns=0;
     waveCount=0;
+    terrainDraw.count=animCount=0;
+    sceneryReset();
     for(int y=0;y<256;y++){
         u8 *p=D_80099128+2*y;
         u16 offset=*(u16*)p;
@@ -264,15 +224,17 @@ static void cells(void){
                         else pz-=0xa00;
                     }
                     unsigned first=vertices;
-                    block((x-128)*256,py,pz,word(D_8009A998+start));
-                    if(D_800B6AD4==8 && vertices!=first)
+                    block((x-128)*256,py,pz,word(D_8009A998+start),a,z-((a>>18)&127));
+                    if(!battlefield && vertices!=first)
                         cityRecord(first,x-128,py/256,pz/256);
                 }
             }
             p+=2;
         }
     }
-    printf("%u polygons, %u triangles\n",faces,vertices/3);
+    terrainDraw.fixed=terrainDraw.count;animFixed=animCount;
+    printf("%u polygons, %u triangles, %u distant quads, %u blended faces, %u animated\n",
+           faces,vertices/3,cityCount/6,terrainDraw.fixed,animFixed);
     fflush(stdout);
 }
 static void captureTo(const char *name,int w,int h){
@@ -321,6 +283,7 @@ static void resetMouse(void){memset(&mouse,0,sizeof mouse);}
 static int menuInput(HWND,UINT,WPARAM,LPARAM);
 static int galleryInput(HWND,UINT,WPARAM,LPARAM);
 static LRESULT CALLBACK proc(HWND hwnd,UINT msg,WPARAM w,LPARAM l){
+    if(msg==WM_KILLFOCUS || msg==WM_CANCELMODE || (msg==WM_ACTIVATEAPP && !w))gamepadDeactivate();
     if(movieInput(msg,w,l))return 0;
     if(galleryInput(hwnd,msg,w,l))return 0;
     if(menuInput(hwnd,msg,w,l))return 0;
@@ -409,6 +372,8 @@ int main(int argc,char **argv){
     HANDLE restored=NULL;
     int movie=-1,modelsOnly=0,modelReel=0,rollTest=0,carrierTest=0;
     unsigned routeFrame=0,benchmark=0,renderFrames=0;
+    CameraView routeView={0};
+    int inspectView=0;
     int tour=0;
     unsigned tourFrames=0;
     if(title){
@@ -461,6 +426,19 @@ int main(int argc,char **argv){
         else if(!strcmp(argv[i],"--route-frame") && i+1<argc){
             CHECK(!routeFrame);
             routeFrame=tourTick(argv[++i]);
+        }
+        else if(!strcmp(argv[i],"--route-view") && i+5<argc){
+            CHECK(!inspectView);
+            int v[5];
+            for(int n=0;n<5;n++){
+                const char *start=argv[++i];
+                char *end;
+                long value=strtol(start,&end,10);
+                CHECK(start!=end && !*end && value>=-32768 && value<=32767);
+                v[n]=(int)value;
+            }
+            routeView=(CameraView){{v[0],v[1],v[2]},v[3]/57.29578f,v[4]/57.29578f};
+            inspectView=1;
         }
         else if(!strcmp(argv[i],"--test-menu")){CHECK(!saveTest);saveTest=title=1;}
         else if(!strcmp(argv[i],"--test-load")){CHECK(!saveTest);saveTest=2;load=1;}
@@ -518,6 +496,7 @@ int main(int argc,char **argv){
     CHECK(!initialCarry.level || !(load || saveTest==2 || battle || scenario));
     CHECK(!testTransition || (route && !routeFrame));
     CHECK(!routeFrame || route);
+    CHECK(!inspectView || (routeFrame && !saveTest));
     CHECK(saveTest!=3 || (routeFrame && name && !load && !title));
     CHECK(!defeatCount || (route && !tour));
     CHECK(!route || !battle || (!name && (tour || (routeFrame && !defeatCount))));
@@ -652,7 +631,7 @@ int main(int argc,char **argv){
     pitch=atan2f(b.z-a.z,hypotf(b.x-a.x,b.y-a.y));
     CHECK(!(benchmark || renderFrames) || campaignMap || battle);
     if(battle)D_800B6AD4=3; // Garden's player, audio and lighting tables; no campaign progression
-    textures(mapName);cells();loadModels(mapName);
+    textures(mapName);loadModels(mapName);cells();
     initCrates(D_8009A9A0);
     initMoving();
     if(script)missionLoad(missionName,script);
@@ -845,6 +824,10 @@ int main(int argc,char **argv){
             DispatchMessageA(&msg);
         }
         DWORD now=GetTickCount();
+        int key=gamepadPoll(!proof && !saveTest && !cinemaTest && !restoring && !loadWait[0] &&
+                            openMovie<0 && (menuPage || (intro<0 && following)) &&
+                            GetForegroundWindow()==hwnd,menuPage,now);
+        if(key)menuInput(hwnd,WM_KEYDOWN,key,0);
         if(menuPage){
             if(loadWait[0]){
                 int result=menuLoadResult();
@@ -875,6 +858,7 @@ int main(int argc,char **argv){
                 CHECK(loadWait[0]);
             }
             if(openMovie>=0){
+                gamepadDeactivate();
                 if(menuPlayMovie(hwnd,dc)<0)goto done;
                 now=GetTickCount();
             }
@@ -913,6 +897,7 @@ int main(int argc,char **argv){
         }
         // Build the first moving mesh and skeleton poses before drawing.
         if(intro>=0){
+            gamepadDeactivate();
             if(playMovie(hwnd,dc,intro)<0)goto done;
             intro=-1;
             resetMouse();
@@ -957,15 +942,17 @@ int main(int argc,char **argv){
         if(w && h){
             CameraView view=cameraBegin();
             missionView();
+            if(inspectView)cameraEnd(routeView);
             if(shieldTest && battle){
                 eye=(Vec){-2260,-10560,-24170};yaw=1.93f;pitch=-.22f;
                 checkRanks();
             }
             glViewport(0,0,w,h);
-            if(D_800B6AD4==8){
-                const GLfloat *haze=cityHaze();
-                glClearColor(haze[0],haze[1],haze[2],1);
-            }
+            WorldHaze haze=hazeAt(D_800B6AD4,(int)eye.x,(int)eye.y,(int)eye.z,
+                                  (s8)D_8009A998[-28],(s8)D_8009A998[-27]);
+            GLfloat sky[]={(haze.color&255)/255.f,((haze.color>>8)&255)/255.f,
+                           ((haze.color>>16)&255)/255.f,1};
+            if(!battle)glClearColor(sky[0],sky[1],sky[2],1);
             glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);
             glMatrixMode(GL_PROJECTION);glLoadIdentity();
             double f=2.5*w/h;
@@ -973,16 +960,21 @@ int main(int argc,char **argv){
             glMatrixMode(GL_MODELVIEW);glLoadIdentity();
             glRotatef(-90-pitch*57.29578f,1,0,0);glRotatef(yaw*57.29578f,0,0,1);
             glTranslatef(-eye.x,-eye.y,-eye.z);
-            glBindTexture(GL_TEXTURE_2D,worldTexture);
-            glVertexPointer(3,GL_FLOAT,sizeof(Vertex),mesh);
-            glTexCoordPointer(2,GL_FLOAT,sizeof(Vertex),&mesh[0].u);
-            if(D_800B6AD4==8)drawCity();
+            glBindTexture(GL_TEXTURE_2D,terrainDraw.texture);
+            drawCity(haze,sky);
             ripple();
             if(battle){drawHorizon(battle,ticks);horizonFog(battle);}
-            if(D_800B6AD4==8 && cityExterior())cityDrawRuns(fixedVertices,movingVertices);
-            else glDrawArrays(GL_TRIANGLES,0,movingVertices);
+            worldBegin(&terrainDraw,mesh,eye,yaw,pitch,!battle);
+            if(!battle)cityDrawRuns(fixedVertices,haze.bottom/256-128);
+            else worldOpaque(&terrainDraw,mesh,0,fixedVertices);
+            glDisable(GL_CULL_FACE);
+            worldOpaque(&terrainDraw,mesh,fixedVertices,movingVertices-fixedVertices);
+            worldEnd();
+            sceneryDraw(0);
             if(battle)glDisable(GL_FOG);
             drawModels();
+            worldTransparent(&terrainDraw,mesh,!battle);
+            sceneryDraw(1);
             overlay(w,h);
             cameraEnd(view);
             if(renderFrames){
@@ -1052,10 +1044,15 @@ int main(int argc,char **argv){
         if(!proof && !saveTest)MsgWaitForMultipleObjects(0,NULL,FALSE,12,QS_ALLINPUT);
     }
 done:
+    gamepadDeactivate();
     closeLoadWait();
     free(inputs);
     closeAudio();
     freeStatusArt();
+    if(stepTexture)glDeleteTextures(1,&stepTexture);
+    worldFree(&terrainDraw);
+    free(animFaces);free(cityMesh);
+    sceneryFree();
     free(cityRun);
     free(waves);freeCrates();free(active);freeModels();free(mesh);free(contacts);freeSurfaces();free(file);
     free(shocks);free(halos);free(squad);free(tankPilots);free(mission.states);free(mission.spawns);

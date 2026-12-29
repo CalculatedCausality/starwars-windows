@@ -384,10 +384,10 @@ void *nativeFunction(u32 address){
     default:return playerFunction(address);
     }
 }
-// Host integration still missing: vibration and decorative effects.
-void requestControllerVibration(int n){}
-void setCinematicLetterbox(int n){}
-void showItemHudMessage(int n){}
+#include "gamepad.h"
+static int cinematicBars;
+void setCinematicLetterbox(int n){cinematicBars=!!n;}
+void showItemHudMessage(int item,int unused);
 SVec D_80079288,D_800B6B9C[4][9];
 s32 D_8007A058[9],D_8007A07C,D_800B6CBC[2][36];
 u8 D_80078A64[88],D_80078ABC[88],D_80078B14[88];
@@ -396,7 +396,7 @@ SVec *startParticleSource(SVec *p,SVec *v,void *kind,int how){return NULL;}
 void stopParticleSource(SVec *p){}
 int startLightningBolt(Body *a,Body *b,u32 c,u32 d,u32 e,u32 f,int life);
 SVec *getActiveFlyer(int i){return NULL;}
-int isLastHudMessageItem(int n){return 0;}
+int isLastHudMessageItem(int n);
 void spawnOrQueueExplosion(SVec *at,int size,int speed,int delay,int kind);
 void stopLightningBoltsByMask(int n){}
 int spawnFlyer(int k,SVec *at,u32 a,u32 b,int c,int d,int e,int f,SVec *v,SVec *w,void *fn){return -1;}
@@ -404,5 +404,5 @@ void spawnShotLight(int c,SVec *v){}
 void spawnImpactEffectAtCoords(int n,int x,int y,int z,int what);
 int spawnImpactEffectAtPoint(int n,SVec *v,int what);
 void spawnTriggeredEffect(SVec *v,int what);
-void updatePlayerMovementEffects(int a,int b,Body *p){}
+void updateEffectTriggers(void);
 #include "lights.h"

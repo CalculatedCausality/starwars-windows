@@ -1,8 +1,8 @@
-// BIGCITY: hand1.c prepareDistantTerrainTextures / drawDistantTerrain.
-// These are world coordinates, before body.c shifts the mirrored cells.
-typedef struct { Vec p; float u,v,light[3]; } CityVertex;
-static CityVertex cityMesh[6*1024];
-static unsigned cityCount;
+// hand1.c prepareDistantTerrainTextures / drawDistantTerrain. The ship,
+// city and landscapes all use world coordinates, before any mirror shift.
+typedef struct { Vec p; float u,v,light[3]; int haze; } CityVertex;
+static CityVertex *cityMesh;
+static unsigned cityCount,cityRoom;
 
 static u32 cityWord(unsigned *pos){
     u32 w=word(span(*pos,4));
@@ -10,8 +10,9 @@ static u32 cityWord(unsigned *pos){
     return w;
 }
 
-// Keep the odd (half-size) pictures in spare atlas slots. They use the
-// second 16-colour palette in the same VRJ row.
+// Far packets use opaque textured quads even when the same descriptor
+// blends up close. Give those pictures and half-size pictures their own
+// atlas slots. Only the half-size pictures use the second VRJ palette.
 static unsigned cityPictures(unsigned count,unsigned *extra){
     unsigned pos=D_8009A9A4-file;
     while(cityWord(&pos)){}
@@ -22,10 +23,10 @@ static unsigned cityPictures(unsigned count,unsigned *extra){
     while(pos+12<=end){
         unsigned number=cityWord(&pos);
         if(!number)break;
-        CHECK(n<128 && number>=2 && (number-2)/2<count);
+        CHECK(n<128 && number>=2 && (number-2)/2<count && number-2<(D_8009A994-D_8009A990)/12);
         unsigned desc=number-2;
         slots[n]=desc/2;
-        if(desc&1){
+        if((desc&1) || (word(D_8009A990+12*desc)&0x30)){
             extra[total-count]=desc;
             slots[n]=total++;
         }
@@ -49,11 +50,17 @@ static unsigned cityPictures(unsigned count,unsigned *extra){
                        (s16)(base>>8&0xff00)+32*(int)(w>>16&255),
                        (int)(base>>16&0x7f00)+32*(int)(w>>8&255)-32768};
             for(int k=0;k<3;k++)c->light[k]=(w>>24&31)/16.f;
+            c->haze=!!(w&0x40000000u);
         }while(!(w>>31));
         do{
             w=cityWord(&pos);
             unsigned t=w&127;
-            CHECK(t<n && cityCount+6<=sizeof cityMesh/sizeof *cityMesh);
+            CHECK(t<n);
+            if(cityCount+6>cityRoom){
+                cityRoom=cityRoom?cityRoom*2:1024;
+                cityMesh=realloc(cityMesh,cityRoom*sizeof *cityMesh);
+                CHECK(cityMesh);
+            }
             static const int order[]={0,1,2,2,1,3};
             for(int j=0;j<6;j++){
                 int k=order[j],i=w>>(7+6*k)&63;
@@ -71,28 +78,29 @@ static unsigned cityPictures(unsigned count,unsigned *extra){
     return total;
 }
 
-static const GLfloat *cityHaze(void){
-    // EU SLES_020.34 0x478d0, updateCameraHaze: RGB | 0x040404,
-    // slope -1310, first room below 0x3500 uses 0x282828.
-    static const GLfloat high[]={164/255.f,140/255.f,108/255.f,1};
-    static const GLfloat low[]={40/255.f,40/255.f,40/255.f,1};
-    return eye.z<0x3500-32768?low:high;
-}
-
-static void drawCity(void){
-    glPushAttrib(GL_ENABLE_BIT|GL_FOG_BIT|GL_CURRENT_BIT|GL_TEXTURE_BIT);
+static void drawCity(WorldHaze haze,const GLfloat rgb[4]){
+    if(!cityCount)return;
+    glPushAttrib(GL_ENABLE_BIT|GL_FOG_BIT|GL_CURRENT_BIT|GL_TEXTURE_BIT|GL_POLYGON_BIT);
     glPushClientAttrib(GL_CLIENT_VERTEX_ARRAY_BIT);
-    glFogfv(GL_FOG_COLOR,cityHaze());
+    glFogfv(GL_FOG_COLOR,rgb);
     glFogi(GL_FOG_MODE,GL_LINEAR);
-    glFogf(GL_FOG_START,8388608.f/1310);
-    glFogf(GL_FOG_END,16777216.f/1310);
-    glEnable(GL_FOG);
+    glFogf(GL_FOG_START,-8388608.f/haze.slope);
+    glFogf(GL_FOG_END,-16777216.f/haze.slope);
+    // The distant pass accepts the opposite signed screen area to blocks.
+    glEnable(GL_CULL_FACE);glFrontFace(GL_CW);glCullFace(GL_BACK);
     glTexEnvi(GL_TEXTURE_ENV,GL_TEXTURE_ENV_MODE,GL_MODULATE);
     glEnableClientState(GL_COLOR_ARRAY);
     glColorPointer(3,GL_FLOAT,sizeof(CityVertex),cityMesh[0].light);
     glVertexPointer(3,GL_FLOAT,sizeof(CityVertex),cityMesh);
     glTexCoordPointer(2,GL_FLOAT,sizeof(CityVertex),&cityMesh[0].u);
-    glDrawArrays(GL_TRIANGLES,0,cityCount);
+    for(unsigned first=0;first<cityCount;){
+        unsigned end=first+6;
+        int fog=cityMesh[first].haze;
+        while(end<cityCount && cityMesh[end].haze==fog)end+=6;
+        if(fog)glEnable(GL_FOG);else glDisable(GL_FOG);
+        glDrawArrays(GL_TRIANGLES,first,end-first);
+        first=end;
+    }
     glPopClientAttrib();
     glPopAttrib();
     // Resolve towers against one another, then leave every gameplay
@@ -127,14 +135,14 @@ static int cityExterior(void){
     return 1;
 }
 
-static void cityDrawRuns(unsigned fixed,unsigned total){
+static void cityDrawRuns(unsigned fixed,int bottom){
     int x=(int)floorf(eye.x/256),y=(int)floorf(eye.y/256);
     unsigned first=0;
     for(unsigned i=0;i<cityRuns;i++){
         const CityRun *r=cityRun+i;
-        if(r->z>=-64 && abs(r->x-x)<=31 && abs(r->y-y)<=31)continue;
-        if(first<r->first)glDrawArrays(GL_TRIANGLES,first,r->first-first);
+        if(r->z>=bottom && abs(r->x-x)<=31 && abs(r->y-y)<=31)continue;
+        if(first<r->first)worldOpaque(&terrainDraw,mesh,first,r->first-first);
         first=i+1<cityRuns?cityRun[i+1].first:fixed;
     }
-    if(first<total)glDrawArrays(GL_TRIANGLES,first,total-first);
+    if(first<fixed)worldOpaque(&terrainDraw,mesh,first,fixed-first);
 }

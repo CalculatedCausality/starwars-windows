@@ -143,6 +143,7 @@ static void routeInput(Player *p,int *actions,int *buttons,int *block){
     if(strchr(keys,'S'))stickY=-4096;
     if(strchr(keys,'L'))stickX=4096;
     if(strchr(keys,'H'))stickX=-4096;
+    *actions|=sidestepAction(strchr(keys,'M')!=NULL,stickX);
     if(strchr(keys,'E') && ticks%10==0){*buttons|=BUTTON_CROSS;*actions|=ACTION_USE;}
     if(strchr(keys,'D'))*buttons|=BUTTON_DOWN;
     if(strchr(keys,'P')){

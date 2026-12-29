@@ -313,6 +313,11 @@ static void fxHalo(NativeHalo *h){
     glDisable(GL_TEXTURE_2D);
     drawnHalos++;
 }
+// level.c, trigger 20: sound starts with the sparks, before the delayed
+// flash. Shots and breakups supply their own sounds at their call sites.
+static void fxTriggeredExplosionAudio(const SVec *at){
+    effectVoice((SoundDef){0x8116,0,255,SND_OWN_VOLUME,999<<12},NULL,&at->x);
+}
 #include "particles.h"
 // Draw the arcs over the current pose. Redrawing a frame must not select
 // new bones, deal another hit or consume any of the simulation's RNG.
