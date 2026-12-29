@@ -326,9 +326,17 @@ Skeleton *createBodySkeleton(Body *b){
     s->anim->skeleton=s;
     return s;
 }
+static void clearBreakup(Skeleton *s){
+    if(s->pieces){
+        s->hidden=s->pieces->hidden;
+        free(s->pieces);s->pieces=NULL;
+    }
+}
 int allocateSkeletonBonesForModel(Skeleton *s,Model *model){
     int n=model->boneCount;
     CHECK(n>0 && n<256);
+    clearBreakup(s);
+    free(s->bones);free(s->unkC);
     s->model=(u32)model;
     s->bones=calloc(n,sizeof(Matrix));s->unkC=calloc(n,sizeof(SVec));
     CHECK(s->bones && s->unkC);
@@ -338,7 +346,7 @@ void clearBodyShocks(Body *b);
 void destroySkeleton(Skeleton *s){
     if(!s)return;
     clearBodyShocks(s->body);
-    free(s->bones);free(s->unkC);free(s->anim);free(s);
+    free(s->pieces);free(s->bones);free(s->unkC);free(s->anim);free(s);
 }
 int SquareRoot0(int n){return sqrt((unsigned)n);}
 int ratan2(int y,int x){return (int)lround(atan2(y,x)*651.8986469);}
@@ -393,7 +401,6 @@ void spawnOrQueueExplosion(SVec *at,int size,int speed,int delay,int kind);
 void stopLightningBoltsByMask(int n){}
 int spawnFlyer(int k,SVec *at,u32 a,u32 b,int c,int d,int e,int f,SVec *v,SVec *w,void *fn){return -1;}
 void spawnShotLight(int c,SVec *v){}
-void toggleSkeletonBreakup(Skeleton *s){clearBodyShocks(s->body);s->hidden=-1;}
 void spawnImpactEffectAtCoords(int n,int x,int y,int z,int what);
 int spawnImpactEffectAtPoint(int n,SVec *v,int what);
 void spawnTriggeredEffect(SVec *v,int what);

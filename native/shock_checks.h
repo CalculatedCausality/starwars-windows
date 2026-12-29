@@ -31,6 +31,56 @@ static void checkBlastDistance(void){
     restoring=0;
     free(inputs);inputs=NULL;
 }
+// One visible limb, a hidden one, a disabled one and an empty attachment.
+// This runs at the end of a private shield test, after the last game tick.
+static void checkBreakup(void){
+    ModelBone bones[5]={{.part=-1},{.part=0},{.part=0},{.part=0},{.part=-1}};
+    ModelPart part={.center={0,-4,0},.unk10={5,10,8}};
+    BodyKind kind={.model={.boneCount=5,.bones=bones,.unk0=1,.parts=&part}};
+    Body b={.kind=&kind,.flags=BODY_THERE,.z=-100,.offsetZ=2,
+            .scaleX=4096,.scaleY=4096,.scaleZ=2048};
+    Skeleton *s=b.skeleton=createBodySkeleton(&b);
+    CHECK(allocateSkeletonBonesForModel(s,&kind.model));
+    s->hidden=4;s->flags=8;s->drawn=~(s->hidden|s->flags);
+    Matrix pose={.m={{4096,0,0},{0,4096,0},{0,0,2048}},.t={41,73,-20}};
+    s->bones[1]=pose;
+    unsigned now=ticks,fx=startsAudio[FX_BUS];
+    srand(17);int expected=rand();srand(17);
+    toggleSkeletonBreakup(s);
+    CHECK(s->hidden==-1 && s->flags==8 && s->pieces && s->pieces->count==1);
+    FallingPart *p=s->pieces->part;
+    CHECK(p->bone==1 && p->floor==-91 && p->speed.z>=384 && p->speed.z<=447);
+    CHECK(!memcmp(p->pose.m,pose.m,sizeof pose.m));
+    CHECK(p->pose.t[0]==pose.t[0]+(p->speed.x>>4));
+    CHECK(p->pose.t[1]==pose.t[1]+(p->speed.y>>4));
+    CHECK(p->pose.t[2]==pose.t[2]+(p->speed.z>>4));
+    FallingPart launched=*p;
+    advanceBreakup(s);
+    CHECK(!memcmp(&launched,p,sizeof launched));
+    int bounced=0;
+    for(ticks++;ticks-now<=120;ticks++){
+        advanceBreakup(s);
+        if(p->flat && p->speed.z>0)bounced=1;
+    }
+    CHECK(bounced && p->flat && !s->pieces->moving && p->pose.t[2]==p->floor);
+    CHECK(p->pose.m[1][2]==2048 && !memcmp(&pose,s->bones+1,sizeof pose));
+    CHECK(startsAudio[FX_BUS]==fx && rand()==expected);
+    // A single piece can reach zero velocity above its landing height.
+    p->pose.t[2]+=6;p->speed.z=40;s->pieces->moving=1;
+    advanceBreakup(s);
+    CHECK(!p->speed.z && s->pieces->moving);
+    ticks=now;
+    toggleSkeletonBreakup(s);
+    CHECK(!s->pieces && s->hidden==4 && s->flags==8);
+    toggleSkeletonBreakup(s);
+    CHECK(s->pieces && !memcmp(&launched,s->pieces->part,sizeof launched));
+    CHECK(allocateSkeletonBonesForModel(s,&kind.model) && !s->pieces && s->hidden==4);
+    b.kind=BODY_BALL;
+    toggleSkeletonBreakup(s);
+    CHECK(!s->pieces);
+    destroySkeleton(s);
+    puts("Breakup: visibility, pose, bounce, random stream and reassignment passed");
+}
 static void checkShocks(void){
     extern int resolveShotImpact(Shot*,int,Body*);
     Body *hero=D_8007A7A8->body;
@@ -93,5 +143,6 @@ static void checkShocks(void){
     CHECK(shockBone(a->skeleton)==-1);
     toggleSkeletonBreakup(a->skeleton);
     CHECK(!shockSlots && !isBodyShocked(a));
+    checkBreakup();
     puts("Shocks: direct shield, blast radius, ten pulses, overlapping hits and cleanup passed");
 }

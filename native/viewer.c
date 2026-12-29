@@ -665,6 +665,7 @@ int main(int argc,char **argv){
     CHECK(!tourLast || (discImage && !device));
     recording=(campaignMap || battle) && (!proof || saveTest==3) && (name==path || base==name);
     srand(1);
+    breakTrace=getenv("TPM_BREAK_TRACE")!=NULL;
     if(shieldTest)CHECK(useBuilt && (battle==1 || !_stricmp(base,"FEDSHIP")) && !scenario && !fight && !exitProof);
     startGame(dc,shieldTest&&!battle?131:fight?(garden?10:15):-1,battle,exitProof);
     if(shieldTest && !battle){

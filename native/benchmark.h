@@ -26,6 +26,11 @@ static void benchmarkTicks(unsigned count){
     }
 }
 
+static int benchmarkTracing(void){
+    return breakTrace || shockTrace || getenv("TPM_TANK_TRACE") ||
+           getenv("TPM_SQUAD_TRACE") || getenv("TPM_ASSAULT_TRACE");
+}
+
 static void benchmarkSimulation(unsigned duration){
     enum { WARMUP=60, BATCH=30 };
     LARGE_INTEGER freq,start,end;
@@ -59,5 +64,5 @@ static void benchmarkSimulation(unsigned duration){
            first.actors,peak.actors,last.actors,first.combatants,peak.combatants,last.combatants,
            first.shots,peak.shots,last.shots,first.bodies,peak.bodies,last.bodies,
            D_800B2F10->health,!!discImage,!!reverb.size,!!getenv("TPM_CLASSIC_SQUADS"),
-           shockTrace || getenv("TPM_TANK_TRACE") || getenv("TPM_SQUAD_TRACE") || getenv("TPM_ASSAULT_TRACE"));
+            benchmarkTracing());
 }

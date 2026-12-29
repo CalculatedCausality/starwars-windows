@@ -107,6 +107,19 @@ overlapping hits, blast distance, mid-fight saves and mixed old/new inputs.
 Before rolling back to `a624f85`, keep your save and its rating together.
 Use a pre-shock save with the earlier build; it cannot reproduce new hits.
 
+Some droids break apart when defeated. The arms, legs, rifle and other
+visible parts spin away from the last pose, bounce and come to rest at the
+height of the floor where the droid fell. The game plays the explosion
+sound from the disc. Droids scripted to fall intact still do so.
+The parts are visual only. Saving in mid-air and loading recreates their
+motion from the same inputs. `TPM_BREAK_TRACE=1` logs each breakup.
+
+`check_shocks.py` also saves during the firefight in `ASSAULT-crossfire.txt`,
+resumes and checks that all 19 parts land as they did in uninterrupted play.
+`nice -n 10 python3 -IB modding/tools/check_model_batch.py` compares the
+triangles and textures across redraws. Rebuild `3475129` to remove the
+breakup effects. The save format and level pack are unchanged.
+
 `--test-exit` starts within the scripted gate radius on FEDSHIP;
 `FEDSHIP --test-return` checks the hangar gate. Teleports skip the fade.
 Use `--original` for the original `--fight` scenarios below.

@@ -165,6 +165,7 @@ static void text(int x,int y,const char *s){
     glRasterPos2i(x,y);glListBase(font);glCallLists(strlen(s),GL_UNSIGNED_BYTE,s);
 }
 #include "effects.h"
+#include "breakup.h"
 #include "domes.h"
 #include "launchers.h"
 // A frame that starts falling may end standing, with the last gap applied

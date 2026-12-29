@@ -1,6 +1,7 @@
-"""Exercise shock contacts, active effects on load and old/new input in one Windows save."""
+"""Exercise shocks, droid breakup and active effects across Windows saves."""
 from pathlib import Path
 import re
+from shutil import copyfile
 from struct import pack, unpack_from
 import subprocess
 import sys
@@ -27,9 +28,10 @@ def verify_markers(data, rows, count):
     return starts
 
 
-def runner(root):
+def runner(root, trace='TPM_SHOCK_TRACE'):
     env = benchmark_env()
-    env.update(TPM_SHOCK_TRACE='1', WSLENV='LOCALAPPDATA/w:TPM_SHOCK_TRACE')
+    env[trace] = '1'
+    env['WSLENV'] += ':' + trace
 
     def run(*args):
         p = subprocess.run([str(root/EXE), *args], cwd=root, env=env, timeout=180,
@@ -44,7 +46,9 @@ def runner(root):
 
 def check_battle(root, earlier=None):
     run = runner(root)
-    assert 'ten pulses, overlapping hits and cleanup passed' in run('FEDSHIP', '--test-shields')
+    controls = run('FEDSHIP', '--test-shields')
+    assert 'ten pulses, overlapping hits and cleanup passed' in controls
+    assert 'visibility, pose, bounce, random stream and reassignment passed' in controls
     slot = root / EXE.with_name('menu-test.sav')
     fresh = events(run('BATTLE', '--test-menu'))
     new = slot.read_bytes()
@@ -97,10 +101,51 @@ def check_final(root):
     print('FINAL: the Queen stunned a living droid, then every contact replayed')
 
 
+def check_breakup(root):
+    """Leave the controls alone for 100 ticks after a mid-air save."""
+    route = Path('native/routes/ASSAULT-crossfire.txt')
+    copyfile(route, root / route)
+    run = runner(root, 'TPM_BREAK_TRACE')
+    slot = root / EXE.with_name('menu-test.sav')
+    cmd = ['ASSAULT', '--route', route.as_posix(), '--route-frame']
+
+    def pieces(log):
+        return [line for line in log.splitlines() if line.startswith('Break ')]
+
+    live = run(*cmd, '2118')
+    assert 'Frame 2118 ' in live and 'EU disc image unavailable' not in live
+    assert re.search(r'^Actor 48 .* health 1 state ', live, re.M)
+    assert 'Break 2009 actor 48 baron.baf parts 19 sound 8116 ' in live
+    assert 'Break 2017 from 2009 flat 0/19 moving 1 ' in live
+    assert 'Break 2039 from 2009 flat 19/19 moving 1 ' in live
+    assert re.search(r'^Break \d+ from 2009 flat 19/19 moving 0 ', live, re.M)
+    poses = [row.rsplit(' ', 1)[1] for row in pieces(live) if 'from 2009 ' in row]
+    assert len(set(poses)) == 3
+
+    flight = run(*cmd, '2018', '--test-route-save')
+    assert 'Saved route at tick 2018' in flight
+    saved = slot.read_bytes()
+    assert unpack_from('<5I', saved) == (0x504d0002, 9, 0, 0, 2018)
+    assert unpack_from('<3h', saved, 24) == (-17818, -7640, -22016)
+    assert unpack_from('<3i', saved, 32) == (90, 20, 0)
+    continued = run('--test-resume')
+    before, after = continued.split('Restored 2018 ticks:')
+    assert pieces(before) == pieces(flight) and 'Resaved 2118 ticks' in after
+    assert pieces(continued) == pieces(live)
+    both = slot.read_bytes()
+    # Only the rating tag at byte 7 in the first frame can change on save.
+    assert both[HEADER_SIZE:HEADER_SIZE+7] == saved[HEADER_SIZE:HEADER_SIZE+7]
+    assert both[HEADER_SIZE+8:len(saved)-4] == saved[HEADER_SIZE+8:-4]
+    restored, _ = run('--test-load').split('Restored 2118 ticks:')
+    assert pieces(restored) == pieces(live) and slot.read_bytes() == both
+    print('ASSAULT: all 19 droid parts matched through launch, save, bounce and rest')
+
+
 if __name__ == '__main__':
     with TemporaryDirectory(dir='native/build', prefix='shocks-') as tmp:
         folder = Path(tmp).resolve()
         battle.snapshot(folder)
-        snapshot(folder, ['FEDSHIP', 'FINAL'])
+        snapshot(folder, ['FEDSHIP', 'FINAL', 'ASSAULT'])
         check_battle(folder)
         check_final(folder)
+        check_breakup(folder)

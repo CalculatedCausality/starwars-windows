@@ -343,6 +343,20 @@ typedef struct {
     /* 0x2E */ u16 flags; /* 1: it explodes */
 } Model;
 AT(Model, flags, 0x2E);
+#ifdef TPM_PORT
+/* Render-only copies. The live matrices are still used by hit tests. */
+typedef struct {
+    Matrix pose;
+    SVec speed, spin;
+    s32 bone, floor, yaw, flat;
+} FallingPart;
+typedef struct {
+    u32 born;
+    s32 hidden, count, moving;
+    s16 scale[3];
+    FallingPart part[];
+} Breakup;
+#endif
 struct Body;
 typedef struct Skeleton {
     /* 0x00 */ u32 model; /* (24 bits; the top byte: 1, it has bones) */
@@ -356,8 +370,9 @@ typedef struct Skeleton {
     /* 0x20 */ s16 scale, unk22;
 #ifdef TPM_PORT
     /* 0x24 */ u32 shock; /* newest live shock slot plus one; zero when clear */
+    /* 0x28 */ Breakup* pieces;
 #endif
-} Skeleton; /* 0x24 in the original, 0x28 on Windows */
+} Skeleton; /* 0x24 in the original, 0x2C on Windows */
 #define SKEL_IN_PIECES 0x80000000 /* it has come apart, */
 #define SKEL_FALLS 0x40000000     /* and the pieces still fall */
 /* what a body is made from, in the level's file (load.c's ActorKind) */

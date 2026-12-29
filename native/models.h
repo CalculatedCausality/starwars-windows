@@ -357,12 +357,14 @@ static void addPart(Model *model,int index,Matrix *matrix,u32 tint,int armour,Pa
         if(part->at>=0) break;
     }
 }
+static void advanceBreakup(Skeleton *s);
 static void poses(int elapsed){
     if(elapsed>0)advanceWorldGlows(elapsed);
     for(ListNode *n=bodies.first;n;n=n->next){
         Body *b=(Body*)(n+1);
         Skeleton *s=b->skeleton;
         if(!s)continue;
+        if(s->pieces && elapsed>0)advanceBreakup(s);
         Matrix root;
         s16 scale[]={b->scaleX,b->scaleY,b->scaleZ};
         buildEulerRotationMatrix(&root,&b->angles);
@@ -413,20 +415,24 @@ static void drawModels(void){
         Model *model=&b->kind->model;
         int armour=!_stricmp(b->kind->name,"mtt.baf");
         ModelBatch *batch=armour?NULL:batchFor(model);
-        for(int j=0;j<model->boneCount;j++){
-            if(j<32 && !(s->drawn&(1u<<j)))continue;
+        Breakup *pieces=s->pieces;
+        int count=pieces?pieces->count:model->boneCount;
+        for(int i=0;i<count;i++){
+            int j=pieces?pieces->part[i].bone:i;
+            if(!pieces && j<32 && !(s->drawn&(1u<<j)))continue;
             ModelBone *bone=model->bones+j;
             if(bone->part<0)continue;
             CHECK(bone->part<model->unk0);
             ModelPart *part=model->parts+bone->part;
             PartBatch *cached=batch && part->at>=0 && !part->center.pad?batch->parts+bone->part:NULL;
             Player *p=D_8007A7A8;
-            if(b!=p->body && cached && outsideView(&view,cached,s->bones+j))continue;
+            Matrix *pose=pieces?&pieces->part[i].pose:s->bones+j;
+            if(b!=p->body && cached && outsideView(&view,cached,pose))continue;
             if(b==p->body && IS_JEDI(p) && j==p->bladeBone){
-                Matrix blade=s->bones[j];
+                Matrix blade=*pose;
                 for(int k=0;k<3;k++)blade.m[2][k]=blade.m[2][k]*p->bladeOut/4096;
                 if(p->bladeOut>0)addPart(model,bone->part,&blade,0xffffffff,0,cached);
-            }else addPart(model,bone->part,s->bones+j,tint,armour,cached);
+            }else addPart(model,bone->part,pose,tint,armour,cached);
         }
     }
     glPushAttrib(GL_TEXTURE_BIT|GL_CURRENT_BIT);

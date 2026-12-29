@@ -35,6 +35,7 @@ typedef int32_t s32;
 #define _stricmp strcasecmp
 #define IS_JEDI(p) 1
 #define BODY_THERE 1
+#define TPM_PORT
 typedef struct {float x,y,z;} Vec;
 typedef struct {Vec p;float u,v;} Vertex;
 static Vec eye;
@@ -56,7 +57,7 @@ static void camera(double heading,double tilt,double ratio){
 }
 static struct {u32 *modelPoints,*modelFaces;} level,*D_8009A9A0=&level;
 typedef struct {char *name;Model model;} Kind;
-typedef struct {Matrix bones[256];u32 drawn;} Skeleton;
+typedef struct {Matrix bones[256];u32 drawn;Breakup *pieces;} Skeleton;
 typedef struct {Kind *kind;Skeleton *skeleton;unsigned flags,tint;} Body;
 typedef struct ListNode {struct ListNode *next;} ListNode;
 static struct {ListNode *first;} bodies;
@@ -187,6 +188,7 @@ int main(int argc,char **argv){
     int infantry=argc>3 && !strcmp(argv[3],"infantry"),bench=argc>4 && !strcmp(argv[4],"bench");
     int randomize=argc>4 && !strcmp(argv[4],"random");
     int visible=argc>4 && !strcmp(argv[4],"visible");
+    int detached=argc>4 && !strcmp(argv[4],"pieces");
     VERIFY
     if(infantry)CHECK(teams[0] && teams[1]);
     unsigned count=infantry?1024:kinds;
@@ -213,9 +215,34 @@ int main(int argc,char **argv){
                 for(int j=0;j<256;j++)entries[i].pose.bones[j].t[1]+=73;
             }
         }
-        if(visible || bench){
-            eye=(Vec){0,0,visible?30000:3500};
-            camera(0,visible?-M_PI/2:-.42,16./9);
+        if(visible || detached || bench){
+            eye=(Vec){0,0,bench?3500:30000};
+            camera(0,bench?-.42:-M_PI/2,16./9);
+        }
+        // The reference draws just the odd bones. In the native path move
+        // those matrices to the compact debris list, then hide the whole
+        // skeleton and poison its pose. Both material streams must match.
+        if(detached)for(unsigned i=0;i<count;i++){
+            Skeleton *s=&entries[i].pose;
+            int n=entries[i].body.kind->model.boneCount;
+            CHECK(n<=32);
+            s->drawn=0xaaaaaaaau;
+#ifdef DETACHED_POSE
+            if(!s->pieces)s->pieces=calloc(1,sizeof(Breakup)+n*sizeof(FallingPart));
+            CHECK(s->pieces);
+            if(frame)for(int j=0;j<s->pieces->count;j++){
+                FallingPart *p=s->pieces->part+j;
+                s->bones[p->bone]=p->pose;
+                s->bones[p->bone].t[1]+=73;
+            }
+            s->pieces->count=0;
+            for(int j=1;j<n;j+=2){
+                FallingPart *p=s->pieces->part+s->pieces->count++;
+                p->pose=s->bones[j];p->bone=j;
+            }
+            s->drawn=0;
+            memset(s->bones,0,sizeof s->bones);
+#endif
         }
         if(randomize){
             eye=(Vec){rand()%40000-20000,rand()%40000-20000,rand()%40000-20000};
@@ -229,15 +256,19 @@ int main(int argc,char **argv){
             }
         }
         clock_t start=clock();
-        drawModels();
-        double ms=1000.*(clock()-start)/CLOCKS_PER_SEC;
-        unsigned vertices=hull.count;
-        flush(&hull,!bench);
-        for(unsigned i=0;i<materialCount;i++){
-            vertices+=materials[i].count;
-            flush(materials+i,!bench);
+        unsigned vertices=0;
+        double ms=0;
+        for(int repaint=0;repaint<=detached;repaint++){
+            drawModels();
+            ms=1000.*(clock()-start)/CLOCKS_PER_SEC;
+            vertices=hull.count;
+            flush(&hull,!bench);
+            for(unsigned i=0;i<materialCount;i++){
+                vertices+=materials[i].count;
+                flush(materials+i,!bench);
+            }
+            CHECK(vertices || randomize);
         }
-        CHECK(vertices || randomize);
         if(frame==(bench?4:0))fprintf(stderr,"%u bodies, %u vertices, %d shiny and %d continuing parts\n",
                           count,vertices,shiny,continued);
         if(bench && frame>=4)printf("%.6f\n",ms);
@@ -246,6 +277,7 @@ int main(int argc,char **argv){
     for(unsigned i=0;i<materialCount;i++)free(materials[i].triangles);
     free(hull.triangles);
     free(materials);
+    for(unsigned i=0;i<count;i++)free(entries[i].pose.pieces);
     free(entries);
     free(all);
     free(file);
@@ -263,10 +295,12 @@ def source(models):
     visibility = 'outsideView(' in models
     draw = section(models, 'static void drawModels(', '    glPushAttrib')
     if visibility:
-        draw = draw.replace('outsideView(&view,cached,s->bones+j)',
-                            'checkedOutside(&view,cached,s->bones+j,part->pointCount)')
+        matrix = 'pose' if 'Matrix *pose=' in draw else 's->bones+j'
+        draw = draw.replace(f'outsideView(&view,cached,{matrix})',
+                            f'checkedOutside(&view,cached,{matrix},part->pointCount)')
         assert 'checkedOutside(' in draw
-    return (HOST.replace('static Vec eye;', types + 'static Vec eye;')
+    return (('#define DETACHED_POSE\n' if 's->pieces' in draw else '')
+            + HOST.replace('static Vec eye;', types + 'static Vec eye;')
             + section(viewer, '#define CHECK(', 'static int useBuilt')
             + section(models, 'typedef struct {Vertex vertex;', '// Fine armour')
             + section(models, 'static Vec transform(', 'static void poses(')
@@ -287,6 +321,8 @@ def check(folder):
     current = Path('native/models.h').read_text()
     if 'outsideView(' not in current:
         raise ValueError('Candidate lacks the visibility check; refusing to skip the frustum tests')
+    if 's->pieces' not in section(current, 'static void drawModels(', '    glPushAttrib'):
+        raise ValueError('Missing detached model drawing path')
     scalar = folder / 'scalar'
     for exe, models in [(old, original), (batch, cached), (scalar, current), (new, current)]:
         flags = ['-U__SSE2__'] if exe == scalar else []
@@ -302,6 +338,10 @@ def check(folder):
         visible = [*assets, *([] if mode else ['all']), 'visible']
         if subprocess.check_output([new, *visible]) != subprocess.check_output([old, *visible]):
             raise ValueError(f'{level}: visible streams differ')
+        if not mode:
+            pieces = [*assets, 'all', 'pieces']
+            if subprocess.check_output([new, *pieces]) != subprocess.check_output([old, *pieces]):
+                raise ValueError(f'{level}: detached parts differ from their original poses')
     random = [*assets, 'random']
     expected = subprocess.check_output([scalar, *random])
     if subprocess.check_output([new, *random]) != expected:

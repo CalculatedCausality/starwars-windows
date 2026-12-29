@@ -77,7 +77,7 @@ static void renderBenchmarkReport(unsigned count){
            first.actors,peak.actors,last.actors,first.combatants,peak.combatants,last.combatants,
            first.shots,peak.shots,last.shots,first.bodies,peak.bodies,last.bodies,
            D_800B2F10->health,!!device,!!discImage,!!reverb.size,!!getenv("TPM_CLASSIC_SQUADS"),
-           shockTrace || getenv("TPM_TANK_TRACE") || getenv("TPM_SQUAD_TRACE") || getenv("TPM_ASSAULT_TRACE"));
+            benchmarkTracing());
     renderGLString(GL_VERSION);
     printf(",\"gl_renderer\":");
     renderGLString(GL_RENDERER);
