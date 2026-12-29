@@ -114,6 +114,8 @@ AT(Actor, target, 0x128);
 SIZE(Actor, 0x12C);
 #if defined(TPM_PORT) || defined(M2CTX)
 void invalidateActorTargets(void);
+void refreshBattleTarget(Actor* a);
+int nearestBattleTarget(Actor* a, int what, ListNode** nodes, int count, Actor** winner, int* distance);
 ListNode** actorTargets(s32 what, s32 alt, s32* count);
 #endif
 static inline void setActorWhat(Actor* actor, u8 what) {

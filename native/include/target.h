@@ -82,7 +82,14 @@ static inline s32 targetNearest(Actor* a, s32 what, s32 orWhat, SVec* at, Body**
      * eligibility only when the wrapped distance could improve the result. */
     s32 count;
     ListNode** nodes = actorTargets(what, orWhat, &count);
-    for (s32 i = count; i > 0;) {
+    if (nearestBattleTarget(a, what, nodes, count, &other, &nearest)) {
+        if (other) {
+            at->x = other->at.x;
+            at->y = other->at.y;
+            at->z = other->at.z;
+            D_8007A1BC = other->body;
+        }
+    } else for (s32 i = count; i > 0;) {
         other = (Actor*)(nodes[--i] + 1);
         if (other->what == what || other->what == orWhat) {
             s32 far = SQUARE_DISTANCE(a->at, other->at);

@@ -48,6 +48,8 @@ static void detachSquadActor(Actor *a){}
 static void detachSounds(void *p,unsigned size){}
 """
 TEST = r"""
+void setBattlePass(int);
+unsigned packedTeams(void);
 void *prependListItem(List *);
 void removeListItem(List *,void *);
 typedef s32 Lookup(int,Actor*,int,int,int,SVec*,Body**);
@@ -241,6 +243,7 @@ int main(void) {
             measure(path,layout?"shuffled":"ordered",0);
         }
     }
+    setBattlePass(1);
     for(int k=0;k<3;k++) {
         int n=(int[]){271,512,N}[k];
         for(int i=0;i<n;i++) {
@@ -252,6 +255,7 @@ int main(void) {
         for(int path=0;path<2;path++) {
             for(int tick=0;tick<3;tick++) {
                 moveActors(n);
+                invalidateActorTargets();
                 for(int i=0;i<n;i++) {
                     int w=3-a[i]->what;
                     cache.key=-1;
@@ -261,6 +265,56 @@ int main(void) {
             measure(path,"opposing",1);
         }
     }
+    // Both lookups share the same ordered index. Start with all positions
+    // tied, then move, lose eligibility and change sides during the pass.
+    // Small sizes cover every possible final vector length.
+    for(int n=64;n<=N;n+=n<72?1:119){
+        linkList(n);
+        for(int i=0;i<n;i++){
+            a[i]=(Actor*)(nodes[i]+1); *a[i]=(Actor){0};
+            a[i]->what=i%2?2:i%4?9:1;
+            a[i]->health=1;a[i]->state=ACTOR_ACTS;a[i]->body=bodies+i;
+        }
+        for(int tick=0;tick<8;tick++){
+            invalidateActorTargets();
+            for(int i=0;i<n;i++){
+                Actor *p=a[i];
+                if(tick && i%17==0)continue;
+                if(tick==2 && i==23)setActorWhat(a[4],2);
+                if(tick==3 && i==41)a[3]->health=0;
+                if(tick==4 && i==13)a[2]->stateBefore=1;
+                if(tick==5 && i==7)a[5]->state=ACTOR_HALTED;
+                if(tick)p->at=(SVec){rand(),rand(),rand()};
+                cache.key=-1;
+                compare(i%2,i,1,1,9,0);
+                compare(i%2,i,2,2,-1,0);
+                compare(i%2,i,7,2,9,i%2);
+                p->at=(SVec){rand(),rand(),rand()};
+                refreshBattleTarget(p);
+            }
+        }
+    }
+    // One full side, including the signed-short dot product overflow case.
+    linkList(N);
+    for(int i=0;i<N;i++){
+        a[i]->what=2;a[i]->state=ACTOR_ACTS;a[i]->health=1;a[i]->stateBefore=0;
+        a[i]->at=(SVec){-32768,-32768,32767};
+    }
+    search(0,2,-1,bodies+1);
+#ifdef __SSE2__
+    assert(packedTeams()==2);
+#endif
+    a[1]->at=(SVec){32767,32767,-32768};
+    refreshBattleTarget(a[1]);
+    search(1,2,-1,bodies+1);
+    for(int i=1;i<N;i++)a[i]->health=0;
+    search(0,2,-1,NULL);
+    assert(cache.body==bodies+1);
+    invalidateActorTargets();
+    assert(!packedTeams());
+    setBattlePass(0);
+    search(1,2,-1,NULL);
+    assert(!packedTeams());
     for(int i=0;i<N;i++) free(nodes[i]);
     puts("target differential passed");
 }
@@ -289,7 +343,10 @@ void restoreSide(Actor *actor, int side) {{
 """
     with tempfile.TemporaryDirectory(dir=TEMP) as folder:
         work = Path(folder)
-        (work / "lists.c").write_text(HEAD + RUNTIME + lists)
+        (work / "lists.c").write_text(HEAD + RUNTIME + lists + """
+void setBattlePass(int on){battleTargetPass=on;}
+unsigned packedTeams(void){return packedSides;}
+""")
         for name in (*BASES, "after"):
             (work / f"{name}.c").write_text(lookup(name))
         (work / "test.c").write_text(HEAD + changes + TEST)

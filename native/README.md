@@ -544,3 +544,12 @@ app. Closing it early invalidates the run. For a single visible run using the
 local pack and audio files, use `level.exe BATTLE1024 --benchmark-visible 300`.
 Compare runs with matching window, audio and VSync settings. Interactive play
 can draw several frames between ticks or run multiple ticks before drawing.
+
+During Gungan battle turns, the Windows build checks four target positions
+at a time with SSE2. Each actor publishes its position after moving. Changes
+to team membership, arrivals and removals invalidate the list. The game
+checks health and eligibility at the instant of the search and keeps the
+newest actor on a tie. Teams outside the optimised range (32–1,024 targets)
+use the ordinary search. `nice -n 10 python3 -IB modding/tools/check_targets.py`
+compares both search paths with the original list traversal, including
+changes during a turn and coordinates at the limits of the map.

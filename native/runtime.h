@@ -181,7 +181,9 @@ void *prependListItem(List *l){
 // Only cache side membership, in the same oldest-first order as actors.nodes.
 // A script can change another actor's side between two searches.
 static unsigned validTargets;
-void invalidateActorTargets(void){validTargets=0;}
+static int battleTargetPass;
+static unsigned packedSides;
+void invalidateActorTargets(void){validTargets=packedSides=0;}
 ListNode **actorTargets(s32 what,s32 alt,s32 *count){
     enum { CAPACITY=4096 };
     static ListNode *targets[3][CAPACITY];
@@ -201,6 +203,88 @@ ListNode **actorTargets(s32 what,s32 alt,s32 *count){
     }
     *count=sizes[k];
     return targets[k];
+}
+
+#ifdef __SSE2__
+#include <emmintrin.h>
+// Same order as actorTargets. Store |p|^2 and two pairs of signed shorts
+// so |a-p|^2 = |a|^2 + |p|^2 - 2 a.p works even for a 65535 difference.
+typedef struct {
+    int xy[1024],z[1024],norm[1024];
+    ListNode **nodes;
+    int pending;
+} BattleSide;
+static BattleSide packed[2];
+static int targetXY(SVec p){return (u16)p.x | ((u32)(u16)p.y<<16);}
+static int targetNorm(SVec p){return (u32)p.x*p.x+(u32)p.y*p.y+(u32)p.z*p.z;}
+static void packTarget(BattleSide *s,int i,SVec p){
+    s->xy[i]=targetXY(p);
+    s->z[i]=(u16)p.z;
+    s->norm[i]=targetNorm(p);
+}
+#endif
+
+// Within updateActors only the current actor moves (and searches exclude
+// self). Publish after grounding, before the next script. Halted and unbound
+// actors can be skipped. Side changes, insertion and removal clear packedSides.
+void refreshBattleTarget(Actor *a){
+#ifdef __SSE2__
+    if(!battleTargetPass || !packedSides)return;
+    int k=a->what==9?0:a->what-1;
+    if((unsigned)k>1 || !(packedSides&(1u<<k)))return;
+    BattleSide *s=packed+k;
+    while(s->pending){
+        int i=--s->pending;
+        if((Actor*)(s->nodes[i]+1)==a){packTarget(s,i,a->at);return;}
+    }
+    packedSides=0;
+#endif
+}
+
+int nearestBattleTarget(Actor *a,int what,ListNode **nodes,int count,Actor **winner,int *distance){
+#ifdef __SSE2__
+    if(!battleTargetPass || nodes==actors.nodes || what<1 || what>2 || count<32 || count>1024)return 0;
+    int k=what-1;
+    BattleSide *s=packed+k;
+    if(!(packedSides&(1u<<k))){
+        s->nodes=nodes;
+        s->pending=count;
+        for(int j=0;j<count;j++)packTarget(s,j,((Actor*)(nodes[j]+1))->at);
+        packedSides|=1u<<k;
+    }
+    __m128i xy=_mm_set1_epi32(targetXY(a->at)),z=_mm_set1_epi32((u16)a->at.z);
+    __m128i norm=_mm_set1_epi32(targetNorm(a->at));
+    int best=FAR_AWAY;
+    Actor *found=NULL;
+    // Walk groups and lanes newest first. Only improving distances need
+    // a pointer chase. Recheck against best after each preceding lane.
+    for(int i=count;i>0;){
+        int j=i>=4?i-4:0;
+        __m128i dot=_mm_add_epi32(_mm_madd_epi16(xy,_mm_loadu_si128((const __m128i*)(s->xy+j))),
+                                  _mm_madd_epi16(z,_mm_loadu_si128((const __m128i*)(s->z+j))));
+        __m128i d=_mm_sub_epi32(_mm_add_epi32(norm,_mm_loadu_si128((const __m128i*)(s->norm+j))),
+                                _mm_slli_epi32(dot,1));
+        unsigned mask=_mm_movemask_ps(_mm_castsi128_ps(_mm_cmplt_epi32(d,_mm_set1_epi32(best))));
+        mask&=(1u<<(i-j))-1;
+        int distances[4];
+        _mm_storeu_si128((__m128i*)distances,d);
+        while(mask){
+            int lane=31-__builtin_clz(mask);
+            mask^=1u<<lane;
+            Actor *b=(Actor*)(nodes[j+lane]+1);
+            if(distances[lane]<best && b!=a && b->state==ACTOR_ACTS && !b->stateBefore && b->health>0){
+                best=distances[lane];
+                found=b;
+            }
+        }
+        i=j;
+    }
+    *winner=found;
+    *distance=best;
+    return 1;
+#else
+    return 0;
+#endif
 }
 void *firstListItem(List *l){l->at=l->first;return l->at?l->at+1:NULL;}
 void *nextListItem(List *l){

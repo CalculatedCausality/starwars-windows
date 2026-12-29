@@ -543,6 +543,9 @@ s32 updateActors(void) {
             break;
         }
         applyActorMovementAndAnimation(actor);
+#ifdef TPM_PORT
+        refreshBattleTarget(actor);
+#endif
         trackNearestActorForDebug(actor);
         if (actor->flags & ACTOR_PLAYER) {
             setCameraTarget(&actor->under, &actor->at, actor->angle, actor->turns << 12);

@@ -269,7 +269,10 @@ static void runTick(int keys,int walk,int fight){
     camera.x=p->at.x;camera.y=p->at.y;camera.z=p->at.z;
     squadThink(p);
     tankThink();
+    battleTargetPass=battlefield==1;
     D_800B7790=&enemies;updateActors();
+    battleTargetPass=0;
+    packedSides=0;
     carrierTick();
     updateCratePhysics();
     D_800B7790=&bolts;updateShotFlight();
