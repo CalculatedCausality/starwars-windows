@@ -106,7 +106,7 @@ int main(void){
     draw(255);pixel(4,255,0,0);pixel(24,0,255,0);
     clear(1);
     glEnable(GL_SCISSOR_TEST);glScissor(0,0,20,18);clear(.5f);glDisable(GL_SCISSOR_TEST);
-    terrainFadeCapture(30,18);
+    terrainFadeCapture(0,0,30,18);
     draw(127);pixel(4,127,0,0);pixel(17,0,127,77);pixel(24,0,127,153);
     animateTerrain();assert(g->layers[0].texture==4);
     draw(0);pixel(4,0,0,0);pixel(24,0,0,0);
@@ -119,7 +119,12 @@ int main(void){
     build(0x01000003);
     draw(127);pixel(4,63,0,0);pixel(24,0,16,217);
     draw(15);pixel(17,0,2,137);
-    terrainFadeCapture(0,0);assert(!terrainFade.width);
+    /* Cropped cinematics copy the picture without the side bars. */
+    clear(0);
+    glEnable(GL_SCISSOR_TEST);glScissor(9,3,12,12);clear(.5f);glDisable(GL_SCISSOR_TEST);
+    terrainFadeCapture(9,3,12,12);
+    draw(15);pixel(24,0,2,137);
+    terrainFadeCapture(0,0,0,0);assert(!terrainFade.width);
     terrainFadeFinish();
     build(0xff000001);assert(!g->count);
     draw(0);pixel(4,255,0,0);

@@ -354,6 +354,7 @@ static void move(float dt){
 static unsigned ticks;
 #include "progression.h"
 #include "save.h"
+#include "projection.h"
 #include "play.h"
 #include "shock_checks.h"
 #include "frontend.h"
@@ -1007,17 +1008,12 @@ int main(int argc,char **argv){
                 eye=(Vec){-2260,-10560,-24170};yaw=1.93f;pitch=-.22f;
                 checkRanks();
             }
-            glViewport(0,0,w,h);
             WorldHaze haze=hazeAt(D_800B6AD4,(int)eye.x,(int)eye.y,(int)eye.z,
                                   (s8)D_8009A998[-28],(s8)D_8009A998[-27]);
             GLfloat sky[]={(haze.color&255)/255.f,((haze.color>>8)&255)/255.f,
                            ((haze.color>>16)&255)/255.f,1};
             if(!battle)glClearColor(sky[0],sky[1],sky[2],1);
-            glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);
-            glMatrixMode(GL_PROJECTION);glLoadIdentity();
-            double f=2.5*w/h;
-            glFrustum(-f,f,-2.5,2.5,4,60000);
-            glMatrixMode(GL_MODELVIEW);glLoadIdentity();
+            WorldFrame frame=worldProjection(w,h,cinematicBars);
             glRotatef(-90-pitch*57.29578f,1,0,0);glRotatef(yaw*57.29578f,0,0,1);
             glTranslatef(-eye.x,-eye.y,-eye.z);
             glBindTexture(GL_TEXTURE_2D,terrainDraw.texture);
@@ -1035,8 +1031,9 @@ int main(int argc,char **argv){
             drawModels();
             worldTransparent(&terrainDraw,mesh,!battle);
             sceneryDraw(1);
-            overlay(w,h);
-            terrainFadeCapture(w,h);
+            overlay(frame.w,frame.h);
+            worldProjectionEnd(cinematicBars);
+            terrainFadeCapture(frame.x,frame.y,frame.w,frame.h);
             cameraEnd(view);
             if(renderFrames){
                 if(renderBenchmarkSwap(dc,w,h,renderFrames))break;

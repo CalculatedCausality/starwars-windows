@@ -86,7 +86,7 @@ static void terrainFadeRefresh(void){
 
 /* BACK is defined before swap even for hidden capture windows. After swap
    its contents are unspecified. A transition may start on any next tick. */
-static void terrainFadeCapture(int w,int h){
+static void terrainFadeCapture(int x,int y,int w,int h){
     if(!terrainFade.history)return;
     terrainFade.projected=0;
     terrainFade.width=0;
@@ -106,7 +106,7 @@ static void terrainFadeCapture(int w,int h){
         glTexImage2D(GL_TEXTURE_2D,0,GL_RGB,tw,th,0,GL_RGB,GL_UNSIGNED_BYTE,NULL);
         terrainFade.tw=tw;terrainFade.th=th;
     }
-    glCopyTexSubImage2D(GL_TEXTURE_2D,0,0,0,0,0,w,h);
+    glCopyTexSubImage2D(GL_TEXTURE_2D,0,0,0,x,y,w,h);
     glPopAttrib();
     terrainFade.width=w;terrainFade.height=h;
 }

@@ -403,12 +403,9 @@ static void overlay(int w,int h){
     glDisable(GL_DEPTH_TEST);
     glMatrixMode(GL_PROJECTION);glPushMatrix();glLoadIdentity();glOrtho(0,320,240,0,-1,1);
     glMatrixMode(GL_MODELVIEW);glPushMatrix();glLoadIdentity();
-    if(cinematicBars){
-        // video.c displays the middle 180 of the original 240 lines.
-        glColor3f(0,0,0);glRecti(0,0,320,30);glRecti(0,210,320,240);
-    }else statusDraw();
-    glMatrixMode(GL_PROJECTION);glLoadIdentity();glOrtho(0,w,h,0,-1,1);
-    glMatrixMode(GL_MODELVIEW);glColor3f(1,1,1);
+    if(!cinematicBars)statusDraw();
+    worldOverlayProjection(w,h,0);
+    glColor3f(1,1,1);
     noticeDraw(w,h);
     if(D_8007A7A8->dead)text(w/2-75,h/2,"Mission failed");
     if(mission.on && mission.objective[0])objectiveLine(w,34,mission.objective);
@@ -425,6 +422,7 @@ static void overlay(int w,int h){
         int y=34+(mission.objective[0]?28:0)+(mission.countdown || mission.retry?28:0);
         objectiveLine(w,y,line);
     }
+    if(cinematicBars)worldOverlayProjection(w,h,1);
     captionsDraw(w,h);
     glPopMatrix();glMatrixMode(GL_PROJECTION);glPopMatrix();
     glPopAttrib();
