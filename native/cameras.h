@@ -7,6 +7,7 @@ static struct {
     SVec target;
     int facing,previousFacing,ground,actorTarget;
     int fixed,number,relative,up,moving,active,fast;
+    int groundBlend,framed,leftFrame;
 } shotCamera;
 
 // After relocation, before player/actor initialisation can set a camera.
@@ -67,6 +68,9 @@ static void cameraPlace(Viewer *v){
     }
     v->x=v->at[0]+x;v->y=v->at[1]+y;v->z=v->at[2]+v->offset.z;
 }
+
+enum { cameraBlendTicks=10 };
+static void cameraFramePlayer(int reset);
 
 // 28EE0. Keep slot zero warm even while the normal follow view is shown.
 static void cameraTick(void){
@@ -145,6 +149,13 @@ static void cameraTick(void){
     }
     v->unk1C[1]=angle&4095;
     cameraPlace(v);
+    // The manual arm replaces authored slot zero. Ease across its boundary
+    // in simulation time, including when re-running a save without drawing.
+    if(v->mode || shotCamera.actorTarget || shotCamera.fixed>=0 || jump)
+        shotCamera.groundBlend=shotCamera.active?cameraBlendTicks:0;
+    else if(n)shotCamera.groundBlend=min(cameraBlendTicks,shotCamera.groundBlend+1);
+    else shotCamera.groundBlend=max(0,shotCamera.groundBlend-1);
+    cameraFramePlayer(last!=n);
 }
 
 // Read the static grid directly: gameplay owns the face search and hit state.
@@ -217,6 +228,34 @@ static Vec cameraTraceArm(Vec target,Vec want,const Surface **hitFace){
 
 static Vec cameraClearArm(Vec target,Vec want){
     return cameraTraceArm(target,want,NULL);
+}
+
+// A fixed shot can outlast its scene. Walking out of the meeting room
+// before its last line used to leave the playable character off screen.
+// Only release a shot that actually framed the player under live control.
+// Keep cutaways to other actors or places, and leave the script untouched.
+static void cameraFramePlayer(int reset){
+    const Player *p=D_8007A7A8;
+    const Viewer *v=&shotCamera.view;
+    int tracking=shotCamera.fixed>=0 && v->mode==2 && !shotCamera.actorTarget && p->mode==PLAYER_PLAYS;
+    if(reset || !tracking)shotCamera.framed=shotCamera.leftFrame=0;
+    if(!tracking)return;
+    if(shotCamera.leftFrame){shotCamera.groundBlend=0;return;}
+    Vec head={p->at.x,p->at.y,p->at.z+125},from={v->x,v->y,v->z},d=sub(head,from);
+    float a=-v->unk1C[1]/651.89865f,b=v->unk1C[0]/651.89865f;
+    float ahead=d.x*sinf(a)+d.y*cosf(a);
+    float z=ahead*cosf(b)+d.z*sinf(b);
+    int visible=z>4 && fabsf(d.x*cosf(a)-d.y*sinf(a))<z*.76f &&
+        fabsf(d.z*cosf(b)-ahead*sinf(b))<z*.53f;
+    if(visible && z>1400){
+        Vec blocked=sub(cameraClearArm(head,from),from);
+        if(dot(blocked,blocked)>128*128)visible=0;
+    }
+    if(visible)shotCamera.framed=1;
+    else if(shotCamera.framed){
+        shotCamera.leftFrame=1;
+        shotCamera.groundBlend=0;
+    }
 }
 
 // Rise along the same bearing to see over low walls. If a beam blocks
@@ -302,7 +341,7 @@ static void cameraClipFollow(void){
 typedef struct {Vec eye;float yaw,pitch;} CameraView;
 static CameraView cameraBegin(void){
     CameraView savedView={eye,yaw,pitch};
-    if(following && shotCamera.active){
+    if(following && !shotCamera.leftFrame && (shotCamera.active || shotCamera.groundBlend)){
         Viewer *v=&shotCamera.view;
         eye=(Vec){v->x,v->y,v->z};
         yaw=-v->unk1C[1]/651.89865f;
@@ -310,14 +349,31 @@ static CameraView cameraBegin(void){
         // Follow slots set by the ground can put the camera behind a wall
         // in Mos Espa. Preserve directed shots and dialogue camera targets.
         if(!v->mode && shotCamera.fixed<0 && !shotCamera.actorTarget){
+            const Player *p=D_8007A7A8;
+            Vec head={p->at.x,p->at.y,p->at.z+125};
+            // The arrows orbit relative to the player, including on a
+            // different floor camera. Rotate the position and sight together.
+            float orbit=remainderf(savedView.yaw+p->around/651.89865f,6.28318531f);
+            if(fabsf(orbit)>.0001f){
+                float x=eye.x-head.x,y=eye.y-head.y,c=cosf(orbit),s=sinf(orbit);
+                eye.x=head.x+c*x+s*y;
+                eye.y=head.y+c*y-s*x;
+                yaw+=orbit;
+            }
+            float mix=shotCamera.groundBlend/(float)cameraBlendTicks;
+            if(mix<1){
+                eye=addScaled(savedView.eye,sub(eye,savedView.eye),mix);
+                yaw=savedView.yaw+remainderf(yaw-savedView.yaw,6.28318531f)*mix;
+            }
             Vec raw=eye;
             cameraBelowRoof(v);
-            const Player *p=D_8007A7A8;
-            Vec head={p->at.x,p->at.y,p->at.z+125},want=eye;
+            Vec want=eye;
             if(want.z<=head.z)return savedView;
+            // Short, high arms (the ship's dispenser) can aim above a
+            // lintel. Keep the torso centred at the actual camera height.
+            pitch=atan2f(head.z-want.z,hypotf(head.x-want.x,head.y-want.y));
             eye=cameraClearArm(head,want);
             if(eye.x!=want.x || eye.y!=want.y || eye.z!=want.z){
-                pitch=atan2f(head.z-want.z,hypotf(head.x-want.x,head.y-want.y));
                 yaw=atan2f(head.x-want.x,head.y-want.y);
                 cameraTightSpace(head,raw);
             }

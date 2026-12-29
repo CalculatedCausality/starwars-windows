@@ -153,6 +153,13 @@ Older saves replay their recorded blocks at the old range.
 Q uses Force Push. X/Z cycle weapons. E interacts, arrows and Enter select replies. F toggles free flight
 (WASD, Q/E, arrows). Free flight leaves the game running. Use Esc then Quit to exit.
 
+The follow camera keeps the left/right arrow orbit when you cross into a
+room with a different camera. `modding/tools/check_follow_camera.py` tests
+clipping and orbit. Run `nice -n 10 python3 -IB modding/tools/check_dispenser.py`
+after building to walk to the ship's health dispenser in both campaigns,
+press the switch, heal and leave. `I` in a route logs the rendered view
+on each simulation tick without pressing another key.
+
 Append `--capture` to run 31 ticks from the level start, or `--walk` for
 forward input. `--fight` stages the player near an existing enemy (FEDSHIP
 15 or GARDEN 10) and feeds timed actions. Scripts choose enemy behaviour.

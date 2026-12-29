@@ -727,6 +727,17 @@ int main(int argc,char **argv){
         while(D_800B6AD8!=3 && (!routeFrame || ticks<routeFrame)){
             advanceMoving();runTick(0,0,0);audioTick();
             CHECK(!D_800B7818 && !D_8007A7A8->dead && !levelFailed());
+            if(traceView){
+                const Player *p=D_8007A7A8;
+                follow();
+                CameraView manual=cameraBegin();
+                missionView();
+                printf("View %u %u %d %d %d %d %d %d %d %d %.3f %.3f %.3f %.6f %.6f\n",
+                       ticks,routeLine,p->at.x,p->at.y,p->at.z,p->around,p->button,
+                       p->action==updatePlayerButtonPress,D_800B2F10->health,shotCamera.number,
+                       eye.x,eye.y,eye.z,yaw,pitch);
+                cameraEnd(manual);
+            }
             for(int i=0;i<defeatCount;i++)observeDefeat(&defeats[i]);
             if(battle){
                 SVec p=D_8007A7A8->at;

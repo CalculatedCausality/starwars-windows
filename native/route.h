@@ -4,6 +4,7 @@
 // A scripted retreat can end combat while the opponent is still alive.
 static FILE *route;
 static unsigned routeLine,routeUntil;
+static int traceView;
 // Observe a scripted defeat independently of movement. A C waypoint can
 // finish on a retreat or a missing spawn. Neither proves a fight was won.
 typedef struct {
@@ -129,6 +130,7 @@ static void routeInput(Player *p,int *actions,int *buttons,int *block){
             if(a)printf("Escort %u %d %d %d hp %d label %d place %d\n",ticks,a->at.x,a->at.y,a->at.z,a->health,a->label,a->place);
         }
     }
+    traceView=strchr(keys,'I')!=NULL;
     if(strchr(keys,'R'))*actions|=ACTION_RUN;
     // Release between presses so a Jedi can flip during the ascent.
     if(strchr(keys,'J') || (strchr(keys,'K') && ticks%6<4))*actions|=ACTION_JUMP;

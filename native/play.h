@@ -278,7 +278,6 @@ static void runTick(int keys,int walk,int fight){
     }
     if(p->state==STATE_JEDI_JUMP)jumped=1;
     if(p->state==STATE_SABRE_ATTACK)swings=1;
-    if(following)yaw-=(p->around-before)/651.89865f;
     memcpy(camera.at,&p->at,sizeof p->at);
     camera.x=p->at.x;camera.y=p->at.y;camera.z=p->at.z;
     squadThink(p);
@@ -305,6 +304,10 @@ static void runTick(int keys,int walk,int fight){
     walkerTick();
     assaultTick();
     missionTick(p);
+    // Scripts can turn the player again in updateActors(), including the
+    // half turn in the ship's opening scene. Preserve the manual orbit
+    // relative to the final heading when a floor camera hands control back.
+    if(following)yaw-=(p->around-before)/651.89865f;
     cameraTick();
     if(p->blocked && p->action==updatePlayerShotBlock)parries++;
     D_800B84F8=D_800B84F4.on;

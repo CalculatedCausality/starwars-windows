@@ -12,6 +12,8 @@ source = r'''
 #include <assert.h>
 #include <math.h>
 #include <stddef.h>
+#include <stdio.h>
+#include <string.h>
 #define FACE_NO_STAND 3
 #define FACE_NO_WAY 4
 #define FACE_TWO_SIDES 0x800
@@ -19,9 +21,10 @@ typedef struct {float x,y,z;} Vec;
 typedef struct {unsigned flags;} Face;
 typedef struct {Face *kind;int crate;} Contact;
 typedef struct {short x,y,z;} SVec;
-typedef struct {Vec at;} Player;
+typedef struct {Vec at;int around,mode;} Player;
 typedef struct {int x,y,z,mode,unk1C[2],at[3];} Viewer;
-static struct {Viewer view;int active,fixed,actorTarget;} shotCamera;
+enum { PLAYER_PLAYS=1,cameraBlendTicks=10 };
+static struct {Viewer view;int active,fixed,actorTarget,groundBlend,framed,leftFrame;} shotCamera;
 static Player player,*D_8007A7A8=&player;
 static Vec eye;
 static float yaw=.7f,pitch=-.44f;
@@ -43,6 +46,8 @@ static void check(Vec want){
     CameraView saved=cameraBegin();
     assert(!bucket);
     Vec delta=sub(eye,want);
+    if(dot(delta,delta)>=.0001f)
+        fprintf(stderr,"eye %f,%f,%f expected %f,%f,%f\n",eye.x,eye.y,eye.z,want.x,want.y,want.z);
     assert(dot(delta,delta)<.0001f);
     if(!shotCamera.active)assert(yaw==saved.yaw && pitch==saved.pitch);
     cameraEnd(saved);
@@ -109,6 +114,7 @@ int main(void){
     player.at=(Vec){64,64,0};
     // Looking towards -Y puts the follow camera behind us at +Y.
     const float bearing=3.14159265f;
+    player.around=2048;
     yaw=bearing;pitch=-.44f;
     follow();
     Vec wanted=eye;
@@ -139,6 +145,7 @@ int main(void){
     shotCamera.view.y=204;shotCamera.view.z=210;
     check((Vec){64,204,210});
     shotCamera.fixed=-1;shotCamera.view.at[2]=-150;
+    shotCamera.groundBlend=cameraBlendTicks;
     check((Vec){64,204,96});
 
     // Mos Espa: a follow slot looks through the top of a nearby wall.
@@ -163,6 +170,7 @@ int main(void){
         grid[cell(64)][cell(-64)]=*b;
         for(int slot=0;slot<=1;slot++){
             shotCamera.active=slot;
+            shotCamera.groundBlend=slot*cameraBlendTicks;
             yaw=bearing;pitch=-.44f;follow();
             CameraView saved=cameraBegin();
             Vec delta=sub(eye,head),clipped=sub(cameraClearArm(head,eye),eye);
@@ -174,6 +182,40 @@ int main(void){
             cameraEnd(saved);
             assert(yaw==bearing && pitch==-.44f && eye.z==saved.eye.z);
         }
+    }
+    // A player can walk out of the frame after a scripted meeting. A
+    // deliberate cutaway, free camera and an actor shot must stay intact.
+    memset(grid,0,sizeof grid);
+    shotCamera.active=1;shotCamera.fixed=10;
+    shotCamera.view=(Viewer){.x=64,.y=-480,.z=125,.mode=2};
+    player.mode=PLAYER_PLAYS;
+    cameraFramePlayer(1);
+    assert(shotCamera.framed && !shotCamera.leftFrame);
+    player.at.x=1000;
+    cameraFramePlayer(0);
+    assert(shotCamera.leftFrame);
+    follow();check(eye);
+    cameraFramePlayer(1);
+    assert(!shotCamera.framed && !shotCamera.leftFrame);
+    player.at.x=64;
+    cameraFramePlayer(0);
+    shotCamera.actorTarget=1;
+    player.at.x=1000;
+    cameraFramePlayer(0);
+    assert(!shotCamera.leftFrame && !shotCamera.framed);
+    check((Vec){64,-480,125});
+    // Manual half-turn, consecutive partial ground transitions, no redraw drift.
+    player.at=(Vec){64,64,0};player.around=0;
+    shotCamera.actorTarget=0;shotCamera.fixed=-1;
+    shotCamera.view=(Viewer){.x=64,.y=-64,.z=824,.at={64,64,0}};
+    for(int i=1;i<=cameraBlendTicks;i++){
+        shotCamera.groundBlend=i;
+        yaw=bearing;pitch=-.44f;follow();
+        CameraView saved=cameraBegin();
+        assert(cosf(yaw)<-.999f && eye.y>64);
+        assert(fabsf(pitch-atan2f(125-eye.z,eye.y-64))<.001f);
+        cameraEnd(saved);
+        assert(yaw==bearing && pitch==-.44f && shotCamera.groundBlend==i);
     }
     following=0;
     check(eye);
