@@ -21,8 +21,13 @@ from check_menu_load import fingerprint
 from check_population import EXE, benchmark_env
 from level_names import CAMPAIGN, PACKED_CAMPAIGN
 
-# Spawn, original combat script and its STEP_DEAD destination, starting health.
-DEFEATS = {'ESPA': (73, 62, 16, 200), 'RACE': (32, 34, 8, 180), 'FINAL': (132, 86, 42, 300)}
+# Spawn, original script and its STEP_DEAD destination, starting health.
+DEFEATS = {
+    'FEDSHIP': (29, 14, 1, 15),  # The power unit in the lower corridor.
+    'ESPA': (73, 62, 16, 200),
+    'RACE': (32, 34, 8, 180),
+    'FINAL': (132, 86, 42, 300),
+}
 # SaveHeader (including CampaignCarry), 100 InputFrames, checksum.
 HEADER_SIZE = 1612
 ENTRY_SIZE = HEADER_SIZE + 100*8 + 4
