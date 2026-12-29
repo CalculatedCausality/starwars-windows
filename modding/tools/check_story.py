@@ -31,6 +31,9 @@ DEFEATS = {
 # SaveHeader (including CampaignCarry), 100 InputFrames, checksum.
 HEADER_SIZE = 1612
 ENTRY_SIZE = HEADER_SIZE + 100*8 + 4
+# Arriving from the previous mission changes ammunition, health and the
+# timing of the escort. Keep the fresh-start routes independently playable.
+CARRIED_ROUTES = ('ASSAULT', 'FINAL', 'FINAL-bypass')
 
 
 def snapshot(root, levels):
@@ -45,9 +48,9 @@ def snapshot(root, levels):
                     Path('disc/Star Wars - Episode I - The Phantom Menace (Europe).bin')))
     sources.update(Path('modding/extracted') / name for name in ('FRONT.VRM', 'ETITLE.VRM', 'TPAGE1.BTP'))
     sources.update(Path('native/routes') / f'{level}.txt' for level in levels)
-    if 'FINAL' in levels:
-        sources.update(Path('native/routes') / name for name in
-                       ('FINAL-bypass.txt', 'FINAL_story.txt', 'FINAL-bypass_story.txt'))
+    for route in CARRIED_ROUTES:
+        if route.split('-')[0] in levels:
+            sources.update(Path('native/routes') / f'{route}{suffix}.txt' for suffix in ('', '_story'))
     for src in sorted(sources):
         dst = root / src
         dst.parent.mkdir(parents=True, exist_ok=True)
@@ -118,9 +121,7 @@ def verify_defeat(target, log, finish):
 def play_route(root, level, route, carry, history, transition, entries):
     """Verify one win without counting alternate routes in the campaign record."""
     index = CAMPAIGN.index(level)
-    # ASSAULT carries different health and ammunition into the finale.
-    # Fresh starts need their own attack, weapon switch and lift timings.
-    inputs = route + '_story' if level == 'FINAL' and carry is not None else route
+    inputs = route + '_story' if route in CARRIED_ROUTES and carry is not None else route
     cmd = [str(root / EXE), level, '--route', f'native/routes/{inputs}.txt']
     if carry is not None:
         cmd.extend(('--carry=' + carry.hex(), '--rating=' + history.hex()))
