@@ -85,6 +85,7 @@ for f in $(sed -n 's/^PLAYER(\(\w*\)).*/\1/p' player-functions.inc); do
 done
 roots+=,handleActorTouch,handlePlayerTouch,updatePlayerMeleeBlock,tryBeginPlayerShotBlock,tryBeginPlayerMeleeBlock,enterPlayerStandState,createBody,assignBodyKind,destroyBody,playBodyAnimation,findBodyBoneByKind,updatePlayerAttackAndJumpTimers,endPlayerMeleeStrike,resetDialogState
 roots+=,updateShotFlight,handleShotTouch,dispatchShotFrameEvents,destroyShot,fireShot,endDialog,extendDialogTimeout,isDialogLineActive,releaseDialogInput
+roots+=,notifyBodyOfContact,getBoneBoundingSphere,resolveShotImpact
 # Keep camera, effects and linked-list storage on the Windows side.
 host=()
 for f in spawnShotLight setCameraTarget overrideLevelCamera clearLevelCameraOverride configureLevelCamera switchPlayerInventory releaseObjectList copyListCursor prependListItem firstListItem nextListItem removeListItem spawnImpactEffectAtCoords spawnTriggeredEffect spawnImpactEffectAtPoint updatePlayerMovementEffects updateActorGroundLighting slideAlongWall rotateVectorByTranspose rotateByTransposeAndTranslate buildEulerTransformMatrix; do

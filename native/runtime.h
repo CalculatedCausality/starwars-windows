@@ -334,18 +334,16 @@ int allocateSkeletonBonesForModel(Skeleton *s,Model *model){
     CHECK(s->bones && s->unkC);
     return 1;
 }
+void clearBodyShocks(Body *b);
 void destroySkeleton(Skeleton *s){
-    if(s){free(s->bones);free(s->unkC);free(s->anim);free(s);}
+    if(!s)return;
+    clearBodyShocks(s->body);
+    free(s->bones);free(s->unkC);free(s->anim);free(s);
 }
 int SquareRoot0(int n){return sqrt((unsigned)n);}
 int ratan2(int y,int x){return (int)lround(atan2(y,x)*651.8986469);}
 int lookupFixedSine(int angle){return lround(sin(angle/651.8986469)*4096);}
 int lookupFixedCosine(int angle){return lround(cos(angle/651.8986469)*4096);}
-int getScaledSquaredDistance(s16 *a,s16 *b){
-    int sum=0;
-    for(int i=0;i<3;i++)sum+=(a[i]-b[i])*(a[i]-b[i]);
-    return sum>>12;
-}
 int normalizeVectorAndGetLength(int x,int y,int z,SVec *v){
     double n=sqrt((double)x*x+(double)y*y+(double)z*z);
     if(v)*v=n?(SVec){x*4096/n,y*4096/n,z*4096/n}:(SVec){0,0,4096};
@@ -392,13 +390,10 @@ int startLightningBolt(Body *a,Body *b,u32 c,u32 d,u32 e,u32 f,int life);
 SVec *getActiveFlyer(int i){return NULL;}
 int isLastHudMessageItem(int n){return 0;}
 void spawnOrQueueExplosion(SVec *at,int size,int speed,int delay,int kind);
-int isBodyShocked(Body *b){return 0;}
-void startBodyShock(Body *b){}
-void clearBodyShocks(Body *b){}
 void stopLightningBoltsByMask(int n){}
 int spawnFlyer(int k,SVec *at,u32 a,u32 b,int c,int d,int e,int f,SVec *v,SVec *w,void *fn){return -1;}
 void spawnShotLight(int c,SVec *v){}
-void toggleSkeletonBreakup(Skeleton *s){s->hidden=-1;}
+void toggleSkeletonBreakup(Skeleton *s){clearBodyShocks(s->body);s->hidden=-1;}
 void spawnImpactEffectAtCoords(int n,int x,int y,int z,int what);
 int spawnImpactEffectAtPoint(int n,SVec *v,int what);
 void spawnTriggeredEffect(SVec *v,int what);

@@ -12,7 +12,9 @@ static s16 D_8007AB04[12];
 static unsigned parries,jumped,spoke,swings;
 static Spawn *target;
 static int teleports,balls,opposing;
+#include "shocks.h"
 static void startGame(HDC dc,int encounter,int battle,int exitProof){
+    shockTrace=getenv("TPM_SHOCK_TRACE")!=NULL;
     loadTables();
     initStatusArt();
     FILE *art=fopen("disc/SLES_020.34","rb");CHECK(art);
@@ -284,6 +286,7 @@ static void runTick(int keys,int walk,int fight){
     poses(D_800B7780);
     processBodyContacts();
     dispatchShotFrameEvents();
+    tickShocks(D_800B7780);
     statusTick(D_800B7780);
     tickHalos();
     if(battlefield>=2)troopTick();

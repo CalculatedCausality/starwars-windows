@@ -376,6 +376,7 @@ static unsigned ticks;
 #include "progression.h"
 #include "save.h"
 #include "play.h"
+#include "shock_checks.h"
 #include "frontend.h"
 #include "cinema_checks.h"
 #include "failure_checks.h"
@@ -402,7 +403,7 @@ int main(int argc,char **argv){
     CHECK(len && len<MAX_PATH);
     *wcsrchr(root,L'\\')=0;
     CHECK(SetCurrentDirectoryW(root) && SetCurrentDirectoryW(L"..\\.."));
-    int title=argc==1,load=0,testCarry=0,testTransition=0;
+    int title=argc==1,load=0,testCarry=0,testTransition=0,testResume=0;
     int endCredits=0,cinemaTest=0,returnTitle=0,failureTest=0;
     const char *history=NULL;
     HANDLE restored=NULL;
@@ -464,6 +465,7 @@ int main(int argc,char **argv){
         }
         else if(!strcmp(argv[i],"--test-menu")){CHECK(!saveTest);saveTest=title=1;}
         else if(!strcmp(argv[i],"--test-load")){CHECK(!saveTest);saveTest=2;load=1;}
+        else if(!strcmp(argv[i],"--test-resume")){CHECK(argc==2);saveTest=2;testResume=load=1;}
         else if(!strcmp(argv[i],"--test-route-save")){CHECK(!saveTest);saveTest=3;}
         else if(!strcmp(argv[i],"--test-menu-load")){CHECK(!saveTest);saveTest=4;}
         else if(!strcmp(argv[i],"--test-failure") && i+1<argc){
@@ -777,6 +779,18 @@ int main(int argc,char **argv){
             ratingEntry();
         }
         printf("Restored %u ticks: %d,%d,%d health %d actors %d\n",ticks,p->at.x,p->at.y,p->at.z,saved.health,actors.count);
+        if(testResume){
+            // Continue a private menu-test save through the live input path.
+            // A second load must reproduce both halves of the recording.
+            CHECK(saveTest==2 && recording && !restoring && menuBattle==saved.battle);
+            for(int i=0;i<100;i++){
+                advanceMoving();runTick(0,0,0);audioTick();
+                CHECK(!D_800B7818 && !p->dead && !levelFailed() && D_800B6AD8!=3);
+            }
+            CHECK(saveGame(ticks,original,menuBattle));
+            printf("Resaved %u ticks\n",ticks);
+            goto done;
+        }
         if(saveTest==2)traceInventory(p);
         if(saveTest==2 && saved.initial.level)testCampaignRestart(original);
         if(saveTest==2 && battle==1){
@@ -983,6 +997,7 @@ int main(int argc,char **argv){
                     if(battle)CHECK(mobile>=2 && count>=2 && !shieldedRolls);
                     else CHECK(count==1);
                     CHECK(drawnHalos && !D_800B7818);
+                    if(!battle)checkShocks();
                     break;
                 }
                 continue;
@@ -1014,7 +1029,7 @@ done:
     freeStatusArt();
     free(cityRun);
     free(waves);freeCrates();free(active);freeModels();free(mesh);free(contacts);freeSurfaces();free(file);
-    free(halos);free(squad);free(tankPilots);free(mission.states);free(mission.spawns);
+    free(shocks);free(halos);free(squad);free(tankPilots);free(mission.states);free(mission.spawns);
     assaultReset();
 cleanupWindow:
     freeUnits();

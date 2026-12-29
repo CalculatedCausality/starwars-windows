@@ -354,7 +354,10 @@ typedef struct Skeleton {
     /* 0x18 */ s32 drawn;
     /* 0x1C */ struct Body* body;
     /* 0x20 */ s16 scale, unk22;
-} Skeleton; /* size = 0x24 */
+#ifdef TPM_PORT
+    /* 0x24 */ u32 shock; /* newest live shock slot plus one; zero when clear */
+#endif
+} Skeleton; /* 0x24 in the original, 0x28 on Windows */
 #define SKEL_IN_PIECES 0x80000000 /* it has come apart, */
 #define SKEL_FALLS 0x40000000     /* and the pieces still fall */
 /* what a body is made from, in the level's file (load.c's ActorKind) */

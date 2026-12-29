@@ -314,6 +314,38 @@ static void fxHalo(NativeHalo *h){
     drawnHalos++;
 }
 #include "particles.h"
+// Draw the arcs over the current pose. Redrawing a frame must not select
+// new bones, deal another hit or consume any of the simulation's RNG.
+static void fxShocks(void){
+    for(unsigned i=0;i<shockSlots;i++){
+        const NativeShock *s=shocks+i;
+        Body *b=s->body;
+        // Pulses stack independently. Draw one set of arcs per model so a
+        // whole volley cannot bleach that part of the battlefield white.
+        if(!b || s->newer || !(b->flags&BODY_THERE) || fxDepth((Vec){b->x,b->y,b->z})>=1024)continue;
+        float fade=s->left/(float)s->life;
+        u32 seed=ticks*731u+i;
+        Vec from={0};
+        for(int k=0;k<4;k++){
+            SVec at;
+            int radius=getBoneBoundingSphere(b,s->bones[k],&at);
+            Vec to=fxOffset(fxPoint(at),fxForward,-min(48,radius));
+            if(k){
+                Vec d=fxOffset(to,from,-1),prev=from;
+                for(int j=1;j<=8;j++){
+                    Vec p=fxOffset(from,d,j/8.f);
+                    if(j<8){
+                        p=fxOffset(p,fxRight,(int)(fxNoise(&seed)&31)-16);
+                        p=fxOffset(p,fxUp,(int)(fxNoise(&seed)&31)-16);
+                    }
+                    fxLine(prev,p,s->color,fade,fade);
+                    prev=p;
+                }
+            }
+            from=to;
+        }
+    }
+}
 static void drawEffects(void){
     if(!fxPictures[0])fxLoadArt();
     float c=cosf(yaw),sn=sinf(yaw),v=sinf(pitch),h=cosf(pitch);
@@ -339,6 +371,7 @@ static void drawEffects(void){
     }
     for(Shot *s=D_800B6DDC;s;s=s->next)if(!(s->flags&SHOT_GONE))fxShot(s);
     fxParticles();
+    fxShocks();
     for(int i=0;i<haloCapacity;i++){
         Body *b=halos[i].body;
         if(b && b->halo==i && b->skeleton && (b->flags&BODY_THERE))fxHalo(halos+i);

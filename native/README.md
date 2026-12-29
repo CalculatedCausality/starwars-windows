@@ -89,10 +89,24 @@ round and missiles use a new finned mesh with the disc model's +Y axis and
 100-unit length; the original has 16 untextured body triangles and four fins.
 `FEDSHIP --test-shields` stages the added patrol
 and calls the player pickup handler with item 10. Both capture `native/build/level.bmp`.
-The renderer uses picture 6 and fades actor bubbles with health. The recovered
-shot handler skips the shock effect for halos (the shock effect itself is still
-stubbed). Actor defense handles shot blocks and saber clashes. Player protection
-uses the recovered shield timer.
+The renderer uses picture 6 and fades actor bubbles with health. Actor
+defence handles shot blocks and saber clashes. Player protection uses
+the recovered shield timer.
+
+Direct stun shots respect a raised shield. A Gungan energy ball can also
+shock nearby opponents through their shield. Each charge lasts five seconds
+and makes ten contacts. The game's damage and immunity rules decide which
+contacts hurt. A stunned droid can stagger, turn and fire wildly. Multiple
+charges keep their own timers and share one set of visible arcs per model.
+
+Version 2 saves record shocks and long-range blast checks in the existing
+input frames. An older recording keeps its previous behaviour until you
+resume control. Set `TPM_SHOCK_TRACE=1` to log charge starts and contacts.
+Run `nice -n 10 python3 -IB modding/tools/check_shocks.py` for shields,
+overlapping hits, blast distance, mid-fight saves and mixed old/new inputs.
+Before rolling back to `a624f85`, keep your save and its rating together.
+Use a pre-shock save with the earlier build; it cannot reproduce new hits.
+
 `--test-exit` starts within the scripted gate radius on FEDSHIP;
 `FEDSHIP --test-return` checks the hangar gate. Teleports skip the fade.
 Use `--original` for the original `--fight` scenarios below.

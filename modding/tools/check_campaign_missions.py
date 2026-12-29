@@ -378,8 +378,12 @@ def verify_generator(log, *, connected):
         locker = attack.split('Route 224 tick ')[1]
         injured, back = locker.split('Route 228 tick ')
         assert re.match(r'\d+ at -15744 1664 -21632 heading \d+ hp [1-9]\d? ', injured)
-        assert re.match(r'\d+ at -16514 2127 -21632 heading \d+ hp 100 ', back)
-        assert re.search(r'^Route 230 tick \d+ at -14\d+ 16\d+ -21632 heading \d+ hp [1-9]', back, re.M)
+        # Match the actual locker and walkway arrival discs. Blocking a shot
+        # changes the last stride, even when the same health pack is taken.
+        pickup = re.match(r'\d+ at (-?\d+) (-?\d+) -21632 heading \d+ hp 100 -> -16512 1664 R\n', back)
+        assert pickup and (int(pickup[1])+16512)**2 + (int(pickup[2])-2176)**2 <= 65**2
+        bridge = re.search(r'^Route 230 tick \d+ at (-?\d+) (-?\d+) -21632 heading \d+ hp [1-9]', back, re.M)
+        assert bridge and (int(bridge[1])+14144)**2 + (int(bridge[2])-1664)**2 <= 55**2
 
 
 def verify_encounter(name, log, *, connected):
