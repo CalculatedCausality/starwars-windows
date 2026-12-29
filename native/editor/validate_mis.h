@@ -36,7 +36,8 @@ static const uint8_t *edMisSpawn(const uint8_t *lvl,size_t size,int id){
 }
 
 static int edMisCustom(const char *name){
-    if(!strcmp(name,"BATTLE") || !strcmp(name,"BATTLE512") || !strcmp(name,"BATTLE1024"))return 1;
+    if(!strcmp(name,"BATTLE") || !strcmp(name,"BATTLE512") ||
+       !strcmp(name,"BATTLE1024") || !strcmp(name,"BATTLE2048"))return 1;
     if(!strcmp(name,"CANYON"))return 2;
     if(!strcmp(name,"RELAY"))return 3;
     if(!strcmp(name,"GEONOSIS"))return 4;

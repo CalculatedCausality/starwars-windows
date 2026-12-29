@@ -71,6 +71,8 @@ def run(check):
     validate = level('CANYON')
     route = b'when\nif enter 0 1 0 1\ndo 10 exit '
     validate(route + b'BATTLE1024')
+    validate(route + b'BATTLE2048')
+    level('BATTLE2048')(route + b'BATTLE', False, line=3)
     level('BATTLE512')(route + b'BATTLE1024', False, line=3)
     level('GUNGA')(route + b'RELAY', False)
     validate(piece + b'button p', movers=253)

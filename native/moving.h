@@ -1,7 +1,23 @@
 // The original state machine exchanges static blocks at the two endpoints.
 // Only rebuild that part of the mesh on an exchange. Poses are level-local.
 static int worldChanged;
+/* Keep the original signal dispatch. Diagnostics observe the calls, not
+   the last target left in Player.button after the animation has ended. */
+static unsigned pressedList,plateList;
+#define triggerPackedMoverList dispatchButton
+#define triggerMoversFromGroundFace dispatchPlate
 #include "build/moving.inc"
+#undef triggerMoversFromGroundFace
+#undef triggerPackedMoverList
+void triggerPackedMoverList(s32 list){
+    pressedList=(u32)list;
+    dispatchButton(list);
+}
+void triggerMoversFromGroundFace(u32 *ground){
+    if(ground==&D_8007A7A8->hero.under.face && *ground && (((Face*)*ground)->flags&FACE_BUTTON))
+        plateList=((Face*)*ground)->blocks;
+    dispatchPlate(ground);
+}
 typedef struct {Vec pos,x,y,z;} Frame;
 static Vec rotateBy(Frame f,Vec v){
     return addScaled(addScaled(addScaled((Vec){0},f.x,v.x),f.y,v.y),f.z,v.z);
@@ -74,9 +90,9 @@ static u8 *pieceMesh(u8 *head,Frame parent,Mover *m,int frame){
     for(int i=PIECE_CHILDREN(flags);i;i--)next=pieceMesh(next,f,m,frame);
     return next;
 }
-typedef struct {Mover *m;int frame;} ActiveMover;
+typedef struct {Mover *m;int frame;unsigned id,first,end;} ActiveMover;
 static ActiveMover *active;
-static unsigned moverCount;
+static unsigned moverCount,activeCount;
 static void initMoving(void){
     u32 *states=(u32*)D_8009A9A4;
     while(states[moverCount]){
@@ -94,6 +110,7 @@ static void initMoving(void){
 static unsigned movingVertices;
 static void missionEmit(void);
 static void advanceMoving(void){
+    pressedList=plateList=0;
     unsigned count=0;
     u32 *states=(u32*)D_8009A9A4;
     for(unsigned i=0;i<moverCount;i++){
@@ -103,7 +120,7 @@ static void advanceMoving(void){
         Mover *m=THE_MOVER(state);
         int frame=0;
         if(move_mover(states+i,m,1,&frame)!=MOVER_STANDS)
-            active[count++]=(ActiveMover){m,frame};
+            active[count++]=(ActiveMover){m,frame,i+1};
     }
     if(worldChanged){
         vertices=faces=0;
@@ -113,10 +130,13 @@ static void advanceMoving(void){
     vertices=fixedVertices;
     terrainDraw.count=terrainDraw.fixed;
     animCount=animFixed;
+    activeCount=count;
     Frame identity={{0},{1,0,0},{0,1,0},{0,0,1}};
     for(unsigned i=0;i<count;i++){
         Mover *m=active[i].m;
+        active[i].first=vertices;
         pieceMesh((u8*)&m->head+m->pieces,identity,m,active[i].frame);
+        active[i].end=vertices;
     }
     missionEmit();
     movingVertices=vertices;

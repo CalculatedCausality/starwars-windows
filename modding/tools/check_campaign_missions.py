@@ -181,10 +181,10 @@ def check_hoist(folder):
     opening = Path('native/routes/ASSAULT.txt').read_text().splitlines()[:3]
     route = folder / 'bypass.txt'
     route.write_text(''.join(line + 'TG\n' for line in opening))
-    bypass = play(folder, 'ASSAULT', route, 406)
+    bypass = play(folder, 'ASSAULT', route, 486)
     assert 'Mission ASSAULT: 8 pieces, 1 switches, 4 rules' in bypass
-    assert 'Actor 271 ' not in bypass and 'Route 3 tick 241 at -15239 -15765 -22272' in bypass
-    assert 'Frame 406 scripted 1 camera 15 talk 1' in bypass
+    assert 'Actor 271 ' not in bypass and 'Route 3 tick 321 at -15227 -15765 -22272' in bypass
+    assert 'Frame 486 scripted 1 camera 15 talk 1' in bypass
     verify_guards(bypass)
     print('ASSAULT: old save, pickup replay, changed script rejection and dialogue bypass passed')
 
@@ -291,12 +291,28 @@ def verify_trench(log, *, connected):
     points = ground(ride)
     assert points[0][2] == -26336 and points[-1][2] == -26208
     assert all(a[1] <= b[1] for a, b in zip(points, points[1:]))
+    # The deck moves 1,104 then 2,456 units north. The rider shifts slightly
+    # on it near actor 145 during the climb. Check both legs at every tick,
+    # including the full second leg after contact has ended.
+    def ease(t):
+        t = min(1, max(0, t))
+        return t*t*(3-2*t)
+
+    assert points[0] == (-13570, -13340, -26336)
+    assert points[44] == (-13571, -12244, -26208)
+    for i, (x, y, z) in enumerate(points):
+        climb, run = ease((i-8)/36), ease((i-45)/56)
+        assert -1 <= x - points[0][0] + round(90*run) <= 0
+        assert -8 <= y - points[0][1] - round(1104*climb + 2456*run) <= 0
+        assert -26338 <= z <= -26206
     if connected:
-        assert len(points) == 102 and points[-1][1]-points[0][1] >= 3560
-        assert re.search(r'Route 61 tick \d+ at -13661 -9719 -26208 heading \d+ hp 100 ', healed)
-        assert re.search(r'Route 63 tick \d+ at -10446 -7389 -25994 heading \d+ hp [1-9]', healed)
+        assert len(points) == 102 and points[-1][1]-points[44][1] == 2456
+        assert points[-1] == (-13661, -9788, -26208)
+        assert re.search(r'Route 61 tick \d+ at -13661 -9788 -26208 heading \d+ hp 97 ', healed)
+        assert re.search(r'Route 63 tick \d+ at -10438 -7386 -25797 heading \d+ hp 88 ', healed)
     else:
-        assert len(points) == 74 and points[-1][1]-points[0][1] > 2300
+        assert len(points) == 74 and points[-1][1]-points[0][1] == 2324
+        assert points[-1] == (-13616, -11016, -26208)
 
 
 def verify_rockfall(log):
@@ -332,7 +348,7 @@ def verify_tram(log, *, connected):
             assert re.search(fr'^Actor {actor} .* health 0 .* label {label} ', fight, re.M)
         escort = after.split('Route 42 tick ')[1]
         for cue in ('Speech 900:', 'Actor 49 -1575 -9417 -9216 health ', 'Actor 49 -185 -10860 -9216 health ',
-                    'Speech 940:', 'Speech 944:', 'Actor 79 6627 -18226 -27642 health 100 '):
+                    'Speech 940:', 'Speech 944:', 'Actor 79 6629 -18226 -27642 health 100 '):
             assert cue in escort, cue
             escort = escort.split(cue, 1)[1]
 
@@ -400,7 +416,7 @@ def verify_encounter(name, log, *, connected):
 
 # Save in motion on the sled and the return tram; after both rockfalls;
 # and just after throwing the thermal detonator in the generator corridor.
-STOPS = {'RACE': 12552, 'MAUL': 1550, 'BIGCITY': 2601, 'FINAL': 1250}
+STOPS = {'RACE': 12353, 'MAUL': 1550, 'BIGCITY': 2601, 'FINAL': 1250}
 
 
 def check_encounter(folder, name):

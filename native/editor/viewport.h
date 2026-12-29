@@ -195,9 +195,7 @@ static int edViewMovable(const EdViewport *v,const EdDoc *d,int x,int y,EdItem *
 }
 
 enum { ED_NO_FLOOR, ED_SNAPPED, ED_CANNOT_MOVE };
-static int edViewSnap(EdViewport *v,const EdDoc *d,const EdMesh *mesh,int x,int y,EdVec *target){
-    EdItem item;
-    if(!edViewMovable(v,d,x,y,&item))return ED_CANNOT_MOVE;
+static int edViewFloor(const EdViewport *v,const EdDoc *d,const EdMesh *mesh,int x,int y,EdVec *target){
     EdRay ray;
     double limit=edViewRay(v->camera,x,y,&ray);
     if(!limit)return ED_NO_FLOOR;
@@ -211,6 +209,11 @@ static int edViewSnap(EdViewport *v,const EdDoc *d,const EdMesh *mesh,int x,int 
     if(!found || edDot(edSub(floorHit,v->camera.eye),ray.dir)>limit)return ED_NO_FLOOR;
     *target=floorHit;
     return ED_SNAPPED;
+}
+static int edViewSnap(EdViewport *v,const EdDoc *d,const EdMesh *mesh,int x,int y,EdVec *target){
+    EdItem item;
+    if(!edViewMovable(v,d,x,y,&item))return ED_CANNOT_MOVE;
+    return edViewFloor(v,d,mesh,x,y,target);
 }
 
 static int edViewGrab(const EdViewport *v,int x,int y,EdVec *point){

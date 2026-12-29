@@ -3,6 +3,28 @@
 
 #include "levels.h"
 static int menuBattle,customExit;
+/* The race uses the unmodified arena, including when entered via Expanded.
+   It has no save ID: a story detour carries the next level's entry through. */
+enum { arenaLevel=6, afterArena=arenaLevel+1 };
+static int testRaceDetour;
+static int originalFilesReady(const char *const files[]){
+    for(unsigned i=0;files[i];i++){
+        char path[64];
+        snprintf(path,sizeof path,"modding/extracted/%s",files[i]);
+        DWORD attr=GetFileAttributesA(path);
+        if(attr==INVALID_FILE_ATTRIBUTES || (attr&FILE_ATTRIBUTE_DIRECTORY))return 0;
+    }
+    DWORD attr=GetFileAttributesA("disc/SLES_020.34");
+    return attr!=INVALID_FILE_ATTRIBUTES && !(attr&FILE_ATTRIBUTE_DIRECTORY);
+}
+static int podRaceReady(void){
+    const char *files[]={"RACE.LVL","RACE.VRM","RACE.VRJ","FRONT.VRM",NULL};
+    return originalFilesReady(files);
+}
+static int spaceReady(void){
+    const char *files[]={"QUEEN.LVL","QUEEN.VRM","FEDSHIP.LVL","FEDSHIP.VRM","FRONT.VRM",NULL};
+    return originalFilesReady(files);
+}
 static int customLevelReady(int id){
     const char *name=customLevelName(id);
     if(!name)return 0;
@@ -124,7 +146,8 @@ static void openFailure(HWND hwnd);
 
 static void offerCustomLevel(HWND hwnd,int next){
     static const char *const titles[]={NULL,"Gungan battle","Canyon assault","Relay defence",
-        "Geonosis","Gungan battle: Large (512)","Gungan battle: Massive (1,024)"};
+        "Geonosis","Gungan battle: Large (512)","Gungan battle: Massive (1,024)",
+        "Gungan battle: Maximum (2,048)"};
     _Static_assert(sizeof titles/sizeof *titles==customCount+1,"custom level titles");
     char message[160];
     snprintf(message,sizeof message,"%s complete. Play %s?",titles[menuBattle],titles[next]);
@@ -210,11 +233,28 @@ static int progressionAfterTick(HWND hwnd,int original){
     }
     CampaignRating history=resultRating(1);
     CHECK(validCarry(&carry,D_800B6AD4+1));
+    int race=0;
+    if(!original && D_800B6AD4==arenaLevel && podRaceReady()){
+        if(transitionTest)race=testRaceDetour;
+        else{
+            if(device)waveOutPause(device);
+            race=MessageBoxA(hwnd,"Drive three laps at Mos Espa before continuing the story?\n\n"
+                             "Choose No to go straight to Encounter in the Desert.",
+                             "Podrace",MB_YESNO|MB_ICONQUESTION)==IDYES;
+        }
+    }
     for(;;){
-        const char *option=scenario==FINISH?" --capture --test-carry":transitionTest?" --test-menu":"";
+        const char *option=race?(transitionTest?" --test-podrace":" --podrace"):
+                           scenario==FINISH?" --capture --test-carry":transitionTest?" --test-menu":"";
         DWORD error=launchWithCarry(next,original,option,&carry,&history);
         if(!error)return 1;
         CHECK(scenario!=FINISH && !transitionTest);
+        if(race){
+            MessageBoxA(hwnd,"Windows could not start the race. The story will continue.",
+                        "Podrace",MB_OK|MB_ICONWARNING);
+            race=0;
+            continue;
+        }
         char message[160];
         snprintf(message,sizeof message,"Could not start %s (Windows error %lu).\nRetry or cancel to exit.",
                  next,(unsigned long)error);

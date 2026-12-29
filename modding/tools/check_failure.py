@@ -18,7 +18,7 @@ from check_population import EXE, snapshot
 
 def check(root, pictures):
     snapshot(root)
-    for name in ('FEDSHIP', 'SWAMP', 'BATTLE1024'):
+    for name in ('FEDSHIP', 'SWAMP', 'BATTLE1024', 'BATTLE2048'):
         for path in pack_files(name):
             if path.suffix == '.unit':
                 continue
@@ -52,6 +52,9 @@ def check(root, pictures):
     log = lose('BATTLE1024', 5)
     assert 'Restart point: Gungan battle: Massive (1,024)' in log
     assert 'Campaign child passed: BATTLE1024 --capture' in log
+    log = lose('BATTLE2048', 5)
+    assert 'Restart point: Gungan battle: Maximum (2,048)' in log
+    assert 'Campaign child passed: BATTLE2048 --capture' in log
     for why in range(6, 14):
         assert 'Fresh FEDSHIP title and first tick passed' in lose('FEDSHIP', why)
     assert not save.exists()

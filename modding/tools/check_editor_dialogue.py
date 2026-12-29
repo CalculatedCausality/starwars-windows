@@ -4,11 +4,14 @@ import os
 from pathlib import Path
 from struct import iter_unpack, pack, pack_into, unpack_from
 import subprocess
+import sys
 from tempfile import TemporaryDirectory
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from level_names import BATTLE_VARIANTS, CAMPAIGN, CUSTOM, PACKED_CAMPAIGN
 
 ROOT = Path(__file__).resolve().parents[2]
 MOD = ROOT / "modding"
-TEMP = Path("/tmp/opencode/show/phantom/native-editor/dialogue")
 IDS = c.c_int * 9
 
 
@@ -246,17 +249,17 @@ def fixtures():
     built = MOD / "built"
     originals = sorted(base.glob("*.LVL"))
     expanded = {p.stem: p for p in built.glob("*.LVL")}
-    assert len(originals) == 11 and len(expanded) == 12
+    assert {p.stem for p in originals} == set(CAMPAIGN)
+    assert set(expanded) == set(PACKED_CAMPAIGN + CUSTOM + BATTLE_VARIANTS)
     for path in originals:
         yield path, b""
     for name, path in sorted(({p.stem: p for p in originals} | expanded).items()):
-        mission = "BATTLE" if name in ("BATTLE512", "BATTLE1024") else name
+        mission = "BATTLE" if name in BATTLE_VARIANTS else name
         yield path, (built / f"{mission}.MIS").read_bytes()
 
 
 def main():
-    TEMP.mkdir(parents=True, exist_ok=True)
-    with TemporaryDirectory(dir=TEMP) as folder:
+    with TemporaryDirectory(prefix='editor-dialogue-') as folder:
         api = build(folder)
         levels = talks = branches = 0
         for path, mis in fixtures():
@@ -274,7 +277,7 @@ def main():
                     talks += 1
                     branches += t.count
             levels += 1
-        assert levels == 28 and talks and branches
+        assert levels == 2*len(CAMPAIGN) + len(CUSTOM) + len(BATTLE_VARIANTS) and talks and branches
         edge_cases(api, (MOD / "extracted/FEDSHIP.LVL").read_bytes())
         api.finish()
         print(f"Dialogue: {levels} levels, {talks} prompts, {branches} replies; "

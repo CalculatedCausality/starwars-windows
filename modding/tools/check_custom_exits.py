@@ -16,7 +16,7 @@ def assets():
     for name in ('CANYON', 'RELAY', 'GEONOSIS'):
         for ext in ('LVL', 'VRM', 'VRJ', 'MIS'):
             yield MAP.with_name(f'{name}.{ext}')
-    for name in ('BATTLE512.LVL', 'BATTLE1024.LVL', 'rifleman.unit', 'gunner.unit',
+    for name in ('BATTLE512.LVL', 'BATTLE1024.LVL', 'BATTLE2048.LVL', 'rifleman.unit', 'gunner.unit',
                  'leader.unit', 'atat.unit', 'atst.unit', 'assault.unit'):
         yield MAP.with_name(name)
 
@@ -89,6 +89,8 @@ def check(root):
         assert line in log, log
     print('Canyon switches, exit plate and a fresh Geonosis save and replay passed', flush=True)
 
+    assert 'Play Gungan battle: Maximum (2,048)?' in run(
+        'RELAY', 'do 0 exit BATTLE2048', child=('BATTLE2048', 7))
     actions = 'do 8 win\ndo 2 exit BATTLE512\ndo 2 win\ndo 2 exit GEONOSIS'
     assert 'Custom offer:' not in run('RELAY', actions, transition=False)
     assert 'Custom offer declined' in run('RELAY', actions, decline=True)
@@ -122,10 +124,15 @@ def check(root):
                         ('do 0 exit CANYON\0 extra', 'ch &&')):
         run('RELAY', bad, reject=marker)
     run('BATTLE512', 'do 0 exit BATTLE1024', reject='customMapId')
-    # A packed campaign basename must reject exit even with custom geometry.
-    for ext in ('LVL', 'VRM', 'VRJ'):
-        copyfile(built / f'RELAY.{ext}', built / f'GARDEN.{ext}')
-    run('GARDEN', 'do 0 exit RELAY', reject='battlefield && !campaignMap')
+    run('BATTLE2048', 'do 0 exit BATTLE', reject='customMapId')
+    # Reach the campaign exit guard with real Garden terrain. Custom maps
+    # have no distant terrain packets and fail the campaign loader earlier.
+    for ext in ('LVL', 'VRM'):
+        copyfile(MAP.with_name(f'GARDEN.{ext}'), built / f'GARDEN.{ext}')
+    palette = Path('modding/extracted/GARDEN.VRJ')
+    copyfile(palette, root / palette)
+    garden = run('GARDEN', 'do 0 exit RELAY', reject='battlefield && !campaignMap')
+    assert 'Loading modding/built/GARDEN.LVL' in garden
     print('Custom exit routes, child saves, decline, missing pack and invalid scripts passed')
 
 

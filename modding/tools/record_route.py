@@ -1,8 +1,9 @@
-"""Record a range of a native Windows route with its original game mix.
+"""Record a native Windows route or standalone tour with its original game mix.
 
 Run from the repository root in WSL. Ticks start at 1 and include both ends.
 Example: python3 -IB modding/tools/record_route.py GEONOSIS native/routes/GEONOSIS.txt 3407 4507 native/build/pens.mp4
 For a connected campaign use --entry FILE from check_story.py --entries.
+Standalone: (--podrace | --space [--debris] [--federation]) FIRST LAST OUTPUT.mp4
 """
 import argparse
 import os
@@ -35,15 +36,31 @@ def split_frames(stream, video, audio, count):
         raise ValueError('Unexpected data after the last frame')
 
 
-def record(level, route, first, last, output, *, entry_save=None):
-    if level not in LEVELS:
-        raise ValueError(f'Unknown level: {level}')
+def record(level, route, first, last, output, *, entry_save=None, podrace=False,
+           space=False, debris=False, federation=False):
+    """For standalone tours pass None for both level and route and select one mode."""
     if not 1 <= first <= last <= 180000:
         raise ValueError('Expected 1 <= first <= last <= 180000')
     if output.suffix.lower() != '.mp4' or output.exists() or output.is_symlink():
         raise ValueError('Choose a new .mp4 file')
-    if not route.is_file():
-        raise ValueError(f'Expected a route file: {route}')
+    if podrace and space:
+        raise ValueError('Choose either --podrace or --space')
+    if (debris or federation) and not space:
+        raise ValueError('--debris and --federation require --space')
+    if podrace or space:
+        if level is not None or route is not None or entry_save is not None:
+            raise ValueError('Standalone tours cannot take a level, route or --entry')
+        source = ['--podrace' if podrace else '--space']
+        if debris:
+            source.append('--debris')
+        if federation:
+            source.append('--federation')
+    else:
+        if level not in LEVELS:
+            raise ValueError(f'Expected a known level, --podrace or --space; got {level}')
+        if route is None or not route.is_file():
+            raise ValueError(f'Expected a route file: {route}')
+        source = [level, '--route', route.resolve(strict=True).relative_to(ROOT).as_posix()]
     carry = None
     if entry_save is not None:
         if level not in CAMPAIGN[1:]:
@@ -56,8 +73,7 @@ def record(level, route, first, last, output, *, entry_save=None):
     exe = ROOT / EXE
     if exe.with_suffix('.exe.sha256').read_text().split() != [sha256(exe), 'build/level.exe']:
         raise ValueError('Rebuild the Windows executable with native/build.sh')
-    path = route.resolve(strict=True).relative_to(ROOT).as_posix()
-    command = [exe, level, '--route', path, '--tour-clip', str(first), str(last)]
+    command = [exe, *source, '--tour-clip', str(first), str(last)]
     if carry is not None:
         command.append('--carry=' + carry.hex())
     encode = [ffmpeg, '-nostdin', '-v', 'error', '-n']
@@ -85,16 +101,26 @@ def record(level, route, first, last, output, *, entry_save=None):
     print(f'{output}: {last-first+1} frames at 30 Hz, stereo 44.1 kHz')
 
 
-if __name__ == '__main__':
+def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('level', choices=LEVELS)
-    parser.add_argument('route', type=Path, help='route file inside the project')
+    parser.add_argument('level', nargs='?', choices=LEVELS)
+    parser.add_argument('route', nargs='?', type=Path, help='route file inside the project')
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument('--podrace', action='store_true')
+    mode.add_argument('--space', action='store_true')
+    parser.add_argument('--debris', action='store_true', help='space only')
+    parser.add_argument('--federation', action='store_true', help='space only')
     parser.add_argument('first', type=int)
     parser.add_argument('last', type=int)
     parser.add_argument('output', type=Path)
     parser.add_argument('--entry', type=Path, help='matching transition test save from check_story.py')
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
     try:
-        record(args.level, args.route, args.first, args.last, args.output, entry_save=args.entry)
+        record(args.level, args.route, args.first, args.last, args.output, entry_save=args.entry,
+               podrace=args.podrace, space=args.space, debris=args.debris, federation=args.federation)
     except (ValueError, OSError, RuntimeError, subprocess.CalledProcessError) as exc:
         parser.exit(1, f'Recording failed: {exc}\n')
+
+
+if __name__ == '__main__':
+    main()

@@ -22,14 +22,21 @@
 #include "conversations.h"
 #include "scripts.h"
 #include "rules.h"
+#include "mechanism_dialog.h"
+#include "motion_dialog.h"
 
 /* The normal loader takes ownership of the validated, unrelocated LVL.
    Keep exactly the MIS handle checked against the receipt until missionLoad. */
 int editorPlayData(const char *base,int original,unsigned char **data,unsigned *size,
-                   FILE **script,char error[160]){
+                   FILE **script,EdTextures *extra,char error[160]){
     EdFiles files;
     EdDoc d={0};
     if(!edOpen(&files,&d,base,original,script,error))return 0;
+    if(!edGunTextures(&files,&d.now,extra,error)){
+        if(*script){fclose(*script);*script=NULL;}
+        edDocumentFree(&d);
+        return 0;
+    }
     *data=d.now.lvl;*size=(unsigned)d.now.size;
     d.now.lvl=NULL;
     edDocumentFree(&d);
@@ -41,7 +48,8 @@ enum {
     EC_TYPE,EC_FIND_LABEL,EC_FIND,EC_LIST,EC_COUNT,
     EC_FOCUS,EC_TOP,EC_GRID_LABEL,EC_GRID,EC_THROUGH,EC_CLIP,EC_Z,EC_CANVAS,
     EC_APPLY,EC_RESET,EC_WHOLE,EC_LINKS,EC_SCRIPT,EC_CLONE,EC_ADD,
-    EC_COPY,EC_PASTE,EC_CLEAR,EC_DETAILS,EC_HINT,EC_STATUS,EC_DIALOGUE
+    EC_COPY,EC_PASTE,EC_CLEAR,EC_DETAILS,EC_HINT,EC_STATUS,EC_DIALOGUE,
+    EC_SWITCHES,EC_MOTION,EC_GUN
 };
 enum { ED_ORBIT=1,ED_PAN,ED_TRANSLATE };
 static const int edGrids[]={1,8,16,32,64,128,256};
@@ -58,6 +66,7 @@ typedef struct {
     EdBrowser browser;
     EdViewport view;
     int dpi,ready,testing,failed,closing,mouse,x,y,changing,donor;
+    int placingGun,previewKinds;
     unsigned donorWord;
     DWORD moved;
 } EdWindow;
@@ -86,6 +95,7 @@ static int edControls(EdWindow *u){
     static const struct {int id;const char *text;} buttons[]={
         {EC_SAVE,"Save copy"},{EC_PLAY,"Playtest (F5)"},{EC_UNDO,"Undo"},{EC_REDO,"Redo"},
         {EC_DIALOGUE,"Dialogue..."},{EC_RULES,"Mission rules..."},{EC_HELP,"Controls"},
+        {EC_SWITCHES,"Switches..."},{EC_MOTION,"Platforms..."},{EC_GUN,"Place mounted gun"},
         {EC_FOCUS,"Focus"},{EC_TOP,"Overhead"},
         {EC_APPLY,"Apply"},{EC_RESET,"Reset"},{EC_LINKS,"Links..."},{EC_SCRIPT,"Script..."},
         {EC_CLONE,"Duplicate actor"},{EC_ADD,"Add point"},
@@ -152,7 +162,11 @@ static void edLayout(EdWindow *u){
     PLACE(EC_TYPE,8,top,side,320);
     PLACE(EC_FIND_LABEL,8,top+29,32,24);
     PLACE(EC_FIND,42,top+29,side-34,24);
-    PLACE(EC_LIST,8,top+60,side,bottom-top-60);
+    int tools=bottom-(u->mesh.custom?68:34),left=(side-6)/2;
+    PLACE(EC_LIST,8,top+60,side,tools-top-60);
+    PLACE(EC_SWITCHES,8,tools+5,left,28);
+    PLACE(EC_MOTION,14+left,tools+5,side-left-6,28);
+    PLACE(EC_GUN,8,tools+39,side,28);
     PLACE(EC_COUNT,8,bottom,side,26);
     PLACE(EC_FOCUS,a,top,60,26);
     PLACE(EC_TOP,a+64,top,82,26);
@@ -211,6 +225,9 @@ static void edButtons(EdWindow *u){
     edEnable(u,EC_UNDO,d->cursor>0);edEnable(u,EC_REDO,d->cursor<d->total);
     edEnable(u,EC_RULES,!u->files.original);
     edEnable(u,EC_DIALOGUE,edCount(&d->now,8)>0);
+    edEnable(u,EC_SWITCHES,d->terrain.movers>0);
+    edEnable(u,EC_MOTION,!u->files.original && u->mesh.pieces.triangles>0);
+    edShow(u,EC_GUN,u->mesh.custom!=0);
     edEnable(u,EC_PLAY,!u->play);
 }
 static void edList(EdWindow *u,int reveal){
@@ -255,22 +272,43 @@ static void edSelection(EdWindow *u,int reveal){
                  copied?"Select the destination block and choose Paste block.":"Copy an existing block to place it in another cell.");
     }else if(actor){
         int points=edShort(edSpawn(&d->now,r.id)+98);
-        snprintf(detail,sizeof detail,"%d route point%s. %s",points,points==1?"":"s",
+        if(!_stricmp(edModel(&d->now,r.id),"tripod.baf"))
+            strcpy(detail,"Mounted gun. Set Facing to aim it. In the game, press E nearby to mount or dismount. Aim with WASD and left-click to fire.");
+        else snprintf(detail,sizeof detail,"%d route point%s. %s",points,points==1?"":"s",
                  d->city && r.id==49 && strstr(d->now.mis,"cityEscort")?
                  "Points 5 and 6 control the escort at the junction.":
                  r.type==ED_WAY?"Point 0 moves the actor's start too.":"Choose the route in the object list to edit its points.");
     }else if(r.type==ED_PLAYER)strcpy(detail,"Moving the start also moves the opening camera by the same distance.");
     else if(r.type==ED_CAMERA && !item.location)strcpy(detail,"This camera follows its target. Its X, Y and Z values are offsets.");
-    else if(r.type==ED_EVENT)strcpy(detail,"Open Mission rules to see this event in context.");
-    else if(r.type==ED_MOVER)strcpy(detail,item.count?"Return at is the frame when the mover starts its return.":"The script controls this mover.");
+    else if(r.type==ED_EVENT)strcpy(detail,d->events[r.id].shape==4?
+        "Open Platforms to add a button or a fall trigger. Open Mission rules to edit existing actions.":
+        "Open Mission rules to see this event in context.");
+    else if(r.type==ED_MOVER)strcpy(detail,item.count?
+        "Return at is the frame when the mover starts its return. Open Switches to find the controls.":
+        "Open Switches to find any buttons or floor switches linked to this mover.");
     edText(u,EC_DETAILS,detail);
     edButtons(u);edLayout(u);edRedraw(u);
     u->changing=0;
 }
+static int edLoadModels(const EdDoc *doc,const EdFiles *f,char error[160]){
+    int built=!f->original && (customLevelId(f->name) || packedCampaignLevel(f->name));
+    EdTextures extra;
+    if(!edGunTextures(f,&doc->now,&extra,error))return 0;
+    int ok=editorModelsLoad(doc->now.lvl,doc->now.size,f->art,built,&extra,error);
+    free(extra.data);
+    return ok;
+}
 static void edRefresh(EdWindow *u){
     char error[160]={0};
-    if(!edMeshRefresh(&u->mesh,&u->doc,error))edProblem(u,error);
+    int kinds=edCount(&u->doc.now,24);
+    int ok=edMeshRefresh(&u->mesh,&u->doc,error);
+    if(ok && u->previewKinds!=kinds){
+        ok=edLoadModels(&u->doc,&u->files,error);
+        u->previewKinds=ok?kinds:0;
+        if(!ok)editorModelsFree();
+    }
     edSelection(u,1);
+    if(!ok){edProblem(u,error);return;}
     edStatus(u,u->doc.now.serial==u->doc.saved?"No unsaved changes":"Unsaved changes. Save copy writes only to modding/edited.");
 }
 static int edApplyFields(EdWindow *u){
@@ -309,10 +347,6 @@ static int edLeave(EdWindow *u){
     int answer=MessageBoxA(u->win,text,"Map editor",MB_YESNOCANCEL|MB_ICONQUESTION);
     return answer==IDNO || (answer==IDYES && edPublish(u));
 }
-static int edLoadModels(const EdDoc *doc,const EdFiles *f,char error[160]){
-    int built=!f->original && (customLevelId(f->name) || packedCampaignLevel(f->name));
-    return editorModelsLoad(doc->now.lvl,doc->now.size,f->art,built,error);
-}
 static int edOpenLevel(EdWindow *u,const char *name,int original){
     if(!name || !edLeave(u))return 0;
     EdFiles f;
@@ -331,6 +365,7 @@ static int edOpenLevel(EdWindow *u,const char *name,int original){
     }
     edMeshFree(&u->mesh);edDocumentFree(&u->doc);
     u->doc=next;u->mesh=mesh;u->files=f;u->donor=-1;
+    u->previewKinds=edCount(&next.now,24);
     u->view.ceiling=INT_MAX;u->view.type=-1;u->view.dragging=0;
     CheckDlgButton(u->win,EC_CLIP,BST_UNCHECKED);
     u->changing=1;
@@ -396,6 +431,12 @@ static void edSelect(EdWindow *u,EdRef ref,int focus){
     edSelection(u,1);
     if(focus)edFocus(u,0);
 }
+static void edGunMode(EdWindow *u,int placing){
+    u->placingGun=placing;
+    edText(u,EC_GUN,placing?"Cancel placement":"Place mounted gun");
+    edStatus(u,placing?"Click the floor to place a mounted gun. Esc cancels.":"Placement cancelled.");
+    SetFocus(u->canvas);
+}
 static void edCommand(EdWindow *u,int id,int code){
     if(!u->ready || u->changing || u->browser.filling || !u->doc.now.lvl)return;
     EdDoc *d=&u->doc;
@@ -404,6 +445,10 @@ static void edCommand(EdWindow *u,int id,int code){
     if(id>=ED_PROP_EDIT && id<ED_PROP_CHECK+ED_MAX_FIELDS){
         if(code==EN_CHANGE || code==BN_CLICKED)edButtons(u);
         return;
+    }
+    if(u->placingGun && (code==BN_CLICKED || code==CBN_SELCHANGE || code==LBN_SELCHANGE)){
+        edGunMode(u,0);
+        if(id==EC_GUN)return;
     }
     if(id==EC_FIND){
         if(code==EN_CHANGE)edList(u,0);
@@ -458,6 +503,9 @@ static void edCommand(EdWindow *u,int id,int code){
             "Through walls lets you select obscured objects.\r\n\r\n"
             "Dialogue lists the level's conversations. Select an actor first to start with their script. "
             "Choose a reply to see what happens next or assign another recorded line.\r\n\r\n"
+            "Switches links the original buttons and floor plates to moving objects. "
+            "Platforms adds button controls and breakaway floors to Expanded mission pieces.\r\n\r\n"
+            "In a custom map, choose Place mounted gun and click the floor. Set Facing in Properties.\r\n\r\n"
             "Ctrl+Z undoes an edit and Ctrl+Y redoes it. Ctrl+S saves the copy. "
             "F5 saves and plays it in a separate window. Original levels and game saves stay unchanged.",
             "Map editor controls",MB_OK);
@@ -480,6 +528,18 @@ static void edCommand(EdWindow *u,int id,int code){
     }
     case EC_RULES:
         ok=edRules(u->win,d,ref.type==ED_EVENT?ref.id:-1);break;
+    case EC_SWITCHES:{
+        EdRef target;
+        ok=edMechanismDialog(u->win,d,&target);
+        if(ok==2){edSelect(u,target,1);return;}
+        break;
+    }
+    case EC_MOTION:
+        ok=edMotionDialog(u->win,d,ref.type==ED_EVENT && d->events[ref.id].shape==4?ref.id:-1);
+        break;
+    case EC_GUN:
+        if(u->mesh.custom)edGunMode(u,1);
+        return;
     case EC_CLONE:case EC_ADD:
         ok=edAppend(d,ref.id,id==EC_ADD,error);break;
     case EC_COPY:
@@ -515,6 +575,20 @@ static void edDragStart(EdWindow *u,UINT msg,WPARAM key,int x,int y){
     SetFocus(u->canvas);
     if(msg==WM_LBUTTONDOWN){
         if(!edResolve(u))return;
+        if(u->placingGun){
+            EdVec p;
+            if(edViewFloor(v,&u->doc,&u->mesh,x,y,&p)!=ED_SNAPPED){
+                edStatus(u,"No floor here. Click another surface or press Esc to cancel.");
+                return;
+            }
+            char error[160];
+            if(!edInsertGun(&u->files,&u->doc,(int)round(p.x),(int)round(p.y),(int)round(p.z),error)){
+                edProblem(u,error);return;
+            }
+            edGunMode(u,0);
+            edRefresh(u);
+            return;
+        }
         if(key&MK_SHIFT){
             EdVec point;
             int result=edViewSnap(v,&u->doc,&u->mesh,x,y,&point);
@@ -617,6 +691,7 @@ static int edHotkey(EdWindow *u,MSG *msg){
         if(key==VK_ESCAPE)edCancelDrag(u);
         return 1;
     }
+    if(u->placingGun && key==VK_ESCAPE){edGunMode(u,0);return 1;}
     int field=GetDlgCtrlID(msg->hwnd);
     int edit=field>=ED_PROP_EDIT && field<ED_PROP_EDIT+ED_MAX_FIELDS;
     if(edDown(VK_CONTROL)){
@@ -674,6 +749,9 @@ static LRESULT CALLBACK edWindowProc(HWND h,UINT msg,WPARAM w,LPARAM l){
 #include "property_checks.h"
 #include "dialog_checks.h"
 #include "ui_checks.h"
+#include "mechanism_checks.h"
+#include "motion_checks.h"
+#include "tripod_checks.h"
 
 static int edRunChecks(EdWindow *u){
     char error[160]={0};
@@ -699,8 +777,13 @@ static int edRunChecks(EdWindow *u){
                name,u->mesh.total/3,u->browser.count);
         if(i==campaignCount){
             ok=edCheckInput(u,error) && edCheckProperties(&u->props,&u->doc,error) &&
-               edCheckDialogs(u->win,&u->doc,error);
+               edCheckDialogs(u->win,&u->doc,error) && edMechanismChecks(u->win,&u->doc,error);
             if(ok)puts("Editor input, properties, scripts, links, mission rules, dialogue and undo passed");
+            if(ok)puts("Editor switches: follow, shared links, pressure plate and undo passed");
+        }
+        if(i>=2*campaignCount && !strcmp(name,"CANYON")){
+            ok=edMotionChecks(u->win,&u->doc,error) && edGunChecks(u,error);
+            if(ok)puts("Editor platform motion, breakaway triggers and mounted guns passed");
         }
         if(u->failed || edPictureFailed)ok=0;
     }

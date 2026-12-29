@@ -206,6 +206,14 @@ static Vec cameraTraceArm(Vec target,Vec want,const Surface **hitFace,int overhe
                 // sliding surfaces, with neither of the wall bits set.
                 if(flags!=(FACE_SLIDES|8) || s->u.z || s->v.z ||
                    !(s->contact.kind->unk4&4095) || s->a.z<=target.z+256)continue;
+            }else if(flags==(FACE_TWO_SIDES|8)){
+                // FEDSHIP's vent chute has a 45-degree textured FACE_CUTS
+                // roof. Only the ordinary follow ray from below should
+                // stop here. Leave glass and directed camera tests alone.
+                unsigned material=s->contact.kind->unk4,mask=material>>24;
+                if(!hitFace || i>=b->fixed || !(material&0x800000) || !(material&4095) ||
+                   (mask && mask!=255) ||
+                   fabsf(s->n.z*s->n.z-.5f)>.0001f || dot(arm,s->n)*s->n.z<=0)continue;
             }else if(!(flags&(FACE_NO_STAND|FACE_NO_WAY)) &&
                (flags || !arm.z || fabsf(s->n.z)>.8f))continue;
             float speed=dot(arm,s->n);
@@ -312,6 +320,24 @@ static void cameraClipFollow(void){
     // A steep manual view also has little horizontal reach. Leave it alone
     // when nothing blocks the requested position.
     if(!hit)return;
+    // Under the vent roof the steep arm cuts off the player's head.
+    // Try a shallower arm on the same bearing, still clipped against
+    // both the roof and the side wall. Keep the original if space is tight.
+    if(hit->contact.kind->flags==(FACE_TWO_SIDES|8) && want.z>target.z){
+        Vec nearby=sub(eye,target);
+        if(dot(nearby,nearby)>=240*240)return;
+        Vec lower=want;
+        lower.z=(target.z+want.z)*.5f;
+        const Surface *block=NULL;
+        Vec delta=sub(cameraTraceArm(target,lower,&block,0),target);
+        float length=sqrtf(dot(delta,delta));
+        if(length*length>dot(nearby,nearby)){
+            // Limit reach after tracing so the wall margin comes in smoothly.
+            eye=addScaled(target,delta,fminf(1,240/length));
+            pitch=atan2f(-delta.z,hypotf(delta.x,delta.y));
+        }
+        return;
+    }
     // A short wall can end below the sight line. In a tight alcove the eye
     // then sits over the opaque wall cap, looking into the roof (QUEEN).
     // Stay on the room side and try the smallest turn with room for a body.

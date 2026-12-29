@@ -4,6 +4,9 @@ import subprocess
 import sys
 import tempfile
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from level_names import BATTLE_VARIANTS
+
 ROOT = Path(__file__).resolve().parents[2]
 HARNESS = r'''
 #include <assert.h>
@@ -80,7 +83,7 @@ views = {'FEDSHIP': (200, 9800, .083, 32767),
 def run(exe, path):
     level = path.read_bytes()
     name = path.stem
-    source = 'BATTLE' if name in ('BATTLE512', 'BATTLE1024') else name
+    source = 'BATTLE' if name in BATTLE_VARIANTS else name
     art = path.with_name(source+'.VRJ')
     if not art.exists():
         art = ROOT/'modding'/'extracted'/art.name

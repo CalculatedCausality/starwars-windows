@@ -67,7 +67,7 @@ static int rowTop(void){
     if(menuPage==LOSS_MENU)return 310;
     return menuPage==LEVELS?89:menuPage==MOVIES?127:menuPage==ARMIES || titleScreen?252:195;
 }
-static int rowStep(void){return menuPage==LEVELS?31:menuPage==MOVIES?40:56;}
+static int rowStep(void){return menuPage==LEVELS?28:menuPage==MOVIES?40:56;}
 static const char *menuText(int i){
     if(playEdited)return playtestOptions[i];
     if(menuPage==LOSS_MENU)return lossOptions[i];
@@ -122,7 +122,15 @@ static void resumeGame(void){
     }else if(device)waveOutRestart(device);
     menuShow(PLAYING);
 }
+// Capture the actual launch request without replacing the menu test process.
+static int armyTestLaunches;
 static void menuLaunch(HWND hwnd,const char *level,int original,const char *option){
+    if(saveTest==1 && menuBattle==7){
+        CHECK(menuPage==ARMIES && !original && !*option);
+        CHECK(level && !strcmp(level,"BATTLE2048") && customLevelId(level)==7);
+        armyTestLaunches++;
+        return;
+    }
     DWORD error=launchGame(level,original,option);
     if(error)MessageBoxA(hwnd,"Windows could not start the level.","Level select",MB_ICONERROR);
     else PostQuitMessage(0);
@@ -191,11 +199,19 @@ static void menuChoose(HWND hwnd){
             if(menuRow==armyCount){backToBattleRow();return;}
             id=battleIds[menuRow];
         }else{
-            if(menuRow==levelRows-1){menuShow(ROOT_MENU);return;}
-            if(menuRow==levelRows-2){openEditor=1;return;}
-            if(menuRow==levelRows-3){
+            if(menuRow==backRow){menuShow(ROOT_MENU);return;}
+            if(menuRow==editorRow){openEditor=1;return;}
+            if(menuRow==galleryRow){
                 if(!unitsReady(UNIT_COUNT)){menuNotice=missingPack;menuDirty=1;return;}
                 openGallery=1;return;
+            }
+            if(menuRow==spaceRow){
+                if(!spaceReady()){menuNotice="Space battle files missing.";menuDirty=1;return;}
+                menuLaunch(hwnd,"",menuOriginal," --space");return;
+            }
+            if(menuRow==podRow){
+                if(!podRaceReady()){menuNotice="Mos Espa Arena files missing.";menuDirty=1;return;}
+                menuLaunch(hwnd,"",menuOriginal," --podrace");return;
             }
             if(menuRow<campaignCount){menuLaunch(hwnd,campaignLevels[menuRow],menuOriginal,"");return;}
             if(menuRow==campaignCount){menuShow(ARMIES);return;}
@@ -379,13 +395,20 @@ static void drawMenu(HWND hwnd,HDC dc){
 
 // Exercise both ways into the submenu and leave the current game intact.
 static void checkArmyMenu(HWND hwnd,HDC dc){
+    CHECK(customLevelId("BATTLE2048")==7);
     for(int i=0;i<campaignCount;i++)SendMessageA(hwnd,WM_KEYDOWN,VK_DOWN,0);
+    CHECK(menuPage==LEVELS && !strcmp(menuText(menuRow),"Gungan battle"));
     SendMessageA(hwnd,WM_KEYDOWN,VK_RETURN,0);
     CHECK(menuPage==ARMIES && !menuRow);
     for(int i=0;i<armyCount && battleIds[menuRow]!=menuBattle;i++)
         SendMessageA(hwnd,WM_KEYDOWN,VK_DOWN,0);
     CHECK(menuRow<armyCount && battleIds[menuRow]==menuBattle && customLevelReady(menuBattle));
     drawMenu(hwnd,dc);
+    if(menuBattle==7){
+        CHECK(!strcmp(menuText(menuRow),"Maximum (2,048)") && !armyTestLaunches);
+        SendMessageA(hwnd,WM_KEYDOWN,VK_RETURN,0);
+        CHECK(armyTestLaunches==1 && !menuNotice);
+    }
     SendMessageA(hwnd,WM_KEYDOWN,VK_ESCAPE,0);
     CHECK(menuPage==LEVELS && menuRow==campaignCount);
     RECT r=menuBounds(hwnd);
@@ -394,6 +417,11 @@ static void checkArmyMenu(HWND hwnd,HDC dc){
     SendMessageA(hwnd,WM_LBUTTONDOWN,0,MAKELPARAM(x,y));
     CHECK(menuPage==ARMIES && !menuRow);
     SendMessageA(hwnd,WM_KEYDOWN,VK_END,0);
+    CHECK(menuRow==armyCount && !strcmp(menuText(menuRow),"Back"));
     SendMessageA(hwnd,WM_KEYDOWN,VK_RETURN,0);
     CHECK(menuPage==LEVELS && menuRow==campaignCount);
+    if(menuBattle==7){
+        CHECK(armyTestLaunches==1);
+        puts("Maximum (2,048) menu launch: BATTLE2048 deployment 7; Escape and Back passed");
+    }
 }

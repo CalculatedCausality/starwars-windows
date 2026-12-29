@@ -8,6 +8,7 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from level import Level
 from level_names import PACKED_CAMPAIGN
+from tripod import build_tripod
 import droids
 import models
 import field
@@ -124,6 +125,7 @@ def build_levels():
     fronts.build(ext, pack, out, brain)
     geonosis.build(ext, pack, out, brain)
     units.build(out)
+    build_tripod(ext, out)
 
 
 def build():

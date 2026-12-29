@@ -254,7 +254,8 @@ static int edCompilePreview(EdPreview *p,BodyKind *kind,unsigned *remaining){
     return glGetError()==GL_NO_ERROR;
 }
 
-int editorModelsLoad(const unsigned char *lvl,unsigned bytes,const char *art,int built,char error[160]){
+int editorModelsLoad(const unsigned char *lvl,unsigned bytes,const char *art,int built,
+                     const EdTextures *extra,char error[160]){
     editorModelsFree();
     u8 *savedFile=file;
     unsigned savedLength=length,savedCount=materialCount;
@@ -291,7 +292,7 @@ int editorModelsLoad(const unsigned char *lvl,unsigned bytes,const char *art,int
     glPixelStorei(GL_UNPACK_ROW_LENGTH,0);
     glPixelStorei(GL_UNPACK_SKIP_ROWS,0);
     glPixelStorei(GL_UNPACK_SKIP_PIXELS,0);
-    int ok=edModelMaterials(art,built);
+    int ok=extra && extra->data?readMaterialData(extra->data,extra->size):edModelMaterials(art,built);
     glPopClientAttrib();
     glPopAttrib();
     if(glGetError()!=GL_NO_ERROR || !ok)goto fail;

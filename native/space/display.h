@@ -1,0 +1,207 @@
+#ifndef NATIVE_SPACE_DISPLAY_H
+#define NATIVE_SPACE_DISPLAY_H
+
+typedef struct {
+    SpaceVec eye,right,up,forward;
+    float focal;
+} SpaceView;
+
+/* Keep one projection for the reticle, the lead mark and the hulls.
+   Bolt trajectories start at the fighter, below the chase camera. */
+static SpaceView spaceView(const SpaceMatch *m,const SpaceShip *p,int hangar){
+    float yaw=hangar?0:p->yaw,pitch=hangar?-.13f:p->pitch;
+    float dead=hangar || p->hp?0:1.f-p->respawn/(float)SPACE_RESPAWN;
+    SpaceVec eye={0};
+    if(!hangar){
+        float rear=34+42*dead+2*p->boost,above=10+12*dead;
+        SpaceVec arm=spaceAdd(spaceScale(spaceForward(yaw,pitch),-rear),
+                              spaceScale(spaceUp(yaw,pitch),above));
+        float length=spaceLength(arm);
+        SpaceVec dir=spaceScale(arm,1/length);
+        float room=sfCover(m,p->pos,dir,length,2);
+        eye=spaceAdd(p->pos,spaceScale(dir,fminf(length,room)));
+        pitch-=.079f+.15f*dead;
+    }
+    SpaceView view={eye,spaceRight(yaw),spaceUp(yaw,pitch),spaceForward(yaw,pitch),
+                    hangar?210.f:p->boost?172.f:192.f};
+    return view;
+}
+static void spaceScene(const SpaceMatch *m,const SpaceView *v,int width,int hangar){
+    glEnable(GL_DEPTH_TEST);glDepthFunc(GL_LEQUAL);glDepthMask(GL_TRUE);
+    glMatrixMode(GL_PROJECTION);glLoadIdentity();
+    double top=120/v->focal,right=.5*width/v->focal;
+    glFrustum(-right,right,-top,top,1,36000);
+    glMatrixMode(GL_MODELVIEW);
+    GLfloat view[]={v->right.x,v->up.x,-v->forward.x,0,
+                    v->right.y,v->up.y,-v->forward.y,0,
+                    v->right.z,v->up.z,-v->forward.z,0,0,0,0,1};
+    glLoadMatrixf(view);
+    glTranslatef(-v->eye.x,-v->eye.y,-v->eye.z);
+    spaceOrbitDraw(m,v->eye);
+    if(!hangar){
+        spaceFleetDraw(m,sortie.seat,v->eye);
+        return;
+    }
+    /* Centre the model above its name. The widest turn must clear both
+       the menu and the right edge, including in a 4:3 window. */
+    int team=sortie.seat&1,centre=width/2+79;
+    const EdPreview *p=spaceBanks[team].models+spaceFighters[team];
+    int length=team?2:1,height=team?1:2; /* drdfitr is posed nose down */
+    float span=p->high[0]-p->low[0];
+    float radius=7*hypotf(span,p->high[length]-p->low[length])/span;
+    float rise=7*(p->high[height]-p->low[height])/span;
+    /* At the fixed pitch and roll, horizontal rotation contributes at
+       most half the radius to screen height. Use one scale for all turns. */
+    float scale=fminf((width-centre-12)/hypotf(radius,rise),69/(.5f*radius+rise));
+    glClear(GL_DEPTH_BUFFER_BIT);
+    glMatrixMode(GL_PROJECTION);glLoadIdentity();
+    glOrtho(-centre,width-centre,84-240,84,-240,240);
+    glMatrixMode(GL_MODELVIEW);
+    glLoadIdentity();
+    glScalef(scale,scale,scale);
+    glRotatef(-63,1,0,0);
+    glRotatef(-13,0,1,0);
+    spaceHangar(team,2.4f+sortie.preview*(6.28318531f/900));
+}
+static void spaceShade(int width,float alpha){
+    glEnable(GL_BLEND);glBlendFunc(GL_SRC_ALPHA,GL_ONE_MINUS_SRC_ALPHA);
+    glColor4f(.01f,.025f,.075f,alpha);glRecti(0,0,width,240);
+    glDisable(GL_BLEND);
+}
+static void spaceOption(int width,int row,const char *text){
+    int x=spaceRowX(width),y=spaceRowY(row);
+    if(row==sortie.row){
+        hudInk(HUD_GOLD);
+        glBegin(GL_TRIANGLES);
+        glVertex2i(x-10,y-11);glVertex2i(x-4,y-6);glVertex2i(x-10,y-1);
+        glEnd();
+    }
+    hudLabel(text,x,y,-1,145,FONT_BIG,row==sortie.row?HUD_GOLD:HUD_ICE);
+}
+static void spaceHelp(int mid){
+    hudLabel("Mouse or arrows  Steer     W / S  Speed     Space  Boost",
+             mid,211,0,300,FONT_SMALL,HUD_ICE);
+    hudLabel("Left click  Fire     Hold right  Missile     Tab  Scores",
+             mid,226,0,300,FONT_SMALL,HUD_ICE);
+}
+static void spaceBriefing(int width){
+    int mid=width/2,team=sortie.seat&1;
+    char text[64];
+    hudLabel(spaceCraft[team],mid+79,176,0,min(width-166,178),FONT_BIG,HUD_GOLD);
+    if(sortie.page==SB_SETUP){
+        hudLabel("Space battle",20,28,-1,160,FONT_BIG,HUD_BLUE);
+        spaceOption(width,SB_TEAM,spaceTeams[team]);
+        spaceOption(width,SB_MAP,spaceMaps[sortie.map]);
+        spaceOption(width,SB_START,"Fly solo");
+        spaceOption(width,SB_CREATE,"Host on LAN");
+        spaceOption(width,SB_CONNECT,"Join on LAN");
+        spaceOption(width,SB_BACK,"Back to title");
+        if(sortie.row==SB_MAP)
+            hudLabel(sortie.map?"Use the asteroids as cover.":"Fight in open space above Naboo.",
+                     mid,193,0,300,FONT_SMALL,HUD_BLUE);
+        else if(sortie.row==SB_CREATE || sortie.row==SB_CONNECT)
+            hudLabel("Up to 8 pilots on the same local network",mid,193,0,300,FONT_SMALL,HUD_BLUE);
+        else hudLabel("12 a side. Destroy 60 enemy fighters to win.",mid,193,0,300,FONT_SMALL,HUD_BLUE);
+    }else if(sortie.page==SB_ADDRESS){
+        hudLabel("Join on LAN",20,28,-1,155,FONT_BIG,HUD_BLUE);
+        hudLabel("Enter the host's address",20,63,-1,145,FONT_SMALL,HUD_ICE);
+        snprintf(text,sizeof text,"%s%s",sortie.address,sortie.preview%30<19?"|":"");
+        hudLabel(text,20,89,-1,145,FONT_BIG,HUD_GOLD);
+        spaceOption(width,0,"Connect");
+        spaceOption(width,1,"Back");
+        hudLabel("Backspace to correct     Delete to clear",mid,193,0,295,FONT_SMALL,HUD_BLUE);
+    }else{
+        int host=sortie.role==SB_HOST;
+        hudLabel(host?"Host on LAN":"Join on LAN",20,28,-1,155,FONT_BIG,HUD_BLUE);
+        hudLabel(host?"Share this address":"Host address",20,51,-1,150,FONT_SMALL,HUD_ICE);
+        hudLabel(host?sortie.net.address:sortie.address,20,73,-1,145,FONT_BIG,HUD_GOLD);
+        if(sortie.net.seat<0)hudLabel("Connecting...",20,103,-1,145,FONT_BIG,HUD_BLUE);
+        else{
+            hudLabel(spaceMaps[sortie.match.map],20,96,-1,145,FONT_BIG,HUD_ICE);
+            int pilots=0;
+            for(uint32_t bits=sortie.match.humans;bits;bits&=bits-1)pilots++;
+            snprintf(text,sizeof text,"%d pilots   %d computer",pilots,SPACE_SEATS-pilots);
+            hudLabel(text,20,111,-1,145,FONT_SMALL,HUD_BLUE);
+        }
+        if(host)spaceOption(width,0,"Launch");
+        spaceOption(width,host,host?"Close lobby":"Leave lobby");
+        hudLabel(host?"Pilots can join during the battle.":sortie.net.seat<0?
+                 "Esc to cancel":"Waiting for the host to launch",mid,193,0,300,FONT_SMALL,HUD_BLUE);
+    }
+    if(*sortie.error){
+        hudLabel(sortie.error,mid,212,0,width-20,FONT_SMALL,HUD_FIRE);
+        hudLabel("Esc to go back",mid,227,0,220,FONT_SMALL,HUD_ICE);
+    }else spaceHelp(mid);
+}
+static void spaceScoreboard(const SpaceMatch *m,int width){
+    int mid=width/2,done=m->winner>=0;
+    char text[64];
+    spaceShade(width,.81f);
+    const char *title=!done?spaceMaps[m->map]:m->winner==2?"Draw":
+                      m->winner==(sortie.seat&1)?"Victory":"Defeat";
+    hudLabel(title,mid,21,0,220,FONT_BIG,HUD_GOLD);
+    for(int team=0;team<2;team++){
+        int x=mid+(team?8:-151);
+        unsigned color=team?HUD_FIRE:HUD_BLUE;
+        snprintf(text,sizeof text,"%s  %d",spaceTeams[team],m->tickets[team]);
+        hudLabel(text,x,39,-1,140,FONT_SMALL,color);
+        hudLabel("Pilot",x,53,-1,62,FONT_SMALL,HUD_ICE);
+        hudLabel("Kills",x+97,53,1,35,FONT_SMALL,HUD_ICE);
+        hudLabel("Lost",x+140,53,1,35,FONT_SMALL,HUD_ICE);
+        for(int i=team;i<SPACE_SEATS;i+=2){
+            int y=65+11*(i/2);
+            const SpaceShip *s=m->ship+i;
+            int human=!!(m->humans&(1u<<i));
+            unsigned ink=i==sortie.seat?HUD_GOLD:human?HUD_GREEN:HUD_BLUE;
+            snprintf(text,sizeof text,"%s %02d",i==sortie.seat?"You":human?"Pilot":"AI",i/2+1);
+            hudLabel(text,x,y,-1,62,FONT_SMALL,ink);
+            snprintf(text,sizeof text,"%d",s->kills);
+            hudLabel(text,x+97,y,1,35,FONT_SMALL,ink);
+            snprintf(text,sizeof text,"%d",s->deaths);
+            hudLabel(text,x+140,y,1,35,FONT_SMALL,ink);
+        }
+    }
+    if(!done)hudLabel("Release Tab to return",mid,219,0,220,FONT_SMALL,HUD_ICE);
+    else{
+        if(sortie.role!=SB_GUEST)spaceOption(width,0,sortie.role==SB_HOST?"Reopen lobby":"Fly again");
+        spaceOption(width,sortie.role!=SB_GUEST,sortie.role==SB_HOST?"Close lobby":"Back to hangar");
+        if(sortie.role==SB_GUEST)
+            hudLabel("Stay for a rematch if the host restarts.",mid,228,0,width-20,FONT_SMALL,HUD_BLUE);
+    }
+}
+static void spaceMenu(int width){
+    int mid=width/2;
+    spaceShade(width,.75f);
+    hudLabel(sortie.role==SB_SOLO?"Paused":"Battle in progress",mid,43,0,255,FONT_BIG,HUD_BLUE);
+    if(sortie.role!=SB_SOLO)
+        hudLabel(sortie.role==SB_HOST?sortie.net.address:sortie.address,mid,60,0,188,FONT_SMALL,HUD_ICE);
+    spaceOption(width,0,"Resume");
+    if(sortie.role==SB_SOLO)spaceOption(width,1,"Restart battle");
+    spaceOption(width,spaceRows()-1,sortie.role==SB_HOST?"End LAN battle":"Leave battle");
+    if(sortie.role==SB_HOST)
+        hudLabel("Ending the battle disconnects all pilots.",mid,154,0,300,FONT_SMALL,HUD_FIRE);
+    hudLabel("Ctrl  Fire     Hold F  Missile     Esc  Resume",mid,190,0,300,FONT_SMALL,HUD_BLUE);
+    spaceHelp(mid);
+}
+
+#include "instruments.h"
+
+static void spaceDraw(int w,int h){
+    const SpaceMatch *m=&sortie.match;
+    int width=hudWidth(w,h),hangar=sortie.page<=SB_WAIT;
+    const SpaceShip *p=m->ship+sortie.seat;
+    SpaceView view=spaceView(m,p,hangar);
+    glViewport(0,0,w,h);
+    glClearColor(0,0,0,1);
+    glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);
+    spaceScene(m,&view,width,hangar);
+    hudBegin(width);
+    if(hangar)spaceBriefing(width);
+    else if(sortie.page==SB_MENU)spaceMenu(width);
+    else if(sortie.page==SB_RESULTS || sortie.held[VK_TAB] ||
+            (padPlaying && (padHeld&XINPUT_GAMEPAD_Y)))spaceScoreboard(m,width);
+    else spaceInstruments(m,&view,width,h/240.f);
+    hudEnd();
+    CHECK(glGetError()==GL_NO_ERROR);
+}
+#endif

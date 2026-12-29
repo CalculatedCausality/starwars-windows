@@ -8,8 +8,8 @@ Build from the repository root in WSL with `bash native/build.sh`. This requires
 Clang and LLVM 14 in WSL and `toolchain/bin/i686-w64-mingw32-clang.exe`.
 Double-click `native/build/level.exe` to start. The game locates the repository
 from the executable. Click a menu item or use arrows and Enter. Level select
-includes all eleven campaign levels, four custom missions, the model viewer
-and the 3D map editor.
+includes all eleven campaign levels, four custom missions, Podrace, Space
+battle, the model viewer and the 3D map editor.
 Esc pauses or goes back.
 
 Use only trusted,
@@ -51,11 +51,15 @@ nice -n 10 native/build/level.exe BATTLE
 nice -n 10 native/build/level.exe GARDEN --original
 ```
 
+## Gungan battle
+
 Choose **Level select → Gungan battle** and select Standard (271), Large
-(512) or Massive (1,024). These are placements, including the troops waiting
-inside the carrier. The three maps share terrain, artwork and a mission script.
+(512), Massive (1,024) or Maximum (2,048). These are placements, including
+troops waiting inside the carrier. The four deployments share terrain,
+artwork and a mission script. Maximum adds ranks on both flanks and reserves
+behind the Gungans. If the front line is crowded, jump over the troops.
 Saving and loading keeps the selected size. The command-line names are
-`BATTLE`, `BATTLE512` and `BATTLE1024`.
+`BATTLE`, `BATTLE512`, `BATTLE1024` and `BATTLE2048`.
 
 **Direct the catapults.** Near the shield line, stand on either gold plate
 for 1.2 seconds, then hold the other one. Each marks a different tank.
@@ -71,7 +75,8 @@ live targets marked, the crews fire down their own lanes. The wrecks and
 loose guns are visual effects. They settle on the grass and don't block you.
 
 `nice -n 10 python3 -IB modding/tools/check_battle_orders.py` plays
-`native/routes/BATTLE.txt` on all three deployments. It checks the plate
+`native/routes/BATTLE.txt` through Massive and `native/routes/BATTLE2048.txt`
+on Maximum. It checks the plate
 times, interrupted and reversed orders, shots, scripted deaths, landed
 parts and saved replays. `check_formations.py` also tests old saves, changed
 or missing scripts and restarting at the selected size. Both tests use
@@ -217,6 +222,69 @@ cameras have been spot-checked in QUEEN and MAUL. Impact sparks and smoke
 are native approximations. Set `TPM_REVERB=1` for effects-only reverb
 using disc coefficients and estimated room assignments. It defaults to off.
 
+## Podrace
+
+Choose **Level select → Podrace** or run `level.exe --podrace`. Race six
+other pods over three laps. The circuit runs under the original Mos Espa
+Arena bridge, through a new canyon and back past the pits. The gold dot
+on the map is your pod. Green marks the finish line.
+
+Hold W or Up to accelerate, S or Down to brake, and A/D or Left/Right to
+steer. Hold Space while accelerating to boost. Release it before the heat
+bar fills. If you overheat, boost returns when the bar drops to a quarter.
+A hard impact slows the pod while it repairs. On a controller use the left
+stick, right trigger for throttle, left trigger for brake and A for boost.
+Esc pauses the race. You can restart or leave from the pause menu.
+
+**Mos Espa Arena** still plays the scripted mission. In Expanded, after
+winning that mission, choose **Yes** to race or **No** to go straight to
+Encounter in the Desert. Choose **Continue story** from the race to take
+your inventory and rating into the desert, whatever your finishing place.
+Base continues directly. A standalone race returns to the title. Neither
+the race nor a space battle writes to your campaign save.
+
+`check_pod_drive.py` checks keyboard wins, overtaking, heat and contact.
+`check_pod_stadium.py` checks the original geometry and the canyon join.
+`check_pod_play.py` exercises the Windows controls, finish, missing files
+and both story paths with the original speech.
+
+## Space battle
+
+Choose **Level select → Space battle** or run `level.exe --space`. Choose
+Naboo or the Trade Federation, then **Naboo orbit** for open space or
+**Debris field** for asteroid cover. Select **Fly solo** to start.
+Each side flies 12 fighters and has 60 reinforcements. Each loss costs
+one reinforcement. You return after three seconds with two seconds of
+protection. The first side to run out loses. Both can run out together.
+
+| Action | Mouse and keyboard | Controller |
+| --- | --- | --- |
+| Steer | Mouse or arrows | Left stick |
+| Speed up / slow down | W / S | Right / left shoulder |
+| Boost | Space | A |
+| Fire | Left click or Ctrl | Right trigger |
+| Lock on and fire a missile | Keep the target in sight and hold right click or F | Hold left trigger |
+| Show scores | Hold Tab | Hold Y |
+
+**Play on a private LAN:** use the same build on each PC on the same
+private IPv4 subnet. One player selects **Host on LAN** and shares the
+address shown in the lobby. Other players choose **Join on LAN**, type
+that address and select **Connect**. The host chooses **Launch**. The
+host runs the simulation at 30 ticks per second. Up to eight people can
+fly, including the host. Computer pilots take the remaining seats and
+take over when someone leaves. Pilots can join a match in progress.
+
+Esc pauses solo play. On a LAN, opening the menu leaves the battle running.
+The host can **Reopen lobby** for a rematch or **Close lobby** to disconnect
+everyone. Hosting uses TCP port 37642 on the displayed local interface.
+There is no account or password check. Host only on a trusted network.
+
+`check_space_flight.py` checks both maps, ship separation, weapons and
+respawns. `check_space_lan.py` uses Windows loopback sockets with split
+messages. `check_space_play.py --pictures DIR` exercises the Windows
+game, including a local host and guest, and keeps the hangar, HUD and
+scoreboard captures. These tests require no connection to other PCs.
+
 ## Movies, credits and campaign rating
 
 Run `nice -n 10 python3 -IB modding/tools/movies.py disc/*.bin modding/movies --native`
@@ -299,7 +367,14 @@ That route left the generator alone, defeated Maul at tick 27,731 and
 finished at tick 28,097 with 20 health. Only the first win counts towards
 the campaign time and rating.
 
-**Otoh Gunga:** After the opening conversation, look along the south wall
+**Otoh Gunga:** Step inside a transport bubble, face the button and press
+E. Stay on the deck while the panels close and the bubble moves. Wait for
+the exit to reopen before walking out. `check_gunga_play.py` checks the
+first two rides, including a changed starting position in the editor.
+`check_gunga_later.py` checks three later bubbles and the timed lift.
+Both also try the same approaches without pressing the button.
+
+After the opening conversation, look along the south wall
 of the first bubble. Press E at the eastern switch, run up the rising steps
 and press the flashing western switch within 5.5 seconds. The steps level
 out and a shell fan opens. If time runs out, use the eastern switch again.
@@ -425,10 +500,14 @@ From WSL, with the disc image, built pack, Windows executable and FFmpeg:
 
 ```
 nice -n 10 python3 -IB modding/tools/record_route.py GEONOSIS native/routes/GEONOSIS.txt 3407 4507 native/build/pens.mp4
+nice -n 10 python3 -IB modding/tools/record_route.py --podrace 1 1110 native/build/lap.mp4
+nice -n 10 python3 -IB modding/tools/record_route.py --space 1 720 native/build/orbit.mp4
+nice -n 10 python3 -IB modding/tools/record_route.py --space --debris --federation 1 720 native/build/field.mp4
 ```
 
-The recorder plays from the entrance and saves ticks 3,407 through 4,507
-inclusive. The MP4 contains the game's 720p view at 30 frames per second
+The recorder plays from the entrance and keeps both endpoints. The standalone
+tours use automatic driving or piloting with the normal game physics.
+The MP4 contains the game's 720p view at 30 frames per second
 and the same stereo mix used during the run. It leaves your save alone.
 For the same start as a connected run, add `--entry DIR/ESPA.sav` to an
 ESPA recording, replacing `DIR` with the directory from `--entries`.
@@ -457,6 +536,28 @@ You can also start it with `native/build/level.exe ESPA --editor --original`.
    `modding/edited/expanded/`. **Playtest** (F5) saves first and runs that
    copy in another window. Esc opens **End playtest**. The test cannot
    save over your campaign or take you into the next level.
+
+**Buttons and movers.** Open **Switches** to find an existing button or
+floor plate. Use **Go to block in 3D** or **Go to current mover in 3D** to
+inspect either end. For an editable signal, choose **New target** and
+**Change link**. Keep the original signals on a bubble if you want both
+doors and its deck to stay in sequence.
+
+**Platforms and collapses.** Select a stationary Expanded mission piece
+and open **Platforms**. Choose a button and set the travel along each
+axis. It can move once or shuttle back and forth. For a breakaway floor,
+choose whether it falls as the player approaches or steps onto it.
+Set the delay in ticks (30 per second). Use **Mission rules** for existing
+actions. `check_motion_play.py`, `check_vent_collapse.py`, `check_vent_camera.py`,
+`check_bridge_collapse.py` and `check_ship_lifts.py` check movement,
+collision and camera behaviour in the game.
+
+**Mounted guns.** On a custom map, choose **Place mounted gun**, click
+the floor and set **Facing** in Properties. Press F5, walk up to the gun
+and press E to mount. Aim with WASD, fire with the left mouse button
+and press E to leave. `check_tripod_play.py` checks the playtests.
+Rebuild the pack if the matching `.TPD` and `.TRIPOD.VRM` files are
+missing. They supply the original gun and its textures to edited maps.
 
 **Branching dialogue.** In Mos Espa, select actor 0 and open **Dialogue**.
 Find prompt #227 in script 33. Select each reply to see its recording and
@@ -513,7 +614,7 @@ Use **+ Pit** for a lower floor and **Mark return point** for a checkpoint
 at that height. **Export MIS** writes the mission script. It leaves the
 original terrain and dialogue alone.
 
-**Catapult orders:** Open `modding/built/BATTLE.html` for all three army
+**Catapult orders:** Open `modding/built/BATTLE.html` for all four army
 sizes. Select `north`, `south` or `forward`. Under **Mission rules**, choose
 **Frame both** to see the plate and the vehicle's starting position.
 Drag the plate or change **Stand on** to use another piece. **Hold for
@@ -532,7 +633,7 @@ a destination, click **Place exit area** and tap the map. Export the MIS
 and follow the save instructions below.
 
 An exit completes the current mission. Accept the offer to start the next
-map with fresh equipment, or decline to finish here. The three army sizes
+map with fresh equipment, or decline to finish here. The four army sizes
 share one script, so they cannot lead to one another. Campaign maps keep
 their original progression. To undo an exit on an earlier build, first
 back up your edited script, then restore its matching pre-exit script.
@@ -668,9 +769,9 @@ level of that name, including a built campaign level:
   `after(30, bombard('carrier'))` writes `do 30 bombard carrier`. Use
   `dead('carrier')` to wait for destruction. See `gungans.orders` for
   the three targets shared by the deployments.
-- For a custom mission, put `exit_to('RELAY', 'BATTLE1024')` last in a
+- For a custom mission, put `exit_to('RELAY', 'BATTLE2048')` last in a
   conditional rule to offer the largest battle from Relay defence. Use
-  `after(30, ...)` for a one-second delay. This writes `do 30 exit BATTLE1024`.
+  `after(30, ...)` for a one-second delay. This writes `do 30 exit BATTLE2048`.
   The exit must be due at or after the rule's other actions.
 - `sequence(first, second, ticks)` requires two different switches and a
   limit of 1 to 32,767 ticks. The last tick counts. A completed sequence
@@ -703,7 +804,7 @@ nice -n 10 python3 -IB modding/tools/benchmark_native.py BATTLE FEDSHIP --ticks 
 Use a new output filename each time. Compare the same levels, game settings,
 tick counts and disc audio on the same machine.
 
-To measure all three army sizes with a stationary player:
+To measure all four army sizes with a stationary player:
 
 ```
 nice -n 10 python3 -IB modding/tools/check_population.py
@@ -712,7 +813,7 @@ nice -n 10 python3 -IB modding/tools/check_rendering.py --visible
 ```
 
 Each command checks the Windows build receipt, prepares private levels with
-271, 512 and 1,024 placements, skips the first 60 ticks and times 300 more.
+271, 512, 1,024 and 2,048 placements, skips the first 60 ticks and times 300 more.
 For comparison with earlier runs these tests omit the mission overlay, disc
 audio image and sound playback. Counts include actors outside the camera view.
 
@@ -729,13 +830,13 @@ During Gungan battle turns, the Windows build checks four target positions
 at a time with SSE2. Each actor publishes its position after moving. Changes
 to team membership, arrivals and removals invalidate the list. The game
 checks health and eligibility at the instant of the search and keeps the
-newest actor on a tie. Teams outside the optimised range (32–1,024 targets)
+newest actor on a tie. Teams outside the optimised range (32–2,048 targets)
 use the ordinary search. `nice -n 10 python3 -IB modding/tools/check_targets.py`
 compares both search paths with the original list traversal, including
 changes during a turn and coordinates at the limits of the map.
 
 On OpenGL 4.4 or newer, crowded scenes can write triangles directly into
-three rotating regions of one 45 MiB buffer. The previous frame's material
+three rotating regions of one 90 MiB buffer. The previous frame's material
 counts guide each reservation. Newly visible materials and overflow triangles
 draw from ordinary memory in the same order. If the driver lacks support,
 the previous batch was too large or the GPU is still using the next region,

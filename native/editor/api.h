@@ -5,9 +5,12 @@
    playtest gets its own process so the paused level stays in memory. */
 int nativeEditor(HWND game,const char *base,int original,int test);
 DWORD editorPlayStart(const char *base,int original,HANDLE *process);
+/* Keep the exact texture bytes verified against an edited model table. */
+typedef struct {unsigned char *data;unsigned size;} EdTextures;
 int editorPlayData(const char *base,int original,unsigned char **data,unsigned *size,
-                   FILE **script,char error[160]);
-int editorModelsLoad(const unsigned char *lvl,unsigned bytes,const char *art,int built,char error[160]);
+                   FILE **script,EdTextures *extra,char error[160]);
+int editorModelsLoad(const unsigned char *lvl,unsigned bytes,const char *art,int built,
+                     const EdTextures *extra,char error[160]);
 void editorModelsFree(void);
 int editorPlayerKind(int who);
 int editorModelBounds(int kind,float low[3],float high[3]);

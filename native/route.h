@@ -3,6 +3,7 @@
 // C: actor, attack range, remaining health at which to stop, timeout, keys.
 // A scripted retreat can end combat while the opponent is still alive.
 static FILE *route;
+static HWND routeWindow;
 static unsigned routeLine,routeUntil;
 static int traceView;
 // Observe a scripted defeat independently of movement. A C waypoint can
@@ -119,6 +120,14 @@ static void routeInput(Player *p,int *actions,int *buttons,int *block){
         }
         CHECK(fields==5);
         CHECK(duration && duration<=18000 && ticks<180000 && r>=0);
+        /* Lowercase m is one quick tap on entering this waypoint, even
+           when both Windows messages arrive before the next game tick. */
+        if(strchr(keys,'m')){
+            CHECK(routeWindow && !IsWindowVisible(routeWindow));
+            SendMessageA(routeWindow,WM_LBUTTONDOWN,MK_LBUTTON,0);
+            SendMessageA(routeWindow,WM_LBUTTONUP,0,0);
+            CHECK(mouse.clicks && !mouse.left);
+        }
         routeUntil=ticks+duration;
         printf("Route %u tick %u at %d %d %d heading %d hp %d -> %d %d %s\n",
             ++routeLine,ticks,p->at.x,p->at.y,p->at.z,p->around,D_800B2F10->health,x,y,keys);

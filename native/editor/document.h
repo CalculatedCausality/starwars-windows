@@ -41,6 +41,12 @@ static int edFail(char error[160],const char *fmt,...){
     va_end(ap);
     return 0;
 }
+static uint32_t edCheck(const void *data,size_t size){
+    const uint8_t *p=data;
+    uint32_t hash=2166136261u;
+    for(size_t i=0;i<size;i++)hash=(hash^p[i])*16777619u;
+    return hash;
+}
 static int edShort(const uint8_t *p){return (int16_t)(p[0]+256u*p[1]);}
 static uint32_t edWord(const uint8_t *p){return edTerrainWord(p);}
 static void edPutShort(uint8_t *p,int value){

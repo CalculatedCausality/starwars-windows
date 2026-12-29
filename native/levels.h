@@ -23,9 +23,9 @@ static int packedCampaignLevel(const char *base){
 /* SaveHeader.battle uses these stable indices; zero is the campaign.
    The extra ranks have their own LVLs but play on the same battlefield. */
 static const char *const customLevels[]={
-    NULL,"BATTLE","CANYON","RELAY","GEONOSIS","BATTLE512","BATTLE1024"
+    NULL,"BATTLE","CANYON","RELAY","GEONOSIS","BATTLE512","BATTLE1024","BATTLE2048"
 };
-static const int battleIds[]={1,5,6};
+static const int battleIds[]={1,5,6,7};
 enum { customCount=sizeof customLevels/sizeof customLevels[0]-1,
        armyCount=sizeof battleIds/sizeof battleIds[0] };
 static int customMapId(int id){
@@ -46,11 +46,14 @@ static const char *const levelNames[]={
     "Escape from Theed","Mos Espa","Mos Espa Arena","Encounter in the Desert",
     "Coruscant","Assault on Theed","The Final Battle","Gungan battle",
     "Clone Wars: Canyon assault","Clone Wars: Relay defence","Clone Wars: Geonosis",
-    "Model viewer","Map editor","Back"
+    "Podrace","Space battle","Model viewer","Map editor","Back"
 };
-enum { levelRows=sizeof levelNames/sizeof levelNames[0] };
-_Static_assert(levelRows==campaignCount+customCount-(armyCount-1)+3,"level menu");
-static const char *const armyOptions[]={"Standard (271)","Large (512)","Massive (1,024)","Back"};
+enum { levelRows=sizeof levelNames/sizeof levelNames[0],
+       podRow=levelRows-5,spaceRow,galleryRow,editorRow,backRow };
+_Static_assert(podRow==campaignCount+customCount-(armyCount-1),"level menu");
+static const char *const armyOptions[]={
+    "Standard (271)","Large (512)","Massive (1,024)","Maximum (2,048)","Back"
+};
 _Static_assert(sizeof armyOptions/sizeof *armyOptions==armyCount+1,"battle sizes");
 
 #endif

@@ -126,14 +126,6 @@ fail:
     return 0;
 }
 
-static void readMaterials(const char *name){
-    unsigned size;
-    u8 *data=readFile(name,"VRM",&size);
-    int ok=readMaterialData(data,size);
-    free(data);
-    CHECK(ok);
-}
-
 static void initModelAngles(void){
     for(int i=0;i<1024;i++){
         double rad=i*(6.283185307179586/1024);
@@ -141,9 +133,13 @@ static void initModelAngles(void){
     }
 }
 
-static void loadModels(const char *name){
+static void loadModels(const char *name,EdTextures extra){
     loadLights();
-    readMaterials(name);
+    if(extra.data)printf("Loading modding/built/%s.TRIPOD.VRM\n",name);
+    else extra.data=readFile(name,"VRM",&extra.size);
+    int ok=readMaterialData(extra.data,extra.size);
+    free(extra.data);
+    CHECK(ok);
     initModelAngles();
     Level *level=D_8009A9A0;
     for(int i=0;i<level->unk18;i++){

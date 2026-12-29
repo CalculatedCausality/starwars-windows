@@ -13,6 +13,13 @@ A native Windows port of the European PlayStation game (SLES-02034), built from 
 
 Game files are never committed or published.
 
+## Play on Windows
+
+Open `native/build/level.exe`. Choose **Level select** for **Podrace**,
+**Space battle**, **Gungan battle** or the **Map editor**. **Mos Espa Arena**
+still opens the story mission. See the [Windows guide](native/README.md) for
+build instructions, controls, local multiplayer and backing up saves and edits.
+
 ## Remaking the disc files (run in `modding/`)
     python3 -I tools/extract.py IMAGE.bin ../disc/SLES_020.34 extracted
     python3 -I tools/dialogue.py extracted dialogue.tsv

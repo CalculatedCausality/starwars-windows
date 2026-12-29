@@ -69,7 +69,8 @@ def check(root):
     # Keep both GARDEN textures available so choosing the wrong one is observable.
     for directory, files in (
         (DISC, 'FEDSHIP.LVL FEDSHIP.VRJ FEDSHIP.VRM BIGCITY.LVL BIGCITY.VRJ BIGCITY.VRM GARDEN.VRJ GARDEN.VRM'),
-        (BUILT, 'FEDSHIP.LVL FEDSHIP.MIS BIGCITY.MIS BATTLE1024.LVL BATTLE.MIS GARDEN.LVL GARDEN.MIS GARDEN.VRM'),
+        (BUILT, 'FEDSHIP.LVL FEDSHIP.MIS BIGCITY.MIS BATTLE1024.LVL BATTLE2048.LVL BATTLE.MIS '
+                'GARDEN.LVL GARDEN.MIS GARDEN.VRM'),
         (Path('native/routes'), 'FEDSHIP.txt BIGCITY.txt BATTLE.txt GARDEN.txt'),
     ):
         (root / directory).mkdir(parents=True, exist_ok=True)
@@ -78,7 +79,7 @@ def check(root):
 
     sources = {p: sha256(p) for d in (DISC, BUILT, Path('disc')) for p in (root / d).iterdir()}
     for edition, name in (('Base', 'FEDSHIP'), ('Expanded', 'FEDSHIP'), ('Expanded', 'BIGCITY'),
-                          ('Expanded', 'BATTLE1024'), ('Expanded', 'GARDEN')):
+                          ('Expanded', 'BATTLE1024'), ('Expanded', 'BATTLE2048'), ('Expanded', 'GARDEN')):
         art = 'BATTLE' if name in BATTLE_VARIANTS else name
         if edition == 'Expanded' and name == 'FEDSHIP':
             run(root, edition, name, art, 'missing Expanded copy with Base present')

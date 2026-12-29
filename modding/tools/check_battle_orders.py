@@ -108,7 +108,7 @@ def victory(name, log, first='north', second='south'):
 
 def check(root):
     snapshot(root)
-    for filename in ('BATTLE.MIS', 'BATTLE512.LVL', 'BATTLE1024.LVL'):
+    for filename in ('BATTLE.MIS', 'BATTLE512.LVL', 'BATTLE1024.LVL', 'BATTLE2048.LVL'):
         copyfile(MAP.with_name(filename), root / MAP.with_name(filename))
     route = root / 'BATTLE.txt'
     copyfile('native/routes/BATTLE.txt', route)
@@ -145,8 +145,14 @@ def check(root):
 
     # Spread the checkpoints across deployments. Compare the actual input
     # replay with the winning run up to (but excluding) the next input tick.
-    for name, deployment in (('BATTLE', 1), ('BATTLE512', 5), ('BATTLE1024', 6)):
-        cmd = (name, '--route', route.name)
+    for name, deployment in (('BATTLE', 1), ('BATTLE512', 5), ('BATTLE1024', 6), ('BATTLE2048', 7)):
+        # The extra ranks block a straight run to the forward plate.
+        # Jump from the front line on Maximum; keep the same hold and targets.
+        path = route
+        if name == 'BATTLE2048':
+            path = root / 'BATTLE2048.txt'
+            copyfile('native/routes/BATTLE2048.txt', path)
+        cmd = (name, '--route', path.name)
         log = run(*cmd, *witnesses(*DEFEATS), '--test-transition')
         assert 'Custom level complete' in log and 'Custom offer:' not in log, log
         holds, flights, deaths = victory(name, log)

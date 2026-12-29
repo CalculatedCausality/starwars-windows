@@ -35,7 +35,8 @@ def check(root, pictures):
     assert overlay.startswith((b'overlay\n', b'overlay\r\n')), 'Expected marked BATTLE.MIS'
     mission = root / MAP.with_suffix('.MIS')
     cases = ((271, 1, MAP), (512, 5, MAP.with_name('BATTLE512.LVL')),
-             (1024, 6, MAP.with_name('BATTLE1024.LVL')))
+             (1024, 6, MAP.with_name('BATTLE1024.LVL')),
+             (2048, 7, MAP.with_name('BATTLE2048.LVL')))
     for count, _, path in cases:
         if path != MAP:
             copyfile(path, root / path)
@@ -51,13 +52,15 @@ def check(root, pictures):
             combined ^= 0xffffffff  # missionOpen reserves the plain LVL fingerprint.
         # The standard path, mixed separators and normalised relative paths
         # must all reopen the same deployment through the saved ID.
-        launch = {1: name, 5: rf'modding/built\{name}', 6: f'./modding/built/{name}'}[battle]
+        launch = {1: name, 5: rf'modding/built\{name}', 6: f'./modding/built/{name}', 7: name}[battle]
         restart = f'Campaign child passed: {name} --capture'
         for legacy in (True, False):
             save.unlink(missing_ok=True)
             if legacy:
                 mission.unlink(missing_ok=True)
             menu = run(launch, '--test-menu')
+            if battle == 7:
+                assert 'Maximum (2,048) menu launch: BATTLE2048 deployment 7; Escape and Back passed' in menu
             assert ('Mission BATTLE:' in menu) == (not legacy), menu[-2000:]
             good = save.read_bytes()
             header = struct.unpack_from('<6I', good)
@@ -111,11 +114,12 @@ def check(root, pictures):
     (root / 'route.txt').write_bytes(b'0 0 0 20 -\n')
     mission.write_bytes(b'floor -30000\n')
     # A second floor is invalid: opening the variant's script must fail the test.
-    (root / MAP.with_name('BATTLE512.MIS')).write_bytes(b'floor -30000\nfloor -30000\n')
-    for launch in ('BATTLE512', r'modding/built\BATTLE512', 'modding/built/BATTLE512'):
-        log = run(launch, '--route', 'route.txt', '--route-frame', '10')
-        assert 'Loading modding/built/BATTLE512.LVL' in log
-        assert 'Mission BATTLE: 0 pieces, 0 switches, 0 rules' in log, log[-2000:]
+    for name in ('BATTLE512', 'BATTLE2048'):
+        (root / MAP.with_name(f'{name}.MIS')).write_bytes(b'floor -30000\nfloor -30000\n')
+        for launch in (name, rf'modding/built\{name}', f'modding/built/{name}', f'./modding/built/{name}'):
+            log = run(launch, '--route', 'route.txt', '--route-frame', '10')
+            assert f'Loading modding/built/{name}.LVL' in log, log[-2000:]
+            assert 'Mission BATTLE: 0 pieces, 0 switches, 0 rules' in log, log[-2000:]
 
 
 if __name__ == '__main__':

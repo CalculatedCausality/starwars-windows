@@ -1,4 +1,6 @@
 #define WIN32_LEAN_AND_MEAN
+#include <winsock2.h>
+#include <ws2tcpip.h>
 #include <windows.h>
 #include <mmsystem.h>
 #include <GL/gl.h>
@@ -57,7 +59,7 @@ static u8 *readFile(const char *name,const char *ext,unsigned *size){
 static unsigned levelHash;
 static unsigned fingerprint(const u8*,unsigned);
 static void relocate(const char *name){
-    if(!playEdited)file=readFile(name,"LVL",&length);
+    if(!file)file=readFile(name,"LVL",&length);
     levelHash=fingerprint(file,length);
     Level *l=D_8009A9A0=(Level*)span(0,sizeof(Level));
     // Preflight nested offsets dereferenced by the recovered loader.
@@ -364,6 +366,8 @@ static unsigned ticks;
 #include "tour.h"
 #include "benchmark.h"
 #include "render_benchmark.h"
+#include "pods/play.h"
+#include "space/play.h"
 
 DWORD editorPlayStart(const char *base,int original,HANDLE *process){
     return launchProcess(base,original," --play-edited",NULL,NULL,NULL,process);
@@ -388,7 +392,8 @@ int main(int argc,char **argv){
     *wcsrchr(root,L'\\')=0;
     CHECK(SetCurrentDirectoryW(root) && SetCurrentDirectoryW(L"..\\.."));
     int title=argc==1,load=0,testCarry=0,testTransition=0,testResume=0,declineExit=0;
-    int endCredits=0,cinemaTest=0,returnTitle=0,failureTest=0,editor=0;
+    int endCredits=0,cinemaTest=0,returnTitle=0,failureTest=0,editor=0,podrace=0;
+    int spaceMode=0,spaceMap=0,spaceTeam=0;
     const char *history=NULL;
     HANDLE restored=NULL;
     int movie=-1,modelsOnly=0,modelReel=0,rollTest=0,carrierTest=0;
@@ -411,6 +416,17 @@ int main(int argc,char **argv){
             CHECK(!editor);
             editor=!strcmp(argv[i],"--test-editor")?2:1;
         }
+        else if(!strcmp(argv[i],"--podrace") || !strcmp(argv[i],"--test-podrace")){
+            CHECK(!podrace);
+            podrace=!strcmp(argv[i],"--test-podrace")?2:1;
+        }
+        else if(!strcmp(argv[i],"--space") || !strcmp(argv[i],"--test-space")){
+            CHECK(!spaceMode);
+            spaceMode=!strcmp(argv[i],"--test-space")?2:1;
+        }
+        else if(!strcmp(argv[i],"--debris")){CHECK(!spaceMap);spaceMap=1;}
+        else if(!strcmp(argv[i],"--federation")){CHECK(!spaceTeam);spaceTeam=1;}
+        else if(!strcmp(argv[i],"--test-race-detour")){CHECK(!testRaceDetour);testRaceDetour=1;}
         else if(!strcmp(argv[i],"--play-edited")){CHECK(!playEdited);playEdited=1;}
         else if(!strcmp(argv[i],"--load"))load=1;
         else if(!strncmp(argv[i],"--restored=",11)){
@@ -502,17 +518,43 @@ int main(int argc,char **argv){
         else if(!name && argv[i][0]!='-')name=argv[i];
         else {fprintf(stderr,"Unexpected argument: %s\n",argv[i]);return 2;}
     }
+    CHECK(spaceMode==1 || (!spaceMap && !spaceTeam));
+    if(spaceMode){
+        CHECK(argc==2+original+spaceMap+spaceTeam+3*!!tourLast);
+        CHECK(!tour || (tourLast && spaceMode==1));
+        if(!spaceReady()){
+            fprintf(stderr,"Missing original space battle files\n");
+            if(spaceMode==1 && !tour)MessageBoxA(NULL,"Space battle files missing.","Space battle",MB_ICONERROR);
+            return 1;
+        }
+    }
     if(editor){
         CHECK(argc==2+!!name+original && !playEdited);
         return nativeEditor(NULL,name?name:campaignLevels[0],original,editor==2);
     }
+    if(podrace){
+        CHECK(argc==2+original+3*!!tourLast+3*!!initialCarry.level);
+        CHECK(!tour || (tourLast && podrace==1 && !initialCarry.level));
+        if(initialCarry.level){
+            CHECK(!original && name && !strcmp(name,campaignLevels[afterArena]) && history);
+            CHECK(validCarry(&initialCarry,afterArena));
+            CHECK(decodeState(history,&rating,sizeof rating) && validRating(&rating,afterArena));
+        }else CHECK(!name && !history);
+        if(!podRaceReady()){
+            fprintf(stderr,"Missing original arena files\n");
+            if(podrace==1 && !tour)MessageBoxA(NULL,"Mos Espa Arena files missing.","Podrace",MB_ICONERROR);
+            return 1;
+        }
+    }
+    CHECK(!testRaceDetour || (testTransition && name && !strcmp(name,"RACE") && !original && podRaceReady()));
     FILE *editedScript=NULL;
+    EdTextures editedTextures={0};
     if(playEdited){
         // A playtest owns one verified copy. It cannot join a saved campaign,
         // restore, record inputs, write the save slot or advance to another map.
         CHECK(name && argc==3+original+2*!!route+2*!!routeFrame+6*inspectView);
         char error[160]={0};
-        if(!editorPlayData(name,original,&file,&length,&editedScript,error)){
+        if(!editorPlayData(name,original,&file,&length,&editedScript,&editedTextures,error)){
             fprintf(stderr,"Playtest: %s\n",error);
             if(!route)MessageBoxA(NULL,error,"Playtest",MB_ICONERROR);
             return 1;
@@ -550,8 +592,8 @@ int main(int argc,char **argv){
         !exitProof && !captureProof && !testTransition && !testCarry));
     CHECK(!modelsOnly || !(name || route || load || saveTest || original || battle || scenario ||
                            walkProof || fight || initialCarry.level || exitProof || movie>=0));
-    CHECK(!tour || (route && !routeFrame && !testTransition && !load && !saveTest));
-    if(!playEdited && !modelsOnly && !tour && movie<0 && !cinemaTest)saveLocation();
+    CHECK(!tour || spaceMode || podrace || (route && !routeFrame && !testTransition && !load && !saveTest));
+    if(!spaceMode && !podrace && !playEdited && !modelsOnly && !tour && movie<0 && !cinemaTest)saveLocation();
     if(tour)tourOpen();
     if(load){
         if(!readSave(1)){
@@ -616,10 +658,11 @@ int main(int argc,char **argv){
     CHECK(!exitProof || (useBuilt && !_stricmp(base,"FEDSHIP")));
     CHECK(!fight || garden || !_stricmp(base,"FEDSHIP"));
     WNDCLASSA wc={0};
-    wc.style=CS_OWNDC;wc.lpfnWndProc=(renderFrames || tour)?benchmarkProc:proc;wc.hInstance=GetModuleHandle(NULL);
+    wc.style=CS_OWNDC;wc.hInstance=GetModuleHandle(NULL);
+    wc.lpfnWndProc=spaceMode?spaceProc:podrace?podProc:(renderFrames || tour)?benchmarkProc:proc;
     wc.hCursor=LoadCursor(NULL,IDC_ARROW);wc.lpszClassName="LevelView";
     CHECK(RegisterClassA(&wc));
-    int fixedSize=tour || renderFrames || (modelsOnly && (captureProof || modelReel));
+    int fixedSize=tour || spaceMode==2 || podrace==2 || renderFrames || (modelsOnly && (captureProof || modelReel));
     HWND hwnd=CreateWindowExA(renderBench.visible?WS_EX_NOACTIVATE:0,wc.lpszClassName,"Star Wars Episode I: The Phantom Menace",
         fixedSize?WS_POPUP:WS_OVERLAPPEDWINDOW,CW_USEDEFAULT,CW_USEDEFAULT,1280,fixedSize?720:800,NULL,NULL,wc.hInstance,NULL);
     CHECK(hwnd);
@@ -638,6 +681,16 @@ int main(int argc,char **argv){
     CHECK(rc && wglMakeCurrent(dc,rc));
     fprintf(modelReel?stderr:stdout,"%s %s\n",glGetString(GL_VERSION),glGetString(GL_RENDERER));
     int exitCode=0;
+    if(spaceMode){
+        useBuilt=0;
+        exitCode=spacePlay(hwnd,dc,original,spaceMode==2,spaceMap,spaceTeam);
+        goto done;
+    }
+    if(podrace){
+        useBuilt=0;
+        exitCode=podPlay(hwnd,dc,original,podrace==2);
+        goto done;
+    }
     if(movie>=0){
         ShowWindow(hwnd,SW_SHOW);
         if(!playMovie(hwnd,dc,movie)){
@@ -682,7 +735,7 @@ int main(int argc,char **argv){
     CHECK(!(benchmark || renderFrames) || campaignMap || battle);
     if(battle)D_800B6AD4=3; // Garden's player, audio and lighting tables; no campaign progression
     terrainGroupStart(campaignMap && !battle);
-    textures(mapName);loadModels(mapName);cells();
+    textures(mapName);loadModels(mapName,editedTextures);cells();
     initCrates(D_8009A9A0);
     initMoving();
     if(script)missionLoad(missionName,script);
@@ -752,6 +805,7 @@ int main(int argc,char **argv){
     }
     if(route && !tour){
         CHECK(campaignMap || battle);
+        routeWindow=hwnd;
         for(int i=0;i<defeatCount;i++)
             CHECK(defeats[i].id<D_8009A9A0->spawnCount && defeats[i].script<D_8009A9A0->unk20);
         while(D_800B6AD8!=3 && (!routeFrame || ticks<routeFrame)){
@@ -783,6 +837,7 @@ int main(int argc,char **argv){
         }
         fclose(route);
         route=NULL;
+        routeWindow=NULL;
         for(int i=0;i<defeatCount;i++)if(!defeats[i].done){
             fprintf(stderr,"No confirmed defeat for actor %d script %d label %d by tick %u\n",
                     defeats[i].id,defeats[i].script,defeats[i].label,ticks);

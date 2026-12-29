@@ -20,12 +20,6 @@ typedef struct {
     char root[80],dir[112];
     EdStamp initial,published;
 } EdFiles;
-static uint32_t edCheck(const void *data,size_t size){
-    const uint8_t *p=data;
-    uint32_t hash=2166136261u;
-    for(size_t i=0;i<size;i++)hash=(hash^p[i])*16777619u;
-    return hash;
-}
 static EdStamp edStamp(const EdVersion *v){
     return (EdStamp){edCheck(v->lvl,v->size),edCheck(v->mis,strlen(v->mis))};
 }
@@ -83,6 +77,7 @@ static void edReceipt(const EdFiles *f,EdStamp stamp,char text[160]){
     snprintf(text,160,"%s %s\nSource %08x %08x\nEdited %08x %08x\n",
              f->original?"Base":"Expanded",f->name,f->initial.lvl,f->initial.mis,stamp.lvl,stamp.mis);
 }
+#include "tripod_files.h"
 static int edDialoguesMatch(const EdVersion *a,const EdVersion *b){
     if(memcmp(a->lvl+8,b->lvl+8,12))return 0;
     size_t table=edWord(a->lvl+12),base=edWord(a->lvl+16);
@@ -137,7 +132,7 @@ static int edReadCopy(EdFiles *f,const EdVersion *source,EdVersion *out,FILE **k
     free(text);
     if(!verified || !edDialoguesMatch(source,out) || !edEventsPreserved(source->mis,out->mis))
         return edFail(error,"The source or copy changed outside the editor. Restore the matching files or move %s aside.",f->dir);
-    return 1;
+    return edModelChange(f,source,out,error);
 }
 static int edOpen(EdFiles *f,EdDoc *d,const char *name,int original,FILE **keep,char error[160]){
     EdVersion source={0};
@@ -227,6 +222,7 @@ static int edWriteCopy(EdFiles *f,EdDoc *d,char error[160]){
     if(ok && (!edSame(edStamp(&source),f->initial) || !edDialoguesMatch(&source,&d->now) ||
               !edEventsPreserved(source.mis,d->now.mis)))
         ok=edFail(error,"The source changed. Reopen the level before saving.");
+    if(ok)ok=edModelChange(f,&source,&d->now,error);
     if(ok)ok=edReadCopy(&current,&source,&disk,NULL,error);
     edVersionFree(&source);edVersionFree(&disk);
     if(!ok)return 0;

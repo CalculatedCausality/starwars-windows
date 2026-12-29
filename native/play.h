@@ -17,7 +17,9 @@ static int teleports,balls,opposing;
 static void noticeStart(int level);
 static void stepsLoad(FILE *exe);
 #include "shocks.h"
+#include "interaction_trace.h"
 static void startGame(HDC dc,int encounter,int battle,int exitProof){
+    interactionTraceInit();
     shockTrace=getenv("TPM_SHOCK_TRACE")!=NULL;
     traceDialogue=getenv("TPM_DIALOG_TRACE")!=NULL;
     loadTables();
@@ -244,8 +246,11 @@ static void runTick(int keys,int walk,int fight){
         if(down(VK_SHIFT))actions|=ACTION_RUN;
         block=down('B');
     }
+    int buttons=keys?(down(VK_UP)*BUTTON_UP | down(VK_DOWN)*BUTTON_DOWN |
+        down(VK_RETURN)*BUTTON_CROSS):0;
+    if(route)routeInput(p,&actions,&buttons,&block);
     if(p->dead || D_800B84F4.asks || p->mode!=PLAYER_PLAYS)resetMouse();
-    else if(keys || scenario==MOUSE || scenario==GUARD){
+    else if(keys || scenario==MOUSE || scenario==GUARD || routeWindow){
         block|=mouse.right || mouse.guard>0;
         if(mouse.guard>0)mouse.guard--;
         // A quick tap needs separate press and release ticks, including
@@ -253,7 +258,7 @@ static void runTick(int keys,int walk,int fight){
         if(mouse.release)mouse.release=0;
         else if(mouse.clicks){
             actions|=ACTION_ATTACK;
-            if(p->weapon || !IS_JEDI(p)){
+            if(p->weapon || !IS_JEDI(p) || p->state==STATE_TRIPOD_GUN){
                 mouse.clicks--;
                 mouse.release=!mouse.left || mouse.clicks;
             }
@@ -268,10 +273,7 @@ static void runTick(int keys,int walk,int fight){
     if((scenario==DOOR || scenario==AUDIO) && ticks<18)actions|=ACTION_ATTACK;
     checkMoverInput(ticks);
     if(scenario==CRATE && ticks>=2 && ticks<16){stickY=4096;actions|=ACTION_USE;}
-    int buttons=keys?(down(VK_UP)*BUTTON_UP | down(VK_DOWN)*BUTTON_DOWN |
-        down(VK_RETURN)*BUTTON_CROSS):0;
     if(keys && !restoring && !route)gamepadInput(&stickX,&stickY,&actions,&buttons,&block);
-    if(route)routeInput(p,&actions,&buttons,&block);
     recordInput(ticks,&actions,&buttons,&block,p);
     int use=(actions&~D_80086814&ACTION_USE)!=0;
     D_80086374=D_80086814&~actions;D_80086814=actions;
@@ -281,8 +283,17 @@ static void runTick(int keys,int walk,int fight){
     D_800B7790=&controls;
     int before=p->around;
     if(D_800B84F4.on)spoke=1;
-    if(dialogueTick(actions,buttons,D_800B7780))
+    // pad.c samples the owner before the dialogue advances. A scene can
+    // hold the controls between lines and after a scripted walk finishes.
+    // Historical replays only suppressed movement for questions.
+    int taken=D_8007774C==INPUT_TALK && replayEffect(COMBO_TALK_INPUT);
+    if(traceDialogue)
+        printf("TalkInput %u owner %d priority %d dialog %d %d %d player %d mode %d camera %d taken %d\n",
+               ticks+1,D_8007774C,D_8007AAD0,D_800B84F4.on,D_800B84F4.asks,D_800B84F4.text,
+               D_800B84F4.with==p->body,p->mode,shotCamera.fixed,taken);
+    if(dialogueTick(actions,buttons,D_800B7780) || taken)
         stickX=stickY=D_80086814=D_80086374=block=0;
+    if(taken){resetMouse();use=0;}
     D_800B84F8=D_800B84F4.on;
     saberInput(p,block);
     if(block && p->mode==PLAYER_PLAYS && p->state==STATE_STAND && p->weapon==WEAPON_SABER)
@@ -344,6 +355,7 @@ static void runTick(int keys,int walk,int fight){
     if(p->blocked && p->action==updatePlayerShotBlock)parries++;
     D_800B84F8=D_800B84F4.on;
     if(traceDialogue)dialogueTrace(ticks+1);
+    if(encounterTrace.last)interactionTrace(ticks+1,p);
     if(++ticks==1 || ticks==31 || (fight && (ticks%60==0 || ticks==150))){
         Actor *a=target?target->actor:NULL;
         if(a)printf("target %d,%d,%d label %d anim %d v1 %d   ",a->at.x,a->at.y,a->at.z,a->label,a->anim,a->vars[1]);
