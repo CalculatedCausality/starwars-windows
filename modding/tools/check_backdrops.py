@@ -55,6 +55,11 @@ int main(int argc,char **argv){
     fwrite(result,sizeof result,1,stdout);
     fwrite(extra,sizeof *extra,total-count,stdout);
     if(cityCount)fwrite(cityMesh,sizeof *cityMesh,cityCount,stdout);
+    Vec view[2];
+    while(fread(view,sizeof *view,2,stdin)==2){
+        if(!view[1].x && !view[1].y && !view[1].z)break;
+        if(cityCount)fwrite(cityOrder(view[0],view[1]),sizeof(unsigned),cityCount,stdout);
+    }
     unsigned slot;
     while(fread(&slot,sizeof slot,1,stdin)){
         CHECK(slot<total);
@@ -104,6 +109,7 @@ def reference(data):
     faces = []
     while word(p):
         head = word(p)
+        bias = struct.unpack_from('<i', data, p)[0] >> 23
         end = p + 4*((head >> 3) & 255)
         x, y, z = struct.unpack_from('<bxbB', data, p+4)
         q = p+4*(2+(head & 7))
@@ -124,10 +130,25 @@ def reference(data):
             # drawCity batches fog by the first vertex of each quad.
             assert len({c[-1] for c in quad}) == 1, hex(offset)
             hazy += quad[0][-1]
-            faces.append((offset, quad, pictures[face & 127]))
+            faces.append((offset, quad, pictures[face & 127], bias))
         parts += 1
         p = end
     return count, extra, pictures, faces, (parts, len(faces), hazy)
+
+
+def painter_order(faces, eye, forward):
+    buckets = []
+    far = []
+    for i, (_, quad, _, bias) in enumerate(faces):
+        z = [sum((p[k]-eye[k])*forward[k] for k in range(3)) for p in quad]
+        depth = sum(max(0, min(65535, int(d))) for d in z)//32 + bias
+        if 0 <= depth < 1024:
+            buckets.append((depth, i))
+        else:
+            # The comparison uses signed depth, the stored value is a halfword.
+            at = next((j for j, (stored, _) in enumerate(far) if stored < 4*depth), len(far))
+            far.insert(at, ((4*depth) % 65536, i))
+    return [i for _, i in far + sorted(buckets, reverse=True)]
 
 
 def check(exe, level, vrj):
@@ -135,7 +156,12 @@ def check(exe, level, vrj):
     count, extra, pictures, faces, stats = reference(data)
     assert stats == campaign[level.stem], stats
     slots = {slot: (d, page) for slot, d, page, uv in pictures}
-    request = data + vrj + struct.pack(f'<{len(slots)}I', *slots)
+    views = [((2752, -4000, -21000), (0, 1, 0)),
+             ((-1380, 6388, -21866), (0, -1, 0)),
+             ((-11340, -11520, -13000), (1, 0, 0)),
+             ((0, 0, 0), (0, 0, -1))]
+    cameras = b''.join(struct.pack('<6f', *eye, *forward) for eye, forward in views)
+    request = data + vrj + cameras + bytes(24) + struct.pack(f'<{len(slots)}I', *slots)
     result = subprocess.run([exe, str(len(data)), str(len(vrj))], input=request,
                             stdout=subprocess.PIPE, check=True, cwd=exe.parent).stdout
     width, vertices, total = struct.unpack_from('<III', result)
@@ -143,21 +169,30 @@ def check(exe, level, vrj):
     assert list(struct.unpack_from(f'<{len(extra)}I', result, 12)) == extra
     pos = 12+4*len(extra)
     samples = {slot: set() for slot in slots}
-    for offset, quad, (slot, d, page, uv) in faces:
+    for offset, quad, (slot, d, page, uv), bias in faces:
         row, col = divmod(slot, width//64)
         for k in (0, 1, 2, 2, 1, 3):
             x, y, z, light, fog = quad[k]
             u, v = uv[k*2:k*2+2]
             assert u < 64 and v < 64, (hex(offset), d, u, v)
             expected = (x, y, z, (64*col+u+.5)/width, (64*row+v+.5)/width,
-                        light, light, light, fog)
-            got = struct.unpack_from('<8fi', result, pos)
+                        light, light, light, fog, bias)
+            got = struct.unpack_from('<8fii', result, pos)
             assert got == expected and all(0 <= f < 1 for f in got[3:5]), (
                 hex(offset), k, got, expected)
-            pos += 36
+            pos += 40
         samples[slot].update((u, v) for u in range(min(uv[::2]), max(uv[::2])+1)
                              for v in range(min(uv[1::2]), max(uv[1::2])+1))
 
+    for eye, forward in views:
+        order = painter_order(faces, eye, forward)
+        indices = struct.unpack_from(f'<{vertices}I', result, pos)
+        pos += vertices*4
+        assert indices == tuple(6*i+j for i in order for j in range(6)), (eye, forward)
+        if level.stem in ('ASSAULT', 'QUEEN') and forward == (0, 1, 0):
+            # Coplanar at z=-25088. The -170 offset puts 176 over 179
+            # despite the larger average camera depth (980 vs 964 buckets).
+            assert faces[176][3] == -170 and order.index(179) < order.index(176)
     stride = int.from_bytes(vrj[:2], 'little')
     for slot, (d, page) in slots.items():
         # Compare the actual atlas against the original 4-bit VRJ and CLUT.

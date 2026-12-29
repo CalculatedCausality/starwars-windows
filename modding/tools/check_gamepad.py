@@ -73,6 +73,12 @@ int main(void){
     g=(XINPUT_GAMEPAD){.sThumbRX=32767,.wButtons=0xb002,.bLeftTrigger=31};
     gamepadPoll(1,0,502);
     frame(-1,-1,110,BUTTON_DOWN|BUTTON_CROSS,0);
+    g=(XINPUT_GAMEPAD){.wButtons=XINPUT_GAMEPAD_B};
+    gamepadPoll(1,0,503);
+    frame(0,0,ACTION_USE,0,0);
+    g.wButtons|=XINPUT_GAMEPAD_A;
+    gamepadPoll(1,0,503);
+    frame(0,0,ACTION_USE|ACTION_JUMP,BUTTON_CROSS,0);
     g=(XINPUT_GAMEPAD){.wButtons=0x308,.bRightTrigger=255};
     gamepadPoll(1,0,503);
     frame(-1,0,152,0,0);

@@ -4,7 +4,7 @@ import re
 
 
 def _levels(table):
-    header = Path(__file__).resolve().parents[2] / 'native' / 'progression.h'
+    header = Path(__file__).resolve().parents[2] / 'native' / 'levels.h'
     source = header.read_text(encoding='utf-8')
     match = re.search(rf'\b{table}\s*\[\s*\]\s*=\s*\{{([^}}]+)\}}', source)
     if not match:

@@ -11,6 +11,7 @@
 typedef struct {
     unsigned page,blend;
     const uint8_t *uv;
+    unsigned split; /* optional non-STP/STP pair for an opaque group texture */
 } WorldTile;
 typedef struct {
     unsigned size,count,extra;
@@ -65,11 +66,13 @@ static uint32_t *worldPixels(const WorldTiles *t,const uint8_t *vrj,size_t size,
         int left=((int)(page&15)-5)*256+((page>>15)&255),top=(page>>23)&255;
         const uint8_t *pal=vrj+4+2*(stride*((page>>6)&255)+16*(d&1));
         unsigned mix=distant?0:t->tile[i].blend;
-        uint32_t colors[16],dest[16],first=worldSlot(t,i),second=worldSlot(t,mix);
+        unsigned split=distant?0:t->tile[i].split;
+        uint32_t colors[16],dest[16],pair[16],first=worldSlot(t,i),second=worldSlot(t,mix);
         for(int j=0;j<16;j++){
             unsigned c=pal[2*j]+256u*pal[2*j+1];
             colors[j]=worldPixel(c);
             dest[j]=mix && (c&0x8000)?second:first;
+            if(split)pair[j]=worldSlot(t,split+(c>>15));
         }
         for(int y=0;y<64 && top+y<256;y++){
             const uint8_t *row=vrj+4+2*(top+y)*stride;
@@ -78,6 +81,7 @@ static uint32_t *worldPixels(const WorldTiles *t,const uint8_t *vrj,size_t size,
                 if(sx<0 || sx>=4*stride)continue;
                 int j=(row[sx/2]>>(4*(sx&1)))&15;
                 rgba[dest[j]+y*t->size+x]=colors[j];
+                if(split)rgba[pair[j]+y*t->size+x]=colors[j];
             }
         }
     }

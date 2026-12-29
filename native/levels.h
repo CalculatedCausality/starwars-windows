@@ -1,0 +1,56 @@
+#ifndef NATIVE_LEVELS_H
+#define NATIVE_LEVELS_H
+
+/* The game, editor and pack tools share this order. SaveHeader.level
+   uses the disc order from src/main.c: D_800792A4[].file. */
+static const char *const campaignLevels[]={
+    "FEDSHIP","SWAMP","GUNGA","GARDEN","QUEEN","ESPA",
+    "RACE","MAUL","BIGCITY","ASSAULT","FINAL"
+};
+enum { campaignCount=sizeof campaignLevels/sizeof campaignLevels[0] };
+
+/* These pack scripts reference additional spawns. Never attach them to
+   the corresponding original LVLs if a pack file goes missing. */
+static const char *const packedCampaign[]={
+    "FEDSHIP","SWAMP","GARDEN","QUEEN","ASSAULT","FINAL"
+};
+static int packedCampaignLevel(const char *base){
+    for(unsigned i=0;i<sizeof packedCampaign/sizeof *packedCampaign;i++)
+        if(!_stricmp(base,packedCampaign[i]))return 1;
+    return 0;
+}
+
+/* SaveHeader.battle uses these stable indices; zero is the campaign.
+   The extra ranks have their own LVLs but play on the same battlefield. */
+static const char *const customLevels[]={
+    NULL,"BATTLE","CANYON","RELAY","GEONOSIS","BATTLE512","BATTLE1024"
+};
+static const int battleIds[]={1,5,6};
+enum { customCount=sizeof customLevels/sizeof customLevels[0]-1,
+       armyCount=sizeof battleIds/sizeof battleIds[0] };
+static int customMapId(int id){
+    for(int i=1;i<armyCount;i++)if(id==battleIds[i])return battleIds[0];
+    return id;
+}
+static int customLevelId(const char *base){
+    for(int id=1;id<=customCount;id++)
+        if(!_stricmp(base,customLevels[id]))return id;
+    return 0;
+}
+static const char *customLevelName(int id){
+    return (unsigned)id<=customCount?customLevels[id]:NULL;
+}
+
+static const char *const levelNames[]={
+    "The Trade Federation Ship","Swamps of Naboo","Otoh Gunga","Gardens of Theed",
+    "Escape from Theed","Mos Espa","Mos Espa Arena","Encounter in the Desert",
+    "Coruscant","Assault on Theed","The Final Battle","Gungan battle",
+    "Clone Wars: Canyon assault","Clone Wars: Relay defence","Clone Wars: Geonosis",
+    "Model viewer","Map editor","Back"
+};
+enum { levelRows=sizeof levelNames/sizeof levelNames[0] };
+_Static_assert(levelRows==campaignCount+customCount-(armyCount-1)+3,"level menu");
+static const char *const armyOptions[]={"Standard (271)","Large (512)","Massive (1,024)","Back"};
+_Static_assert(sizeof armyOptions/sizeof *armyOptions==armyCount+1,"battle sizes");
+
+#endif

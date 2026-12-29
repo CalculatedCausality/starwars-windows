@@ -5,9 +5,9 @@ _Static_assert(sizeof(InputFrame)==8,"Windows replay frame layout");
 // Older frames sent 1 to block. Keep their original close-range behaviour
 // when replaying, even after saving again with extra native guard inputs.
 enum { NATIVE_GUARD=2 };
-// combo used to be a boolean. Keep bit zero for the attack. Only mark
-// frames which use a new effect or exceed the old blast distance range.
-enum { COMBO_ATTACK=1, COMBO_WIDE_DISTANCE=64, COMBO_SHOCK=128 };
+// combo used to be a boolean. Keep bit zero for the attack. Mark each
+// affected frame, so resuming and resaving an old replay keeps its timing.
+enum { COMBO_ATTACK=1, COMBO_DIALOG=32, COMBO_WIDE_DISTANCE=64, COMBO_SHOCK=128 };
 typedef struct {
     unsigned version,level,original,battle,count,levelHash;
     SVec at;

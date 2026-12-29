@@ -100,6 +100,7 @@ void *findNextMatchingFace(int mask,int b,int c){
             ledge.face=(u32)s->contact.kind;
             ledge.thing=s->contact.thing;
             ledge.corners[0]=narrow(s->a);
+            ledge.corners[0].pad=s->contact.tag;
             // crosses() walks each edge backwards. Present horizontal
             // ledges clockwise so the grab direction points onto the ledge.
             int reverse=s->n.z>0 && !(s->contact.kind->flags&8);
@@ -142,7 +143,15 @@ void copyFoundFaceToHit(void *face,FaceHit *hit){
     Surface *s=face;
     hit->face=(u32)s->contact.kind;hit->thing=s->contact.thing;hit->crate=s->contact.crate;
     hit->corner=narrow(hit->thing?s->contact.origin:s->a);
+    hit->corner.pad=s->contact.tag;
     hit->normal=narrow(addScaled((Vec){0},s->n,s->n.z<0?-4096:4096));
+}
+// Keep the original block byte separate from host pointers. The recovered
+// ledge search updates this only when it accepts a nearer edge.
+unsigned char nativeLedgeTag;
+static unsigned playerGroupTag(const Player *p){
+    if(!p->hero.under.face)return 0;
+    return p->state==STATE_HANG?nativeLedgeTag:(unsigned char)p->hero.under.corner.pad;
 }
 int findLowCeilingClearance(SVec *at,int unused){
     int low=0;

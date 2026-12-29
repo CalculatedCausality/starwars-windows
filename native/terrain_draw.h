@@ -5,6 +5,11 @@
 #include "texture_anim.h"
 #include "haze.h"
 static WorldDraw terrainDraw;
+typedef struct {
+    unsigned first,count,track,layer;
+} AnimatedFace;
+static AnimatedFace *animFaces;
+static unsigned animCount,animFixed,animRoom;
 static WorldAnimations animations;
 static unsigned short trackByTile[4096];
 static void registerAnimation(unsigned i){
@@ -22,26 +27,23 @@ static unsigned currentTile(unsigned target){
 }
 #include "city.h"
 #include "scenery.h"
+#include "world_fade.h"
 static void textures(const char *name){
     unsigned size;
     u8 *data=readFile(name,"VRJ",&size);
     unsigned count=worldAnimationTextureCount(D_8009A994-D_8009A990);
     CHECK(worldTilesInit(&terrainDraw.tiles,D_8009A990,count,battlefield?0:128));
-    atlasSize=terrainDraw.tiles.size;
     unsigned extra[128],total=count;
     if(!battlefield){
-        total=cityPictures(count,extra);
         worldAnimationsInit(&animations,D_8009A998,D_8009A990-D_8009A998,count);
         for(unsigned i=0;i<animations.count;i++)registerAnimation(i);
+        terrainFadeSlots();
     }
+    atlasSize=terrainDraw.tiles.size;
+    if(!battlefield)total=cityPictures(count,extra);
     CHECK(worldUpload(&terrainDraw,data,size,extra,total));
     free(data);
 }
-typedef struct {
-    unsigned first,count,track,layer;
-} AnimatedFace;
-static AnimatedFace *animFaces;
-static unsigned animCount,animFixed,animRoom;
 static const int triangleOrder[]={0,1,2,2,1,3};
 static void faceTexture(unsigned first,unsigned count,unsigned tex){
     const u8 *uv=terrainDraw.tiles.tile[tex].uv;

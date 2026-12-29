@@ -5,7 +5,11 @@
 
 /* Indirection is for drawing only. Reversing corners in mesh itself would
    also reverse the game's collision normals and reorder water vertices. */
-typedef struct {unsigned first,texture,count;} WorldLayer;
+typedef struct {
+    unsigned first,texture,count,mode;
+    unsigned short scale;
+    unsigned char gray,flip;
+} WorldLayer;
 typedef struct {float depth;unsigned id;} WorldDepth;
 typedef struct {Vertex vertex;unsigned color;} WorldFragment;
 typedef struct {
@@ -18,6 +22,7 @@ typedef struct {
     WorldFragment *batch;
     unsigned next,visible;
     Vec eye,forward;
+    void (*behind)(const Vertex *,WorldLayer);
 } WorldDraw;
 
 static void worldFree(WorldDraw *g){
@@ -48,14 +53,16 @@ static int worldReserve(WorldDraw *g,unsigned vertices){
     g->color=color;g->capacity=vertices;
     return 1;
 }
-static int worldFace(WorldDraw *g,unsigned first,unsigned count,unsigned texture,int flip){
+static void worldIndices(WorldDraw *g,unsigned first,unsigned count,int visible,int flip){
     for(unsigned j=first;j<first+count;j+=3){
         g->index[j]=j;
-        g->index[j+1]=texture?j+1+flip:j;
-        g->index[j+2]=texture?j+2-flip:j;
+        g->index[j+1]=visible?j+1+flip:j;
+        g->index[j+2]=visible?j+2-flip:j;
     }
-    if(!texture || !g->tiles.tile[texture].blend)return 1;
+}
+static int worldLayer(WorldDraw *g,unsigned first,unsigned count,unsigned texture,int flip){
     if(g->count==g->room){
+        if(g->room>UINT32_MAX/(2*sizeof(WorldLayer)))return 0;
         unsigned n=g->room?2*g->room:256;
         WorldLayer *l=realloc(g->layers,n*sizeof *l);
         if(!l)return 0;
@@ -66,8 +73,12 @@ static int worldFace(WorldDraw *g,unsigned first,unsigned count,unsigned texture
         if(!g->batch && !(g->batch=malloc(6*512*sizeof *g->batch)))return 0;
         g->room=n;
     }
-    g->layers[g->count++]=(WorldLayer){first,texture,count};
+    g->layers[g->count++]=(WorldLayer){first,texture,count,(g->tiles.tile[texture].page>>4)&3,256,0,flip};
     return 1;
+}
+static int worldFace(WorldDraw *g,unsigned first,unsigned count,unsigned texture,int flip){
+    worldIndices(g,first,count,texture!=0,flip);
+    return !texture || !g->tiles.tile[texture].blend || worldLayer(g,first,count,texture,flip);
 }
 static void worldBegin(WorldDraw *g,const Vertex *v,Vec eye,float yaw,float pitch,int cull){
     g->eye=eye;
@@ -99,7 +110,7 @@ static void worldOpaque(WorldDraw *g,const Vertex *v,unsigned first,unsigned cou
     for(;g->next<g->count;g->next++){
         WorldLayer l=g->layers[g->next];
         if(l.first>=first+count)break;
-        if(l.first<first)continue;
+        if(l.first<first || !l.mode)continue;
         Vec sum={0};
         for(unsigned j=l.first;j<l.first+l.count;j++){
             Vec p=v[j].p;
@@ -127,6 +138,7 @@ static void worldBlendMode(unsigned mode){
     }
     if(equation)equation(mode==3?0x800B:0x8006);
     if(mode==1)glBlendFunc(GL_SRC_ALPHA,GL_ONE_MINUS_SRC_ALPHA);
+    else if(mode==4)glBlendFunc(GL_SRC_ALPHA,GL_ONE);
     else if(mode==3 && !equation)glBlendFunc(GL_ZERO,GL_ONE_MINUS_SRC_COLOR);
     else glBlendFunc(GL_ONE,GL_ONE);
 }
@@ -153,9 +165,10 @@ static void worldTransparent(WorldDraw *g,const Vertex *v,int cull){
         unsigned id=g->sorted[i].id;
         WorldLayer l=g->layers[id];
         WorldTile tile=g->tiles.tile[l.texture];
-        unsigned mix=(tile.page>>4)&3;
+        unsigned mix=l.mode;
+        int split=l.gray || !tile.blend;
         int front=cull && id<g->fixed;
-        if(used && (mode!=mix || sided!=front || used+l.count>6*512)){
+        if(used && (split || mode!=mix || sided!=front || used+l.count>6*512)){
             glDrawArrays(GL_TRIANGLES,0,used);used=0;
         }
         if(mode!=mix){worldBlendMode(mix);mode=mix;}
@@ -163,14 +176,37 @@ static void worldTransparent(WorldDraw *g,const Vertex *v,int cull){
             if(front)glEnable(GL_CULL_FACE);else glDisable(GL_CULL_FACE);
             sided=front;
         }
-        int row=g->tiles.size/64,slot=tile.blend,src=l.texture;
+        int row=g->tiles.size/64,slot=tile.blend?tile.blend:tile.split+1,src=l.texture;
+        /* A fading packet replaces the main draw. Its history and solid
+           pixels must precede its STP pixels at the same sorted depth. */
+        if(split){
+            glDisable(GL_BLEND);
+            if(l.gray && g->behind)g->behind(v,l);
+            int solid=tile.blend?src:slot-1;
+            float du=(solid%row-src%row)/(float)row,dv=(solid/row-src/row)/(float)row;
+            glAlphaFunc(GL_GREATER,.45f);
+            for(unsigned j=0;j<l.count;j++){
+                unsigned at=l.first+j;
+                if(l.flip && j%3)at=j%3==1?at+1:at-1;
+                Vertex point=v[at];
+                point.u+=du;point.v+=dv;
+                unsigned c=g->color[at],s=(tile.page&0x4000)?256:l.scale;
+                unsigned rgb=(((c&0xff00ff)*s>>8)&0xff00ff)|(((c&0xff00)*s>>8)&0xff00);
+                batch[j]=(WorldFragment){point,rgb|0xff000000u};
+            }
+            glDrawArrays(GL_TRIANGLES,0,l.count);
+            glAlphaFunc(GL_GREATER,.01f);
+            glEnable(GL_BLEND);
+            src=solid;
+        }
         float du=(slot%row-src%row)/(float)row,dv=(slot/row-src/row)/(float)row;
         for(unsigned j=0;j<l.count;j++){
             unsigned at=g->index[l.first+j];
-            Vertex point=v[at];
+            Vertex point=split?batch[j].vertex:v[at];
             point.u+=du;point.v+=dv;
-            unsigned rgba=g->color[at];
+            unsigned rgba=split?batch[j].color:g->color[at];
             if(mode==1)rgba=(rgba&0xffffff)|0x80000000u;
+            if(mode==4)rgba=(rgba&0xffffff)|0x40000000u;
             batch[used++]=(WorldFragment){point,rgba};
         }
     }

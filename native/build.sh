@@ -58,5 +58,6 @@ bash recovered.sh
 export WSLENV="TEMP:TMP:${WSLENV:-}"
 flags=(-O2 -std=gnu11 -fwrapv -fno-strict-aliasing -ffunction-sections -fdata-sections -Iinclude -I. -DNON_MATCHING -DTPM_PORT)
 nice -n 10 "$cc" "${flags[@]}" -c viewer.c -o build/viewer.o
-nice -n 10 "$cc" build/viewer.o build/game.o -o build/level.exe -lopengl32 -lgdi32 -luser32 -lwinmm -Wl,--gc-sections,-Map,build/level.map
+nice -n 10 "$cc" "${flags[@]}" -c editor/main.c -o build/editor.o
+nice -n 10 "$cc" build/viewer.o build/editor.o build/game.o -o build/level.exe -lopengl32 -lgdi32 -luser32 -lwinmm -Wl,--gc-sections,-Map,build/level.map
 sha256sum build/level.exe >build/level.exe.sha256

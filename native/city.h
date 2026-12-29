@@ -1,6 +1,7 @@
 // hand1.c prepareDistantTerrainTextures / drawDistantTerrain. The ship,
 // city and landscapes all use world coordinates, before any mirror shift.
-typedef struct { Vec p; float u,v,light[3]; int haze; } CityVertex;
+typedef struct { Vec p; float u,v,light[3]; int haze,bias; } CityVertex;
+typedef struct { unsigned next; int depth; } CityPacket;
 static CityVertex *cityMesh;
 static unsigned cityCount,cityRoom;
 
@@ -51,6 +52,7 @@ static unsigned cityPictures(unsigned count,unsigned *extra){
                        (int)(base>>16&0x7f00)+32*(int)(w>>8&255)-32768};
             for(int k=0;k<3;k++)c->light[k]=(w>>24&31)/16.f;
             c->haze=!!(w&0x40000000u);
+            c->bias=(int)(head>>23 ^ 256u)-256;
         }while(!(w>>31));
         do{
             w=cityWord(&pos);
@@ -58,7 +60,9 @@ static unsigned cityPictures(unsigned count,unsigned *extra){
             CHECK(t<n);
             if(cityCount+6>cityRoom){
                 cityRoom=cityRoom?cityRoom*2:1024;
-                cityMesh=realloc(cityMesh,cityRoom*sizeof *cityMesh);
+                // Keep the ordering scratch space in the mesh's allocation.
+                cityMesh=realloc(cityMesh,cityRoom*(sizeof *cityMesh+sizeof(unsigned))
+                                 +cityRoom/6*sizeof(CityPacket));
                 CHECK(cityMesh);
             }
             static const int order[]={0,1,2,2,1,3};
@@ -78,10 +82,50 @@ static unsigned cityPictures(unsigned count,unsigned *extra){
     return total;
 }
 
+// hand1.c drawDistantTerrain: the offset is in ordering-table buckets,
+// never a translation of the vertices. Near buckets prepend; the overflow
+// list keeps equal depths in submission order. Zero is the end of a list.
+static inline unsigned *cityOrder(Vec origin,Vec forward){
+    enum { overflow=1024 };
+    unsigned heads[overflow+1]={0};
+    unsigned *indices=(unsigned *)(cityMesh+cityRoom);
+    CityPacket *packets=(CityPacket *)(indices+cityRoom);
+    for(unsigned i=0;i<cityCount/6;i++){
+        const CityVertex *v=cityMesh+6*i;
+        unsigned sum=0;
+        for(int k=0;k<4;k++){
+            Vec p=v[k==3?5:k].p; // 0,1,2,2,1,3
+            float z=(p.x-origin.x)*forward.x+(p.y-origin.y)*forward.y+
+                    (p.z-origin.z)*forward.z;
+            sum+=z<=0?0:z>=65535?65535:(unsigned)z; // GTE SZ, unsigned
+        }
+        int depth=(int)(sum>>5)+v->bias;
+        unsigned *link;
+        if((unsigned)depth<overflow)link=&heads[depth];
+        else{
+            // SORTED_BY stores the byte offset in a u16. A negative
+            // biased depth also takes this path via the unsigned test.
+            link=&heads[overflow];
+            while(*link && packets[*link-1].depth>=depth*4)
+                link=&packets[*link-1].next;
+        }
+        packets[i]=(CityPacket){*link,(depth*4)&65535};
+        *link=i+1;
+    }
+    unsigned n=0;
+    for(int b=overflow;b>=0;b--)
+        for(unsigned id=heads[b];id;id=packets[id-1].next)
+            for(unsigned j=0;j<6;j++)indices[n++]=6*(id-1)+j;
+    return indices;
+}
+
 static void drawCity(WorldHaze haze,const GLfloat rgb[4]){
     if(!cityCount)return;
+    float cp=cosf(pitch);
+    unsigned *indices=cityOrder(eye,(Vec){sinf(yaw)*cp,cosf(yaw)*cp,sinf(pitch)});
     glPushAttrib(GL_ENABLE_BIT|GL_FOG_BIT|GL_CURRENT_BIT|GL_TEXTURE_BIT|GL_POLYGON_BIT);
     glPushClientAttrib(GL_CLIENT_VERTEX_ARRAY_BIT);
+    glDisable(GL_DEPTH_TEST); // painter order only for this backdrop
     glFogfv(GL_FOG_COLOR,rgb);
     glFogi(GL_FOG_MODE,GL_LINEAR);
     glFogf(GL_FOG_START,-8388608.f/haze.slope);
@@ -95,17 +139,14 @@ static void drawCity(WorldHaze haze,const GLfloat rgb[4]){
     glTexCoordPointer(2,GL_FLOAT,sizeof(CityVertex),&cityMesh[0].u);
     for(unsigned first=0;first<cityCount;){
         unsigned end=first+6;
-        int fog=cityMesh[first].haze;
-        while(end<cityCount && cityMesh[end].haze==fog)end+=6;
+        int fog=cityMesh[indices[first]].haze;
+        while(end<cityCount && cityMesh[indices[end]].haze==fog)end+=6;
         if(fog)glEnable(GL_FOG);else glDisable(GL_FOG);
-        glDrawArrays(GL_TRIANGLES,first,end-first);
+        glDrawElements(GL_TRIANGLES,end-first,GL_UNSIGNED_INT,indices+first);
         first=end;
     }
     glPopClientAttrib();
     glPopAttrib();
-    // Resolve towers against one another, then leave every gameplay
-    // surface, actor and mission overlay in front of the backdrop.
-    glClear(GL_DEPTH_BUFFER_BIT);
 }
 
 // hand1.c find_blocks: the static world extends 31 cells each way.

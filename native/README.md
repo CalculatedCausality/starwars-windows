@@ -8,7 +8,8 @@ Build from the repository root in WSL with `bash native/build.sh`. This requires
 Clang and LLVM 14 in WSL and `toolchain/bin/i686-w64-mingw32-clang.exe`.
 Double-click `native/build/level.exe` to start. The game locates the repository
 from the executable. Click a menu item or use arrows and Enter. Level select
-includes all eleven campaign levels, four custom missions and the model viewer.
+includes all eleven campaign levels, four custom missions, the model viewer
+and the 3D map editor.
 Esc pauses or goes back.
 
 Use only trusted,
@@ -150,7 +151,10 @@ that focuses the window counts. Hold right mouse or B with the saber drawn
 to block incoming shots or nearby blows. Face a melee attacker to catch
 the strike. A successful deflection no longer cuts the next guard short.
 Older saves replay their recorded blocks at the old range.
-Q uses Force Push. X/Z cycle weapons. E interacts, arrows and Enter select replies. F toggles free flight
+Q uses Force Push. X/Z cycle weapons. E interacts. When the replies appear,
+use Up and Down to choose, then E or Enter to answer. On a controller use
+the D-pad and B or A. Release the button you used to start the conversation
+before answering. F toggles free flight
 (WASD, Q/E, arrows). Free flight leaves the game running. Use Esc then Quit to exit.
 
 The follow camera keeps the left/right arrow orbit when you cross into a
@@ -432,6 +436,52 @@ Choose a new output name each time, on a filesystem supporting hard links.
 The check is `nice -n 10 python3 -IB modding/tools/check_record_route.py`.
 
 ## Level editor
+
+Choose **Level select → Map editor**, including from a paused game. The
+editor opens in its own window. Choose **Base** for the eleven original
+levels or **Expanded** for the pack, including the separate army sizes.
+You can also start it with `native/build/level.exe ESPA --editor --original`.
+
+1. Select an object in the 3D view or find it in the list. Double-click a
+   row to focus. Right-drag to orbit, middle-drag to pan and scroll to zoom.
+   Click the view to fly with WASD and Q/E. F focuses and T looks down.
+2. Drag an axis arrow or enter coordinates and choose **Apply**. Shift-click
+   to place the selection on a surface. To work inside a building, set
+   **Cut at Z** and press Enter. Use `[` and `]` in the view to step one
+   block at a time. **Through walls** lets you pick obscured objects.
+3. For actors, use **Links** for targets and routes, or **Script** for
+   actions and conditions. To change terrain, copy an existing block,
+   select a cell and paste. **Mission rules** edits the Expanded script.
+   Ctrl+Z and Ctrl+Y undo and redo up to 32 edits in the open document.
+4. **Save copy** (Ctrl+S) keeps each level under `modding/edited/base/` or
+   `modding/edited/expanded/`. **Playtest** (F5) saves first and runs that
+   copy in another window. Esc opens **End playtest**. The test cannot
+   save over your campaign or take you into the next level.
+
+**Branching dialogue.** In Mos Espa, select actor 0 and open **Dialogue**.
+Find prompt #227 in script 33. Select each reply to see its recording and
+the steps the game runs when you choose it. **Follow reply** opens a
+matching prompt where the script identifies one. Conditions can still
+change the outcome during play. Choose a line from the level's library
+and use **Use as prompt**, **Use as reply** or **Swap replies**. **Apply
+dialogue** changes the lines for every actor sharing the script. Each slot
+keeps its original branch, and each line keeps its text and voice.
+
+Keep a backup of `modding/edited/`, including `source.txt` with each copy.
+Rebuilding the pack can change the source files a copy needs. If a save
+is interrupted, keep the level folder and any `.pending` or `.previous`
+folder together until you recover a complete, matching copy. The editor
+blocks another save while these folders remain. Normal play uses the
+unmodified source or pack. To go back to the build before the editor,
+rebuild `8db7fd2` and use a save made with that version.
+
+`--test-editor` exercises the Windows controls and records editor views
+in `native/build/`. `check_editor_play.py` checks isolated playtests and
+`check_dialogue_play.py` follows Watto's six branches and replays private
+saves in both editions. The latter needs the EU disc image for speech.
+Set `TPM_DIALOG_TRACE=1` for prompt, reply and recording IDs during play.
+
+### Offline mission editors
 
 After building the pack, generate the eleven campaign editors and four custom
 editors from the project root. Each HTML file works offline.

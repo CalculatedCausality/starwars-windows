@@ -144,7 +144,9 @@ static void routeInput(Player *p,int *actions,int *buttons,int *block){
     if(strchr(keys,'L'))stickX=4096;
     if(strchr(keys,'H'))stickX=-4096;
     *actions|=sidestepAction(strchr(keys,'M')!=NULL,stickX);
-    if(strchr(keys,'E') && ticks%10==0){*buttons|=BUTTON_CROSS;*actions|=ACTION_USE;}
+    if((strchr(keys,'E') && ticks%10==0) || strchr(keys,'O'))*actions|=ACTION_USE;
+    if(strchr(keys,'N'))*buttons|=BUTTON_CROSS;
+    if(strchr(keys,'U'))*buttons|=BUTTON_UP;
     if(strchr(keys,'D'))*buttons|=BUTTON_DOWN;
     if(strchr(keys,'P')){
         for(Shot *s=D_800B6DDC;s;s=s->next)if(s->body->side==BODY_PLAYER)

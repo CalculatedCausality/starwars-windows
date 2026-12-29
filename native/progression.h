@@ -1,45 +1,8 @@
 #ifndef NATIVE_PROGRESSION_H
 #define NATIVE_PROGRESSION_H
 
-/* src/main.c: D_800792A4[].file, in disc/SLES_020.34 at 0x792d0-0xf800. */
-static const char *const campaignLevels[]={
-    "FEDSHIP","SWAMP","GUNGA","GARDEN","QUEEN","ESPA",
-    "RACE","MAUL","BIGCITY","ASSAULT","FINAL"
-};
-enum { campaignCount=sizeof campaignLevels/sizeof campaignLevels[0] };
-
-/* build_pack.py writes replacement LVLs for these maps. Their scripts
-   reference additional spawns, so never attach them to a fallback LVL. */
-static const char *const packedCampaign[]={
-    "FEDSHIP","SWAMP","GARDEN","QUEEN","ASSAULT","FINAL"
-};
-static int packedCampaignLevel(const char *base){
-    for(unsigned i=0;i<sizeof packedCampaign/sizeof *packedCampaign;i++)
-        if(!_stricmp(base,packedCampaign[i]))return 1;
-    return 0;
-}
-
-/* SaveHeader.battle uses these stable indices; zero is the campaign.
-   The extra ranks have their own LVLs but play on the same battlefield. */
-static const char *const customLevels[]={
-    NULL,"BATTLE","CANYON","RELAY","GEONOSIS","BATTLE512","BATTLE1024"
-};
-static const int battleIds[]={1,5,6};
-enum { customCount=sizeof customLevels/sizeof customLevels[0]-1,
-       armyCount=sizeof battleIds/sizeof battleIds[0] };
-static int customMapId(int id){
-    for(int i=1;i<armyCount;i++)if(id==battleIds[i])return battleIds[0];
-    return id;
-}
+#include "levels.h"
 static int menuBattle,customExit;
-static int customLevelId(const char *base){
-    for(int id=1;id<=customCount;id++)
-        if(!_stricmp(base,customLevels[id]))return id;
-    return 0;
-}
-static const char *customLevelName(int id){
-    return (unsigned)id<=customCount?customLevels[id]:NULL;
-}
 static int customLevelReady(int id){
     const char *name=customLevelName(id);
     if(!name)return 0;
@@ -180,6 +143,11 @@ static void offerCustomLevel(HWND hwnd,int next){
 
 /* After runTick in interactive play: true means leave via viewer cleanup. */
 static int progressionAfterTick(HWND hwnd,int original){
+    if(playEdited){
+        if(!levelFailed() && D_800B6AD8!=3)return 0;
+        MessageBoxA(hwnd,levelFailed()?"Mission failed.":"Level complete.","Playtest",MB_OK|MB_ICONINFORMATION);
+        return 1;
+    }
     if(levelFailed()){
         openFailure(hwnd);
         return 0;

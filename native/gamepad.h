@@ -140,5 +140,6 @@ static void gamepadInput(int *x,int *y,int *actions,int *buttons,int *block){
     if(b&XINPUT_GAMEPAD_LEFT_THUMB)*block=1;
     if(b&XINPUT_GAMEPAD_DPAD_UP)*buttons|=BUTTON_UP;
     if(b&XINPUT_GAMEPAD_DPAD_DOWN)*buttons|=BUTTON_DOWN;
-    if(b&(XINPUT_GAMEPAD_A|XINPUT_GAMEPAD_B))*buttons|=BUTTON_CROSS;
+    // B is Use. Keep its edge independent of A when answering a question.
+    if(b&XINPUT_GAMEPAD_A)*buttons|=BUTTON_CROSS;
 }

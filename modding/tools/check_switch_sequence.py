@@ -7,6 +7,7 @@ from tempfile import TemporaryDirectory
 native = Path(__file__).resolve().parents[2] / 'native'
 header = (native / 'mission.h').read_text()
 progression = (native / 'progression.h').read_text()
+levels = (native / 'levels.h').read_text()
 source = r'''
 #include <errno.h>
 #include <limits.h>
@@ -66,7 +67,8 @@ static void fxFlash(SVec *at,int size,int delay,int duration,u32 colour,int smok
 '''
 # Keep the loader, conditions, actions, custom map IDs and checkpoint reset.
 # Skip file opening, drawing and particles on this flat synthetic level.
-source += progression[progression.index('static const char *const customLevels'):progression.index('static int customLevelReady')]
+source += levels[levels.index('static const char *const customLevels'):levels.index('static const char *const levelNames')]
+source += 'static int menuBattle,customExit;\n'
 source += progression[progression.index('static int levelFailed'):progression.index('static void openFailure')]
 source += header[header.index('enum { EMITTERS'):header.index('static FILE *missionOpen')]
 source += header[header.index('static void missionPickup'):header.index('static void missionQuad')]

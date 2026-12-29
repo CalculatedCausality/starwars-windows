@@ -11,6 +11,7 @@ static u8 D_8007AB1C[4][4];
 static s16 D_8007AB04[12];
 #include "build/status.inc"
 static unsigned parries,jumped,spoke,swings;
+static int traceDialogue;
 static Spawn *target;
 static int teleports,balls,opposing;
 static void noticeStart(int level);
@@ -18,6 +19,7 @@ static void stepsLoad(FILE *exe);
 #include "shocks.h"
 static void startGame(HDC dc,int encounter,int battle,int exitProof){
     shockTrace=getenv("TPM_SHOCK_TRACE")!=NULL;
+    traceDialogue=getenv("TPM_DIALOG_TRACE")!=NULL;
     loadTables();
     initStatusArt();
     FILE *art=fopen("disc/SLES_020.34","rb");CHECK(art);
@@ -205,6 +207,26 @@ static void stopAtDeck(Player *p,int beforeZ){
     p->body->z=p->to.z=p->at.z=floor;
     findGroundFaceAtPoint(&p->at,&p->hero.under);
 }
+#include "dialogue_tick.h"
+// Observe a route or replay without changing the interpreter or speech clock.
+static void dialogueTrace(unsigned frame){
+    const Talk *t=&D_800B84F4;
+    static int prompt=-1,selected=-1,chosen=-1,shown=-1,answered=-1;
+    int line=t->on && t->asks?t->text:-1;
+    int ready=line>=0 && t->answersNow && !t->wait;
+    int taken=t->chosen>=0 && t->chosen<t->count && t->answers[t->chosen].taken;
+    if(line==prompt && (line<0 || (selected==t->at && chosen==t->chosen &&
+       shown==ready && taken==answered)))return;
+    prompt=line;selected=t->at;chosen=t->chosen;shown=ready;answered=taken;
+    if(line<0){printf("Dialogue %u ended\n",frame);return;}
+    printf("Dialogue %u prompt %d:%d ready %d at %d chosen %d taken %d replies",frame,
+           line,TALK_TEXTS[line].speech,ready,t->at,t->chosen,taken);
+    for(int i=0;i<t->count;i++){
+        int id=t->answers[i].text;
+        printf(" %d:%d",id,TALK_TEXTS[id].speech);
+    }
+    puts("");
+}
 static void runTick(int keys,int walk,int fight){
     Player *p=D_8007A7A8;
     if(ticks)noticeTick();
@@ -247,7 +269,7 @@ static void runTick(int keys,int walk,int fight){
     checkMoverInput(ticks);
     if(scenario==CRATE && ticks>=2 && ticks<16){stickY=4096;actions|=ACTION_USE;}
     int buttons=keys?(down(VK_UP)*BUTTON_UP | down(VK_DOWN)*BUTTON_DOWN |
-        (down('E')||down(VK_RETURN))*BUTTON_CROSS):0;
+        down(VK_RETURN)*BUTTON_CROSS):0;
     if(keys && !restoring && !route)gamepadInput(&stickX,&stickY,&actions,&buttons,&block);
     if(route)routeInput(p,&actions,&buttons,&block);
     recordInput(ticks,&actions,&buttons,&block,p);
@@ -258,21 +280,10 @@ static void runTick(int keys,int walk,int fight){
     animateTerrain();
     D_800B7790=&controls;
     int before=p->around;
-    Talk *t=&D_800B84F4;
-    static int lastButtons;
-    D_8008635C=buttons&~lastButtons;lastButtons=buttons;
-    if(t->on){
-        spoke=1;
-        if(t->asks){
-            claimDialogInput(1);
-            stickX=stickY=D_80086814=D_80086374=block=0;
-            if(areDialogAnswersReady())t->answersNow=1;
-        }else D_8008635C&=BUTTON_CROSS;
-        if(t->asks?t->end<D_8009A9A0->time:!isDialogLineActive())endDialog(0);
-        else if(t->wait>0)t->wait--;
-        else updateDialogSelection(D_800B7780);
-    }
-    D_800B84F8=t->on;
+    if(D_800B84F4.on)spoke=1;
+    if(dialogueTick(actions,buttons,D_800B7780))
+        stickX=stickY=D_80086814=D_80086374=block=0;
+    D_800B84F8=D_800B84F4.on;
     saberInput(p,block);
     if(block && p->mode==PLAYER_PLAYS && p->state==STATE_STAND && p->weapon==WEAPON_SABER)
         if(!tryBeginPlayerShotBlock())tryBeginPlayerMeleeBlock();
@@ -323,10 +334,16 @@ static void runTick(int keys,int walk,int fight){
     // relative to the final heading when a floor camera hands control back.
     if(following)yaw-=(p->around-before)/651.89865f;
     cameraTick();
+    if(terrainFade.groups){
+        const Face *ground=(const Face*)p->hero.under.face;
+        worldGroupsTick(&terrainGroups,ground!=NULL,ground?ground->flags:0,playerGroupTag(p));
+        terrainFadeRefresh();
+    }
     updateEffectTriggers();
     stepsTick();
     if(p->blocked && p->action==updatePlayerShotBlock)parries++;
     D_800B84F8=D_800B84F4.on;
+    if(traceDialogue)dialogueTrace(ticks+1);
     if(++ticks==1 || ticks==31 || (fight && (ticks%60==0 || ticks==150))){
         Actor *a=target?target->actor:NULL;
         if(a)printf("target %d,%d,%d label %d anim %d v1 %d   ",a->at.x,a->at.y,a->at.z,a->label,a->anim,a->vars[1]);

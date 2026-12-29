@@ -84,6 +84,10 @@ s32 crateVisible(s32 n) {\
                 -e '386,1100{ /^s32 \w*(Shot\* s, s32 what) {/a\    if (what == ACT_FRAME) return 0;
                 }' "$source" >build/shots-native.c
             source=build/shots-native.c
+        elif [[ $unit == game_57738 ]]; then
+            # Record the same winner as the original ledge face, including ties.
+            sed '/D_80057734 = f->face;/a\                extern unsigned char nativeLedgeTag; nativeLedgeTag = f->corners[0].pad;' "$source" >build/game_57738-native.c
+            source=build/game_57738-native.c
         fi
         nice -n 10 clang --target=i686-w64-mingw32 -std=gnu11 -ffreestanding -O1 \
             -fno-strict-aliasing -fwrapv -fno-inline -DTPM_PORT -DNON_MATCHING \

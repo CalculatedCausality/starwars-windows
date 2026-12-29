@@ -16,6 +16,7 @@
 #include "build/relocate.inc"
 #include "actor.h"
 #include "task.h"
+#include "editor/api.h"
 
 Level *D_8009A9A0;
 s32 D_8009A9AC;
@@ -29,7 +30,7 @@ static u8 *span(unsigned offset,unsigned size){
     CHECK(offset<=length && size<=length-offset);
     return file+offset;
 }
-static int useBuilt;
+static int useBuilt,playEdited;
 static u8 *readFile(const char *name,const char *ext,unsigned *size){
     char path[MAX_PATH];
     if(useBuilt){
@@ -56,7 +57,7 @@ static u8 *readFile(const char *name,const char *ext,unsigned *size){
 static unsigned levelHash;
 static unsigned fingerprint(const u8*,unsigned);
 static void relocate(const char *name){
-    file=readFile(name,"LVL",&length);
+    if(!playEdited)file=readFile(name,"LVL",&length);
     levelHash=fingerprint(file,length);
     Level *l=D_8009A9A0=(Level*)span(0,sizeof(Level));
     // Preflight nested offsets dereferenced by the recovered loader.
@@ -93,7 +94,7 @@ static void relocate(const char *name){
 typedef struct {float x,y,z;} Vec;
 typedef struct {Vec p; float u,v;} Vertex;
 static Vertex *mesh;
-typedef struct {Face *kind;int thing,crate;Vec origin;} Contact;
+typedef struct {Face *kind;int thing,crate;Vec origin;unsigned char tag;} Contact;
 static Contact *contacts;
 static unsigned vertices,capacity,faces;
 static Vec eye;
@@ -125,7 +126,19 @@ static unsigned atlasSize;
 #include "audio.h"
 #include "units.h"
 #include "models.h"
+#include "editor/models.h"
 #include "terrain_draw.h"
+static WorldGroups terrainGroups;
+static void terrainGroupStart(int campaign){
+    if(campaign){
+        FILE *exe=fopen("disc/SLES_020.34","rb");CHECK(exe);
+        table(exe,0x712f8,terrainGroups.brightness,sizeof terrainGroups.brightness);
+        table(exe,0x6a8cc,terrainGroups.step,sizeof terrainGroups.step);
+        table(exe,0x6a8d4,&terrainGroups.bits,1);
+        fclose(exe);
+    }
+    terrainFadeInit(campaign?&terrainGroups:NULL);
+}
 static Vec point(int x,int y,int z,u32 b,int u,int v,int h){
     if(b&0x40000000) u=(256-u)&511;
     if(b&0x80000000) v=(256-v)&511;
@@ -158,7 +171,7 @@ static void terrainPolygon(Vec *points,int *ids,unsigned kind,Contact contact,un
 static void polygon(Vec *points,int *ids,unsigned kind,Contact contact){
     terrainPolygon(points,ids,kind,contact,0,NULL);
 }
-static void block(int x,int y,int z,u32 b,unsigned a,int layer){
+static void block(int x,int y,int z,u32 b,unsigned a,unsigned blocks,int layer){
     if(!b) return;
     unsigned delta=(b>>9)&0xffffc;
     CHECK(delta<D_8009A990-D_8009A998);
@@ -188,7 +201,8 @@ static void block(int x,int y,int z,u32 b,unsigned a,int layer){
             Face *face=(Face*)(D_8009A994+8*kind);
             // Dressing is visual only, including for unfiltered sight rays.
             if(battlefield && face->flags==0x80000000u)face=NULL;
-            terrainPolygon(points,ids,kind,(Contact){face,0,-1},worldWinding(b),battlefield?NULL:colors);
+            terrainPolygon(points,ids,kind,(Contact){face,0,-1,.tag=b&255},worldWinding(b),battlefield?NULL:colors);
+            terrainFadeRegister(first,vertices-first,word(D_8009A994+8*kind+4),blocks);
             if(ripples){
                 for(unsigned j=first;j<vertices;j++)
                     if(ripples&(1u<<ids[triangleOrder[j-first]]))waterVertex(j);
@@ -197,6 +211,7 @@ static void block(int x,int y,int z,u32 b,unsigned a,int layer){
     }while(head&32);
 }
 static void cells(void){
+    terrainFadeClear();
     cityRuns=0;
     waveCount=0;
     terrainDraw.count=animCount=0;
@@ -213,7 +228,7 @@ static void cells(void){
                 unsigned cell=8*((y-D_8009A9AC)*256+x);
                 CHECK(cell+8<=D_8009A990-D_8009A998);
                 u8 *q=D_8009A998+cell;
-                unsigned a=word(q),start=(word(q+4)&0x1ffff)*4;
+                unsigned a=word(q),blocks=word(q+4),start=(blocks&0x1ffff)*4;
                 for(int z=(a>>18)&127;z<a>>25;z++,start+=4){
                     CHECK(start+4<=D_8009A990-D_8009A998);
                     int py=(y-128)*256,pz=(z-128)*256;
@@ -224,7 +239,7 @@ static void cells(void){
                         else pz-=0xa00;
                     }
                     unsigned first=vertices;
-                    block((x-128)*256,py,pz,word(D_8009A998+start),a,z-((a>>18)&127));
+                    block((x-128)*256,py,pz,word(D_8009A998+start),a,blocks,z-((a>>18)&127));
                     if(!battlefield && vertices!=first)
                         cityRecord(first,x-128,py/256,pz/256);
                 }
@@ -233,7 +248,8 @@ static void cells(void){
         }
     }
     terrainDraw.fixed=terrainDraw.count;animFixed=animCount;
-    printf("%u polygons, %u triangles, %u distant quads, %u blended faces, %u animated\n",
+    terrainFadeRefresh();
+    printf("%u polygons, %u triangles, %u distant quads, %u layered faces, %u animated\n",
            faces,vertices/3,cityCount/6,terrainDraw.fixed,animFixed);
     fflush(stdout);
 }
@@ -348,6 +364,10 @@ static unsigned ticks;
 #include "benchmark.h"
 #include "render_benchmark.h"
 
+DWORD editorPlayStart(const char *base,int original,HANDLE *process){
+    return launchProcess(base,original," --play-edited",NULL,NULL,NULL,process);
+}
+
 // Saves reopen a named pack level. Treat an explicit path as that same
 // level only if Windows resolves it to the canonical built location.
 static int builtLevelPath(const char *name,const char *base){
@@ -367,7 +387,7 @@ int main(int argc,char **argv){
     *wcsrchr(root,L'\\')=0;
     CHECK(SetCurrentDirectoryW(root) && SetCurrentDirectoryW(L"..\\.."));
     int title=argc==1,load=0,testCarry=0,testTransition=0,testResume=0,declineExit=0;
-    int endCredits=0,cinemaTest=0,returnTitle=0,failureTest=0;
+    int endCredits=0,cinemaTest=0,returnTitle=0,failureTest=0,editor=0;
     const char *history=NULL;
     HANDLE restored=NULL;
     int movie=-1,modelsOnly=0,modelReel=0,rollTest=0,carrierTest=0;
@@ -386,7 +406,12 @@ int main(int argc,char **argv){
         int test=1;
         while(test<=FINISH && strcmp(argv[i],starts[test].option))test++;
         if(test<=FINISH){CHECK(!scenario);scenario=test;continue;}
-        if(!strcmp(argv[i],"--load"))load=1;
+        if(!strcmp(argv[i],"--editor") || !strcmp(argv[i],"--test-editor")){
+            CHECK(!editor);
+            editor=!strcmp(argv[i],"--test-editor")?2:1;
+        }
+        else if(!strcmp(argv[i],"--play-edited")){CHECK(!playEdited);playEdited=1;}
+        else if(!strcmp(argv[i],"--load"))load=1;
         else if(!strncmp(argv[i],"--restored=",11)){
             const char *value=argv[i]+11;
             CHECK(!restored && *value && !value[strspn(value,"0123456789")]);
@@ -476,6 +501,23 @@ int main(int argc,char **argv){
         else if(!name && argv[i][0]!='-')name=argv[i];
         else {fprintf(stderr,"Unexpected argument: %s\n",argv[i]);return 2;}
     }
+    if(editor){
+        CHECK(argc==2+!!name+original && !playEdited);
+        return nativeEditor(NULL,name?name:campaignLevels[0],original,editor==2);
+    }
+    FILE *editedScript=NULL;
+    if(playEdited){
+        // A playtest owns one verified copy. It cannot join a saved campaign,
+        // restore, record inputs, write the save slot or advance to another map.
+        CHECK(name && argc==3+original+2*!!route+2*!!routeFrame+6*inspectView);
+        char error[160]={0};
+        if(!editorPlayData(name,original,&file,&length,&editedScript,error)){
+            fprintf(stderr,"Playtest: %s\n",error);
+            if(!route)MessageBoxA(NULL,error,"Playtest",MB_ICONERROR);
+            return 1;
+        }
+        printf("Playing edited %s %s\n",original?"Base":"Expanded",name);
+    }
     if(endCredits || cinemaTest || returnTitle){
         CHECK(endCredits+returnTitle<=1 && argc==1+endCredits+cinemaTest+returnTitle+original+!!history);
         title=1;
@@ -508,7 +550,7 @@ int main(int argc,char **argv){
     CHECK(!modelsOnly || !(name || route || load || saveTest || original || battle || scenario ||
                            walkProof || fight || initialCarry.level || exitProof || movie>=0));
     CHECK(!tour || (route && !routeFrame && !testTransition && !load && !saveTest));
-    if(!modelsOnly && !tour && movie<0 && !cinemaTest)saveLocation();
+    if(!playEdited && !modelsOnly && !tour && movie<0 && !cinemaTest)saveLocation();
     if(tour)tourOpen();
     if(load){
         if(!readSave(1)){
@@ -544,7 +586,8 @@ int main(int argc,char **argv){
     CHECK(!(carrierTest || rollTest) || (battle==1 && carrierTest+rollTest+shieldTest==1));
     CHECK(!battle || (!original && !initialCarry.level));
     char path[MAX_PATH];
-    if(base==name && !original){
+    if(playEdited)useBuilt=!original && (deployment || packedCampaignLevel(base));
+    else if(base==name && !original){
         CHECK(snprintf(path,sizeof path,"modding/built/%s.LVL",base)<MAX_PATH);
         useBuilt=GetFileAttributesA(path)!=INVALID_FILE_ATTRIBUTES;
     }
@@ -579,6 +622,11 @@ int main(int argc,char **argv){
     HWND hwnd=CreateWindowExA(renderBench.visible?WS_EX_NOACTIVATE:0,wc.lpszClassName,"Star Wars Episode I: The Phantom Menace",
         fixedSize?WS_POPUP:WS_OVERLAPPEDWINDOW,CW_USEDEFAULT,CW_USEDEFAULT,1280,fixedSize?720:800,NULL,NULL,wc.hInstance,NULL);
     CHECK(hwnd);
+    if(playEdited){
+        char caption[96];
+        snprintf(caption,sizeof caption,"Playtest: %s %s   |   Esc to pause",original?"Base":"Expanded",base);
+        SetWindowTextA(hwnd,caption);
+    }
     HDC dc=GetDC(hwnd);
     PIXELFORMATDESCRIPTOR pf={0};
     pf.nSize=sizeof pf;pf.nVersion=1;pf.dwFlags=PFD_DRAW_TO_WINDOW|PFD_SUPPORT_OPENGL|PFD_DOUBLEBUFFER;
@@ -615,8 +663,9 @@ int main(int argc,char **argv){
     }else if(campaignMap && !restoring)rating=startRating(D_800B6AD4,1);
     if(campaignMap && !restoring)ratingEntry();
     int standalone=campaignMap && !original && name==path && !packedCampaignLevel(base);
-    const char *missionName=standalone?base:mapName;
-    FILE *script=standalone || useBuilt || battle?missionOpen(missionName,standalone):NULL;
+    const char *missionName=playEdited?(battle?customLevelName(battle):base):standalone?base:mapName;
+    FILE *script=playEdited?editedScript:
+                 standalone || useBuilt || battle?missionOpen(missionName,standalone):NULL;
     if(customRoute && !routeFrame)CHECK(script);
     if(load && levelHash!=saved.levelHash){
         if(script)fclose(script);
@@ -631,6 +680,7 @@ int main(int argc,char **argv){
     pitch=atan2f(b.z-a.z,hypotf(b.x-a.x,b.y-a.y));
     CHECK(!(benchmark || renderFrames) || campaignMap || battle);
     if(battle)D_800B6AD4=3; // Garden's player, audio and lighting tables; no campaign progression
+    terrainGroupStart(campaignMap && !battle);
     textures(mapName);loadModels(mapName);cells();
     initCrates(D_8009A9A0);
     initMoving();
@@ -650,7 +700,7 @@ int main(int argc,char **argv){
     if(scenario==DOOR)cameraDistance=380;
     initAudio(battle?"GARDEN":base,(!proof && !saveTest && !cinemaTest) || scenario==AUDIO);
     CHECK(!tourLast || (discImage && !device));
-    recording=(campaignMap || battle) && (!proof || saveTest==3) && (name==path || base==name);
+    recording=!playEdited && (campaignMap || battle) && (!proof || saveTest==3) && (name==path || base==name);
     srand(1);
     breakTrace=getenv("TPM_BREAK_TRACE")!=NULL;
     if(shieldTest)CHECK(useBuilt && (battle==1 || !_stricmp(base,"FEDSHIP")) && !scenario && !fight && !exitProof);
@@ -674,7 +724,7 @@ int main(int argc,char **argv){
         int result=playMovie(hwnd,dc,2);
         if(result<0 || (result!=2 && playMovie(hwnd,dc,0)<0))goto done;
     }
-    int intro=!proof && !saveTest && !load && campaignMap && !battle
+    int intro=!playEdited && !proof && !saveTest && !load && campaignMap && !battle
               ? (title?3:levelMovie(D_800B6AD4)) : -1;
     menuInit(title,original,deployment,!proof);
     if(endCredits)openCredits(1);
@@ -868,6 +918,16 @@ int main(int argc,char **argv){
                 menuDirty=1;
                 now=GetTickCount();
             }
+            if(openEditor){
+                openEditor=0;
+                gamepadDeactivate();
+                const char *start=deployment?customLevelName(deployment):
+                                  campaignMap?campaignLevels[D_800B6AD4]:campaignLevels[0];
+                if(launchGame(start,original," --editor"))
+                    menuNotice="Windows could not open the map editor.";
+                menuDirty=1;
+                now=GetTickCount();
+            }
             if(menuPage==CREDITS)advanceCredits(now);
             if(titleScreen)pumpAudio();
             if(failureTest && !loadWait[0])cinemaCapture="native/build/failure.bmp";
@@ -976,6 +1036,7 @@ int main(int argc,char **argv){
             worldTransparent(&terrainDraw,mesh,!battle);
             sceneryDraw(1);
             overlay(w,h);
+            terrainFadeCapture(w,h);
             cameraEnd(view);
             if(renderFrames){
                 if(renderBenchmarkSwap(dc,w,h,renderFrames))break;
@@ -1050,6 +1111,7 @@ done:
     closeAudio();
     freeStatusArt();
     if(stepTexture)glDeleteTextures(1,&stepTexture);
+    terrainFadeFinish();
     worldFree(&terrainDraw);
     free(animFaces);free(cityMesh);
     sceneryFree();

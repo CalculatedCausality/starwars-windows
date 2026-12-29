@@ -4,22 +4,12 @@ enum { PLAYING, ROOT_MENU, LEVELS, ARMIES, LOADING, MOVIES, CREDITS, LOSS_MENU, 
 enum { MENU_W=1280,MENU_HEIGHT=720 };
 static int menuPage,menuRow,menuEnabled,titleScreen,menuOriginal,saveSuccess;
 static int menuDirty,hasSave;
-static int openGallery;
+static int openGallery,openEditor;
 static int openMovie=-1;
 static const char *menuNotice;
 static const char missingPack[]="Files missing. Rebuild the level pack.";
 static HANDLE loadWait[2]; // replay confirmed, child exited
 static GLuint menuTexture;
-static const char *levelNames[]={
-    "The Trade Federation Ship","Swamps of Naboo","Otoh Gunga","Gardens of Theed",
-    "Escape from Theed","Mos Espa","Mos Espa Arena","Encounter in the Desert",
-    "Coruscant","Assault on Theed","The Final Battle","Gungan battle",
-    "Clone Wars: Canyon assault","Clone Wars: Relay defence","Clone Wars: Geonosis","Model viewer","Back"
-};
-enum { levelRows=sizeof levelNames/sizeof levelNames[0] };
-_Static_assert(levelRows==campaignCount+customCount-(armyCount-1)+2,"level menu");
-static const char *armyOptions[]={"Standard (271)","Large (512)","Massive (1,024)","Back"};
-_Static_assert(sizeof armyOptions/sizeof *armyOptions==armyCount+1,"battle sizes");
 static const char *currentLevelName(void){
     if(!menuBattle)return campaignMap?levelNames[D_800B6AD4]:NULL;
     for(int i=0;i<armyCount;i++)if(battleIds[i]==menuBattle){
@@ -31,6 +21,7 @@ static const char *currentLevelName(void){
 }
 static const char *titleOptions[]={"New game","Level select","Load game","Movies","Credits","Quit"};
 static const char *pauseOptions[]={"Resume","Save game","Load game","Restart level","Level select","Quit"};
+static const char *playtestOptions[]={"Resume","End playtest"};
 static const char *lossOptions[]={"Load game","Restart level","Main menu"};
 static WCHAR failureReason[64];
 // The EU menu's string pointers refer to Latin-1 data. Resolve only the
@@ -65,6 +56,7 @@ static const struct {int id,level;const char *name;} movieRows[]={
 };
 _Static_assert(sizeof movieRows/sizeof *movieRows==MOVIE_COUNT+1,"movie menu");
 static int menuRows(void){
+    if(playEdited)return sizeof playtestOptions/sizeof *playtestOptions;
     if(menuPage==LOSS_MENU)return sizeof lossOptions/sizeof *lossOptions;
     if(menuPage==LEVELS)return levelRows;
     if(menuPage==ARMIES)return armyCount+1;
@@ -75,8 +67,9 @@ static int rowTop(void){
     if(menuPage==LOSS_MENU)return 310;
     return menuPage==LEVELS?89:menuPage==MOVIES?127:menuPage==ARMIES || titleScreen?252:195;
 }
-static int rowStep(void){return menuPage==LEVELS?33:menuPage==MOVIES?40:56;}
+static int rowStep(void){return menuPage==LEVELS?31:menuPage==MOVIES?40:56;}
 static const char *menuText(int i){
+    if(playEdited)return playtestOptions[i];
     if(menuPage==LOSS_MENU)return lossOptions[i];
     if(menuPage==MOVIES)return movieRows[i].name?movieRows[i].name:levelNames[movieRows[i].level];
     if(menuPage==LEVELS)return levelNames[i];
@@ -86,7 +79,7 @@ static const char *menuText(int i){
 static void menuShow(int page){
     menuPage=page;menuRow=0;menuDirty=1;menuNotice=NULL;
     resetMouse();
-    if(page==ROOT_MENU)hasSave=readSave(0);
+    if(page==ROOT_MENU && !playEdited)hasSave=readSave(0);
 }
 static void openFailure(HWND hwnd){
     if(device)waveOutPause(device);
@@ -180,7 +173,10 @@ static void chooseRestart(void){
     menuDirty=1;
 }
 static void menuChoose(HWND hwnd){
-    if(menuPage==LOSS_MENU){
+    if(playEdited){
+        if(!menuRow)resumeGame();
+        else PostQuitMessage(0);
+    }else if(menuPage==LOSS_MENU){
         if(menuRow==0)chooseLoad();
         else if(menuRow==1)chooseRestart();
         else if(launchGame("",menuOriginal,transitionTest?" --title --test-cinema":" --title")){
@@ -196,7 +192,8 @@ static void menuChoose(HWND hwnd){
             id=battleIds[menuRow];
         }else{
             if(menuRow==levelRows-1){menuShow(ROOT_MENU);return;}
-            if(menuRow==levelRows-2){
+            if(menuRow==levelRows-2){openEditor=1;return;}
+            if(menuRow==levelRows-3){
                 if(!unitsReady(UNIT_COUNT)){menuNotice=missingPack;menuDirty=1;return;}
                 openGallery=1;return;
             }
@@ -236,7 +233,7 @@ static RECT menuBounds(HWND hwnd){
 }
 static int menuInput(HWND hwnd,UINT msg,WPARAM key,LPARAM l){
     if(!menuEnabled)return 0;
-    if(loadWait[0] || openMovie>=0)return msg==WM_KEYDOWN || msg==WM_LBUTTONDOWN || msg==WM_RBUTTONDOWN;
+    if(loadWait[0] || openMovie>=0 || openEditor)return msg==WM_KEYDOWN || msg==WM_LBUTTONDOWN || msg==WM_RBUTTONDOWN;
     if(menuPage==CREDITS)return creditsInput(msg,key,l);
     if(menuPage==RATING)return ratingInput(msg,key,l);
     if(msg==WM_KEYDOWN && key==VK_ESCAPE){
@@ -288,7 +285,7 @@ static void drawOptions(HDC dc,u32 *pixels,const u16 art[240][320]){
     HFONT item=CreateFontA(menuPage==LEVELS?-25:-29,0,0,0,FW_NORMAL,0,0,0,ANSI_CHARSET,0,0,ANTIALIASED_QUALITY,0,"Segoe UI");
     HFONT hint=CreateFontA(-22,0,0,0,FW_NORMAL,0,0,0,ANSI_CHARSET,0,0,ANTIALIASED_QUALITY,0,"Segoe UI");
     HGDIOBJ prev=SelectObject(dc,heading);
-    const char *label=menuPage==LOADING?"Restoring game":menuPage==LEVELS?"Level select":menuPage==MOVIES?"Movies":
+    const char *label=playEdited?"Playtest paused":menuPage==LOADING?"Restoring game":menuPage==LEVELS?"Level select":menuPage==MOVIES?"Movies":
         menuPage==ARMIES?"Gungan battle":menuPage==LOSS_MENU?"Mission failed":titleScreen?"Main menu":"Paused";
     SetTextColor(dc,RGB(170,226,250));
     TextOutA(dc,850,rowTop()-(menuPage==LOSS_MENU?131:74),label,strlen(label));
