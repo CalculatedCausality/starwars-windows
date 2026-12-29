@@ -48,7 +48,7 @@ static int edCheckInput(EdWindow *u,char error[160]){
     edInputNotify(u,EC_FOCUS,BN_CLICKED);
     ED_INPUT_CHECK(edItem(d,d->now.selected,&actor) && v->pivot.x==actor.x &&
                    v->pivot.y==actor.y,"Focus missed actor 1");
-    edViewDraw(v,d,&u->mesh);
+    edViewDraw(v,d,&u->mesh,edMarked(u,EC_WHOLE));
     ED_INPUT_CHECK(edPicture(u->win,canvas,"actor"),"could not capture editor-actor.bmp");
 
     SendMessageA(b->type,CB_SETCURSEL,0,0);

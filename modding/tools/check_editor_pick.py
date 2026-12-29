@@ -39,6 +39,11 @@ int main(void){
     edPutShort(s+18,1027);
     assert(pick(-1,0) && p.ref.type==ED_ACTOR);check(p.distance,100);
     check(p.point.y,100);check(p.point.z,5);
+    d.now.selected=(EdRef){ED_PLAYER,0,0};
+    assert(!edPick(&d,c,480,250,100,ED_WAY,0,&p));
+    d.now.selected=(EdRef){ED_ACTOR,0,0};
+    assert(edPick(&d,c,480,250,100,ED_WAY,0,&p) && p.ref.point==1);
+    d.now.selected=p.ref;
     assert(edPick(&d,c,480,250,100,ED_WAY,0,&p) && p.ref.point==1);
     assert(!edPick(&d,c,480,250,100,-1,0,&p));
     d.now.selected.id=1;

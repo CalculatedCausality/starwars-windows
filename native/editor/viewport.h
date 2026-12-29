@@ -99,7 +99,7 @@ static double edViewLength(EdCamera c,EdVec p){
     return edProject(c,p,NULL,NULL,&depth)?depth*fmin(.28,90./c.h):0;
 }
 
-static void edViewDraw(EdViewport *v,const EdDoc *d,EdMesh *mesh){
+static void edViewDraw(EdViewport *v,const EdDoc *d,EdMesh *mesh,int wholeRoute){
     EdCamera c=v->camera;
     if(c.w<=0 || c.h<=0)return;
     glViewport(0,0,c.w,c.h);
@@ -150,7 +150,7 @@ static void edViewDraw(EdViewport *v,const EdDoc *d,EdMesh *mesh){
     double length=0;
     if(edItem(d,d->now.selected,&item) && item.movable)
         length=edViewLength(c,edAdd((EdVec){item.x,item.y,item.z},delta));
-    edGuides(d,c,v->type,v->ceiling,delta,length,v->through);
+    edGuides(d,c,v->type,v->ceiling,delta,length,v->through,wholeRoute);
     glDisable(GL_CLIP_PLANE0);
 }
 
@@ -187,10 +187,20 @@ static int edViewHit(EdViewport *v,const EdDoc *d,const EdMesh *mesh,int x,int y
     return found;
 }
 
+static int edViewMovable(const EdViewport *v,const EdDoc *d,int x,int y,EdItem *item){
+    if(!d || !d->now.lvl || x<0 || y<0 || x>=v->camera.w || y>=v->camera.h)return 0;
+    EdRef ref=d->now.selected;
+    return (v->type==-1 || v->type==ref.type) && edItem(d,ref,item) &&
+           item->movable && item->z<=v->ceiling;
+}
+
+enum { ED_NO_FLOOR, ED_SNAPPED, ED_CANNOT_MOVE };
 static int edViewSnap(EdViewport *v,const EdDoc *d,const EdMesh *mesh,int x,int y,EdVec *target){
+    EdItem item;
+    if(!edViewMovable(v,d,x,y,&item))return ED_CANNOT_MOVE;
     EdRay ray;
     double limit=edViewRay(v->camera,x,y,&ray);
-    if(!limit || !d)return 0;
+    if(!limit)return ED_NO_FLOOR;
     EdVec floorHit,piece;
     int found=edTrace(&d->terrain,ray,v->ceiling,1,NULL,&floorHit);
     if(edMeshPieceHit(mesh,ray,v->ceiling,1,NULL,&piece) &&
@@ -198,9 +208,9 @@ static int edViewSnap(EdViewport *v,const EdDoc *d,const EdMesh *mesh,int x,int 
         floorHit=piece;
         found=1;
     }
-    if(!found || edDot(edSub(floorHit,v->camera.eye),ray.dir)>limit)return 0;
+    if(!found || edDot(edSub(floorHit,v->camera.eye),ray.dir)>limit)return ED_NO_FLOOR;
     *target=floorHit;
-    return 1;
+    return ED_SNAPPED;
 }
 
 static int edViewGrab(const EdViewport *v,int x,int y,EdVec *point){
@@ -212,11 +222,8 @@ static int edViewGrab(const EdViewport *v,int x,int y,EdVec *point){
 }
 
 static int edViewBegin(EdViewport *v,const EdDoc *d,int x,int y){
-    if(!d || !d->now.lvl)return 0;
-    EdRef ref=d->now.selected;
     EdItem item;
-    if((v->type!=-1 && v->type!=ref.type) || !edItem(d,ref,&item) ||
-       !item.movable || item.z>v->ceiling)return 0;
+    if(!edViewMovable(v,d,x,y,&item))return 0;
     EdVec p={item.x,item.y,item.z};
     double sx,sy,z;
     if(!edProject(v->camera,p,&sx,&sy,&z) || z<4 || z>60000)return 0;

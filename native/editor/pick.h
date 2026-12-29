@@ -52,7 +52,8 @@ static int edPick(const EdDoc *d,EdCamera c,double sx,double sy,int ceiling,
     const EdVersion *v=&d->now;
     if(type==ED_BLOCK || !v->lvl)return 0;
     int actor=v->selected.id;
-    const uint8_t *route=type==ED_WAY?edSpawn(v,actor):NULL;
+    const uint8_t *route=type==ED_WAY && (v->selected.type==ED_ACTOR || v->selected.type==ED_WAY)
+                         ?edSpawn(v,actor):NULL;
     int counts[ED_TYPES]={1,edCount(v,0x14c),route?edShort(route+98):0,
                           edCount(v,0x158),17,edCount(v,0x1b0),d->terrain.movers,0,d->eventCount};
     double closest=INFINITY;

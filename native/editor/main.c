@@ -517,7 +517,9 @@ static void edDragStart(EdWindow *u,UINT msg,WPARAM key,int x,int y){
         if(!edResolve(u))return;
         if(key&MK_SHIFT){
             EdVec point;
-            if(edViewSnap(v,&u->doc,&u->mesh,x,y,&point))edPlace(u,point);
+            int result=edViewSnap(v,&u->doc,&u->mesh,x,y,&point);
+            if(result==ED_SNAPPED)edPlace(u,point);
+            else if(result==ED_CANNOT_MOVE)edStatus(u,"Select an object with move arrows before you Shift-click.");
             else edStatus(u,"No floor here. Try another surface or change the cut height.");
             return;
         }
@@ -548,7 +550,7 @@ static LRESULT CALLBACK edCanvasProc(HWND h,UINT msg,WPARAM w,LPARAM l){
     case WM_PAINT:{
         PAINTSTRUCT ps;BeginPaint(h,&ps);
         if(u->ready && u->gl && v->camera.w && v->camera.h){
-            edViewDraw(v,&u->doc,&u->mesh);
+            edViewDraw(v,&u->doc,&u->mesh,edMarked(u,EC_WHOLE));
             SwapBuffers(u->dc);
         }
         EndPaint(h,&ps);return 0;
@@ -685,7 +687,7 @@ static int edRunChecks(EdWindow *u){
     for(int i=0;i<n && ok;i++){
         const char *name=edLevelAt(i<campaignCount?i:i-campaignCount);
         if(!edOpenLevel(u,name,i<campaignCount)){ok=0;break;}
-        edViewDraw(&u->view,&u->doc,&u->mesh);
+        edViewDraw(&u->view,&u->doc,&u->mesh,edMarked(u,EC_WHOLE));
         if(!u->mesh.total || glGetError()!=GL_NO_ERROR){
             ok=edFail(error,"3D preview failed for %s.",name);break;
         }

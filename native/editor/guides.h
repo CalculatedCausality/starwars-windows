@@ -49,7 +49,7 @@ static int edGuideKind(const EdVersion *v,EdRef ref){
     return -1;
 }
 
-static void edGuideRoute(const EdVersion *v,EdVec delta,int through){
+static void edGuideRoute(const EdVersion *v,EdVec delta,int through,int wholeRoute){
     EdRef ref=v->selected;
     const uint8_t *s=edSpawn(v,ref.id);
     int n=edShort(s+98);
@@ -59,7 +59,7 @@ static void edGuideRoute(const EdVersion *v,EdVec delta,int through){
         const uint8_t *at=s+100+8*i;
         EdVec p={edShort(at),edShort(at+2),edShort(at+4)};
         int active=i==(ref.type==ED_WAY?ref.point:0);
-        if(active)p=edAdd(p,delta);
+        if(active || (ref.type==ED_ACTOR && wholeRoute))p=edAdd(p,delta);
         if(i){
             glBegin(GL_LINES);edGuideVertex(previous);edGuideVertex(p);glEnd();
         }
@@ -219,7 +219,7 @@ static void edGuideAxes(EdCamera c,EdVec p,double length){
     glMatrixMode(GL_MODELVIEW);
 }
 
-static void edGuides(const EdDoc *d,EdCamera c,int type,int ceiling,EdVec delta,double length,int through){
+static void edGuides(const EdDoc *d,EdCamera c,int type,int ceiling,EdVec delta,double length,int through,int wholeRoute){
     if(!d || !d->now.lvl)return;
     const EdVersion *v=&d->now;
     EdRef ref=v->selected;
@@ -256,7 +256,7 @@ static void edGuides(const EdDoc *d,EdCamera c,int type,int ceiling,EdVec delta,
         if(!item.movable)delta=(EdVec){0};
         EdVec p=edAdd((EdVec){item.x,item.y,item.z},delta);
         glEnable(GL_DEPTH_TEST);
-        if(ref.type==ED_ACTOR || ref.type==ED_WAY)edGuideRoute(v,delta,through);
+        if(ref.type==ED_ACTOR || ref.type==ED_WAY)edGuideRoute(v,delta,through,wholeRoute);
         edGuideShape(d,&item,p,delta);
         if(p.z<=ceiling){
             if(through)glDisable(GL_DEPTH_TEST);
