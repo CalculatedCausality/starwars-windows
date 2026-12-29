@@ -48,14 +48,17 @@ def check():
     embers = 'embers 0 0 0 32767 0 ffffff\r\n'
     legacy = 'embers 1 2 3 4 9 ff\r\n'
     header = 'overlay\r\nfuture  unchanged\t\r\n'
-    base = header + smoke + legacy
+    opaque = 'smoke 1\u00a02 3 4 5 ff\r\n'
+    base = header + smoke + legacy + opaque
     for replay in (False, True):
         def validate(text):
             validate_export(base, text, 1, replay=replay)
 
         validate(base)
-        validate(base.replace('0xAbC', '0') + embers * 62)
-        for changed in [base + embers * 63, base.replace(smoke, embers), base.replace(legacy, embers),
+        validate(base.replace('0xAbC', '0') + embers * 61)
+        for changed in [base + embers * 62, base.replace(smoke, embers), base.replace(legacy, embers),
+                        base.replace(opaque, opaque.replace('5 ff', '6 ff')), base + opaque,
+                        base + 'embers 1 2 3\u00a04 0 ff\r\n', base + 'smoke 1 2\u20033 4 5 ff\r\n',
                         base.replace('unchanged', 'changed'), base + legacy,
                         *(base + smoke.replace('0xAbC', s) for s in ['#ccc', '1000000', 'xyz', 'a b', '']),
                         *(base + f'smoke {args} ff\n' for args in [

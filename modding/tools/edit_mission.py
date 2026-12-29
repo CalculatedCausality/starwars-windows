@@ -169,6 +169,9 @@ def validate_export(original, edited, limit, *, replay=False):
                 effects[op] += 1
                 check(sum(effects.values()) <= 64)
                 try:
+                    # Python splits at Unicode spaces that the native reader
+                    # cannot consume. Keep any such original line read-only.
+                    check(not re.search(r'[^\S \t]', line))
                     numbers(t[1:4], 3)
                     numbers(t[4:5], 1, 1)
                     if op == 'smoke':

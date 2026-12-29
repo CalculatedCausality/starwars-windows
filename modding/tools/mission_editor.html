@@ -200,11 +200,12 @@ function parse(lines,readingSource=false) {
   lines.forEach((line,i) => {
     const t = tokens(line), [op,name,verb,target] = t;
     const fail = reason => {throw Error(`Line ${i+1}: ${reason}`)};
-    if(op==="rock" || (op==="do" && verb==="dust")) {
+    function checkRecord() {
       const record=line.replace(/\r?\n$/,"");
       if(/[^\S \t]/.test(record) || new TextEncoder().encode(record).length>509)
         fail("Use spaces or tabs and keep the line within 509 bytes.");
     }
+    if(op==="rock" || (op==="do" && verb==="dust")) checkRecord();
     function numbers(start,count,min=-32768,max=32767) {
       const a = t.slice(start,start+count);
       if (a.length !== count || a.some(s => !/^-?\d+$/.test(s) || +s < min || +s > max))
@@ -228,11 +229,11 @@ function parse(lines,readingSource=false) {
     if(op==="smoke" || op==="embers") {
       if(++emitters>64) fail("Use up to 64 smoke and ember emitters combined.");
       try {
+        checkRecord();
         const [x,y,z]=numbers(1,3);
         numbers(4,1,1);
         if(op==="smoke") numbers(5,1,1); else numbers(5,1,0,0);
         if(t.length!==7 || !/^(?:0x)?[a-f\d]{1,6}$/i.test(t[6])) fail("Use a 24-bit colour.");
-        if(new TextEncoder().encode(line.replace(/\r?\n$/,"")).length>509) fail("Shorten the emitter line.");
         const colour="#"+swapRB(t[6].replace(/^0x/i,"").padStart(6,"0"));
         effects.push({i,l:x,r:x,b:y,h:y,z,point:true,effect:op,colour,
           name:`${op==="smoke"?"Smoke":"Embers"} ${emitters}`});

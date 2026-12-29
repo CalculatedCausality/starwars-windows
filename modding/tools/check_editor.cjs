@@ -309,9 +309,10 @@ async function check(browser, width) {
     await click('Fit map');
     if(process.argv.includes('--effects-only')) {
       const source='floor -1000\r\npit -64 64 -64 64 -1500\r\nfuture untouched\r\n'+
-        '  smoke\t0001  002 -990 3 42 0XAbC  \r\nembers 1 2 3 4 5 ff\r\nwhen\r\nif start\r\ndo 0 say Keep';
+        '  smoke\t0001  002 -990 3 42 0XAbC  \r\nembers 1 2 3 4 5 ff\r\nsmoke 1\u00a02 3 4 5 ff\r\nwhen\r\nif start\r\ndo 0 say Keep';
       await page.goto('about:blank');
       await page.setContent(template.replace('/*MISSION*/',()=>JSON.stringify({name:data.name,source,faces:[]})));
+      assert.deepEqual(await page.evaluate(()=>model.effects.map(e=>e.name)),['Smoke 1']);
       await page.locator('#object').selectOption({label:'Smoke 1'});
       await click('Set Z to -1500');
       assert.equal(await download(),source.replace('-990','-1500'));
@@ -323,11 +324,12 @@ async function check(browser, width) {
       assert.equal(await download(),source.replace('when','embers 0 0 -1500 20 0 1070ff\r\nwhen'));
       await page.evaluate(()=>{
         const line='smoke 1 2 3 4 5 abc\n';
-        const locked='embers 1 2 3 4 5 ff\n';
-        parse([locked,...Array(63).fill(line)]);
+        const locked=['embers 1 2 3 4 5 ff\n','smoke 1\u00a02 3 4 5 ff\n'];
+        parse([...locked,...Array(62).fill(line)]);
         for(const candidate of [Array(65).fill(line),['embers 0 0 0 1 1 abc'],['smoke 0 0 0 1 0 abc'],
+            ['smoke 1\u00a02 3 4 5 ff'],['embers 1 2 3\u00a04 0 ff'],['smoke 1 2\u20033 4 5 ff'],
             ['smoke 0 0 0 1 1 fffffff'],['embers 0 0 0 1 0 ff extra']]) {
-          try {parse([locked,...candidate])} catch {continue}
+          try {parse([...locked,...candidate])} catch {continue}
           throw Error('Accepted invalid emitter');
         }
       });
