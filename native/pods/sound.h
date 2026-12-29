@@ -89,11 +89,23 @@ static void podSoundTick(const PodRace *r){
 
     for(int i=0;i<POD_COUNT;i++){
         const Pod *p=&r->pod[i];
+        int channel=podAudio.motor[i];
         float speed=fminf(1.f,fmaxf(0.f,p->speed/205.f));
         float gain=.12f+.10f*speed,pan=0;
         float pitch=.78f+.76f*speed+(p->boosting?.12f:0);
         if(i){
-            float gap=p->distance-player->distance;
+            float distance;
+            if(!podActiveDistance(r,i,&distance)){
+                /* Fade in place, keeping the last pan until inaudible. */
+                if(channel>=FX_BUS){
+                    Voice *v=&voices[channel];
+                    v->left*=.75f;
+                    v->right*=.75f;
+                    if(fmaxf(v->left,v->right)<.00001f)stopVoice(channel);
+                }
+                continue;
+            }
+            float gap=distance-player->distance;
             if(r->length>0)gap=remainderf(gap,r->length);
             float side=p->side-player->side;
             float d=hypotf(gap,side);
@@ -110,7 +122,6 @@ static void podSoundTick(const PodRace *r){
             }
             podAudio.gap[i]=gap;
         }
-        int channel=podAudio.motor[i];
         if(channel<FX_BUS)continue;
         Voice *v=&voices[channel];
         if(p->repair){gain*=.25f;pitch=.65f;}

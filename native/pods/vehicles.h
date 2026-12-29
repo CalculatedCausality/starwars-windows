@@ -151,12 +151,8 @@ static void podVehicles(const PodRace *r){
         for(int id=0;id<POD_COUNT;id++){
             const Pod *p=r->pod+id;
             const PodRig *g=podRigs+id;
-            float distance=p->distance;
-            if(id && p->laps>=POD_LAPS){
-                int elapsed=r->tick-p->split[POD_LAPS-1];
-                if(elapsed>POD_HZ)continue;
-                distance=fmaxf(distance,r->length*POD_LAPS+elapsed*155.f);
-            }
+            float distance;
+            if(!podActiveDistance(r,id,&distance))continue;
             PodRoad road=podRoad(distance);
             float x=road.x+p->side*road.rx,y=road.y+p->side*road.ry;
             float z=road.z+p->side*road.bank;

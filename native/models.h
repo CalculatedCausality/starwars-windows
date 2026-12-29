@@ -440,16 +440,21 @@ static void poses(int elapsed){
         }
     }
 }
-static u32 modelTint(Body *b){
+static u32 modelTint(Body *b,int swimming){
     if(b->skeleton->pieces && b->skeleton->pieces->wreck)return 0xff645f76;
     u32 color=0;
-    if(b==D_8007A7A8->body)color=D_8007A7A8->hero.color;
-    else if(b->actor && (b->what<BODY_SHOT || b->what>=BODY_SHOTS_END))color=b->actor->color;
-    if(!color)return 0xffffffff;
+    // A script can bind an actor to the player's body (actor2.c).
+    if(b->actor){
+        if(b->what<BODY_SHOT || b->what>=BODY_SHOTS_END)color=b->actor->color;
+    }else if(b==D_8007A7A8->body)color=D_8007A7A8->hero.color;
+    if(!color && !swimming)return 0xffffffff;
+    unsigned light=swimming?D_800792FC[D_800B6AD4][0]:0;
     // 128 is neutral. Fixed-function modulation saturates there.
     u32 tint=0xff000000;
     for(int shift=0;shift<24;shift+=8){
         unsigned c=(color>>shift)&255;
+        // game_57738.c: modulateRgb555 truncates before GL saturation.
+        if(swimming)c=c*((light>>(5*(shift/8)))&31)>>5;
         tint|=min(c*2,255u)<<shift;
     }
     return tint;
@@ -468,7 +473,12 @@ static void drawModels(void){
         if(!s || !(b->flags&BODY_THERE))continue;
         if(battlefield>=2 && troopSlot(b)>=0)continue;
         if(battlefield==4 && (walkerBody(b) || assaultBody(b)))continue;
-        u32 tint=modelTint(b);
+        Player *p=D_8007A7A8;
+        int swimming=b==p->body && !b->actor && p->hero.lit;
+        u32 tint=modelTint(b,swimming);
+        // body.c draws the head in the original light only for nonzero own color.
+        int head=swimming && p->hero.color?p->headBone:-1;
+        u32 headTint=head>=0?modelTint(b,0):tint;
         Model *model=&b->kind->model;
         int armour=!_stricmp(b->kind->name,"mtt.baf");
         ModelBatch *batch=armour?NULL:batchFor(model);
@@ -482,14 +492,13 @@ static void drawModels(void){
             CHECK(bone->part<model->unk0);
             ModelPart *part=model->parts+bone->part;
             PartBatch *cached=batch && part->at>=0 && !part->center.pad?batch->parts+bone->part:NULL;
-            Player *p=D_8007A7A8;
             Matrix *pose=pieces?&pieces->part[i].pose:s->bones+j;
             if(b!=p->body && cached && outsideView(&view,cached,pose))continue;
             if(b==p->body && IS_JEDI(p) && j==p->bladeBone){
                 Matrix blade=*pose;
                 for(int k=0;k<3;k++)blade.m[2][k]=blade.m[2][k]*p->bladeOut/4096;
                 if(p->bladeOut>0)addPart(model,bone->part,&blade,0xffffffff,0,cached);
-            }else addPart(model,bone->part,pose,tint,armour,cached);
+            }else addPart(model,bone->part,pose,j==head?headTint:tint,armour,cached);
         }
     }
     glPushAttrib(GL_TEXTURE_BIT|GL_CURRENT_BIT);

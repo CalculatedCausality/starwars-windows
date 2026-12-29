@@ -59,12 +59,12 @@ static void camera(double heading,double tilt,double ratio){
 static struct {u32 *modelPoints,*modelFaces;} level,*D_8009A9A0=&level;
 typedef struct {char *name;Model model;} Kind;
 typedef struct {Matrix bones[256];u32 drawn;Breakup *pieces;} Skeleton;
-typedef struct {Kind *kind;Skeleton *skeleton;unsigned flags,tint;} Body;
+typedef struct {u32 color;} Actor;
+typedef struct {Kind *kind;Skeleton *skeleton;unsigned flags,tint;Actor *actor;int what;} Body;
 typedef struct ListNode {struct ListNode *next;} ListNode;
 static struct {ListNode *first;} bodies;
-typedef struct {Body *body;int bladeBone,bladeOut;} Player;
+typedef struct {Body *body;int bladeBone,bladeOut,headBone;struct {u32 color;int lit;} hero;} Player;
 static Player player,*D_8007A7A8=&player;
-static u32 modelTint(Body *b){return b->tint;}
 static int battlefield;
 static int troopSlot(Body *b){return -1;}
 static int walkerBody(Body *b){return 0;}
@@ -288,13 +288,22 @@ int main(int argc,char **argv){
 '''
 
 
-def source(models):
+def source(models, *, tint_test=None):
     game = Path('native/include/game.h').read_text()
     viewer = Path('native/viewer.c').read_text()
     types = (section(game, 'typedef struct {\n    s16 x, y, z, pad;', '} Matrix;') + '} Matrix;\n'
              + section(game, '/* ---- what an actor looks like', 'struct Body;'))
     visibility = 'outsideView(' in models
     draw = section(models, 'static void drawModels(', '    glPushAttrib')
+    # Historical versions take one argument. Batch comparisons supply arbitrary
+    # vertex colors; the swimmer check uses the renderer's own lighting instead.
+    tint = section(models, 'static u32 modelTint(', '{') + '{return b->tint;}\n'
+    main = MAIN
+    if tint_test is not None:
+        tint = ('#define BODY_SHOT 32\n#define BODY_SHOTS_END 40\n'
+                'static int D_800B6AD4,D_800792FC[16][2];\n'
+                + section(models, 'static u32 modelTint(', 'static int walkerBody('))
+        main = MAIN[:MAIN.index('    int infantry=')] + tint_test
     if visibility:
         matrix = 'pose' if 'Matrix *pose=' in draw else 's->bones+j'
         draw = draw.replace(f'outsideView(&view,cached,{matrix})',
@@ -305,8 +314,8 @@ def source(models):
             + section(viewer, '#define CHECK(', 'static int useBuilt')
             + section(models, 'typedef struct {Vertex vertex;', '// Fine armour')
             + section(models, 'static Vec transform(', 'static void poses(')
-            + (VISIBILITY if visibility else '') + draw + '}\n'
-            + MAIN.replace('VERIFY', 'edges(); verify=randomize;' if visibility else '')
+            + (VISIBILITY if visibility else '') + tint + draw + '}\n'
+            + main.replace('VERIFY', 'edges(); verify=randomize;' if visibility else '')
             .replace('CLEANUP', '''if(randomize){
                 CHECK(omitted && omitted<tested);
                 fprintf(stderr,"%u of %u parts omitted, all beyond a common plane\\n",omitted,tested);

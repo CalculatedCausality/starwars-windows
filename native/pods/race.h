@@ -1,6 +1,8 @@
 #ifndef NATIVE_POD_RACE_H
 #define NATIVE_POD_RACE_H
 
+#include <math.h>
+
 /* Positions use the same world units as RACE.LVL. The original track runs
    north (+Y), with the finish under the spectators' bridge. Distance is
    measured along the course, including gradients, and never wraps a lap. */
@@ -29,5 +31,17 @@ typedef struct {
 
 static PodRoad podRoad(float distance);
 static int podRank(const PodRace *race,int id);
+
+/* Scoring freezes at the line. Rivals coast for one more second. */
+static inline int podActiveDistance(const PodRace *r,int id,float *distance){
+    const Pod *p=&r->pod[id];
+    *distance=p->distance;
+    if(id && p->laps>=POD_LAPS){
+        int elapsed=r->tick-p->split[POD_LAPS-1];
+        if(elapsed>POD_HZ)return 0;
+        *distance=fmaxf(*distance,r->length*POD_LAPS+elapsed*155.f);
+    }
+    return 1;
+}
 
 #endif
