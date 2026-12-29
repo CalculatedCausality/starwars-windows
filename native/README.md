@@ -73,6 +73,11 @@ Campaign riflemen can finish a burst as you run beyond their sight radius.
 The shot still needs a clear line and must stay within the weapon script's
 range. Hitting a droid can still make it withdraw. An older save replays
 with the original steering up to the point where you resume control.
+When you finish a level with the pack, the next squad starts with both
+firing turns available. Restart and load keep the turns recorded on entry.
+`--original` carries all flags unchanged. To restore the earlier handoff
+behaviour, revert the firing-turn change and rebuild. This only affects
+future transitions; it does not rewrite saves.
 `nice -n 10 python3 -IB modding/tools/check_rifle_retreat.py` checks both
 versions in the ship corridor. Back up your save and its rating together
 before rolling back to `0227396`; that version may miss the extra shots

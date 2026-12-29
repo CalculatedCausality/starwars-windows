@@ -178,6 +178,10 @@ def play(root, levels, entries=None):
                 if message not in after:
                     raise RuntimeError(f'Missing {message!r} after {level}\n{after[-1600:]}')
             carry = entry(slot, index+1, check_level=True)
+            # CampaignCarry: destination, four 76-byte players, then GameFlags.
+            # Test new handoffs here; old entry saves can contain active turns.
+            if carry[4 + 4*76 + 970//8] & 0x0c:
+                raise RuntimeError(f'Rifle firing turn carried over from {level}')
             history = rating_entry(slot, index+1)
             skills = [min(9, 4+i) for i in range(len(times))]
             empty = [0]*(len(CAMPAIGN)-len(times))

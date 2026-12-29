@@ -214,9 +214,13 @@ static int progressionAfterTick(HWND hwnd,int original){
         D_800B2F10->ammo[2]=37;
         D_800B7D0C[itemOffset]|=8; // menu2.c: FIRST_ITEM = bit 51
         D_800B8630[2].health=61;
+        D_800B7D0C[121]=0xff; // two active firing turns and six neighbouring flags
         D_800B7D0C[1249]=0x52;
     }
-    CampaignCarry carry=captureCarry(D_800B6AD4+1);
+    CampaignCarry carry=captureCarry(D_800B6AD4+1,original);
+    if(scenario==FINISH){
+        CHECK(D_800B7D0C[121]==0xff && carry.flags[121]==(original?0xff:0xf3));
+    }
     CampaignRating history=resultRating(1);
     CHECK(validCarry(&carry,D_800B6AD4+1));
     for(;;){

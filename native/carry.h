@@ -34,7 +34,7 @@ static int validCarry(const CampaignCarry *c,unsigned level){
     return 1;
 }
 
-static CampaignCarry captureCarry(unsigned level){
+static CampaignCarry captureCarry(unsigned level,int original){
     CampaignCarry c={.level=level};
     CHECK(level && level<campaignCount);
     CHECK((unsigned)D_800B8894<4 && D_800B2F10==&D_800B8630[D_800B8894]);
@@ -42,6 +42,10 @@ static CampaignCarry captureCarry(unsigned level){
     // The HUD percentage can lag a Force use on the winning tick.
     c.player[D_800B8894].force=D_8007A7A8->force*100/4096;
     memcpy(c.flags,D_800B7D0C,sizeof c.flags);
+    // droid.script reserves DONE 970 and 971 while two riflemen fire.
+    // Their owners stay behind. Only release turns on a new handoff: old
+    // saves and restarts still need every bit of their recorded entrance.
+    if(!original)c.flags[970/8]&=~(3u<<(970%8));
     memcpy(c.player[D_800B8894].items,c.flags+itemOffset,itemBytes);
     return c;
 }
@@ -109,6 +113,7 @@ static void finishCarry(int test){
         CHECK(!D_800B2F10->ammo[1] && D_800B2F10->ammo[2]==37 && (D_800B7D0C[itemOffset]&8));
         CHECK(D_800B8624==50 && D_8007A7A8->force==2048);
         CHECK(D_800B8630[2].health==61 && D_800B7D0C[1249]==0x52);
+        CHECK(D_800B7D0C[121]==initialCarry.flags[121]);
         puts("Campaign carry passed: health 73 ammo 37 item 51 Panaka 61");
     }
 }

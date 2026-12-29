@@ -150,7 +150,7 @@ static void testCampaignTransition(HWND hwnd,int original){
         puts("Campaign ending returned to title");
         return;
     }
-    CampaignCarry expected=captureCarry(D_800B6AD4+1);
+    CampaignCarry expected=captureCarry(D_800B6AD4+1,original);
     saveTest=1;
     saveLocation();
     CHECK(progressionAfterTick(hwnd,original));
