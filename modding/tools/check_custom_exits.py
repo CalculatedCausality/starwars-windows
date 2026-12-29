@@ -1,5 +1,6 @@
 """After native/build.sh: nice -n 10 python3 -IB modding/tools/check_custom_exits.py"""
 from pathlib import Path
+import re
 from shutil import copyfile
 from struct import unpack_from
 import subprocess
@@ -75,12 +76,14 @@ def check(root):
     generate(canyon, editor, strict=True)
     base = canyon.read_bytes()
     assert base.count(b'do 0 win') == 1, 'Use an unedited CANYON build'
-    export.write_bytes(base.replace(b'do 0 win', b'do 0 exit GEONOSIS'))
+    export.write_bytes(base.replace(b'if stand exit', b'if hold exit 45').replace(b'do 0 win', b'do 0 exit GEONOSIS'))
     keep(canyon, editor, export)
     assert canyon.read_bytes() == base
     apply_overrides(built)
     assert canyon.read_bytes() == export.read_bytes()
     log = run('CANYON', child=('GEONOSIS', 4))
+    first = int(re.search(r'Plate exit started at (\d+) for 45 ticks', log)[1])
+    assert f'Plate exit completed at {first+44}' in log and f'Route won CANYON at tick {first+45} ' in log, log
     for line in ('Cross to the south gate switch', 'Reach the lit exit pad', 'Pass secured',
                  'Canyon assault complete. Play Geonosis?'):
         assert line in log, log

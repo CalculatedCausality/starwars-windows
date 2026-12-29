@@ -4,8 +4,12 @@ from pathlib import Path
 import subprocess
 from tempfile import TemporaryDirectory
 
-header = (Path(__file__).resolve().parents[2] / 'native/mission.h').read_text()
+native = Path(__file__).resolve().parents[2] / 'native'
+header = (native / 'mission.h').read_text()
+progression = (native / 'progression.h').read_text()
 source = r'''
+#include <errno.h>
+#include <limits.h>
 #include <math.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -42,8 +46,14 @@ static u32 movers[1];
 static u8 *D_8009A9A4=(u8*)movers;
 static unsigned ticks;
 static FILE *route;
-static int D_800B6AD8;
-#define PLAYER_PLAYS 0
+static int D_800B6AD8,battlefield,campaignMap;
+static Player *D_8007A7A8;
+static struct {int health;} status,*D_800B2F10=&status;
+void requestPlayerCharacterChange(int who,SVec *at,int around){
+    D_8007A7A8->at=*at;
+}
+void decreasePlayerHealth(int amount){status.health-=amount;}
+#define PLAYER_PLAYS 1
 #define spawnImpactEffectAtCoords(...) abort()
 static int dust;
 static void fxFlash(SVec *at,int size,int delay,int duration,u32 colour,int smoke){
@@ -54,16 +64,19 @@ static void fxFlash(SVec *at,int size,int delay,int duration,u32 colour,int smok
     }
 }
 '''
-# Keep the loader, conditions, action dispatch and tick loop. Skip file opening,
-# drawing, particles and checkpoint recovery on this flat synthetic level.
+# Keep the loader, conditions, actions, custom map IDs and checkpoint reset.
+# Skip file opening, drawing and particles on this flat synthetic level.
+source += progression[progression.index('static const char *const customLevels'):progression.index('static int customLevelReady')]
+source += progression[progression.index('static int levelFailed'):progression.index('static void openFailure')]
 source += header[header.index('enum { EMITTERS'):header.index('static FILE *missionOpen')]
 source += header[header.index('static void missionPickup'):header.index('static void missionQuad')]
-source += header[header.index('static void missionSequence'):header.index('void requestPlayerCharacterChange')]
-source += '#define missionReturn(p) abort()\n#define missionAir(p) ((void)0)\n'
+source += header[header.index('static void missionSequence'):header.index('void spawnSparkBurst')]
+source += '#define missionAir(p) ((void)0)\n'
 source += header[header.index('static int missionBelowFloor'):header.index('static int missionKeeps')]
 source += r'''
 int main(int argc,char **argv){
-    Player player={0};
+    Player player={.mode=PLAYER_PLAYS};
+    D_8007A7A8=&player;
     Spawn donor={.flags=33,.what=19,.nextCount=2,.wayCount=1,.x=5,.way={{5,6,7}}};
     Spawn guard={.what=2,.wayCount=1},crate={.what=16,.wayCount=1};
     Spawn scripted={.what=19,.script=1,.wayCount=1},moving={.what=19,.wayCount=2};
@@ -72,6 +85,75 @@ int main(int argc,char **argv){
     if(argc==3 && !strcmp(argv[1],"kind"))donor.what=atoi(argv[2]);
     int city=argc==2 && !strcmp(argv[1],"city");
     missionLoad(city?"BIGCITY":"test",stdin);
+    if(argc==2 && !strcmp(argv[1],"hold")){
+        player.hero.under=ground=(FaceHit){(u32)&missionFloor,1,{0},100};
+        player.at.z=100;
+        MissionPiece *slab=mission.piece;
+        // The button must already be active. Both condition orders see
+        // the same first eligible frame, and independent clocks can race.
+        for(ticks=1;ticks<=3;ticks++){
+            missionTick(&player);
+            CHECK(!mission.holdLeft && !slab->holdLeft && !mission.rule[0].fired && !mission.rule[1].fired);
+        }
+        mission.states[mission.first]=1;
+        for(int i=0;i<7;i++){
+            ticks++;missionTick(&player);
+            CHECK(mission.holdLeft==2 && slab->holdLeft==2 && slab->holdTotal==3);
+            ticks++;missionTick(&player);
+            CHECK(mission.holdLeft==1);
+            // Lose contact by jumping, moving to another face, hiding the
+            // solid, losing control, dying or standing on another piece.
+            if(i==0)player.at.z++;
+            if(i==1)player.hero.under.face=(u32)&missionWall;
+            if(i==2)slab->hidden=1;
+            if(i==3)player.mode=0;
+            if(i==4)player.dead=1;
+            if(i==5)player.hero.under.thing=2;
+            if(i==6)ground.thing=2; // One last stride across the edge.
+            ticks++;missionTick(&player);
+            CHECK(!mission.holdLeft && !mission.rule[0].fired && !mission.rule[1].fired);
+            CHECK(slab->holdLeft==(slab->hidden?0:3));
+            CHECK(!mission.rule[0].when[0].left && !mission.rule[1].when[1].left);
+            slab->hidden=player.dead=0;
+            player.mode=PLAYER_PLAYS;
+            player.hero.under=ground=(FaceHit){(u32)&missionFloor,1,{0},100};
+            player.at.z=100;
+        }
+        for(int pass=0;pass<2;pass++){
+            // Moving deck: the contact corner is from the current mesh.
+            for(int i=0;i<5;i++){
+                player.hero.under.corner.z=10*i;
+                ground.distance=player.at.z=100+10*i;
+                ticks++;missionTick(&player);
+                int left[]={2,1,2,1,0};
+                CHECK(mission.holdLeft==left[i] && slab->holdLeft==left[i]);
+                CHECK(mission.rule[0].fired==(i>=2) && mission.rule[1].fired==(i>=4));
+                CHECK(!strcmp(mission.objective,i<3?"":i==3?"short":"long"));
+            }
+            CHECK(mission.action[2].due==ticks+3);
+            missionReturn(&player);
+            CHECK(!mission.rule[0].fired && !mission.rule[1].fired && mission.action[2].due==-1);
+            mission.objective[0]=0;
+        }
+        free(mission.states);
+        return 0;
+    }
+    if(argc==2 && !strcmp(argv[1],"hold-rock")){
+        player.hero.under=ground=(FaceHit){(u32)&missionFloor,1,{0},84};
+        player.at.z=84;
+        missionTick(&player);
+        CHECK(mission.holdLeft==1);
+        ground.distance=83;
+        ticks++;missionTick(&player);
+        CHECK(!mission.rule[0].fired && !mission.holdLeft);
+        ground.distance=84;
+        ticks++;missionTick(&player);
+        CHECK(!mission.rule[0].fired && mission.holdLeft==1);
+        ticks++;missionTick(&player);
+        CHECK(mission.rule[0].fired && !mission.holdLeft && D_800B6AD8==3);
+        free(mission.states);
+        return 0;
+    }
     if(city){
         CHECK(mission.cityEscort);
         free(mission.states);
@@ -190,6 +272,20 @@ with TemporaryDirectory(dir='/tmp/opencode') as directory:
         result = subprocess.run([binary], input=invalid, text=True, capture_output=True)
         assert result.returncode == 1, (invalid, result.returncode)
     print('Rock contacts, delayed dust and invalid directives passed')
+    subprocess.run([binary, 'hold'], text=True, check=True, input=(
+        slab.replace('0 0 0\n', '0 1 0\n') + 'piece switch 260 270 0 100 0 100 1 2 0 0 0\nbutton switch\n'
+        'when\nif hold slab 3\nif press switch\ndo 1 say short\n'
+        'when\nif press switch\nif\thold slab\t005\r\ndo 0 say long\ndo 3 win\n'))
+    subprocess.run([binary, 'hold-rock'], text=True, check=True, input=(
+        rock + 'when\nif hold slab 2\ndo 0 win\n'))
+    for valid in ('hold X 1', 'hold X 32767', 'hold X ' + '0'*498 + '1'):
+        check(binary, [valid])
+    for rule in ('hold', 'hold X', 'hold Z 1', 'hold X 0', 'hold X +1', 'hold X -1',
+                 'hold X 32768', 'hold X 3.0', 'hold X 2 extra', 'hold X 1\x00', 'hold X\v1',
+                 'hold X\r 1', 'hold X ' + '9'*80, 'hold X ' + '0'*499 + '1',
+                 'hold X 2\nif stand A', 'stand X\nif hold X 1', 'hold X 2\nif hold A 3'):
+        check(binary, [rule], reject=True)
+    print('Timed plates: prerequisites, resets, moving and sloped contact, countdown and input limits passed')
     city = 'overlay\r\ncityEscort\r\n'
     subprocess.run([binary, 'city'], text=True, check=True, input=city)
     for args, data in [([], city), (['city'], 'cityEscort\n'), (['city'], city + 'cityEscort\n'),

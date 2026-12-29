@@ -1,5 +1,6 @@
 """Play editor scripts on unmodified campaign LVLs and check both generations of saves."""
 from pathlib import Path
+import re
 from shutil import copyfile
 from struct import pack, unpack_from
 import sys
@@ -69,6 +70,30 @@ def check(root):
     for tick in (60, 90, 120):
         assert f'Trace {tick} -14226 -5818 -19984 ' in log  # -20080 + 96
     assert 'Frame 130 ' in log and 'hp 100' in log
+    # At this bend the slope rises three units above the stationary plate.
+    # Walking up it must release the plate even though XY still overlaps.
+    timed = original.replace(b'if stand solid1', b'if hold solid1 60')
+    script.write_bytes(timed)
+    cmd = ('GUNGA', '--route', 'route.txt', '--route-frame')
+    interrupted = run(exe, *cmd, '100')
+    assert 'Plate solid1 started at 19' in interrupted and 'Plate solid1 released at 21' in interrupted
+    assert 'Trace 90 -14226 -5818 -20077 ' in interrupted and 'Plate solid1 completed' not in interrupted
+    # Raise only the test platform clear of the slope. Save on it, finish
+    # the hold and ride the lift, then load that result a second time.
+    script.write_bytes(timed.replace(b'-20080', b'-20064'))
+    partial = run(exe, *cmd, '60', '--test-route-save')
+    start = int(re.search(r'Plate solid1 started at (\d+) for 60 ticks', partial)[1])
+    assert 0 < start < 60 and 'completed' not in partial and 'released' not in partial, partial
+    expected = f'Plate solid1 completed at {start+59}'
+    complete = run(exe, *cmd, '160')
+    assert expected in complete and 'Trace 150 -14226 -5818 -19968 ' in complete, complete
+    resume = run(exe, '--test-resume')
+    assert expected in resume and 'Resaved 160 ticks' in resume, resume
+    saved = save.read_bytes()
+    replay = run(exe, '--test-load')
+    assert expected in replay and 'Restored 160 ticks: -14226,-5818,-19968 ' in replay, replay
+    assert save.read_bytes() == saved
+    print('Timed lift: mid-hold save, uninterrupted ride, resume and replay agree.')
     for args in [('GUNGA', '--original'), ('modding/extracted/GUNGA',)]:
         assert 'Mission ' not in run(exe, *args, '--capture')
     script.write_bytes(b'')

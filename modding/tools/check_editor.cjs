@@ -87,6 +87,92 @@ async function check(browser, width) {
     if(phone) await page.touchscreen.tap(...xy);
     else await page.mouse.click(...xy);
   };
+  if(process.argv.includes('--hold-only')) {
+    assert.equal(data.name,'CANYON.MIS');
+    const object=page.locator('#object'), rules=page.locator('#rules');
+    const label='Hold for (ticks)', hold=page.getByLabel(label,{exact:true});
+    const plate=page.getByRole('combobox',{name:'Stand on',exact:true});
+    const open=async()=>{
+      const summary=page.getByText('Use as a pressure plate');
+      if(phone) await summary.tap(); else await summary.press('Enter');
+    };
+    await object.selectOption({label:'exit'});
+    assert.equal(await hold.inputValue(),'0');
+    await page.getByLabel('On victory').selectOption('RELAY');
+    if(phone) await hold.tap();
+    await hold.fill('45');
+    assert.match(await page.locator('#holdHint').innerText(),/1\.5 seconds/);
+    if(phone) await page.locator('#holdHint').tap(); else await hold.press('Tab');
+    const timed=data.source.replace('if stand exit','if hold exit 45').replace('do 0 win','do 0 exit RELAY');
+    assert.equal(await download(),timed);
+    await object.selectOption({label:'Switch: north'});
+    await object.selectOption({label:'exit'});
+    assert.match(await rules.locator('option:checked').innerText(),/RELAY: hold exit \(45 ticks\) \+ 2/);
+    await open();
+    assert.equal(await page.getByLabel('Plate destination').count(),0);
+    await activate('Edit ending in rule 4');
+    await activate('Locate exit plate');
+    await activate('Fit map');
+    await hold.focus();
+    await hold.evaluate(el=>el.scrollIntoView({block:'center'}));
+    await shot('hold');
+    await activate('Undo');
+    assert.equal(await hold.inputValue(),'0');
+    await activate('Redo');
+    assert.equal(await hold.inputValue(),'45');
+    for(const value of ['',-1,'+1','-0','1.5','1e2',' 2',32768]) {
+      await edit(label,value);
+      assert.match(await page.locator('#status').innerText(),/32767/);
+      assert.equal(await hold.inputValue(),'45');
+    }
+    assert.equal(await download(),timed);
+    await plate.selectOption('northleft');
+    await edit(label,32767);
+    assert.equal(await download(),timed.replace('exit 45','northleft 32767'));
+    await edit(label,0);
+    assert.equal(await download(),timed.replace('hold exit 45','stand northleft'));
+    for(let i=0;i<5;i++) await activate('Undo');
+    assert.equal(await download(),data.source);
+    await object.selectOption({label:'northleft'});
+    await open();
+    await page.getByLabel('Plate destination').selectOption('BATTLE');
+    await activate('Add exit on this plate');
+    await edit(label,1);
+    await plate.selectOption('exit');
+    assert.match(await page.locator('#status').innerText(),/already ends/);
+    assert((await exportText()).endsWith('when\nif hold northleft 1\ndo 0 exit BATTLE\n'));
+    await activate('Undo'); await activate('Undo');
+    await open();
+    await activate('Collapse and restore on return');
+    await edit(label,60);
+    assert((await exportText()).endsWith('when\nif hold northleft 60\ndo 0 fall northleft 24\n'));
+    await shot('hold-fall');
+    const source='future untouched\r\npiece deck 0 64 0 64 -1000 -984 1 1 0 0 0\r\n'+
+      'when\r\n  if\thold  deck\t030  \r\ndo 0 shake 6';
+    await page.goto('about:blank');
+    await page.setContent(template.replace('/*MISSION*/',()=>JSON.stringify({name:data.name,source,faces:[]})));
+    await edit(label,15);
+    assert.equal(await download(),source.replace('030','15'));
+    await edit(label,0);
+    assert.equal(await download(),source.replace('hold  deck\t030','stand  deck'));
+    await edit(label,30);
+    assert.equal(await download(),source.replace('\t030',' 30'));
+    await page.evaluate(()=>{
+      const record='if hold deck 1';
+      parse(lines.toSpliced(3,1,record.padEnd(509)+'\r\n'));
+      for(const row of ['if hold deck','if hold missing 1','if hold deck 0','if hold deck +1',
+          'if hold deck -1','if hold deck 1.5','if hold deck 32768','if hold deck 1 extra',
+          'if hold deck\u00a01',record.padEnd(510),'if stand deck\n'+record,record+'\n'+record,
+          record+'\nif stand deck']) {
+        try {parse(lines.toSpliced(3,1,...split(row+'\r\n')))} catch {continue}
+        throw Error(`Accepted invalid plate: ${row}`);
+      }
+    });
+    assert.deepEqual(errors,[]);
+    await page.close();
+    console.log(`${data.name} ${width}px: timed plates, exits, validation, undo and raw export passed`);
+    return;
+  }
   if(process.argv.includes('--rocks-only')) {
     const rock=original.match(/^rock (\S+)/m)[1];
     await page.locator('#object').selectOption({label:`Rock: ${rock}`});

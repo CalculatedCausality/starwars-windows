@@ -417,7 +417,12 @@ entry height if there is no ground. Select a solid, open **Make a lift or
 ferry** and choose how it starts: when you step aboard, when you press a
 switch, at mission start or with a rule. Edit the shuttle's path to change
 its travel.
-**Use as a pressure plate** can start a shuttle or trigger a delayed collapse.
+**Use as a pressure plate** can start a shuttle, trigger a collapse or finish
+a custom map. Under **Mission rules**, set **Hold for (ticks)** to 45 for
+a 1.5-second wait, or 0 for an immediate response. Try it on the exit in
+`CANYON.html`. Once both switches are pressed, a gold ring lights up on the
+plate. Stay on it while the ring fills and the timer counts down. Stepping
+off or jumping resets the timer. A save keeps the time already spent there.
 **Restores** resets a fallen piece when you fall back to the checkpoint.
 Use **+ Pit** for a lower floor and **Mark return point** for a checkpoint
 at that height. **Export MIS** writes the mission script. It leaves the
@@ -557,7 +562,7 @@ level of that name, including a built campaign level:
 - `pit(box, z)` gives a lower room its own fall threshold. `checkpoint3`
   sets a return point there. Use `Mission(..., floor=None)` to keep campaign
   fall handling outside any pits.
-- `when(*conditions, then=actions)`: `start`, `enter`, `press`, `sequence`, `dead`, `stand`
+- `when(*conditions, then=actions)`: `start`, `enter`, `press`, `sequence`, `dead`, `stand`, `hold`
   lead to `say`, `checkpoint`, `checkpoint3`, `move`, `fall`, `show`, `hide`, `run`, `wake`,
   `camera`, `blast`, `dust`, `shake`, `win`, each optionally `after(ticks, ...)`.
 - For a custom mission, put `exit_to('RELAY', 'BATTLE1024')` last in a
@@ -567,6 +572,13 @@ level of that name, including a built campaign level:
 - `sequence(first, second, ticks)` requires two different switches and a
   limit of 1 to 32,767 ticks. The last tick counts. A completed sequence
   stays satisfied while the rule waits for its other conditions.
+- `hold(piece, ticks)` writes `if hold PIECE TICKS`. It counts 1 to 32,767
+  consecutive ticks of contact once all other conditions are met. The first
+  tick counts. Use one `stand` or `hold` per rule. Action delays start after
+  the hold completes. Before rolling back to `a0ac5c5`, back up any edits
+  and restore the pre-hold scripts that match your saves. The earlier build
+  reads `stand` only. To test, run `check_switch_sequence.py`,
+  `check_standalone.py` and `check_custom_exits.py` in `modding/tools/`.
 
 `Mission.draw` saves a top-down map (`modding/built/NAME-map.png`).
 

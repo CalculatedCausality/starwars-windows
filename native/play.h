@@ -312,6 +312,35 @@ static void checkFight(int garden){
     CHECK(garden?(D_800B88A0[2]>0 && p->dead && !D_800B2F10->health):spoke);
     CHECK(abs(p->at.z-target->z)<100);
 }
+// Light only plates whose other conditions are ready. The ring fills
+// clockwise on contact. Redraws cannot advance the countdown.
+static void drawHoldPlates(void){
+    for(int i=0;i<mission.pieces;i++){
+        const MissionPiece *p=mission.piece+i;
+        if(!p->holdLeft || p->hidden)continue;
+        Vec at={p->centre[0],p->centre[1],p->centre[2]+5};
+        float r=fminf(224,fminf(p->max[0]-p->min[0],p->max[1]-p->min[1])*.46f);
+        float pulse=.6f+.2f*sinf(ticks*.12f);
+        int lit=(p->holdTotal-p->holdLeft)*32/p->holdTotal;
+        glBegin(GL_QUADS);
+        for(int j=0;j<32;j++){
+            int a=j*128;
+            for(int k=0;k<4;k++){
+                int angle=a+(k==1 || k==2?110:0);
+                float scale=(k<2?r:r*.82f)/4096;
+                Vec v={at.x+lookupFixedSine(angle)*scale,at.y+lookupFixedCosine(angle)*scale,at.z};
+                fxVertex(v,j<lit?0x76ff8e:0x39baff,j<lit?1:pulse);
+            }
+        }
+        glEnd();
+        if(p->holdLeft==p->holdTotal){
+            Vec high=at;
+            high.z+=300;
+            fxBeam(at,high,42,0x3baaff,pulse,0);
+            fxGlow(at,100,0x3baaff,pulse);
+        }
+    }
+}
 static void overlay(int w,int h){
     glPushAttrib(GL_ENABLE_BIT|GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT|
                  GL_CURRENT_BIT|GL_LIST_BIT|GL_TRANSFORM_BIT|GL_LIGHTING_BIT);
@@ -320,6 +349,7 @@ static void overlay(int w,int h){
     glEnable(GL_DEPTH_TEST);glDepthMask(GL_FALSE);
     glEnable(GL_BLEND);glBlendFunc(GL_SRC_ALPHA,GL_ONE);
     drawEffects();
+    drawHoldPlates();
     if(battlefield==1){drawLaunchers();drawDomes();}
     glDisable(GL_BLEND);
     glDisable(GL_DEPTH_TEST);
@@ -341,6 +371,16 @@ static void overlay(int w,int h){
         int tenths=(mission.countdown+2)/3;
         if(tenths)snprintf(line,sizeof line,"Press the flashing switch: %d.%d s",tenths/10,tenths%10);
         int x=max(12,w/2-(int)strlen(line)*5),y=mission.objective[0]?62:34;
+        glColor3f(0,0,0);text(x+2,y+2,line);
+        glColor3f(1,.86f,.45f);text(x,y,line);
+        glColor3f(1,1,1);
+    }
+    if(mission.holdLeft){
+        char line[48];
+        int tenths=(mission.holdLeft+2)/3;
+        snprintf(line,sizeof line,"Stay on the plate: %d.%d s",tenths/10,tenths%10);
+        int x=max(12,w/2-(int)strlen(line)*5);
+        int y=34+(mission.objective[0]?28:0)+(mission.countdown || mission.retry?28:0);
         glColor3f(0,0,0);text(x+2,y+2,line);
         glColor3f(1,.86f,.45f);text(x,y,line);
         glColor3f(1,1,1);

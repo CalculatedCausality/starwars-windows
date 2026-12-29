@@ -11,7 +11,8 @@ typedef struct {
     float min[3],max[3],at[3],from[3],to[3],swing[3];
     int top,side,hidden,restores,crushes,button,pressed,held,activated,rock;
     int time,length,period,pause,phase,running,delay,falls;
-    float speed;
+    float speed,centre[3];
+    int holdLeft,holdTotal;
 } MissionPiece;
 enum { WHEN_START, WHEN_ENTER, WHEN_PRESS, WHEN_DEAD, WHEN_STAND, WHEN_SEQUENCE };
 typedef struct {
@@ -29,7 +30,7 @@ typedef struct {int x0,x1,y0,y1,floor;} MissionPit;
 typedef struct {int embers,period,size;unsigned colour;SVec at;} MissionEmitter;
 static struct {
     int on,floor,pieces,rules,actions,groups,switches,emitters,shake,cameraTime,falls,done;
-    int pits,hasFloor,checkpointZ,countdown,retry,cityEscort;
+    int pits,hasFloor,checkpointZ,countdown,retry,holdLeft,cityEscort;
     MissionPit pit[RULES];
     float camera[6],checkpoint[3];
     char objective[64];
@@ -120,6 +121,12 @@ static void missionPickup(const char *rest){
     item->x=args[2];item->y=args[3];item->z=args[4];
     item->way[0]=(SVec){item->x,item->y,item->z};
     l->spawns[l->spawnCount++]=item;
+}
+static int missionDuration(const char *duration){
+    CHECK(*duration && strspn(duration,"0123456789")==strlen(duration));
+    unsigned long limit=strtoul(duration,NULL,10);
+    CHECK(limit>=1 && limit<=32767);
+    return (int)limit;
 }
 static void missionLoad(const char *level,FILE *f){
     char line[512];
@@ -224,19 +231,27 @@ static void missionLoad(const char *level,FILE *f){
             }else if(!strcmp(a,"sequence")){
                 char second[24],duration[512],extra;
                 CHECK(sscanf(rest,"%23s%*[ \t]%23s%*[ \t]%511s %c",b,second,duration,&extra)==3);
-                CHECK(strspn(duration,"0123456789")==strlen(duration));
-                unsigned long limit=strtoul(duration,NULL,10);
-                CHECK(limit>=1 && limit<=32767);
                 c->type=WHEN_SEQUENCE;
-                c->index=missionPiece(b);c->second=missionPiece(second);c->limit=(int)limit;
+                c->index=missionPiece(b);c->second=missionPiece(second);c->limit=missionDuration(duration);
                 CHECK(c->index!=c->second && mission.piece[c->index].button>=0 &&
                       mission.piece[c->second].button>=0);
+            }else if(!strcmp(a,"hold")){
+                char duration[512],extra;
+                const char *eol=line+strcspn(line,"\r\n");
+                CHECK(eol-line<=509 && !strpbrk(line,"\v\f") &&
+                      (!*eol || !strcmp(eol,"\n") || !strcmp(eol,"\r\n")));
+                CHECK(sscanf(rest,"%23s%*[ \t]%511s %c",b,duration,&extra)==2);
+                c->type=WHEN_STAND;c->index=missionPiece(b);c->limit=missionDuration(duration);
             }else{
                 CHECK(sscanf(rest,"%23s",b)==1);
                 c->type=!strcmp(a,"press")?WHEN_PRESS:!strcmp(a,"dead")?WHEN_DEAD:WHEN_STAND;
                 CHECK(c->type!=WHEN_STAND || !strcmp(a,"stand"));
                 c->index=c->type==WHEN_DEAD?missionGroup(b):missionPiece(b);
             }
+            // A timed plate is the only surface the player can hold. Keep
+            // the old reader's treatment of untimed, hand-written rules.
+            if(c->type==WHEN_STAND)for(MissionCondition *prior=rule->when;prior<c;prior++)
+                CHECK(prior->type!=WHEN_STAND || (!prior->limit && !c->limit));
         }else if(!strcmp(word,"do")){
             static const struct {const char *name;int named,numbers;} verbs[]={
                 {"say",0,0},{"checkpoint",0,3},{"move",1,4},{"fall",1,1},{"show",1,0},{"hide",1,0},
@@ -354,6 +369,9 @@ static void missionEmit(void){
         if(p->hidden)continue;
         float x0=missionAt(p,0,0),x1=missionAt(p,0,1),y0=missionAt(p,1,0),y1=missionAt(p,1,1);
         float z0=missionAt(p,2,0),z1=missionAt(p,2,1),w=x1-x0,d=y1-y0,h=z1-z0;
+        // Animation advances before drawing. Keep the centre of the mesh
+        // actually emitted, including during a shuttle trip.
+        p->centre[0]=(x0+x1)*.5f;p->centre[1]=(y0+y1)*.5f;p->centre[2]=z1;
         Contact top={&missionFloor,i+1,-1,{x0,y0,z0}},side={&missionWall,i+1,-1,{x0,y0,z0}};
         if(p->rock){
             missionRock(p,i,(Vec){x0,y0,z0},w,d,h,top,side);
@@ -407,9 +425,10 @@ static int missionMet(MissionCondition *c,const Player *p){
         const MissionPiece *q=mission.piece+c->index;
         const FaceHit *under=&p->hero.under;
         if(q->hidden || under->face!=(u32)&missionFloor || under->thing!=c->index+1)return 0;
-        if(q->rock){
-            // The crown slopes away from its peak. Sample the actual triangle
-            // at the player's final position, after the walking step.
+        if(q->rock || c->limit){
+            // Sample the actual triangle at the player's final position. A
+            // rock slopes away from its peak, and the last stride off a timed
+            // plate must not count as an extra tick on it.
             SVec at=p->at;
             FaceHit hit={0};
             findGroundFaceAtPoint(&at,&hit);
@@ -433,6 +452,32 @@ static int missionMet(MissionCondition *c,const Player *p){
         }
     }
     return c->met;
+}
+// Count contact only after the rest of the rule is ready. A fall, jump
+// or interruption restarts the full wait. Only a fired rule stays complete.
+static int missionHold(MissionCondition *c,int ready,const Player *p){
+    MissionPiece *plate=mission.piece+c->index;
+    if(!ready || p->mode!=PLAYER_PLAYS || p->dead || !missionMet(c,p)){
+        if(c->left)printf("Plate %s released at %u\n",plate->name,ticks);
+        c->left=0;
+        if(!ready || plate->hidden)return 0;
+    }else{
+        if(!c->left){
+            c->left=c->limit;
+            printf("Plate %s started at %u for %d ticks\n",plate->name,ticks,c->limit);
+        }
+        if(!--c->left){
+            printf("Plate %s completed at %u\n",plate->name,ticks);
+            return 1;
+        }
+        if(!mission.holdLeft || c->left<mission.holdLeft)mission.holdLeft=c->left;
+    }
+    int remaining=c->left?c->left:c->limit;
+    if(!plate->holdLeft || remaining<plate->holdLeft){
+        plate->holdLeft=remaining;
+        plate->holdTotal=c->limit;
+    }
+    return 0;
 }
 static void missionDo(MissionAction *x){
     MissionPiece *p=(x->type>=DO_MOVE && x->type<=DO_RUN)?mission.piece+x->index:NULL;
@@ -485,15 +530,19 @@ static void missionReturn(Player *p){
     mission.falls++;
     printf("Mission %u: back to the checkpoint from %d %d %d\n",ticks,p->at.x,p->at.y,p->at.z);
     // What broke under the player is whole again for the next try.
+    mission.holdLeft=0;
     for(int i=0;i<mission.pieces;i++){
         MissionPiece *q=mission.piece+i;
+        q->holdLeft=0;
         if(q->restores){q->falls=q->hidden=0;q->at[0]=q->at[1]=q->at[2]=0;}
     }
     for(int i=0;i<mission.rules;i++){
         MissionRule *r=mission.rule+i;
         for(int k=0;k<r->conditions;k++){
             MissionCondition *c=r->when+k;
-            if(c->type==WHEN_STAND && mission.piece[c->index].restores){
+            if(c->type!=WHEN_STAND)continue;
+            c->left=0;
+            if(mission.piece[c->index].restores){
                 r->fired=0;
                 for(int j=0;j<r->count;j++)mission.action[r->first+j].due=-1;
             }
@@ -522,13 +571,14 @@ static int missionBelowFloor(SVec at){
 static void missionTick(Player *p){
     if(!mission.on)return;
     missionAir(p);
-    mission.countdown=0;
+    mission.holdLeft=mission.countdown=0;
     if(mission.retry)mission.retry--;
     // Drawing follows this tick. Count down the previous shot before a
     // new action takes over, so even a one-tick cut is visible.
     if(mission.cameraTime>0)mission.cameraTime--;
     for(int i=0;i<mission.pieces;i++){
         MissionPiece *q=mission.piece+i;
+        q->holdLeft=0;
         // The press animation repeats MARK_PASSED for several frames.
         // A new activation starts only after the mover signal drops.
         int signal=q->button>=0 && mission.states[mission.first+q->button];
@@ -562,7 +612,13 @@ static void missionTick(Player *p){
         MissionRule *r=mission.rule+i;
         if(r->fired)continue;
         int all=1;
-        for(int k=0;k<r->conditions;k++)if(!missionMet(r->when+k,p))all=0;
+        MissionCondition *plate=NULL;
+        for(int k=0;k<r->conditions;k++){
+            MissionCondition *c=r->when+k;
+            if(c->type==WHEN_STAND && c->limit)plate=c;
+            else if(!missionMet(c,p))all=0;
+        }
+        if(plate)all=missionHold(plate,all,p);
         if(!all)continue;
         r->fired=1;
         for(int k=0;k<r->count;k++){

@@ -4,8 +4,8 @@ A Mission writes NAME.MIS, which native/mission.h runs for any level, disc level
 included, and draws a top-down map of the layout for checking it.
 
 Rules read as `when(conditions..., then=[actions...])`. Conditions are `start()`,
-`enter(box)`, `press(piece)`, `sequence(first, second, ticks)`, `dead(group)`
-and `stand(piece)`. An action may be delayed by `after(ticks, action)`; 30 ticks a second.
+`enter(box)`, `press(piece)`, `sequence(first, second, ticks)`, `dead(group)`,
+`stand(piece)` and `hold(piece, ticks)`. Delay an action with `after(ticks, action)`.
 """
 from field import FLOOR
 from front_terrain import GROUND
@@ -16,6 +16,13 @@ enter = lambda box: 'enter ' + ' '.join(map(str, box))
 press = lambda piece: f'press {piece}'
 dead = lambda group: f'dead {group}'
 stand = lambda piece: f'stand {piece}'
+
+
+def hold(piece, ticks):
+    """Stand here for consecutive ticks once the other conditions are met (30 per second)."""
+    if type(ticks) is not int or not 1 <= ticks <= 32767:
+        raise ValueError('Hold a plate for 1 to 32767 ticks')
+    return f'hold {piece} {ticks}'
 
 
 def sequence(first, second, ticks):
@@ -171,9 +178,18 @@ class Mission:
                     or not any(c != 'start' for c in conditions)
                     or any(d > delay or a.split()[0] in ('win', 'exit') for d, a in then[:-1])):
                 raise ValueError('End a conditional rule with one exit after its other actions')
+        plate = None
         for condition in conditions:
             kind, *rest = condition.split()
-            assert kind not in ('press', 'stand') or rest[0] in self.pieces, condition
+            if kind in ('hold', 'stand'):
+                if plate is not None or not rest or rest[0] not in self.pieces:
+                    raise ValueError('Choose one existing pressure plate per rule')
+                plate = rest[0]
+                if kind == 'stand' and len(rest) != 1:
+                    raise ValueError('Expected stand PIECE')
+                if kind == 'hold' and (len(rest) != 2 or condition != hold(plate, int(rest[1]))):
+                    raise ValueError('Expected hold PIECE TICKS')
+            assert kind != 'press' or rest[0] in self.pieces, condition
             if kind == 'sequence':
                 first, second, ticks = rest
                 assert condition == sequence(first, second, int(ticks))

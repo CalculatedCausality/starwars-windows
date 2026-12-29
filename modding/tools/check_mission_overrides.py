@@ -180,6 +180,55 @@ def check_sequence():
             raise AssertionError(f'Accepted invalid timed switches: {bad}')
 
 
+def check_hold():
+    from mission import GROUND, Mission, hold, stand, win
+
+    m = Mission({('cap', GROUND): 1})
+    pad = m.piece('pad', (0, 128, 0, 128), 0, 12, 'cap')
+    base = m.text()
+    m.when(hold(pad, 45), then=[win()])
+    timed = m.text()
+    direct = timed.replace('hold pad 45', 'stand pad')
+    assert timed == base + 'when\nif hold pad 45\ndo 0 win\n'
+
+    def validate(old, new):
+        edit_mission.validate_export(old, new, 7, source_map='BATTLE')
+
+    validate(direct, timed)
+    validate(timed, direct)
+    validate(base, timed.replace('win', 'exit RELAY'))
+    validate(timed, timed.replace('if hold pad 45', '\tif\thold pad\t0001').replace('\n', '\r\n'))
+    validate(timed, timed.replace('hold pad 45', 'hold pad 32767'))
+    validate(timed, timed.replace('if hold pad 45', 'if hold pad 1'.ljust(509)))
+    for bad in ('hold pad', 'hold missing 1', 'hold pad -1', 'hold pad +2', 'hold pad 0',
+                'hold pad 32768', 'hold pad 10.5', 'hold pad 1e2', 'hold pad 1 extra',
+                'hold pad\u00a01', 'hold pad 1'.ljust(507), 'hold pad 1\nif stand pad',
+                'stand pad\nif hold pad 2', 'hold pad 1\nif hold pad 2'):
+        try:
+            validate(timed, timed.replace('hold pad 45', bad))
+        except ValueError:
+            continue
+        raise AssertionError(f'Accepted invalid plate: {bad!r}')
+    for second in ('hold pad 3', 'stand pad'):
+        try:
+            validate(timed, timed + f'when\nif {second}\ndo 0 exit RELAY\n')
+        except ValueError:
+            continue
+        raise AssertionError('Accepted a second ending on the same plate')
+    for ticks in (True, '30', 0, -1, 1.5, 32768):
+        try:
+            hold(pad, ticks)
+        except ValueError:
+            continue
+        raise AssertionError(f'Accepted invalid hold length: {ticks!r}')
+    for conditions in ((stand(pad), hold(pad, 1)), (hold('missing', 10),), ('hold',), ('stand pad 3',)):
+        try:
+            m.when(*conditions, then=[win()])
+        except ValueError:
+            continue
+        raise AssertionError(f'Accepted invalid plate conditions: {conditions}')
+
+
 def check_windows_override(root):
     import build_pack
 
@@ -410,7 +459,7 @@ def check(root):
     second = (first.replace(camera, edited_camera).replace(b'-2000', b'-2100').replace(b'0 0 -1000 90', b'0 0 -2100 90')
               .replace(path, b'shuttle deck 640 0 0 72 12 0\r\n')
               .replace(b'1 2 0 0 0', b'1 2 0 1 0', 1)
-              + b'\r\nwhen\r\nif enter 0 64 0 64\r\nif stand gate\r\ndo 9 wake g\r\n'
+              + b'\r\nwhen\r\nif enter 0 64 0 64\r\nif hold gate 45\r\ndo 9 wake g\r\n'
               + b'do 2 fall gate 24\r\ndo 0 checkpoint3 32 32 -2100 3072\r\n')
     exported.write_bytes(second)
     run('--keep', editor, exported)
@@ -439,7 +488,7 @@ def check(root):
     assert 'shuttle path' in run('--keep', editor, exported, fails=True)
     assert saved.read_bytes() == kept
     checkpoint = b'do 0 checkpoint3 0 0 -2100 90\r\n'
-    stand = b'if stand gate\r\n'
+    stand = b'if hold gate 45\r\n'
     legacy = second.replace(checkpoint, b'do 0 checkpoint 64 0 90\r\n')
     appended = b'when\r\nif stand gate\r\ndo 0 run lift\r\n'
     edit_mission.validate_export(legacy.decode(), (second + appended).decode(), 7)
@@ -453,7 +502,7 @@ def check(root):
                 second.replace(checkpoint, b'').replace(b'do 20 move', checkpoint + b'do 20 move'),
                 second.replace(stand, b'').replace(b'if dead g', stand + b'if dead g'),
                 second.replace(b'when\r\n', appended + b'when\r\n', 1),
-                second.replace(b'stand gate', b'stand missing'),
+                 second.replace(b'hold gate', b'hold missing'),
                 second.replace(b'1 2 0 1 0', b'1 2 1 1 0'),
                 second.replace(b'fall gate 24', b'fall gate -1'),
                 second.replace(b'-2100 3072', b'-32769 3072'),
@@ -486,6 +535,8 @@ if __name__ == '__main__':
     print('Mission pickups: fixed coordinates, donor checks and spawn limits passed')
     check_sequence()
     print('Timed switches: creation, reversal, limits and invalid pairs passed')
+    check_hold()
+    print('Timed plates: conversions, limits, duplicate exits and invalid records passed')
     with TemporaryDirectory(dir=sys.argv[1]) as folder:
         check_windows_override(Path(folder))
     print('Existing Windows CRLF campaign override reapplied after regeneration')

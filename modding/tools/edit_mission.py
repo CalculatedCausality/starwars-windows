@@ -238,16 +238,23 @@ def validate_export(original, edited, limit, *, replay=False, source_map=None):
                 check(rules and not in_actions and len(t) >= 2)
                 conditions += 1
                 check(conditions <= 4)
-                membership[rules, op, t[1]] += 1
+                # A timed plate is the same contact condition with a duration.
+                membership[rules, op, 'stand' if t[1] == 'hold' else t[1]] += 1
                 triggers.append(tuple(t[1:]))
                 if t[1] == 'enter':
                     x, X, y, Y = numbers(t[2:], 4)
                     check(x < X and y < Y)
                     triggers[-1] = ('enter', x, X, y, Y)
-                elif t[1] == 'stand':
-                    check(len(t) == 3 and t[2] in pieces and plate is None)
+                elif t[1] in ('stand', 'hold'):
+                    timed = t[1] == 'hold'
+                    check(len(t) == (4 if timed else 3) and t[2] in pieces and plate is None)
+                    if timed:
+                        check(not re.search(r'[^\S \t]', line))
+                        numbers(t[3:], 1, 1)
                     plate = t[2]
-                    plates.add(t[2])
+                    plates.add(plate)
+                    # Changing the duration cannot create a second exit here.
+                    triggers[-1] = ('stand', plate)
                 elif t[1] in ('press', 'dead'):
                     check(len(t) == 3 and t[2] in (buttons if t[1] == 'press' else groups))
                 elif t[1] == 'sequence':
