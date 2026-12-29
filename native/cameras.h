@@ -70,7 +70,7 @@ static void cameraPlace(Viewer *v){
 }
 
 enum { cameraBlendTicks=10 };
-static void cameraFramePlayer(int reset);
+static void cameraFramePlayer(int reset,const LevelCamera *slot);
 
 // 28EE0. Keep slot zero warm even while the normal follow view is shown.
 static void cameraTick(void){
@@ -155,7 +155,7 @@ static void cameraTick(void){
         shotCamera.groundBlend=shotCamera.active?cameraBlendTicks:0;
     else if(n)shotCamera.groundBlend=min(cameraBlendTicks,shotCamera.groundBlend+1);
     else shotCamera.groundBlend=max(0,shotCamera.groundBlend-1);
-    cameraFramePlayer(last!=n);
+    cameraFramePlayer(last!=n,c);
 }
 
 // Read the static grid directly: gameplay owns the face search and hit state.
@@ -234,15 +234,19 @@ static Vec cameraClearArm(Vec target,Vec want){
 // before its last line used to leave the playable character off screen.
 // Only release a shot that actually framed the player under live control.
 // Keep cutaways to other actors or places, and leave the script untouched.
-static void cameraFramePlayer(int reset){
+static void cameraFramePlayer(int reset,const LevelCamera *slot){
     const Player *p=D_8007A7A8;
     const Viewer *v=&shotCamera.view;
     int tracking=shotCamera.fixed>=0 && v->mode==2 && !shotCamera.actorTarget && p->mode==PLAYER_PLAYS;
     if(reset || !tracking)shotCamera.framed=shotCamera.leftFrame=0;
     if(!tracking)return;
     if(shotCamera.leftFrame){shotCamera.groundBlend=0;return;}
-    Vec head={p->at.x,p->at.y,p->at.z+125},from={v->x,v->y,v->z},d=sub(head,from);
-    float a=-v->unk1C[1]/651.89865f,b=v->unk1C[0]/651.89865f;
+    // Classify only once when control returns. During a pan use the
+    // authored destination: somebody crossing an unrelated cutaway later
+    // cannot turn it into a player shot.
+    if(shotCamera.framed<0)return;
+    Vec head={p->at.x,p->at.y,p->at.z+125},from={slot->x,slot->y,slot->z},d=sub(head,from);
+    float a=-slot->around/651.89865f,b=slot->up/651.89865f;
     float ahead=d.x*sinf(a)+d.y*cosf(a);
     float z=ahead*cosf(b)+d.z*sinf(b);
     int visible=z>4 && fabsf(d.x*cosf(a)-d.y*sinf(a))<z*.76f &&
@@ -251,8 +255,8 @@ static void cameraFramePlayer(int reset){
         Vec blocked=sub(cameraClearArm(head,from),from);
         if(dot(blocked,blocked)>128*128)visible=0;
     }
-    if(visible)shotCamera.framed=1;
-    else if(shotCamera.framed){
+    if(!shotCamera.framed)shotCamera.framed=visible?1:-1;
+    else if(!visible){
         shotCamera.leftFrame=1;
         shotCamera.groundBlend=0;
     }
