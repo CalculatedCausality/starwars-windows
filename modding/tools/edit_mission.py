@@ -17,6 +17,7 @@ if __name__ == '__main__':
 from map import World
 from campaign_missions import AUTHORS
 from level_names import CAMPAIGN, CUSTOM
+from mission import exit_targets
 
 
 def terrain(data, level_name):
@@ -119,13 +120,18 @@ def material_limit(level):
     return (world.rows - world.kinds) // 8 - 1
 
 
-def validate_export(original, edited, limit, *, replay=False):
+def validate_export(original, edited, limit, *, replay=False, source_map=None):
     """Allow the editor's changes only. Leave all other authored records intact."""
     if original.startswith(('overlay\n', 'overlay\r\n')) and not edited.startswith(('overlay\n', 'overlay\r\n')):
         raise ValueError('Keep the overlay marker on the first line')
     prior = {}
+    # Old scripts can contain a win followed by other actions or one timed
+    # before them. Only inherit those exceptions from an existing win. A
+    # reopened exit can become a win, but must still survive a base rebuild.
+    win_delays, win_tails = {}, Counter()
+    targets = exit_targets(source_map)
 
-    def scan(text, authored=None):
+    def scan(text, authored=None, authored_rules=None):
         fixed, pieces, buttons, groups = [], set(), set(), set()
         bounds, shuttles, falls = {}, {}, Counter()
         rocks, crushers = set(), set()
@@ -140,6 +146,7 @@ def validate_export(original, edited, limit, *, replay=False):
         plates = set()
         floor = None
         in_actions = False
+        routes = set()
         for i, line in enumerate(text.split('\n'), 1):
             line = line.removesuffix('\r')
             t = line.split()
@@ -219,6 +226,11 @@ def validate_export(original, edited, limit, *, replay=False):
             elif op == 'when':
                 check(len(t) == 1 and (not rules or in_actions))
                 rules += 1
+                new_rule = authored_rules is not None and rules > authored_rules
+                ending = None
+                latest = 0
+                tail = 0
+                triggers = []
                 plate = None
                 conditions = 0
                 in_actions = False
@@ -227,9 +239,11 @@ def validate_export(original, edited, limit, *, replay=False):
                 conditions += 1
                 check(conditions <= 4)
                 membership[rules, op, t[1]] += 1
+                triggers.append(tuple(t[1:]))
                 if t[1] == 'enter':
                     x, X, y, Y = numbers(t[2:], 4)
                     check(x < X and y < Y)
+                    triggers[-1] = ('enter', x, X, y, Y)
                 elif t[1] == 'stand':
                     check(len(t) == 3 and t[2] in pieces and plate is None)
                     plate = t[2]
@@ -245,8 +259,38 @@ def validate_export(original, edited, limit, *, replay=False):
                 check(conditions and len(t) >= 3)
                 in_actions = True
                 actions += 1
-                numbers(t[1:2], 1, 0, 2147483647)
+                delay, = numbers(t[1:2], 1, 0, 2147483647)
                 verb = t[2]
+                if ending is not None:
+                    check(ending == 'win' and not new_rule)
+                    tail += 1
+                    if authored is None:
+                        win_tails[rules] = tail
+                    else:
+                        check((replay and rules in win_delays) or tail <= win_tails[rules])
+                if verb == 'exit' or (targets and verb == 'win'):
+                    check(ending is None and not re.search(r'[^\S \t]', line))
+                    if verb == 'exit':
+                        check(len(t) == 4 and t[3] in targets and not t[1].startswith('-') and delay >= latest)
+                        check(any(c[0] != 'start' for c in triggers))
+                    else:
+                        check(len(t) == 3)
+                        if authored is None:
+                            win_delays[rules] = latest
+                        elif not replay or rules not in win_delays:
+                            check(latest <= max(delay, win_delays.get(rules, 0)))
+                    ending = verb
+                    # A conversion keeps the authored rule, delay and position
+                    # among protected actions. Only append new spatial routes.
+                    if not new_rule:
+                        fixed.append((rules, 'victory', t[1]))
+                    else:
+                        check(any(c[0] in ('stand', 'enter') for c in triggers))
+                    route = next((c for c in triggers if c[0] == 'stand'), tuple(sorted(triggers)))
+                    check(route not in routes)
+                    routes.add(route)
+                    continue
+                latest = max(latest, delay)
                 membership[rules, op, 'checkpoint' if verb == 'checkpoint3' else verb] += 1
                 if verb == 'say':
                     check(len(t) > 3 and len(line.split(None, 3)[3].encode()) <= 63)
@@ -318,7 +362,7 @@ def validate_export(original, edited, limit, *, replay=False):
         return fixed, pieces, buttons, rules, actions, len(pits), membership, effects
 
     before = scan(original)
-    after = scan(edited, before[1])
+    after = scan(edited, before[1], before[3])
     if (not edited.strip() or before[0] != after[0]
             or not all(a <= b for a, b in zip(before[1:], after[1:]))):
         raise ValueError('Export removed mission content or changed records outside the editor')
@@ -415,7 +459,7 @@ def keep(mission, editor, export):
             raise ValueError('Pending edit preserved. Rebuild the pack and reopen the editor before replacing it.')
         base = saved['base']
     edited = export.read_bytes()
-    validate_export(source.decode(), edited.decode(), material_limit(level))
+    validate_export(source.decode(), edited.decode(), material_limit(level), source_map=mission.stem.upper())
     record = dict(base=base, level=data['level'], edited=digest(edited), text=edited.decode())
     atomic_write(path, json.dumps(record).encode())
     print(f'Saved {path} for the next matching build. Current pack unchanged.')
@@ -433,7 +477,8 @@ def apply_overrides(out):
             level = level_path(mission).read_bytes()
             if saved['base'] != digest(source) or saved['level'] != digest(level):
                 raise ValueError('authored MIS or LVL changed')
-            validate_export(source.decode(), saved['text'], material_limit(level), replay=True)
+            validate_export(source.decode(), saved['text'], material_limit(level),
+                            source_map=mission.stem.upper(), replay=True)
             write_pack_script(mission, saved['text'].encode())
         except (OSError, ValueError, IndexError, KeyError, struct.error) as error:
             print(f'Skipped {path}: {error}. Saved edit preserved.', file=sys.stderr)
@@ -500,7 +545,7 @@ def generate(mission, out, strict=False):
         print(f'Using grid: {error}', file=sys.stderr)
         faces, limit = [], None
     data = dict(name=mission.name, source=source, faces=faces, limit=limit,
-                level=fingerprint, entry=entry, spawns=spawns)
+                level=fingerprint, entry=entry, spawns=spawns, exits=exit_targets(mission.stem.upper()))
     template = Path(__file__).with_name('mission_editor.html').read_text(encoding='utf-8')
     payload = json.dumps(data, separators=(',', ':')).replace('<', r'\u003c')
     atomic_write(out, template.replace('/*MISSION*/', payload).encode())

@@ -31,7 +31,7 @@ static int customMapId(int id){
     for(int i=1;i<armyCount;i++)if(id==battleIds[i])return battleIds[0];
     return id;
 }
-static int menuBattle;
+static int menuBattle,customExit;
 static int customLevelId(const char *base){
     for(int id=1;id<=customCount;id++)
         if(!_stricmp(base,customLevels[id]))return id;
@@ -134,6 +134,7 @@ static DWORD launchWithCarry(const char *next,int original,const char *option,
         CHECK(WaitForSingleObject(process,30000)==WAIT_OBJECT_0);
         CHECK(GetExitCodeProcess(process,&code) && !code);
         if(scenario==FINISH)printf("Next level %s passed startup\n",next);
+        else if(menuBattle && !strcmp(option," --test-menu"))printf("Custom child passed: %s%s\n",next,option);
         else printf("Campaign child passed: %s%s\n",next,option);
     }
     CloseHandle(process);
@@ -158,6 +159,25 @@ static DWORD restartGame(int original,int battle){
 static int levelFailed(void){return D_800B6AD8>=5 && D_800B6AD8<=13;}
 static void openFailure(HWND hwnd);
 
+static void offerCustomLevel(HWND hwnd,int next){
+    static const char *const titles[]={NULL,"Gungan battle","Canyon assault","Relay defence",
+        "Geonosis","Gungan battle: Large (512)","Gungan battle: Massive (1,024)"};
+    _Static_assert(sizeof titles/sizeof *titles==customCount+1,"custom level titles");
+    char message[160];
+    snprintf(message,sizeof message,"%s complete. Play %s?",titles[menuBattle],titles[next]);
+    if(transitionTest){
+        printf("Custom offer: %s\n",message);
+        if(transitionTest==2){puts("Custom offer declined");return;}
+    }else if(MessageBoxA(hwnd,message,"Clone Wars",MB_YESNO|MB_ICONQUESTION)!=IDYES)return;
+    if(!customLevelReady(next))
+        snprintf(message,sizeof message,"%s files are missing. Rebuild the level pack.",titles[next]);
+    else if(launchGame(customLevelName(next),0,transitionTest?" --test-menu":""))
+        snprintf(message,sizeof message,"Windows could not start %s.",titles[next]);
+    else return;
+    if(transitionTest)puts(message);
+    else MessageBoxA(hwnd,message,"Clone Wars",MB_ICONERROR);
+}
+
 /* After runTick in interactive play: true means leave via viewer cleanup. */
 static int progressionAfterTick(HWND hwnd,int original){
     if(levelFailed()){
@@ -165,16 +185,11 @@ static int progressionAfterTick(HWND hwnd,int original){
         return 0;
     }
     if(D_800B6AD8!=3)return 0; /* OVER_WON, set by src/hud.c script action 1 */
-    if(menuBattle==2){
-        if(MessageBoxA(hwnd,"Canyon assault complete. Play Relay defence?","Clone Wars",
-                       MB_YESNO|MB_ICONQUESTION)==IDYES){
-            if(!customLevelReady(3))
-                MessageBoxA(hwnd,"Relay defence files are missing. Rebuild the level pack.","Clone Wars",MB_ICONERROR);
-            else if(launchGame(customLevelName(3),0,""))
-                MessageBoxA(hwnd,"Windows could not start Relay defence.","Clone Wars",MB_ICONERROR);
-        }
+    if(menuBattle && (customExit || menuBattle==2)){
+        if(!D_8007A7A8->dead && !restoring)offerCustomLevel(hwnd,customExit?customExit:3);
         return 1;
     }
+    if(menuBattle && transitionTest){puts("Custom level complete");return 1;}
     if(menuBattle==4){
         MessageBoxA(hwnd,"Geonosis complete!","Clone Wars",MB_OK|MB_ICONINFORMATION);
         return 1;

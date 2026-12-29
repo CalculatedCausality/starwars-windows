@@ -20,7 +20,7 @@ typedef struct {
     int second,limit,left;
 } MissionCondition;
 enum { DO_SAY, DO_CHECKPOINT, DO_MOVE, DO_FALL, DO_SHOW, DO_HIDE, DO_RUN, DO_WAKE,
-       DO_CAMERA, DO_BLAST, DO_SHAKE, DO_CHECKPOINT3, DO_DUST, DO_WIN };
+       DO_CAMERA, DO_BLAST, DO_SHAKE, DO_CHECKPOINT3, DO_DUST, DO_WIN, DO_EXIT };
 typedef struct {int type,delay,index;int64_t due;float v[7];char text[64];} MissionAction;
 typedef struct {int conditions,first,count,fired;MissionCondition when[CONDITIONS];} MissionRule;
 typedef struct {char name[24];int count,woken,bounded,ids[24];float box[4];} MissionGroup;
@@ -127,7 +127,16 @@ static void missionLoad(const char *level,FILE *f){
     mission.on=1;
     MissionRule *rule=NULL;
     int first=1,overlay=0;
-    while(fgets(line,sizeof line,f)){
+    // A truncated line or embedded NUL must not hide extra exit arguments.
+    for(;;){
+        int ch,n=0;
+        while((ch=fgetc(f))!=EOF){
+            CHECK(ch && n<511);
+            line[n++]=ch;
+            if(ch=='\n')break;
+        }
+        if(!n)break;
+        line[n]=0;
         if(first){
             first=0;
             overlay=missionOverlay(line);
@@ -232,14 +241,29 @@ static void missionLoad(const char *level,FILE *f){
             static const struct {const char *name;int named,numbers;} verbs[]={
                 {"say",0,0},{"checkpoint",0,3},{"move",1,4},{"fall",1,1},{"show",1,0},{"hide",1,0},
                 {"run",1,0},{"wake",2,0},{"camera",0,7},{"blast",0,3},{"shake",0,1},
-                {"checkpoint3",0,4},{"dust",0,4},{"win",0,0}};
+                {"checkpoint3",0,4},{"dust",0,4},{"win",0,0},{"exit",0,0}};
             CHECK(rule && mission.actions<ACTIONS);
             MissionAction *x=mission.action+mission.actions++;
             rule->count++;
-            CHECK(sscanf(rest,"%d %23s%n",&x->delay,a,&used)==2);rest+=used;
-            for(x->type=0;x->type<=DO_WIN && strcmp(a,verbs[x->type].name);x->type++);
-            CHECK(x->type<=DO_WIN);
+            const char *start=rest+strspn(rest," \t");
+            char *end;
+            errno=0;
+            long delay=strtol(start,&end,10);
+            CHECK(end!=start && !errno && delay>=INT_MIN && delay<=INT_MAX);
+            x->delay=(int)delay;
+            CHECK(sscanf(end,"%23s%n",a,&used)==1);rest=end+used;
+            for(x->type=0;x->type<=DO_EXIT && strcmp(a,verbs[x->type].name);x->type++);
+            CHECK(x->type<=DO_EXIT);
             x->due=-1;
+            if(x->type==DO_EXIT){
+                CHECK(battlefield && !campaignMap);
+                CHECK(start+strspn(start,"0123456789")==end && (*end==' ' || *end=='\t'));
+                CHECK((*rest==' ' || *rest=='\t') && sscanf(rest,"%23s%n",b,&used)==1);
+                rest+=used;
+                x->index=customLevelId(b);
+                CHECK(x->index && !strcmp(b,customLevelName(x->index)) &&
+                      customMapId(x->index)!=battlefield && !rest[strspn(rest," \t\r\n")]);
+            }
             if(x->type==DO_SAY){
                 snprintf(x->text,sizeof x->text,"%s",rest+strspn(rest," "));
                 x->text[strcspn(x->text,"\r\n")]=0;
@@ -444,7 +468,13 @@ static void missionDo(MissionAction *x){
         if(route)printf("Dust %u at %d %d %d size %d\n",ticks,at.x,at.y,at.z,(int)x->v[3]);
         break;}
     case DO_SHAKE:mission.shake=x->v[0];break;
-    case DO_WIN:D_800B6AD8=3;break;
+    case DO_WIN:
+    case DO_EXIT:
+        if(!levelFailed() && D_800B6AD8!=3 && !D_8007A7A8->dead){
+            customExit=x->type==DO_EXIT?x->index:0;
+            D_800B6AD8=3;
+        }
+        break;
     }
 }
 void requestPlayerCharacterChange(int who,SVec *at,int around),decreasePlayerHealth(int amount);

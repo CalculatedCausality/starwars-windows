@@ -9,6 +9,7 @@ and `stand(piece)`. An action may be delayed by `after(ticks, action)`; 30 ticks
 """
 from field import FLOOR
 from front_terrain import GROUND
+from level_names import CUSTOM, BATTLE_VARIANTS
 
 start = lambda: 'start'
 enter = lambda box: 'enter ' + ' '.join(map(str, box))
@@ -39,6 +40,21 @@ wake = lambda group: _do('wake', group)
 blast = lambda x, y, z=0: _do('blast', x, y, FLOOR+z)
 shake = lambda ticks: _do('shake', ticks)
 win = lambda: _do('win')
+
+
+def exit_targets(source):
+    """Army sizes use the same BATTLE mission and cannot link to each other."""
+    if source not in CUSTOM:
+        return []
+    return [name for name in CUSTOM + BATTLE_VARIANTS
+            if name != source and not (source == 'BATTLE' and name in BATTLE_VARIANTS)]
+
+
+def exit_to(source, destination):
+    """Win this custom map and offer a fresh start on another map."""
+    if destination not in exit_targets(source):
+        raise ValueError(f'Invalid exit from {source} to {destination}')
+    return _do('exit', destination)
 
 
 def dust(x, y, z=0, size=180):
@@ -149,6 +165,12 @@ class Mission:
 
     def when(self, *conditions, then):
         assert 0 < len(conditions) <= 4 and then
+        if any(action.split()[0] == 'exit' for _, action in then):
+            delay, last = then[-1]
+            if (last.split()[0] != 'exit' or type(delay) is not int or not 0 <= delay <= 2147483647
+                    or not any(c != 'start' for c in conditions)
+                    or any(d > delay or a.split()[0] in ('win', 'exit') for d, a in then[:-1])):
+                raise ValueError('End a conditional rule with one exit after its other actions')
         for condition in conditions:
             kind, *rest = condition.split()
             assert kind not in ('press', 'stand') or rest[0] in self.pieces, condition

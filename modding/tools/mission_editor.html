@@ -141,6 +141,7 @@ textarea{height:50dvh;white-space:pre;font:14px monospace;margin:12px 0}
    <button id="spawn">Place a new activation trigger</button>
   </details>
   <div id="fields"></div>
+  <details id="newExit" hidden><summary>Add an exit area</summary></details>
   <h2>Mission rules</h2>
   <select id="rules" aria-label="Rule"></select>
   <div id="actions"></div>
@@ -171,10 +172,11 @@ textarea{height:50dvh;white-space:pre;font:14px monospace;margin:12px 0}
 <script>
 "use strict";
 const data = /*MISSION*/;
+const exits=data.exits || [];
 const eol = data.source.match(/\r?\n/)?.[0] || "\n";
 const split = text => text ? text.split(/(?<=\n)/) : [];
 const tokens = line => line.match(/\S+/g) || [];
-const fixedEffects=[];
+const fixedEffects=[], legacyWins=new Map();
 // MIS stores BBGGRR. Both the canvas and the colour picker use RRGGBB.
 const swapRB=hex=>hex.slice(4)+hex.slice(2,4)+hex.slice(0,2);
 const authored=new Set(), authoredPaths=[], authoredRocks=[], legacyPaths=new Map(), fixedCameras=new Set();
@@ -300,7 +302,29 @@ function parse(lines,readingSource=false) {
       } else {
         rule.actions.push(i);
         actions++;
-        numbers(1,1,0,2147483647);
+        const [delay]=numbers(1,1,0,2147483647);
+        const oldWin=legacyWins.get(rules.length);
+        if(rule.ending!=null) {
+          const tail=rule.actions.length-rule.actions.indexOf(rule.ending)-1;
+          if(readingSource && oldWin) oldWin.tail=tail;
+          if(rule.destination || tail>(oldWin?.tail??0)) fail("Place the ending last in its rule.");
+        }
+        if(verb==="exit" || (exits.length && verb==="win")) {
+          checkRecord();
+          if(rule.ending!=null) fail("Choose one ending per rule.");
+          if(verb==="exit") {
+            if(t.length!==4 || !exits.includes(target)) fail("Choose another custom map.");
+            if(!/^\d+$/.test(t[1])) fail("Use digits for the exit delay.");
+            if(!rule.conditions.some(j=>tokens(lines[j])[1]!=="start"))
+              fail("An exit needs a condition after mission start.");
+            rule.destination=target;
+          } else if(t.length!==3) fail("Win takes no destination.");
+          const latest=Math.max(0,...rule.actions.map(j=>+tokens(lines[j])[1]));
+          if(readingSource && !rule.destination) legacyWins.set(rules.length,{latest,tail:0});
+          const prior=rule.destination?0:legacyWins.get(rules.length)?.latest??0;
+          if(latest>Math.max(delay,prior)) fail("Finish other actions before the mission ends.");
+          rule.ending=i;
+        }
         if(verb==="dust") {
           if(t.length!==7) fail("Enter dust X, Y, Z and size.");
           const [x,y,z]=numbers(3,3);
@@ -349,6 +373,20 @@ function parse(lines,readingSource=false) {
   });
   if(locked!==fixedEffects.length)
     throw Error("Keep unsupported emitter lines unchanged.");
+  const routes=new Set();
+  for(const r of rules) if(r.ending!=null) {
+    const key=r.plate ? `stand ${r.plate.name}` :
+      r.conditions.map(i=>{
+        const [,kind,...args]=tokens(lines[i]);
+        return kind+" "+(kind==="enter"?args.map(Number):args).join(" ");
+      }).sort().join("\n");
+    if(routes.has(key)) throw Error("This trigger already ends the mission. Edit its rule or use another trigger.");
+    routes.add(key);
+    if(r.destination) {
+      if(r.plate) r.plate.destination=r.destination;
+      for(const zone of zones) if(r.conditions.includes(zone.i)) zone.destination=r.destination;
+    }
+  }
   if(paths!==authoredPaths.length) throw Error("Keep the original shuttle definitions.");
   if(rocks!==authoredRocks.length) throw Error("Keep the original rock definitions.");
   if (pieces.size>192 || buttons.size>24 || pits.length>128 || rules.length>128 || actions>256)
@@ -520,7 +558,7 @@ $("link").onclick=()=>{
     if (commit(next=>{
       if (rule.actions.some(i=>tokens(next[i])[2]==="wake" && tokens(next[i])[3]===group))
         throw Error(`Rule ${n+1} already activates ${group}.`);
-      const at=(rule.actions.at(-1) ?? rule.conditions.at(-1))+1;
+      const at=rule.ending ?? (rule.actions.at(-1) ?? rule.conditions.at(-1))+1;
       if (!next[at-1].endsWith("\n")) next[at-1]+=eol;
       next.splice(at,0,`do 0 wake ${group}${eol}`);
     })) showRule(n);
@@ -541,6 +579,23 @@ function options(el,items,value) {
   el.replaceChildren();
   for (const [key,label] of items) el.add(new Option(label,key));
   el.value=value;
+}
+function newExit(parent,label,button,create) {
+  const choice=node(node(parent,"label",label),"select");
+  options(choice,[["","Choose a map"],...exits.map(id=>[id,id])],"");
+  const add=node(parent,"button",button);
+  add.disabled=true;
+  choice.onchange=()=>{mode("select");add.disabled=!choice.value};
+  add.onclick=()=>create(choice.value);
+}
+if(exits.length) {
+  const panel=$("newExit");
+  panel.hidden=false;
+  node(panel,"small","Entering this area completes the mission on any floor. Use a pressure plate for a specific floor.");
+  newExit(panel,"Area destination","Place exit area",id=>{
+    triggerTarget=id;
+    mode("exit");
+  });
 }
 function field(parent,title,i,k,choices=null) {
   const label=node(parent,"label",title+" ");
@@ -617,7 +672,7 @@ function pickCameraPoint(x,y) {
       next[i]=replaceToken(replaceToken(next[i],k,x),k+1,y);
       return;
     }
-    const rule=model.rules[ruleIndex],at=rule.actions.at(-1)+1;
+    const rule=model.rules[ruleIndex],at=rule.ending ?? rule.actions.at(-1)+1;
     // Read-only shots also run. Their coordinates need not be editable
     // for the next shot to start after their last frame.
     let delay=0;
@@ -716,9 +771,13 @@ function refresh() {
   };
   options($("rules"),model.rules.map((r,n)=>{
     const parts=r.conditions.map(describe);
+    if(r.ending!=null && r.plate) {
+      const others=parts.length>1?` + ${parts.length-1}`:"";
+      return [n,`${n+1}. ${r.destination || "Win"}: stand ${r.plate.name}${others}`];
+    }
     const switches=parts.length>1 && parts.every(s=>s.startsWith("press "));
     const label=parts.map(s=>switches?s.slice(6):s).join(" + ");
-    return [n,`${n+1}. ${label}`];
+    return [n,`${n+1}. ${r.ending==null?"":`${r.destination || "Win"}: `}${label}`];
   }),ruleIndex);
   draw();
 }
@@ -855,6 +914,11 @@ function render() {
         node(plate,"summary","Use as a pressure plate");
         node(plate,"small","The player must be standing on this visible piece when all conditions are met.");
         const trigger=action=>{if(addRule(`stand ${o.name}`,action)) showRule(ruleIndex)};
+        if(exits.length) {
+          const linked=model.rules.findIndex(r=>r.plate===o && r.ending!=null);
+          if(linked>=0) node(plate,"button",`Edit ending in rule ${linked+1}`).onclick=()=>showRule(linked);
+          else newExit(plate,"Plate destination","Add exit on this plate",id=>trigger(`exit ${id}`));
+        }
         if(o.shuttle==null) {
           node(plate,"button","Collapse and restore on return").onclick=()=>{
             if(addRule(`stand ${o.name}`,`fall ${o.name} 24`,o)) showRule(ruleIndex);
@@ -916,7 +980,18 @@ function render() {
     });
   for (const i of rule?.actions || []) {
     const [,delay,verb,id]=tokens(lines[i]);
-    if (verb==="say") field(actions,`Objective after ${delay} ticks`,i,null);
+    if(i===rule.ending) {
+      const choice=node(node(actions,"label",`On victory after ${delay} ticks`),"select");
+      const normal=data.name.toUpperCase()==="CANYON.MIS"?"Normal win (offer RELAY)":"Normal win";
+      options(choice,[["",normal],...exits.map(id=>[id,`Offer ${id}`])],rule.destination || "");
+      choice.onchange=()=>commit(next=>{
+        next[i]=next[i].replace(/\b(?:win|exit[ \t]+\S+)/,choice.value?`exit ${choice.value}`:"win");
+      });
+      if(rule.plate) node(actions,"button","Locate exit plate").onclick=()=>{choose(rule.plate.i);locate()};
+      if(rule.destination || data.name.toUpperCase()==="CANYON.MIS")
+        node(actions,"p","The player can start the next map fresh.");
+    }
+    else if (verb==="say") field(actions,`Objective after ${delay} ticks`,i,null);
     else if (verb==="camera" && rule.cameras.includes(i)) cameraControls(actions,i,rule.cameras.indexOf(i));
     else if (verb==="wake") {
       field(actions,"Activate group",i,3,model.groups);
@@ -1224,17 +1299,17 @@ function draw() {
     }
     if(o.button){ctx.fillStyle=color;ctx.beginPath();ctx.arc(a+width/2,b+height/2,5,0,Math.PI*2);ctx.fill()}
     const end=ends.get(o);
-    if((o===active || end) && a+width>=0 && b+height>=0 && a<=w && b<=h) {
+    if((o===active || end || o.destination) && a+width>=0 && b+height>=0 && a<=w && b<=h) {
       if(o===active && !o.effect && !o.dust) ctx.strokeRect(a-3,b-3,width+6,height+6);
       ctx.font="bold 14px system-ui";
-      const name=end?`${end.order}. ${o.name}`:o.name;
+      const name=end?`${end.order}. ${o.name}`:o.destination?`${w<600?"Exit":o.name} → ${o.destination}`:o.name;
       const len=ctx.measureText(name).width+14;
       const left=Math.min(w-len-6,Math.max(6,a+width/2-len/2));
       const below=end?.below && b+height<h-36;
       const top=o.effect||o.dust?(b<h-44?b+16:b-40):o.point && b<h-36?b+8:!below && b>=36?b-30:b+height<h-36?b+height+6:8;
       const mid=b+height/2-12;
       const options=[[left,top],[a+width+10,mid],[a-len-10,mid],[left,b-30],[left,b+height+6]];
-      const pos=options.find(([x,y])=>clearLabel(x,y,len,24))??(points.length?null:options[0]);
+      const pos=options.find(([x,y])=>clearLabel(x,y,len,24))??(points.length || (o!==active && !end)?null:options[0]);
       if(!pos) continue;
       labels.push([...pos,len,24,name]);
     }
@@ -1288,6 +1363,7 @@ function mode(value) {
   $("hint").textContent=tool==="select"?"":tool==="pan"?"Drag anywhere to pan. Choose Select to edit.":
     cameraPick?`Rule ${ruleIndex+1}: tap the ${cameraPick.eye || cameraPick.k===6?"target":"eye"} position. ${cameraPick.i==null?"The second tap adds a 60-tick shot.":"Z stays fixed."}`:
     tool==="activate"?`Place a trigger to activate ${triggerTarget}. Select cancels.`:
+    tool==="exit"?`Tap the map to place an exit to ${triggerTarget}. Select cancels.`:
     tool==="smoke" || tool==="embers"?`Tap the map to place ${tool} at ground level. Select cancels.`:
     tool==="return"?`Tap the map to set the return point for rule ${ruleIndex+1}. Select cancels.`:
     tool==="dust"?`Tap the map to place dust for rule ${ruleIndex+1}. Select cancels.`:
@@ -1303,7 +1379,7 @@ canvas.onpointerdown=e=>{
     if(cameraPick) return pickCameraPoint(snap(x),snap(y));
     if(tool==="return" || tool==="dust") {
       const dust=tool==="dust";
-      const at=triggerTarget.actions.at(-1)+1, ground=placement(snap(x),snap(y));
+      const at=triggerTarget.ending ?? triggerTarget.actions.at(-1)+1, ground=placement(snap(x),snap(y));
       if(commit(next=>{
         if(!next[at-1].endsWith("\n")) next[at-1]+=eol;
         next.splice(at,0,`do 0 ${dust?"dust":"checkpoint3"} ${snap(x)} ${snap(y)} ${ground.z} ${dust?180:0}${eol}`);
@@ -1312,11 +1388,13 @@ canvas.onpointerdown=e=>{
         document.querySelector("aside").scrollTop=0;
         if(ground.fallback) $("status").textContent=`${ground.label} ${ground.z} used. Check ${dust?"Dust":"Return"} Z.`;
       }
-    } else if(tool==="trigger" || tool==="activate") {
+    } else if(tool==="trigger" || tool==="activate" || tool==="exit") {
       const activate=tool==="activate";
-      const action=tool==="activate"?`wake ${triggerTarget}`:`move ${triggerTarget} 0 0 256 30`;
+      const exiting=tool==="exit";
+      const action=exiting?`exit ${triggerTarget}`:activate?`wake ${triggerTarget}`:`move ${triggerTarget} 0 0 256 30`;
       if(addRule(`enter ${snap(x)-256} ${snap(x)+256} ${snap(y)-256} ${snap(y)+256}`,action)) {
         $("groups").open=false;
+        if(exiting) {$("newExit").open=false;showRule(ruleIndex)}
         if(activate) $("rules").scrollIntoView({block:"start"});
       }
     }

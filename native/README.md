@@ -231,25 +231,29 @@ directory for recording, plus `rating.bmp` when the campaign ends.
 
 | Mission | Win tick | Health left | Route |
 | --- | ---: | ---: | --- |
-| FEDSHIP | 8,985 | 73 | Use the three switches and ride the lift. |
-| SWAMP | 13,179 | 95 | Move the crate, cross the vine and escort Jar Jar. |
-| GUNGA | 16,956 | 95 | Wait for Jar Jar in the bongo bay. |
+| FEDSHIP | 9,053 | 68 | Use the switches, destroy the corridor power unit and ride the lift. |
+| SWAMP | 14,278 | 95 | Move the crate, cross the vine and escort Jar Jar. |
+| GUNGA | 16,956 | 85 | Wait for Jar Jar in the bongo bay. |
 | GARDEN | 2,219 | 100 | Jump the collapsing bridge and push the levers. |
-| QUEEN | 24,082 | 65 | Open both gates and escort the Queen to the ship. |
+| QUEEN | 24,904 | 65 | Open both gates and escort the Queen to the ship. |
 | ESPA | 19,819 | 99 | Ride the freight lift, defeat the cage creature, escape, free Jar Jar and complete the trades. |
-| RACE | 16,230 | 80 | Survive the pit, make the wager and finish the capacitor chase. |
-| MAUL | 2,689 | 56 | Cover Anakin's escape and leave on the ship. |
-| BIGCITY | 27,973 | 79 | Rescue the Queen, cross the bridges and reach Palpatine. |
-| ASSAULT | 20,179 | 52 | Escort Panaka, open the gates and reach the generators. |
-| FINAL | 28,027 | 37 | Defeat Maul on the upper walkway and reach the ending. |
+| RACE | 16,548 | 89 | Survive the pit, make the wager and finish the capacitor chase. |
+| MAUL | 2,689 | 65 | Cover Anakin's escape and leave on the ship. |
+| BIGCITY | 28,836 | 58 | Rescue the Queen, cross the bridges and reach Palpatine. |
+| ASSAULT | 19,800 | 60 | Escort Panaka, open the gates and reach the generators. |
+| FINAL | 29,817 | 15 | Solve the generator puzzle, defeat Maul and reach the ending. |
 
-The connected run on `26734d6` used default squad steering and included
-the freight lift, Otoh Gunga staircase and retractable hoist in the pack.
-Each tick count starts at the level entrance. The game can switch
-characters between levels, so health can change at a handoff. The checker
-observed the cage creature, the pit creature and Maul alive, then verified
-their death flags, health and script labels at ticks 7,067, 5,576 and 27,660
-respectively. The cage is optional when playing by hand.
+The connected run on `565e66a` used default squad steering, including
+stun damage. The results screen gave a rating of 9 and a time of 1:42:38.
+Ticks start at each level entrance. Switching characters can change health
+at a handoff. The checker saw the power unit, cage creature, pit creature
+and Maul alive, then confirmed their health, death flags and script labels
+at ticks 4,777, 7,067, 5,576 and 29,447 respectively. The cage is optional.
+
+The checker also plays `FINAL-bypass.txt` from the same entrance save.
+That route left the generator alone, defeated Maul at tick 27,731 and
+finished at tick 28,097 with 20 health. Only the first win counts towards
+the campaign time and rating.
 
 **Otoh Gunga:** After the opening conversation, look along the south wall
 of the first bubble. Press E at the eastern switch, run up the rising steps
@@ -406,6 +410,21 @@ Use **+ Pit** for a lower floor and **Mark return point** for a checkpoint
 at that height. **Export MIS** writes the mission script. It leaves the
 original terrain and dialogue alone.
 
+**Link custom maps:** In `CANYON.html`, pick the last rule and choose
+**On victory → Offer GEONOSIS** to change where the lit pad leads.
+Both switches still have to be pressed. **Normal win** restores the offer
+to play RELAY. For another way out, select a solid, open **Use as a
+pressure plate**, choose a destination and click **Add exit on this plate**.
+For an exit that works on every floor, open **Add an exit area**, choose
+a destination, click **Place exit area** and tap the map. Export the MIS
+and follow the save instructions below.
+
+An exit completes the current mission. Accept the offer to start the next
+map with fresh equipment, or decline to finish here. The three army sizes
+share one script, so they cannot lead to one another. Campaign maps keep
+their original progression. To undo an exit on an earlier build, first
+back up your edited script, then restore its matching pre-exit script.
+
 **Preview movement:** Select a rule that moves, drops, starts, shows or hides
 a piece. Choose **Preview movement**, then play or drag the slider. Switch
 between the two side views and the top view to check travel, clearance and
@@ -528,6 +547,10 @@ level of that name, including a built campaign level:
 - `when(*conditions, then=actions)`: `start`, `enter`, `press`, `sequence`, `dead`, `stand`
   lead to `say`, `checkpoint`, `checkpoint3`, `move`, `fall`, `show`, `hide`, `run`, `wake`,
   `camera`, `blast`, `dust`, `shake`, `win`, each optionally `after(ticks, ...)`.
+- For a custom mission, put `exit_to('RELAY', 'BATTLE1024')` last in a
+  conditional rule to offer the largest battle from Relay defence. Use
+  `after(30, ...)` for a one-second delay. This writes `do 30 exit BATTLE1024`.
+  The exit must be due at or after the rule's other actions.
 - `sequence(first, second, ticks)` requires two different switches and a
   limit of 1 to 32,767 ticks. The last tick counts. A completed sequence
   stays satisfied while the rule waits for its other conditions.

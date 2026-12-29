@@ -403,7 +403,7 @@ int main(int argc,char **argv){
     CHECK(len && len<MAX_PATH);
     *wcsrchr(root,L'\\')=0;
     CHECK(SetCurrentDirectoryW(root) && SetCurrentDirectoryW(L"..\\.."));
-    int title=argc==1,load=0,testCarry=0,testTransition=0,testResume=0;
+    int title=argc==1,load=0,testCarry=0,testTransition=0,testResume=0,declineExit=0;
     int endCredits=0,cinemaTest=0,returnTitle=0,failureTest=0;
     const char *history=NULL;
     HANDLE restored=NULL;
@@ -444,6 +444,7 @@ int main(int argc,char **argv){
         else if(!strcmp(argv[i],"--test-carry"))testCarry=1;
         else if(!strcmp(argv[i],"--test-restart"))testCarry=2;
         else if(!strcmp(argv[i],"--test-transition"))testTransition=1;
+        else if(!strcmp(argv[i],"--decline-exit"))declineExit=1;
         else if(!strcmp(argv[i],"--require-defeat") && i+3<argc){
             CHECK(defeat.id<0);
             defeat.id=routeNumber(argv[++i]);
@@ -552,6 +553,7 @@ int main(int argc,char **argv){
     // and artwork use the underlying map, including for explicit file paths.
     int deployment=customLevelId(base);
     battle=customMapId(deployment);
+    CHECK(!declineExit || (battle && testTransition));
     if(battle==1 && base!=name && builtLevelPath(name,base))name=base;
     CHECK(!(carrierTest || rollTest) || (battle==1 && carrierTest+rollTest+shieldTest==1));
     CHECK(!battle || (!original && !initialCarry.level));
@@ -566,7 +568,7 @@ int main(int argc,char **argv){
     }
     int proof=fight || walkProof || captureProof || exitProof || scenario || benchmark || renderFrames;
     if(route){
-        CHECK(!proof && (battle!=1 || routeFrame || tour) && (!battle || !testTransition) && !load && !title);
+        CHECK(!proof && (battle!=1 || routeFrame || tour || testTransition) && !load && !title);
         CHECK(!saveTest || saveTest==3);
         proof=1;
     }
@@ -737,7 +739,10 @@ int main(int argc,char **argv){
         }
         if(!routeFrame){
             printf("Route won %s at tick %u health %d\n",base,ticks,D_800B2F10->health);
-            if(testTransition)testCampaignTransition(hwnd,original);
+            if(testTransition && battle){
+                transitionTest=declineExit?2:1;
+                CHECK(progressionAfterTick(hwnd,original));
+            }else if(testTransition)testCampaignTransition(hwnd,original);
             goto done;
         }
         CHECK(ticks==routeFrame);
@@ -766,7 +771,7 @@ int main(int argc,char **argv){
             advanceMoving();runTick(0,0,0);audioTick();
         }
         Player *p=D_8007A7A8;
-        if(levelFailed() || p->dead || p->at.x!=saved.at.x || p->at.y!=saved.at.y || p->at.z!=saved.at.z ||
+        if(customExit || levelFailed() || p->dead || p->at.x!=saved.at.x || p->at.y!=saved.at.y || p->at.z!=saved.at.z ||
            D_800B2F10->health!=saved.health || actors.count!=saved.actors || D_800B88A0[2]!=saved.kills){
             const char *message="Could not reproduce the saved game.";
             fprintf(stderr,"%s\n",message);
@@ -909,6 +914,7 @@ int main(int argc,char **argv){
             audioTick();
             if(scenario)checkStep(frames);
             if(failureTest)stageFailure(failureTest);
+            if(saveTest && battle)CHECK(D_800B6AD8!=3);
             if((!proof || scenario==FINISH) && progressionAfterTick(hwnd,original))goto done;
             if(menuPage){pending=0;break;}
             pending-=1.f/30;
