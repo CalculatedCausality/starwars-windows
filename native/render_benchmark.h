@@ -5,7 +5,7 @@ static struct {
     LARGE_INTEGER frequency,start;
     double simulationMs,wallMs,worstMs;
     int visible;
-    unsigned frames;
+    unsigned frames,warmupStreams;
     BenchCounts first,peak,last;
 } renderBench;
 
@@ -81,7 +81,7 @@ static void renderBenchmarkReport(unsigned count){
     renderGLString(GL_VERSION);
     printf(",\"gl_renderer\":");
     renderGLString(GL_RENDERER);
-    puts("}");
+    printf(",\"streamed_frames\":%u}\n",modelStream.frames-renderBench.warmupStreams);
 }
 
 static int renderBenchmarkSwap(HDC dc,int w,int h,unsigned duration){
@@ -98,6 +98,7 @@ static int renderBenchmarkSwap(HDC dc,int w,int h,unsigned duration){
     if(!count){
         CHECK(QueryPerformanceFrequency(&renderBench.frequency) && renderBench.frequency.QuadPart>0);
         renderBench.first=renderBench.peak=benchmarkCounts();
+        renderBench.warmupStreams=modelStream.frames;
     }else{
         double ms=renderElapsed(renderBench.start);
         unsigned size=(count-1)%RENDER_BATCH+1;

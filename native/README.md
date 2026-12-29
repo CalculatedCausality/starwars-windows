@@ -568,3 +568,18 @@ newest actor on a tie. Teams outside the optimised range (32–1,024 targets)
 use the ordinary search. `nice -n 10 python3 -IB modding/tools/check_targets.py`
 compares both search paths with the original list traversal, including
 changes during a turn and coordinates at the limits of the map.
+
+On OpenGL 4.4 or newer, crowded scenes can stream model triangles through
+three regions of one 45 MiB buffer. If the driver lacks support, the batch
+doesn't fit or the GPU is still using the next region, the renderer draws
+from the original arrays. Set `TPM_CLIENT_ARRAYS=1` in Windows to force
+that path. For a comparison in WSL, add `--client-arrays` to
+`check_rendering.py`. `streamed_frames` counts the measured frames that
+used the buffer, excluding warm-up.
+
+Collision queries can skip a run of flat triangles when the sweep cannot
+reach their plane. Pressure plates retain priority, and moving platforms
+and crates are still checked separately. Run `check_surface_sweep.py` and
+`check_model_stream.py` from `modding/tools/` with `nice -n 10 python3 -IB`
+to check both changes on Linux. Rebuild `4f9b2f0` to undo this pair of
+optimisations. Neither change needs a new level pack or save format.

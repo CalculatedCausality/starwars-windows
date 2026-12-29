@@ -2,6 +2,8 @@
 
 BATTLE, idle camera, one tick per rendered frame. Window hidden by default.
 Use --visible to show the window without taking focus. No disc audio or playback.
+Use --client-arrays to force the compatibility path. streamed_frames counts
+only timed frames that actually drew models from the persistent buffer.
 Full frame wall time includes simulation, drawing, swap and batch glFinish;
 VSync may cap throughput. Counts: start / sampled batch peak / end. Combatants
 are living NPCs on sides 1 and 2, including those outside the camera view.
@@ -60,8 +62,10 @@ def parse_render(stdout, count, *, visible=False):
     return data
 
 
-def check(root, *, visible=False):
+def check(root, *, visible=False, client_arrays=False):
     env = benchmark_env()
+    if client_arrays:
+        env.update(TPM_CLIENT_ARRAYS='1', WSLENV='LOCALAPPDATA/w:TPM_CLIENT_ARRAYS')
     exe = (root / EXE).resolve()
     digest = sha256(exe)
     for count, level_hash in deployments(root):
@@ -72,15 +76,19 @@ def check(root, *, visible=False):
         if proc.returncode:
             raise RuntimeError(f'{count} exit {proc.returncode}: {proc.stdout[-1500:]} {proc.stderr}')
         result = parse_render(proc.stdout, count, visible=visible)
+        streamed = result['streamed_frames']
+        if type(streamed) is not int or not 0 <= streamed <= FRAMES or (client_arrays and streamed):
+            raise ValueError(f'unexpected number of streamed frames: {streamed}')
         print(json.dumps(dict(spawns=count, exe_sha256=digest, lvl_sha256=level_hash,
-                              exit_code=proc.returncode, scope=__doc__, **result),
+                              exit_code=proc.returncode, forced_client_arrays=client_arrays, scope=__doc__, **result),
                          allow_nan=False), flush=True)
 
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--visible', action='store_true', help='show the Windows benchmark')
+    parser.add_argument('--client-arrays', action='store_true', help='disable persistent model buffers')
     args = parser.parse_args()
     with TemporaryDirectory(dir='native/build', prefix='render-') as folder:
         snapshot(Path(folder))
-        check(Path(folder), visible=args.visible)
+        check(Path(folder), visible=args.visible, client_arrays=args.client_arrays)

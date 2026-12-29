@@ -400,6 +400,7 @@ static int walkerBody(Body *b);
 static void drawWalkers(void);
 static int assaultBody(Body *b);
 static void drawAssault(void);
+#include "model_stream.h"
 static void drawModels(void){
     ModelView view=modelView();
     for(ListNode *n=bodies.first;n;n=n->next){
@@ -431,7 +432,7 @@ static void drawModels(void){
     glPushAttrib(GL_TEXTURE_BIT|GL_CURRENT_BIT);
     glTexEnvi(GL_TEXTURE_ENV,GL_TEXTURE_ENV_MODE,GL_MODULATE);
     glEnableClientState(GL_COLOR_ARRAY);
-    for(unsigned i=0;i<materialCount;i++){
+    if(!streamModels())for(unsigned i=0;i<materialCount;i++){
         Material *m=materials+i;
         if(!m->count)continue;
         glBindTexture(GL_TEXTURE_2D,m->id);
@@ -461,6 +462,8 @@ static void drawModels(void){
     if(battlefield==4){drawWalkers();drawAssault();}
 }
 static void freeModels(void){
+    closeModelStream();
+    if(modelStream.frames)fprintf(stderr,"Persistent model frames %u\n",modelStream.frames);
     freeBatches();
     while(actors.first)removeListItem(&actors,actors.first+1);
     while(bodies.first){

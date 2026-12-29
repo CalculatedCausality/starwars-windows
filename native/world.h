@@ -1,7 +1,7 @@
 // Native triangle index for the recovered ground, sight and movement queries.
 #include "build/ground.inc"
 typedef struct {Vec a,u,v,n;Contact contact;} Surface;
-typedef struct {unsigned *items,count,fixed,cap;float fixedZ;} Bucket;
+typedef struct {unsigned *items,count,fixed,cap,flat;float fixedZ;} Bucket;
 static Bucket grid[128][128],*bucket;
 static unsigned cursor;
 static int searchX,searchY,firstX,lastX,lastY;
@@ -43,11 +43,6 @@ static void buildSurfaces(int fixed){
             // Ground queries keep the first face on ties. Put pressure
             // plates ahead of coplanar art, preserving all other surfaces.
             unsigned slot=bkt->count++;
-            if(fixed){
-                if(!slot)bkt->fixedZ=a.z;
-                if(bkt->fixedZ!=a.z || s->n.x || s->n.y || fabsf(s->n.z)!=1)
-                    bkt->fixedZ=NAN;
-            }
             if(fixed && (s->contact.kind->flags&FACE_BUTTON) && slot){
                 memmove(bkt->items+1,bkt->items,slot*sizeof *bkt->items);
                 slot=0;
@@ -57,7 +52,19 @@ static void buildSurfaces(int fixed){
     }
     if(fixed){
         fixedVertices=vertices;
-        for(int y=0;y<128;y++)for(int x=0;x<128;x++)grid[y][x].fixed=grid[y][x].count;
+        for(int y=0;y<128;y++)for(int x=0;x<128;x++){
+            Bucket *g=&grid[y][x];
+            g->fixed=g->count;
+            // Only a leading run can be skipped without changing tie order.
+            // Inspect the final order after pressure plates have moved up.
+            g->flat=0;
+            while(g->flat<g->fixed){
+                Surface *s=surfaces+g->items[g->flat];
+                if(!g->flat)g->fixedZ=s->a.z;
+                if(s->a.z!=g->fixedZ || s->n.x || s->n.y || fabsf(s->n.z)!=1)break;
+                g->flat++;
+            }
+        }
     }
 }
 static void freeSurfaces(void){
@@ -171,8 +178,8 @@ int findSphereSweepHitFace(SVec *from,SVec *to,int up,int radius,int mask,int ho
     for(int x=cell(fminf(a.x,b.x)-radius);x<=cell(fmaxf(a.x,b.x)+radius);x++){
         Bucket *g=&grid[y][x];
         // For coplanar fixed faces with normals (0,0,±1), the distance
-        // rejection below is identical. NaN keeps mixed buckets on the full path.
-        unsigned first=fabsf(a.z-g->fixedZ)>radius+fabsf(dir.z)?g->fixed:0;
+        // rejection below is identical throughout the leading run.
+        unsigned first=fabsf(a.z-g->fixedZ)>radius+fabsf(dir.z)?g->flat:0;
         for(unsigned i=first;i<g->count;i++){
             Surface *s=surfaces+g->items[i];
             if(s->contact.crate>=0 && !crateVisible(s->contact.crate))continue;

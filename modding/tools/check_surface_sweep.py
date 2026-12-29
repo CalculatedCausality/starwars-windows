@@ -75,9 +75,22 @@ int main(void){
     check(high,low,0,2,&carrier,64,0,0);
     carrierTime=2;
     triangle(&floorFace,96,0);buildSurfaces(1);
-    check(high,high,32,3,&floorFace,128,4096,96);
-    // All anchors at zero again, but a sloping face disables the skip.
+    // The raised face follows the two flat ones. It must still be visited.
+    assert(grid[64][64].flat==2 && grid[64][64].items[0]==1);
+    check(high,high,32,1,&floorFace,128,4096,96);
+    check(edge,edge,32,3,&plate,32,4096,0);
+    // A sloping face ends the flat run even when all anchors are at zero.
     mesh[7].p.z=224;mesh[6].p.z=mesh[8].p.z=0;buildSurfaces(1);
+    check(high,high,32,1,NULL,0,0,0);
+    // Sort a new raised plate ahead of the flat run; neither the slope
+    // nor the lower button can be skipped on a stationary ground probe.
+    triangle(&plate,96,0);buildSurfaces(1);
+    assert(grid[64][64].flat==1 && grid[64][64].items[0]==3);
+    check(high,high,32,4,&plate,128,4096,96);
+    check(edge,edge,32,3,&plate,32,4096,0);
+    // A slope first leaves no skippable prefix.
+    vertices=9;mesh[4].p.z=224;buildSurfaces(1);
+    assert(!grid[64][64].flat);
     check(high,high,32,3,NULL,0,0,0);
     vertices=0;triangle(&floorFace,96,0);buildSurfaces(1);
     check(low,low,32,0,NULL,0,0,0);
