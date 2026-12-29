@@ -93,6 +93,35 @@ static SpaceShip *inbound(int seat,int base,SpaceVec local){
     s->speed=4.3f;
     return s;
 }
+static void heldLaunch(int b,SpaceInput thrust){
+    reset();
+    SpaceShip *s=inbound(b,b,scV(0,-300,19));
+    controls[b]=thrust;
+    controls[b].buttons|=SPACE_USE;
+    run(1);
+    assert(s->mode==SPACE_LANDING);
+    run(SPACE_LAND_TICKS+5);
+    parked(b,b,0);
+    assert(s->held==(SPACE_USE_HELD|SPACE_WAIT_RELEASE));
+    /* A fresh tap between steps still dismounts; holding Use cannot
+       bounce the pilot straight back into the cockpit. */
+    controls[b].buttons|=SPACE_USE_TAP;
+    run(1);
+    assert(s->mode==SPACE_FOOT);
+    controls[b]=thrust;
+    run(1);
+    controls[b].buttons|=SPACE_USE;
+    run(4);
+    parked(b,b,0);
+    assert(s->held&SPACE_WAIT_RELEASE);
+    controls[b]=(SpaceInput){0};
+    run(1);
+    parked(b,b,0);
+    assert(!s->held);
+    controls[b]=thrust;
+    run(1);
+    assert(s->mode==SPACE_LAUNCHING);
+}
 static void rejected(int b){
     const SpaceVec starts[]={{0,-430,19},{0,-180,19},{0,2100,19},{130,-100,25}};
     for(int i=0;i<4;i++){
@@ -210,6 +239,9 @@ int main(void){
         reset();
         leg(b,1-b);
         leg(b,b);
+        heldLaunch(b,(SpaceInput){.throttle=100});
+        heldLaunch(b,(SpaceInput){.buttons=SPACE_BOOST});
+        heldLaunch(b,(SpaceInput){.throttle=100,.buttons=SPACE_BOOST});
         rejected(b);
         capacity(b);
         guns(b);

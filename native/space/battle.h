@@ -12,12 +12,13 @@ enum {
     SPACE_MAPS=2, SPACE_LIVES=60, SPACE_RESPAWN=90, SPACE_SHIELD=60,
     SPACE_LOCK=18, SPACE_RELOAD=105, SPACE_RADIUS=1800,
     SPACE_FIRE=1, SPACE_MISSILE=2, SPACE_BOOST=4, SPACE_USE=8,
-    SPACE_LEFT=16, SPACE_RIGHT=32,
+    SPACE_LEFT=16, SPACE_RIGHT=32, SPACE_USE_TAP=64,
     SPACE_FLEET_RADIUS=4600, SPACE_BAY=1200, SPACE_RESERVES=120,
     SPACE_PADS=12, SPACE_GUARDS=4, SPACE_CHARGE=90, SPACE_EVAC=600,
     SPACE_LAND_TICKS=96, SPACE_LAUNCH_TICKS=48, SPACE_GUARD_WAIT=600
 };
 enum { SPACE_FLYING, SPACE_PARKED, SPACE_LAUNCHING, SPACE_LANDING, SPACE_FOOT };
+enum { SPACE_USE_HELD=1, SPACE_WAIT_RELEASE=2 };
 enum { SPACE_SCREEN, SPACE_REACTOR, SPACE_MAGAZINE, SPACE_PORT, SPACE_STARBOARD, SPACE_SYSTEMS };
 typedef struct {float x,y,z;} SpaceVec;
 /* turn right, nose up, faster: each axis -100..100. Neutral cruises. */
@@ -31,7 +32,7 @@ typedef struct {
     int target,lock;            /* -1 if none, ticks held in sights */
     int kills,deaths;
     int mode,base,pad,phase;    /* deck, assigned berth, approach/launch ticks left */
-    int use,hull,plants;        /* held Use, parked fighter health, systems destroyed */
+    int held,hull,plants;       /* input latches, parked fighter health, systems destroyed */
     int pilot;                  /* health stowed while the fighter is occupied */
     SpaceVec beam;              /* last point hit by the hand blaster */
 } SpaceShip;

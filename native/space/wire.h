@@ -17,7 +17,8 @@ static int slKind(const uint8_t *p,int kind){
 }
 static int slControls(const uint8_t *p,SpaceInput *in){
     if(!slKind(p,SL_INPUT) || p[4]>200 || p[5]>200 || p[6]>200 ||
-       (p[7]&~(SPACE_FIRE|SPACE_MISSILE|SPACE_BOOST|SPACE_USE|SPACE_LEFT|SPACE_RIGHT)))return 0;
+       (p[7]&~(SPACE_FIRE|SPACE_MISSILE|SPACE_BOOST|SPACE_USE|SPACE_LEFT|SPACE_RIGHT|SPACE_USE_TAP)) ||
+       ((p[7]&SPACE_USE_TAP) && !(p[7]&SPACE_USE)))return 0;
     *in=(SpaceInput){p[4]-100,p[5]-100,p[6]-100,p[7]};
     return 1;
 }
@@ -96,7 +97,7 @@ static int slFrame(uint8_t *data,SpaceMatch *match,int *seat,int read){
         slInt(&c,&s->base,0,1);
         slInt(&c,&s->pad,0,SPACE_PADS-1);
         slInt(&c,&s->phase,0,SPACE_LAND_TICKS);
-        slInt(&c,&s->use,0,1);
+        slInt(&c,&s->held,0,SPACE_USE_HELD|SPACE_WAIT_RELEASE);
         slInt(&c,&s->hull,0,100);
         slInt(&c,&s->plants,0,SPACE_SYSTEMS);
         slInt(&c,&s->pilot,0,100);

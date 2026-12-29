@@ -150,7 +150,7 @@ static void spaceOption(int width,int row,const char *text){
 static void spaceHelp(int mid){
     if(sortie.match.assault){
         int foot=sortie.page==SB_MENU && sortie.match.ship[sortie.seat].mode==SPACE_FOOT;
-        if(padSpaceActive){
+        if(spacePadPrompts()){
             hudLabel(foot?"Left stick  Move     Right stick  Aim     A  Sprint":
                           "A  Launch or boost     Left stick  Steer",
                      mid,211,0,300,FONT_SMALL,HUD_ICE);
@@ -164,6 +164,13 @@ static void spaceHelp(int mid){
                  mid,211,0,300,FONT_SMALL,HUD_ICE);
         hudLabel(foot?"Left  Fire     Right  Focus     E  Use":
                       "E  Land or exit     Left  Fire     Hold right  Missile",
+                 mid,226,0,300,FONT_SMALL,HUD_ICE);
+        return;
+    }
+    if(spacePadPrompts()){
+        hudLabel("Left stick  Steer     RB / LB  Speed     A  Boost",
+                 mid,211,0,300,FONT_SMALL,HUD_ICE);
+        hudLabel("RT  Fire     Hold LT  Missile     Y  Scores",
                  mid,226,0,300,FONT_SMALL,HUD_ICE);
         return;
     }
@@ -284,7 +291,8 @@ static void spaceMenu(int width){
     if(sortie.role==SB_HOST)
         hudLabel("Ending the battle disconnects all pilots.",mid,154,0,300,FONT_SMALL,HUD_FIRE);
     hudLabel(sortie.match.assault?"Destroy three systems or exhaust enemy reserves.":
-             "Ctrl  Fire     Hold F  Missile     Esc  Resume",mid,190,0,300,FONT_SMALL,HUD_BLUE);
+             spacePadPrompts()?"Start  Resume":"Ctrl  Fire     Hold F  Missile     Esc  Resume",
+             mid,190,0,300,FONT_SMALL,HUD_BLUE);
     spaceHelp(mid);
 }
 

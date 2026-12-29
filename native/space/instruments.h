@@ -120,7 +120,9 @@ static void spaceInstruments(const SpaceMatch *m,const SpaceView *v,int width,fl
     hudLabel(text,mid,20,0,56,FONT_SMALL,HUD_ICE);
     if(m->assault)spaceDamageReport(m,width);
     if(!p->hp){
-        snprintf(text,sizeof text,"Respawning in %d",(p->respawn+SPACE_HZ-1)/SPACE_HZ);
+        if(m->assault && p->respawn==1 && sbFreePad(m,team,0,0)<0)
+            strcpy(text,"Waiting for a free pad");
+        else snprintf(text,sizeof text,"Respawning in %d",(p->respawn+SPACE_HZ-1)/SPACE_HZ);
         hudLabel(text,mid,83,0,200,FONT_BIG,HUD_GOLD);
         snprintf(text,sizeof text,"%d kills     %d lost",p->kills,p->deaths);
         hudLabel(text,mid,101,0,180,FONT_SMALL,HUD_ICE);

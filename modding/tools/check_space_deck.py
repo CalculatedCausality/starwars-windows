@@ -61,10 +61,15 @@ static void combat(int base){
     run(19);
     assert(b->hp==12);
     run(1);
-    assert(!b->hp && b->deaths==1 && b->respawn>0 && a->kills==1);
+    /* Both seat orders must get the entire three seconds from the fatal hit. */
+    assert(!b->hp && b->deaths==1 && b->respawn==SPACE_RESPAWN && a->kills==1);
     assert(m.tickets[base]==SPACE_RESERVES-1 && m.tickets[enemy]==SPACE_RESERVES);
     in[enemy]=(SpaceInput){.throttle=100,.buttons=SPACE_BOOST};
-    run(100);
+    run(SPACE_RESPAWN-1);
+    assert(!b->hp && b->respawn==1);
+    run(1);
+    assert(b->hp==100 && b->mode==SPACE_PARKED && !b->respawn && b->deaths==1);
+    run(100-SPACE_RESPAWN);
     float y=spaceLocal(base,a->pos).y;
     assert(y>145.9f && y<147); /* Through both doors, stopped by baffle. */
     in[enemy]=(SpaceInput){.buttons=SPACE_RIGHT|SPACE_BOOST};

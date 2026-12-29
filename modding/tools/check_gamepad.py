@@ -58,10 +58,9 @@ static void frame(int dx,int dy,int actions,int buttons,int block){
     gamepadInput(&x,&y,&a,&b,&k);
     assert(x==dx*4096 && y==dy*4096 && a==actions && b==buttons && k==block);
 }
-#include "space/battle.h"
+#include "space/flight.h"
 enum { VK_LEFT=37,VK_RIGHT=39,VK_LBUTTON=1,VK_RBUTTON=2,VK_CONTROL=17,VK_SPACE=32,VK_TAB=9 };
 static struct {SpaceMatch match;int seat,clicks;unsigned char held[256];} sortie;
-static float sfClamp(float x,float limit){return x>limit?limit:x<-limit?-limit:x;}
 """ + axes + r"""
 static void spaceFrameInput(int turn,int climb,int throttle,int buttons){
     SpaceInput in=spaceControlAxes(0,0);
@@ -94,7 +93,7 @@ static void spacePadTest(void){
     spaceFrameInput(0,0,-100,0);
     g.wButtons=XINPUT_GAMEPAD_RIGHT_SHOULDER|XINPUT_GAMEPAD_X;
     gamepadPoll(1,0,606);
-    spaceFrameInput(0,0,100,SPACE_USE);
+    spaceFrameInput(0,0,100,SPACE_USE|SPACE_USE_TAP);
     spaceFrameInput(0,0,100,SPACE_USE);
     g=(XINPUT_GAMEPAD){0};
     gamepadPoll(1,0,607);
@@ -104,7 +103,7 @@ static void spacePadTest(void){
     assert(padPlaying && (padHeld&XINPUT_GAMEPAD_Y));
     g=(XINPUT_GAMEPAD){0};
     gamepadPoll(1,0,609);
-    spaceFrameInput(0,0,0,SPACE_USE|SPACE_BOOST|SPACE_MISSILE|SPACE_FIRE);
+    spaceFrameInput(0,0,0,SPACE_USE|SPACE_USE_TAP|SPACE_BOOST|SPACE_MISSILE|SPACE_FIRE);
     spaceFrameInput(0,0,0,0);
     assert(spacePadPrompts());
     sortie.held['A']=sortie.held['W']=1;
@@ -112,6 +111,39 @@ static void spacePadTest(void){
     assert(in.turn==20 && in.climb==44 && in.throttle==100 && in.buttons==SPACE_LEFT);
     assert(!spacePadPrompts());
     gamepadDeactivate();
+}
+static void padStep(int buttons){
+    static DWORD now=700;
+    g=(XINPUT_GAMEPAD){.wButtons=buttons};
+    gamepadPoll(1,0,now++);
+    SpaceInput inputs[SPACE_SEATS]={{0}};
+    inputs[0]=spaceControlAxes(0,0);
+    spaceStep(&sortie.match,inputs);
+}
+static void padLanding(int thrust){
+    SpaceMatch *m=&sortie.match;
+    spaceNewMatch(m,0,1);
+    m->humans=(1u<<SPACE_SEATS)-1;
+    SpaceShip *p=m->ship;
+    p->mode=SPACE_FLYING;
+    p->pos=spaceWorld(0,scV(0,-280,19));
+    p->yaw=spaceInward(0);
+    padStep(thrust|XINPUT_GAMEPAD_X);
+    assert(p->mode==SPACE_LANDING && spacePadPrompts());
+    for(int i=0;i<SPACE_LAND_TICKS+3;i++)padStep(thrust);
+    assert(p->mode==SPACE_PARKED && p->held==SPACE_WAIT_RELEASE);
+    padStep(thrust|XINPUT_GAMEPAD_X);
+    assert(p->mode==SPACE_FOOT);
+    /* Both samples arrive between two simulation ticks. */
+    g.wButtons=thrust;
+    gamepadPoll(1,0,800);
+    padStep(thrust|XINPUT_GAMEPAD_X);
+    padStep(thrust);
+    assert(p->mode==SPACE_PARKED && p->held==SPACE_WAIT_RELEASE);
+    padStep(0);
+    padStep(thrust);
+    assert(p->mode==SPACE_LAUNCHING);
+    padStep(0);
 }
 int main(void){
     assert(!gamepadPoll(1,0,0)); // no library
@@ -190,6 +222,11 @@ int main(void){
     requestControllerVibration(7);
     gamepadDeactivate();
     spacePadTest();
+    sortie.held['A']=sortie.held['W']=0;
+    assert(spaceShipsInit());
+    padLanding(XINPUT_GAMEPAD_A);
+    padLanding(XINPUT_GAMEPAD_RIGHT_SHOULDER);
+    spaceShipsFree();
 }
 """
 
@@ -198,7 +235,7 @@ def main():
     with tempfile.TemporaryDirectory() as tmp:
         exe = Path(tmp) / "check_gamepad"
         subprocess.run([os.getenv("CC", "cc"), "-std=c11", "-Wall", "-Wextra",
-                        "-Werror", "-I", NATIVE, "-x", "c", "-", "-o", exe],
+                        "-Werror", "-I", NATIVE, "-x", "c", "-", "-lm", "-o", exe],
                        input=DEFINES + TEST, text=True, check=True)
         subprocess.run([exe], check=True, cwd=tmp)
     print("Synthetic gamepad checks passed")

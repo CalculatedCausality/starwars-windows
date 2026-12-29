@@ -248,7 +248,7 @@ static void spaceWalkCheck(HWND hwnd){
     SendMessageA(hwnd,WM_KEYDOWN,'E',0);
     spaceTick(spaceControlsNow(hwnd));
     spaceTick(spaceControlsNow(hwnd));
-    CHECK(p->mode==SPACE_FOOT && p->use && sbAtFighter(p));
+    CHECK(p->mode==SPACE_FOOT && p->held==SPACE_USE_HELD && sbAtFighter(p));
     SendMessageA(hwnd,WM_KEYUP,'E',0);
     SendMessageA(hwnd,WM_KEYDOWN,'A',0);
     SendMessageA(hwnd,WM_RBUTTONDOWN,0,0);
@@ -265,11 +265,23 @@ static void spaceWalkCheck(HWND hwnd){
     in=spaceControlsNow(hwnd);
     CHECK(!in.turn && in.buttons==(SPACE_FIRE|SPACE_RIGHT));
     spaceTick(in);
-    CHECK(!sortie.focus && p->laser==5 && !p->use);
+    CHECK(!sortie.focus && p->laser==5 && !p->held);
     SendMessageA(hwnd,WM_KEYUP,'D',0);
     cinemaKey(hwnd,'E');
     spaceTick(spaceControlsNow(hwnd));
-    CHECK(p->mode==SPACE_PARKED && p->use && !(spaceControlsNow(hwnd).buttons&SPACE_USE));
+    CHECK(p->mode==SPACE_PARKED && p->held==SPACE_USE_HELD && !(spaceControlsNow(hwnd).buttons&SPACE_USE));
+    /* Release/repress E between samples, and keep sprint held as we reboard. */
+    cinemaKey(hwnd,'E');
+    spaceTick(spaceControlsNow(hwnd));
+    CHECK(p->mode==SPACE_FOOT);
+    SendMessageA(hwnd,WM_KEYDOWN,VK_SPACE,0);
+    cinemaKey(hwnd,'E');
+    spaceTick(spaceControlsNow(hwnd));
+    spaceTick(spaceControlsNow(hwnd));
+    CHECK(p->mode==SPACE_PARKED && p->held==SPACE_WAIT_RELEASE);
+    SendMessageA(hwnd,WM_KEYUP,VK_SPACE,0);
+    spaceTick(spaceControlsNow(hwnd));
+    CHECK(p->mode==SPACE_PARKED && !p->held);
     cinemaKey(hwnd,VK_ESCAPE);spaceClick(hwnd,1);
     CHECK(!sortie.match.tick && sortie.match.assault && p->mode==SPACE_PARKED);
 }
@@ -290,7 +302,15 @@ static void spaceRaidCheck(HWND hwnd,HDC dc,int team){
         CHECK(glIsList(spaceCrew[team][a][i].list));
     spaceCheckHangar();
     spaceFrame(dc,team?"control":"captured");
-    spaceClick(hwnd,SB_START);
+    if(!team){
+        CHECK(sortie.row==SB_MODE);
+        spaceKey(VK_DOWN,1);
+        CHECK(sortie.row==SB_START && spacePadPrompts());
+        spaceFrame(dc,"pad-help");
+        spaceKey(VK_RETURN,1);
+        CHECK(spacePadPrompts());
+        spaceFrame(dc,"pad-launch");
+    }else spaceClick(hwnd,SB_START);
     SpaceShip *p=m->ship+team;
     CHECK(sortie.page==SB_FLIGHT && m->humans==(1u<<team) && m->tickets[team]==SPACE_RESERVES);
     spaceWalkCheck(hwnd);
@@ -299,26 +319,38 @@ static void spaceRaidCheck(HWND hwnd,HDC dc,int team){
     spaceTick(spaceControlsNow(hwnd));
     SendMessageA(hwnd,WM_KEYUP,'W',0);
     CHECK(p->mode==SPACE_LAUNCHING);
-    int landed=0,walked=0,fired=0,armed=0,destroyed=0,escaped=0,evac=0;
+    int linedUp=0,landed=0,walked=0,fired=0,armed=0,destroyed=0,escaped=0,evac=0;
     while(sortie.page==SB_FLIGHT){
         CHECK(m->tick<15000);
         SpaceInput in=spaceBot(m,team);
+        if(!linedUp && sbAligned(p,820)==1-team){
+            CHECK(sbApproach(p)<0);
+            linedUp=m->tick;
+            if(!team)spaceFrame(dc,"line-up");
+        }
         if(in.buttons&SPACE_USE){
             if(p->mode==SPACE_FLYING && !landed){
-                CHECK(sbApproach(p)==1-team && sbLand(m,p)>=0);
+                CHECK(linedUp && linedUp<m->tick && sbApproach(p)==1-team && sbLand(m,p)>=0);
                 spaceFrame(dc,team?"approach-fed":"approach-nab");
             }
             cinemaKey(hwnd,'E');
             SpaceInput key=spaceControlsNow(hwnd);
-            CHECK(key.buttons==SPACE_USE);
+            CHECK(key.buttons==(SPACE_USE|SPACE_USE_TAP));
             in.buttons=(in.buttons&~SPACE_USE)|key.buttons;
         }
         int mode=p->mode;
+        if(mode==SPACE_LANDING && !landed){
+            if(p->phase==SPACE_LAND_TICKS)SendMessageA(hwnd,WM_KEYDOWN,'W',0);
+            in=spaceControlsNow(hwnd);
+            CHECK(in.throttle==100);
+        }
         spaceTick(in);
         if(p->mode==SPACE_LANDING && !landed && p->phase==54)
             spaceFrame(dc,team?"landing-fed":"landing-nab");
         if(mode==SPACE_LANDING && p->mode==SPACE_PARKED){
-            CHECK(p->base==1-team);
+            CHECK(p->base==1-team && p->held==SPACE_WAIT_RELEASE);
+            if(!team)spaceFrame(dc,"release");
+            SendMessageA(hwnd,WM_KEYUP,'W',0);
             landed=m->tick;
         }
         if(p->mode==SPACE_FOOT && p->hp){

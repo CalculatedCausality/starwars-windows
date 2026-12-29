@@ -256,6 +256,8 @@ field** for asteroid cover. Select **Fly solo**, host or join. To start
 with fighters already in space, change the third row to **Dogfight**.
 The command-line equivalents are `level.exe --space --assault` and
 `level.exe --space`. Add `--federation` or `--debris` to either.
+Both modes load the hangar textures from `modding/extracted/FEDSHIP.VRJ`
+so you can switch modes or join an assault from the same lobby.
 
 ### Board a flagship
 
@@ -264,10 +266,13 @@ belongs to the droid control ship. Both have twelve pads, two exterior
 guns and a flight deck leading to three engineering rooms. This battle
 is separate from the story and never uses a campaign save.
 
-1. Press **W** to launch. Follow the gold marker to the enemy hangar.
-   Approach the open end of the bay and tap **E** when **Land** appears.
-   The fighter lines up with a free pad and turns ready for take-off.
-2. Press **E** again to get out. Follow the coloured lines to engineering.
+1. Press **W** to launch. Climb and turn away from the first wave of
+   fighters, then steer back towards the gold hangar marker. Approach
+   the open end of the bay and tap **E** when **Land** appears. The
+   fighter lines up with a free pad and turns ready for take-off.
+2. Press **E** again to get out. Holding **W** or **Space** through
+   touchdown or boarding keeps you parked until you release it and press
+   again. Follow the coloured lines to engineering.
    Use the parked fighters and the walls inside each room for cover.
 3. Shoot a system or stand beside it and press **E** to plant a charge.
    You have three seconds to get clear. A defender can disarm it with
@@ -293,7 +298,7 @@ if the hangar is full. Launch protection lasts two seconds.
 | --- | --- | --- |
 | Steer | Mouse or arrows | Left stick |
 | Speed up / slow down | W / S | Right / left shoulder |
-| Launch / boost | W or Space to launch, Space to boost | A |
+| Launch / boost | W or Space to launch, Space to boost | A or right shoulder to launch, A to boost |
 | Land, get out, board, plant or disarm | Tap E | Tap X |
 | Move on foot / sprint | WASD / hold Space | Left stick / hold A |
 | Aim on foot / focus | Mouse or arrows / hold right click | Right stick / hold left trigger |
@@ -385,29 +390,31 @@ directory for recording, plus `rating.bmp` when the campaign ends.
 
 | Mission | Win tick | Health left | Route |
 | --- | ---: | ---: | --- |
-| FEDSHIP | 9,053 | 68 | Use the switches, destroy the corridor power unit and ride the lift. |
-| SWAMP | 14,278 | 95 | Move the crate, cross the vine and escort Jar Jar. |
-| GUNGA | 16,956 | 85 | Wait for Jar Jar in the bongo bay. |
+| FEDSHIP | 9,297 | 85 | Use the switches, destroy the corridor power unit and ride the lift. |
+| SWAMP | 13,259 | 65 | Move the crate, cross the vine and escort Jar Jar. |
+| GUNGA | 17,519 | 65 | Wait for Jar Jar in the bongo bay. |
 | GARDEN | 2,219 | 100 | Jump the collapsing bridge and push the levers. |
 | QUEEN | 24,904 | 65 | Open both gates and escort the Queen to the ship. |
 | ESPA | 19,819 | 99 | Ride the freight lift, defeat the cage creature, escape, free Jar Jar and complete the trades. |
-| RACE | 16,548 | 89 | Survive the pit, make the wager and finish the capacitor chase. |
-| MAUL | 2,689 | 65 | Cover Anakin's escape and leave on the ship. |
-| BIGCITY | 28,836 | 58 | Rescue the Queen, cross the bridges and reach Palpatine. |
-| ASSAULT | 19,800 | 60 | Escort Panaka, open the gates and reach the generators. |
-| FINAL | 29,817 | 15 | Solve the generator puzzle, defeat Maul and reach the ending. |
+| RACE | 16,362 | 83 | Survive the pit, make the wager and finish the capacitor chase. |
+| MAUL | 3,610 | 50 | Cover Anakin's escape and leave on the ship. |
+| BIGCITY | 28,893 | 70 | Rescue the Queen, cross the bridges and reach Palpatine. |
+| ASSAULT | 21,460 | 68 | Escort Panaka, open the gates and reach the generators. |
+| FINAL | 30,357 | 33 | Solve the generator puzzle, defeat Maul and reach the ending. |
 
-The connected run on `565e66a` used default squad steering, including
-stun damage. The results screen gave a rating of 9 and a time of 1:42:38.
+The connected run on `28181d0` used default squad steering, including
+stun damage. The results screen gave a rating of 9 and a time of 1:44:10.
 Ticks start at each level entrance. Switching characters can change health
 at a handoff. The checker saw the power unit, cage creature, pit creature
 and Maul alive, then confirmed their health, death flags and script labels
-at ticks 4,777, 7,067, 5,576 and 29,447 respectively. The cage is optional.
+at ticks 5,057, 7,067, 5,385 and 29,978 respectively. The cage is optional.
 
-The checker also plays `FINAL-bypass.txt` from the same entrance save.
-That route left the generator alone, defeated Maul at tick 27,731 and
-finished at tick 28,097 with 20 health. Only the first win counts towards
-the campaign time and rating.
+With carried inventory the checker uses `ASSAULT_story.txt` and
+`FINAL_story.txt`. It also plays `FINAL-bypass_story.txt` from the same
+entrance save. That route left the generator alone, defeated Maul at tick
+30,099 and finished at tick 30,477 with 22 health. Only the first win
+counts towards the campaign time and rating. For a fresh start from
+Level select, use the corresponding route without `_story`.
 
 **Otoh Gunga:** Step inside a transport bubble, face the button and press
 E. Stay on the deck while the panels close and the bubble moves. Wait for

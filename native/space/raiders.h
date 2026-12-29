@@ -76,7 +76,7 @@ static SpaceInput sbInfantry(const SpaceMatch *m,int seat){
     int part=sbOrder(m,seat,base);
     if(part>=0){
         goal=spacePart(part);goal.y-=5;goal.z=0;
-        if(sbAtSystem(s)==part && !s->use)in.buttons|=SPACE_USE;
+        if(sbAtSystem(s)==part && !(s->held&SPACE_USE_HELD))in.buttons|=SPACE_USE;
     }
     SpaceVec eye=p;eye.z+=1.3f;
     float nearest=60;
@@ -100,7 +100,7 @@ static SpaceInput sbInfantry(const SpaceMatch *m,int seat){
         }
     }
     if(!seen && !intruder && part<0 && sbAtFighter(s)){
-        if(!s->use)in.buttons=SPACE_USE;
+        if(!(s->held&SPACE_USE_HELD))in.buttons=SPACE_USE;
         return in;
     }
     SpaceVec aim=seen?goal:sbRoute(p,goal);
@@ -138,7 +138,7 @@ static SpaceInput sbRunIn(const SpaceMatch *m,int seat){
                    .climb=(int8_t)sfClamp(pitch*2200,100),
                    .throttle=aim>.72f?100:-100};
     if(sbApproach(s)==base && sbLand(m,s)>=0){
-        if(!s->use)in.buttons=SPACE_USE;
+        if(!(s->held&SPACE_USE_HELD))in.buttons=SPACE_USE;
         return in;
     }
     if(aim>.95f && (s->energy>=30 || s->boost) && p.y< -390)in.buttons|=SPACE_BOOST;
@@ -154,12 +154,12 @@ static int sbBot(const SpaceMatch *m,int seat,SpaceInput *in){
     }
     if(s->mode==SPACE_PARKED){
         if(s->base!=team){
-            if(sbOrder(m,seat,s->base)>=0){if(!s->use)in->buttons=SPACE_USE;return 1;}
+            if(sbOrder(m,seat,s->base)>=0){if(!(s->held&SPACE_USE_HELD))in->buttons=SPACE_USE;return 1;}
         }else if(wing==11 && sbOrder(m,seat,team)>=0){
-            if(!s->use)in->buttons=SPACE_USE;
+            if(!(s->held&SPACE_USE_HELD))in->buttons=SPACE_USE;
             return 1;
         }
-        if(m->tick>=wing*4)in->throttle=100;
+        if(m->tick>=wing*4 && !(s->held&SPACE_WAIT_RELEASE))in->throttle=100;
         return 1;
     }
     if(s->mode!=SPACE_FLYING)return 1;

@@ -193,7 +193,7 @@ static int spacePlay(HWND hwnd,HDC dc,int original,int test,int map,int team,int
                 }
                 DWORD now=GetTickCount();
                 int key=gamepadPoll(GetForegroundWindow()==hwnd,sortie.page!=SB_FLIGHT,now);
-                if(key)spaceKey(key);
+                if(key)spaceKey(key,1);
                 if(sortie.leave){
                     if(!launchGame("",original," --title"))break;
                     sortie.leave=0;

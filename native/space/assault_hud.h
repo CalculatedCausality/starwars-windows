@@ -183,8 +183,12 @@ static void spaceApproachHud(const SpaceMatch *m,const SpaceView *v,const SpaceS
         }
     }
     if(bay>=0){
-        const char *msg=sbLand(m,p)<0?"Hangar full":spacePadPrompts()?"X  Land":"E  Land";
+        const char *msg=sbLand(m,p)<0?"Hangar full":
+                        (p->held&SPACE_USE_HELD)?(spacePadPrompts()?"Tap X again":"Tap E again"):
+                        spacePadPrompts()?"X  Land":"E  Land";
         hudLabel(msg,width/2,195,0,width-210,FONT_BIG,HUD_GOLD);
+    }else if(sbAligned(p,820)>=0){
+        hudLabel("Line up with hangar",width/2,195,0,width-210,FONT_SMALL,HUD_ICE);
     }
 }
 
@@ -203,7 +207,8 @@ static void spaceDeckHud(const SpaceMatch *m,const SpaceView *v,const SpaceShip 
     snprintf(text,sizeof text,"%s hangar   Pad %02d",home?"Home":"Enemy",p->pad+1);
     hudLabel(text,width/2,184,0,206,FONT_SMALL,HUD_ICE);
     if(p->mode==SPACE_PARKED){
-        if(sbBusy(m,p->base,p->pad))strcpy(text,"Waiting for launch lane");
+        if(p->held&SPACE_WAIT_RELEASE)strcpy(text,spacePadPrompts()?"Release thrust     X  Exit":"Release thrust     E  Exit");
+        else if(sbBusy(m,p->base,p->pad))strcpy(text,"Waiting for launch lane");
         else strcpy(text,spacePadPrompts()?"A  Launch     X  Exit":"W  Launch     E  Exit");
     }else strcpy(text,p->mode==SPACE_LANDING?"Landing":"Launching");
     hudLabel(text,width/2,205,0,194,FONT_BIG,HUD_GOLD);

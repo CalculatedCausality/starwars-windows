@@ -59,12 +59,18 @@ static void codec(void){
     REQUIRE(!slFrame(buf,&m,&seat,0));
     m.tickets[0]=60;
     REQUIRE(slFrame(buf,&m,&seat,0));
+    m.ship[0].held=4;
+    REQUIRE(!slFrame(buf,&m,&seat,0));
     SpaceInput in;
     slHeader(buf,SL_INPUT);
     buf[4]=201;
     REQUIRE(!slControls(buf,&in));
     buf[4]=0; buf[7]=0x80;
     REQUIRE(!slControls(buf,&in));
+    buf[7]=SPACE_USE_TAP;
+    REQUIRE(!slControls(buf,&in));
+    buf[7]|=SPACE_USE;
+    REQUIRE(slControls(buf,&in) && in.buttons==buf[7]);
     REQUIRE(!spaceJoin(net,"255.255.255.255",1,reason));
     REQUIRE(!spaceJoin(net,"localhost",1,reason));
     REQUIRE(!spaceJoin(net,"127.0.0.1",2,reason));
@@ -112,7 +118,27 @@ static void taps(SpaceMatch *m,SpaceInput *in){
         REQUIRE(GetTickCount()-start<3000);
         REQUIRE(spaceServerPoll(net,m,in,0,reason));
     }
-    REQUIRE(in[0].buttons==press.buttons);
+    REQUIRE(!memcmp(&in[0],&press,sizeof press));
+    m->ship[0].held=SPACE_USE_HELD;
+    /* Release and re-press before a step, with and without a busy writer. */
+    for(int busy=0;busy<=1;busy++){
+        m->tick++;
+        REQUIRE(spaceClientPoll(client,remote,press,1,reason));
+        REQUIRE(p->sent==4 && p->size==SL_SMALL);
+        blocked=busy;
+        REQUIRE(spaceClientPoll(client,remote,release,1,reason));
+        press.turn=4+busy;
+        REQUIRE(spaceClientPoll(client,remote,press,1,reason));
+        blocked=0;
+        if(busy)REQUIRE(spaceClientPoll(client,remote,press,1,reason));
+        REQUIRE(spaceClientPoll(client,remote,press,0,reason));
+        while(in[0].turn!=press.turn){
+            REQUIRE(GetTickCount()-start<3000);
+            REQUIRE(spaceServerPoll(net,m,in,0,reason));
+        }
+        REQUIRE(spaceServerPoll(net,m,in,0,reason));
+        REQUIRE(in[0].buttons==(press.buttons|SPACE_USE_TAP));
+    }
     m->tick++;
     REQUIRE(spaceServerPoll(net,m,in,1,reason) && in[0].buttons==press.buttons);
     REQUIRE(spaceClientPoll(client,remote,press,1,reason));
@@ -124,6 +150,7 @@ static void taps(SpaceMatch *m,SpaceInput *in){
     }
     REQUIRE(!in[0].buttons);
 
+    m->ship[0].held=0;
     /* New arrivals on the post-step poll belong to the upcoming tick. */
     m->tick++;
     press.buttons=SPACE_USE;
@@ -155,7 +182,8 @@ static void server(void){
     SpaceMatch *m=game;
     m->map=1; m->winner=-1; m->assault=1; m->tickets[0]=120; m->tickets[1]=1;
     m->ship[4]=(SpaceShip){.pos={-2400.5f,0,0},.mode=SPACE_LANDING,.base=1,.pad=11,.phase=73};
-    m->ship[6]=(SpaceShip){.mode=SPACE_FOOT,.use=1,.hull=64,.plants=2,.pilot=27,.beam={1,2,3}};
+    m->ship[6]=(SpaceShip){.mode=SPACE_FOOT,.held=SPACE_USE_HELD|SPACE_WAIT_RELEASE,
+                           .hull=64,.plants=2,.pilot=27,.beam={1,2,3}};
     m->breach[1]=319;
     m->system[1][SPACE_REACTOR]=(SpaceSystem){42,7,53,6,0,-1};
     m->guard[0][3]=(SpaceGuard){81,4,0,13,{5,6,7}};
@@ -212,7 +240,7 @@ static void clients(void){
             REQUIRE(m->assault && m->tickets[0]==120 && m->breach[1]==319);
             REQUIRE(landing->mode==SPACE_LANDING && landing->base==1 && landing->pad==11 &&
                     landing->phase==73 && landing->pos.x==-2400.5f);
-            REQUIRE(foot->mode==SPACE_FOOT && foot->use && foot->hull==64 &&
+            REQUIRE(foot->mode==SPACE_FOOT && foot->held==(SPACE_USE_HELD|SPACE_WAIT_RELEASE) && foot->hull==64 &&
                     foot->plants==2 && foot->pilot==27 && foot->beam.z==3);
             REQUIRE(reactor->hp==42 && reactor->hit==7 && reactor->charge==53 &&
                     reactor->owner==6 && reactor->target==-1);

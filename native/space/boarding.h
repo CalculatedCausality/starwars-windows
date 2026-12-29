@@ -58,16 +58,17 @@ static void sbSpawn(SpaceMatch *m,int seat){
 
 /* Only offer a landing from the open side of the bay. The approach cone
    narrows to the cut-out, so a pilot behind a pincer cannot dock through it. */
-static int sbApproach(const SpaceShip *s){
+static int sbAligned(const SpaceShip *s,float distance){
     int base=s->pos.y>0;
     SpaceVec p=spaceLocal(base,s->pos);
-    if(!spaceFlying(s) || p.y< -410 || p.y> -10 ||
+    if(!spaceFlying(s) || p.y< -distance || p.y> -10 ||
        fabsf(p.x)>67-.46f*p.y || fabsf(p.z-19)>10-.29f*p.y)return -1;
     SpaceVec heading=spaceDeckDir(base,sfHeading(s));
     SpaceVec to=spaceSub(scV(0,28,19),p);
     if(heading.y<.38f || spaceDot(heading,sfUnit(to))<.45f)return -1;
     return base;
 }
+static int sbApproach(const SpaceShip *s){return sbAligned(s,410);}
 static int sbLand(const SpaceMatch *m,const SpaceShip *s){
     int base=sbApproach(s);
     if(base<0)return -1;
@@ -260,8 +261,13 @@ static void sbFire(SpaceMatch *m,int seat){
 }
 static int sbControl(SpaceMatch *m,int seat,SpaceInput in){
     SpaceShip *s=m->ship+seat;
-    int use=(in.buttons&SPACE_USE) && !s->use;
-    s->use=!!(in.buttons&SPACE_USE);
+    int use=(in.buttons&SPACE_USE) &&
+            (!(s->held&SPACE_USE_HELD) || (in.buttons&SPACE_USE_TAP));
+    int thrust=in.throttle>0 || (in.buttons&SPACE_BOOST);
+    /* Thrust carried through touchdown or boarding isn't a launch command.
+       Keep a deliberate launch queued while a second fighter clears the lane. */
+    int wait=thrust && (s->mode!=SPACE_PARKED || (s->held&SPACE_WAIT_RELEASE));
+    s->held=(in.buttons&SPACE_USE)?SPACE_USE_HELD:0;
     if(s->mode==SPACE_FLYING){
         int pad=use?sbLand(m,s):-1;
         if(pad<0)return 0;
@@ -275,7 +281,7 @@ static int sbControl(SpaceMatch *m,int seat,SpaceInput in){
         if(s->mode==SPACE_FLYING && spaceOperational(m,seat&1,SPACE_SCREEN))s->shield=SPACE_SHIELD;
     }else if(s->mode==SPACE_PARKED){
         if(use)sbDismount(s);
-        else if((in.throttle>0 || (in.buttons&SPACE_BOOST)) && !sbBusy(m,s->base,s->pad)){
+        else if(thrust && !wait && !sbBusy(m,s->base,s->pad)){
             s->mode=SPACE_LAUNCHING;s->phase=SPACE_LAUNCH_TICKS;
         }else if(s->base==(seat&1) && spaceOperational(m,s->base,SPACE_REACTOR)){
             if(s->hp<100)s->hp++;
@@ -286,6 +292,7 @@ static int sbControl(SpaceMatch *m,int seat,SpaceInput in){
         if(use)sbInteract(m,seat);
         if(s->mode==SPACE_FOOT && !s->laser && (in.buttons&SPACE_FIRE))sbFire(m,seat);
     }
+    if(s->mode==SPACE_PARKED && wait)s->held|=SPACE_WAIT_RELEASE;
     return 1;
 }
 

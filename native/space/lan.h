@@ -195,6 +195,8 @@ static int slAccept(SpaceLan *net){
    must not cause another action after the original press was consumed. */
 static void slSample(SlPeer *p,SpaceInput input){
     p->taps|=input.buttons&~p->input.buttons&SL_TAPS;
+    if(input.buttons&SPACE_USE_TAP)p->taps|=SPACE_USE;
+    input.buttons&=~SPACE_USE_TAP;
     p->input=input;
 }
 static int slGuest(SlPeer *p,uint32_t taken){
@@ -240,6 +242,8 @@ static int spaceServerPoll(SpaceLan *net,SpaceMatch *m,SpaceInput in[SPACE_SEATS
         in[p->seat]=p->input;
         if(m->winner>=0)p->taps=0;
         in[p->seat].buttons|=p->taps;
+        if((p->taps&SPACE_USE) && (m->ship[p->seat].held&SPACE_USE_HELD))
+            in[p->seat].buttons|=SPACE_USE_TAP;
     }
     net->sampledTick=m->tick;
     if(sendFrame)for(int i=0;i<SL_GUESTS;i++){
@@ -285,7 +289,9 @@ static int spaceClientPoll(SpaceLan *net,SpaceMatch *m,SpaceInput input,int send
         p->tx[4]=100+input.turn;
         p->tx[5]=100+input.climb;
         p->tx[6]=100+input.throttle;
-        p->tx[7]=input.buttons|p->taps;
+        /* A release may have been sampled while the previous Use was in flight. */
+        if((p->taps&SPACE_USE) && (p->tx[7]&SPACE_USE))p->taps|=SPACE_USE_TAP;
+        p->tx[7]=p->input.buttons|p->taps;
         p->taps=0; /* The queued record now owns these edges until flushed. */
         slQueue(p,SL_SMALL);
         if(!slFlush(p))return slFail(net,error,"Lost connection to host");

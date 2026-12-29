@@ -64,7 +64,8 @@ static void spaceChoose(void){
         break;
     }
 }
-static void spaceKey(int key){
+static void spaceKey(int key,int controller){
+    padSpaceActive=controller;
     if(sortie.aftermath>0){
         if(key==VK_RETURN || key==VK_SPACE || key==VK_ESCAPE)sortie.aftermath=0;
         return;
@@ -74,7 +75,7 @@ static void spaceKey(int key){
         else if((unsigned)key<256){
             sortie.held[key]=1;
             if(key==VK_CONTROL)sortie.clicks|=SPACE_FIRE;
-            if(key=='E' && sortie.match.assault)sortie.clicks|=SPACE_USE;
+            if(key=='E' && sortie.match.assault)sortie.clicks|=SPACE_USE|SPACE_USE_TAP;
         }
         return;
     }
@@ -162,9 +163,10 @@ static LRESULT CALLBACK spaceProc(HWND hwnd,UINT msg,WPARAM w,LPARAM l){
     }
     if(spaceModal.depth)return DefWindowProcA(hwnd,msg,w,l);
     if(msg==WM_KEYDOWN){
-        if(!(l&(1L<<30)) || w==VK_BACK)spaceKey((int)w);
+        if(!(l&(1L<<30)) || w==VK_BACK)spaceKey((int)w,0);
         return 0;
     }
+    if(msg==WM_LBUTTONDOWN || msg==WM_RBUTTONDOWN)padSpaceActive=0;
     if(msg==WM_KEYUP && w<256){sortie.held[w]=0;return 0;}
     if(sortie.aftermath>0 && (msg==WM_MOUSEMOVE || msg==WM_LBUTTONDOWN || msg==WM_RBUTTONDOWN)){
         if(msg==WM_LBUTTONDOWN)sortie.aftermath=0;
@@ -197,11 +199,12 @@ static LRESULT CALLBACK spaceProc(HWND hwnd,UINT msg,WPARAM w,LPARAM l){
 }
 
 static int spacePadPrompts(void){
-    return padPlaying && padSpaceActive;
+    return padSpaceActive;
 }
 static SpaceInput spaceControlAxes(int dx,int dy){
     const unsigned char *k=sortie.held;
     int pad=padPlaying?((padHeld&~padIgnore)|padTaps):0;
+    int padUse=padPlaying && (padTaps&XINPUT_GAMEPAD_X);
     padTaps=0;
     if(padFrames==1)padQuiet();
     else if(padFrames)padFrames--;
@@ -227,6 +230,7 @@ static SpaceInput spaceControlAxes(int dx,int dy){
     if(k[VK_RBUTTON] || k['F'] || (pad&PAD_LT))buttons|=SPACE_MISSILE;
     if(k[VK_SPACE] || (pad&XINPUT_GAMEPAD_A))buttons|=SPACE_BOOST;
     if(sortie.match.assault && (k['E'] || (pad&XINPUT_GAMEPAD_X)))buttons|=SPACE_USE;
+    if(sortie.match.assault && padUse)buttons|=SPACE_USE_TAP;
     turn=turn?100*turn:(int)sfClamp(dx*4.f,100);
     climb=climb?100*climb:(int)sfClamp(-dy*4.f,100);
     if(foot){

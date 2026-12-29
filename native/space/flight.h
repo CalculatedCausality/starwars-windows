@@ -354,10 +354,17 @@ static void spaceStep(SpaceMatch *m,const SpaceInput inputs[SPACE_SEATS]){
     for(int i=0;i<SPACE_SEATS;i++)
         orders[i]=(m->humans&(1u<<i))?inputs[i]:spaceBot(m,i);
     m->tick++;
+    /* A hand blaster can kill another pilot during movement. Only advance
+       timers that existed at the start of this tick, regardless of seat. */
+    uint32_t ready=0;
+    for(int i=0;i<SPACE_SEATS;i++){
+        SpaceShip *s=m->ship+i;
+        if(!s->hp && s->respawn && !--s->respawn)ready|=1u<<i;
+    }
     for(int i=0;i<SPACE_SEATS;i++){
         SpaceShip *s=&m->ship[i];
         if(s->hp)sfMove(m,i,orders[i]);
-        else if(s->respawn && !--s->respawn)sfSpawn(m,i);
+        else if(ready&(1u<<i))sfSpawn(m,i);
     }
     sfSeparate(m);
     for(int i=0;i<SPACE_SEATS;i++)if(spaceFlying(m->ship+i))sfWeapons(m,i,orders[i]);

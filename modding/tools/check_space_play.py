@@ -60,7 +60,7 @@ def check(root, pictures):
         pictures.mkdir(parents=True, exist_ok=True)
     frames = set()
     stills = ('hangar droid battle field host join launch loss pause result scores captured control '
-              'breaking blast fragments wreckage raid-score').split()
+              'breaking blast fragments wreckage raid-score pad-help pad-launch line-up release').split()
     stills.extend(f'{stage}-{side}' for stage in ('dock', 'approach', 'landing', 'gunner', 'charge', 'escape')
                   for side in ('nab', 'fed'))
     for name in stills:
