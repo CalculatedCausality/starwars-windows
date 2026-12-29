@@ -620,3 +620,11 @@ and crates are still checked separately. Run `check_surface_sweep.py` and
 `check_model_stream.py` from `modding/tools/` with `nice -n 10 python3 -IB`
 to check both changes on Linux. Rebuild `4f9b2f0` to undo this pair of
 optimisations. Neither change needs a new level pack or save format.
+
+When two bodies bump, either can change the list of nearby bodies. After
+both reactions the game checks whether the next body still occupies the
+expected slot. If so it can keep scanning the array. Otherwise it follows
+the live list. `nice -n 10 python3 -IB modding/tools/check_bumps.py --sanitize`
+compares hits and movement with the original scan, including reactions
+that move the cursor or replace the list. Rebuild `688f6cf` to undo this
+change. Saves and level data stay the same.

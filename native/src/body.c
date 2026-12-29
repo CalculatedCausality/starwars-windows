@@ -1225,10 +1225,14 @@ s32 resolveBodyMovementCollisions(Body* b, SVec* to) {
         touches = 1;
         b->bumpedInto = other;
 #ifdef TPM_PORT
-        /* Either callback can unlink, prepend or move the cursor. Resume
-         * via its live link; no cached array or index survives a touch. */
-        remaining = 0;
+        /* Rejoin the live index only if its slot still names the cursor.
+         * A callback can replace the array, unlink bodies or move the
+         * cursor. Fall back to the linked walk on any mismatch. */
         next = D_8007A094->at;
+        if (remaining && (remaining > D_8007A094->count ||
+                          D_8007A094->nodes[remaining - 1] != next)) {
+            remaining = 0;
+        }
 #endif
     }
     b->bumped = b->bumps;

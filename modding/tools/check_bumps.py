@@ -44,7 +44,8 @@ s32 lookupFixedCosine(s32 a) { return 4096 - a; }
 TEST = r"""
 typedef struct { ListNode node; Body b; } Entry;
 typedef int (*Move)(Body *, SVec *);
-enum { MIXED, WALKERS, CROWD, NONWALKERS, EDGE, STOP, DISABLED, MUTATE, NEST, NO_KIND, WRAP, MODES };
+enum { MIXED, WALKERS, CROWD, NONWALKERS, EDGE, STOP, DISABLED, MUTATE, NEST, NO_KIND, WRAP,
+       REPLACE, REDIRECT, SHORTEN, MOVING, MODES };
 typedef struct {
     Entry e[1025];
     List list;
@@ -66,6 +67,23 @@ static void callback(void) {
     s.rng ^= t.x + 53*t.y + 131*t.z;
     if (bodies.at) s.rng ^= ((Body *)(bodies.at+1))->unk80 + 1;
     t.who->flags ^= draw();
+    if (i == 2 && bodies.count >= 6) {
+        if (mode == REPLACE) {
+            static ListNode *fresh[1025];
+            memcpy(fresh, order, bodies.count * sizeof *fresh);
+            bodies.nodes = fresh;
+            order[bodies.count-3] = NULL;
+            s.to.x = s.e[3].b.x = 900;
+        }
+        if (mode == REDIRECT) bodies.at = &s.e[4].node;
+        if (mode == SHORTEN) {
+            static ListNode *only[1];
+            bodies.nodes = only;
+            bodies.count = bodies.capacity = 1;
+            bodies.first = only[0] = bodies.at;
+            bodies.at->next = NULL;
+        }
+    }
     if (i != 1) return;
     if (mode == STOP) s.e[0].b.bumps = 0;
     if (mode == MUTATE && bodies.count >= 5) {
@@ -115,8 +133,8 @@ static void setup(int n, int m, unsigned seed) {
         b->height = 120;
         b->process = &proc;
         if (!i) continue;
-        if (m <= NONWALKERS) {
-            int width = m == CROWD ? 500 : 14000;
+        if (m <= NONWALKERS || m == MOVING) {
+            int width = m == CROWD || m == MOVING ? 500 : 14000;
             b->x = (int)(draw()>>8)%width - width/2;
             b->y = (int)(draw()>>8)%width - width/2;
             if (m == NONWALKERS) b->what = BODY_WALKS_END;
@@ -153,6 +171,13 @@ static void check(Move f, int n, int m, unsigned seed) {
     setup(n,m,seed);
     run = f;
     s.result = run(&s.e[0].b,&s.to);
+    if (m == MOVING) for (int i=0; i<n; i++) {
+        Body *b = &s.e[i].b;
+        SVec to = {b->x+3,b->y-7,b->z};
+        s.result += run(b,&to);
+        b->x = to.x;
+        b->y = to.y;
+    }
     s.list = bodies;
     s.last = D_800B77C4;
     assert(!D_800B7790);
@@ -161,6 +186,8 @@ static void check(Move f, int n, int m, unsigned seed) {
     if (m == EDGE && n==6) assert(s.calls == 6);
     if (m == WRAP) assert(s.calls == 2*((n+2)/4));
     if (m == NEST && n>=2) assert(s.calls == 4*(n-1)+2);
+    if (n>=6 && (m == REPLACE || m == SHORTEN)) assert(s.calls == 4);
+    if (n>=6 && m == REDIRECT) assert(s.calls == 2*(n-3));
 }
 static double bench(Move f, int m, int seed, int n) {
     setup(n,m,seed);
