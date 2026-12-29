@@ -68,6 +68,16 @@ the command with `env WSLENV="TPM_SQUAD_TRACE:$WSLENV" TPM_SQUAD_TRACE=1`.
 weapons, recorded shouts and mission events to the scripts. Set the Windows
 environment variable `TPM_CLASSIC_SQUADS=1` for the previous campaign
 movement. Keep the same setting when replaying saves.
+
+Campaign riflemen can finish a burst as you run beyond their sight radius.
+The shot still needs a clear line and must stay within the weapon script's
+range. Hitting a droid can still make it withdraw. An older save replays
+with the original steering up to the point where you resume control.
+`nice -n 10 python3 -IB modding/tools/check_rifle_retreat.py` checks both
+versions in the ship corridor. Back up your save and its rating together
+before rolling back to `0227396`; that version may miss the extra shots
+in a newer replay.
+
 BATTLE riflemen try alternate headings before taking a step into a squadmate.
 The carrier uses a generated armour detail layer over the disc paint. The tank
 round and missiles use a new finned mesh with the disc model's +Y axis and

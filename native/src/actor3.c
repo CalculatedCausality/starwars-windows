@@ -979,6 +979,11 @@ void aimAndFireActorWeapon(Actor* actor, s32 kind, s32 width, s32 whom, s32 anim
     if (!resolveActorTarget(actor, &target, whom) || !turnTo(actor, &target, &angles, (width >> 16) & 0xFFF)) {
         return;
     }
+#ifdef TPM_PORT
+    /* Report this frame's actual SHOOT, even when it starts a new animation. */
+    extern void squadAimed(Actor*);
+    squadAimed(actor);
+#endif
     if (actor->animNext != anim) {
         actor->animNext = anim;
         return;

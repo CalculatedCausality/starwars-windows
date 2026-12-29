@@ -20,13 +20,16 @@ HARNESS = r'''
 #include "actor.h"
 #define CHECK assert
 #define _strnicmp strncasecmp
-typedef struct { SVec at; int dead; } Player;
+typedef struct { SVec at; int dead; Body *body; } Player;
+static Player *D_8007A7A8;
 typedef struct { Actor *owner; Body *body; } NativeHalo;
 static NativeHalo *haloAt(int i){return NULL;}
 static List actors;
 Level level,*D_8009A9A0=&level;
 static unsigned ticks;
-static int battlefield;
+static int battlefield,recording,restoring;
+static struct { u8 pad; } inputs[8];
+BURST_REPLAY
 enum { MAX=2048 };
 typedef struct { SVec from,to; } Ray;
 static Ray rays[MAX],expected[MAX];
@@ -61,7 +64,9 @@ static Script *script(const char *text){
 }
 static void respawn(void){
     Script *rifle=script("--hu--sl----di--");
-    Player p={.at={800,0,0}};
+    Body hero={.x=1750};
+    Player p={.at={1750,0,0},.body=&hero};
+    D_8007A7A8=&p;
     level.spawnCount=1;
     ticks=0;
     Actor *a=&slots[0].a;
@@ -77,14 +82,48 @@ static void respawn(void){
     assert(squad[0].actor==a);
     squadMove(a);
     assert(a->walks);
+    // Retreat across the squad's sight radius while still in script range.
+    // A previous firing pose alone is not permission to hold the turn.
+    inputs[0].pad=1;
+    restoring=1;
+    assert(!keepRifleBurst());
+    restoring=0;
+    ticks=4;a->target=&hero;
+    squadAimed(a);
+    assert(squad[0].aimed==5);
+    ticks=5;p.at.x=hero.x=1900;
+    squadThink(&p);
+    assert(!squad[0].visible && squad[0].seen==1 && squad[0].contact.x==1750);
+    for(int i=0;i<13;i++){
+        recording=i!=8;
+        restoring=i==1 || i==2;
+        inputs[ticks].pad=i==2;
+        battlefield=i==3;
+        squad[0].hurt=i==4?6:0;
+        squad[0].aimed=i==9?0:ticks;
+        hero.x=i==11?1750:1900;
+        hero.z=i==12?448:0;
+        a->target=i==10?&bodies[1]:&hero;
+        a->label=i==5?3:2;a->vars[4]=i==6?200:i==2?129:29;
+        a->animNext=4;a->walks=a->v.x=a->v.y=0;
+        if(i!=7)squadAimed(a);
+        squadMove(a);
+        if(i==0 || i==2 || i==8)assert(a->animNext==4 && !a->walks && !a->v.x && !a->v.y);
+        else assert(a->animNext==2 && a->walks && !squad[0].aimed);
+        if(i==4)assert(!strcmp(squad[0].order,"withdraw"));
+        assert(inputs[ticks].pad==(i==0 || i==2) && inputs[0].pad==1);
+        assert(!squad[0].visible && squad[0].seen==1 && squad[0].contact.x==1750);
+    }
+    restoring=recording=battlefield=0;
+    D_8007A7A8=NULL;
     // The allocator can return the very same address before the next
     // 5-tick order update. A fresh droid must have no previous contact.
     detachSquadActor(a);
     *a=(Actor){.body=&bodies[0],.health=1,.script=rifle,.state=ACTOR_ACTS};
-    ticks=2;
+    ticks=7;
     squadMove(a);
     assert(!a->walks && !a->v.x && !a->v.y);
-    ticks=5;
+    ticks=10;
     p.at.x=3000;
     squadThink(&p);
     assert(squad[0].actor==a && !squad[0].seen && !squad[0].hurt && !squad[0].order);
@@ -193,12 +232,15 @@ def check(parent, base):
     if 'SquadBlock' in reference:
         block = old[old.index('typedef struct { unsigned x'):old.index('enum { SQUAD_COMMAND')]
         reference = (block + reference).replace('SquadBlock', 'OldBlock')
+    save = (ROOT / 'native/save.h').read_text()
+    start = save.index('static int keepRifleBurst(')
+    burst = save[start:save.index('\n}', start)+2]
     with TemporaryDirectory(dir=parent) as tmp:
         exe = Path(tmp).resolve() / 'squads'
         subprocess.run(['clang', '-O2', '-fwrapv', '-fno-strict-aliasing', '-Inative/include',
                         '-Inative', '-x', 'c', '-', '-o', exe, '-lm'], cwd=ROOT,
                        env=dict(os.environ, TMPDIR=str(exe.parent)), check=True,
-                       input=HARNESS.replace('REFERENCE', reference), text=True)
+                       input=HARNESS.replace('REFERENCE', reference).replace('BURST_REPLAY', burst), text=True)
         subprocess.run([exe], check=True)
 
 

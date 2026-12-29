@@ -1,6 +1,7 @@
 // Re-run the recovered game from a clean level, never serialise pointers.
 #include <stddef.h>
 typedef struct {s8 x,y;u8 actions,block;u16 buttons;u8 combo,pad;} InputFrame;
+_Static_assert(sizeof(InputFrame)==8,"Windows replay frame layout");
 // Older frames sent 1 to block. Keep their original close-range behaviour
 // when replaying, even after saving again with extra native guard inputs.
 enum { NATIVE_GUARD=2 };
@@ -51,6 +52,15 @@ static void recordInput(unsigned tick,int *actions,int *buttons,int *block,Playe
         }
         inputs[tick]=(InputFrame){stickX/4096,stickY/4096,*actions,*block?NATIVE_GUARD:0,*buttons,p->attackIdle==1,0};
     }
+}
+// Frame zero owns the rating tag and precedes any rifle turn. Later frames
+// used to write zero here. Preserve those decisions when an old game is
+// resumed and saved again; neither the block nor the combo byte changes.
+static int keepRifleBurst(void){
+    if(!ticks)return 0;
+    if(restoring)return inputs[ticks].pad==1;
+    if(recording)inputs[ticks].pad=1;
+    return 1;
 }
 // Keep the same handle across both renames. A second game must not truncate
 // our temporary files or choose a tag while the companion is still pending.

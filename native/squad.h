@@ -8,7 +8,7 @@ typedef struct {
 typedef struct {
     Actor *actor;
     SVec contact;
-    unsigned seen,hurt,updated;
+    unsigned seen,hurt,updated,aimed;
     int hp,officer,wheel,visible,leader,wing,help;
     const char *order;
     Wheel roll;
@@ -37,6 +37,17 @@ static float squadDistance(SVec a,SVec b){
 }
 static int squadNear(SVec a,SVec b,int reach){
     return abs(a.z-b.z)<448 && squadDistance(a,b)<reach;
+}
+// Only an uninterrupted sequence of clear SHOOTs at the player counts.
+// A report from a neighbour or a shot at an ally cannot start one.
+void squadAimed(Actor *a){
+    unsigned i=a->number;
+    if(battlefield || i>=(unsigned)squadCount || squad[i].actor!=a ||
+       !a->target || a->target!=D_8007A7A8->body)return;
+    SquadMember *m=squad+i;
+    if(m->visible || (ticks && m->aimed==ticks && abs(a->at.z-a->target->z)<448 &&
+                      hypotf(a->at.x-a->target->x,a->at.y-a->target->y)>=1792))
+        m->aimed=ticks+1;
 }
 // Neighbour radii are at most 2400. Bound the deltas before squaring,
 // and keep hypotf at the cutoff (including float rounding either way).
@@ -330,10 +341,14 @@ static void squadMove(Actor *a){
     int wing=m->wing;
     int commanded=m->leader>=0;
     int retreat=m->hurt && now-m->hurt<42;
-    // Preserve uninterrupted fire spells and the script's two firing turns.
-    if(!retreat && m->visible && a->label==2 && a->vars[4]>0 && a->vars[4]<=130){
+    // The rifle script can still aim a clear shot out to 2048 after the
+    // player leaves our 1792 sight radius. Don't replace SHOOT with a walk
+    // during either firing turn. It doesn't refresh or share the contact.
+    if(!retreat && a->label==2 && a->vars[4]>0 && a->vars[4]<=130 &&
+       (m->visible || (m->aimed==now && keepRifleBurst()))){
         m->order="fire";return;
     }
+    m->aimed=0;
     if(retreat){
         forward=-400;side=wing*155;m->order="withdraw";
     }else if(!m->visible && !m->help){
