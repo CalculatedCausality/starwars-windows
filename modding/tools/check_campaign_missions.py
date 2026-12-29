@@ -358,7 +358,7 @@ def check_escort(folder, exe, script):
     print('BIGCITY: Queen rounded the corner after the player ran ahead, including on replay')
 
 
-def verify_generator(log):
+def verify_generator(log, *, connected):
     assert 'Mission FINAL: 9 pieces, 2 switches, 4 rules' in log and 'Speech 904:' in log
     events = re.findall(r'^Switch pair charge ground (\w+) at (\d+)$', log, re.M)
     assert [e for e, t in events] == ['armed', 'completed']
@@ -371,6 +371,15 @@ def verify_generator(log):
     assert 'Weapon 5 ammo 0 0 0 0 1 ' in approach and 'Weapon 5 ammo 0 0 0 0 0 ' in attack
     assert re.search(r'Actor 247 .* health 6 ', taken)
     assert re.search(r'Actor 247 .* health -19 .* label 6 ', attack)
+    if connected:
+        # Later the Jedi leaves the main walkway to replenish his health.
+        # Confirm the actual return to the walkway before the final fight.
+        assert 'Campaign entry 10 character 3 health 100 force 100' in before
+        locker = attack.split('Route 224 tick ')[1]
+        injured, back = locker.split('Route 228 tick ')
+        assert re.match(r'\d+ at -15744 1664 -21632 heading \d+ hp [1-9]\d? ', injured)
+        assert re.match(r'\d+ at -16514 2127 -21632 heading \d+ hp 100 ', back)
+        assert re.search(r'^Route 230 tick \d+ at -14\d+ 16\d+ -21632 heading \d+ hp [1-9]', back, re.M)
 
 
 def verify_encounter(name, log, *, connected):
@@ -382,7 +391,7 @@ def verify_encounter(name, log, *, connected):
     elif name == 'BIGCITY':
         verify_tram(log, connected=connected)
     elif name == 'FINAL':
-        verify_generator(log)
+        verify_generator(log, connected=connected)
 
 
 # Save in motion on the sled and the return tram; after both rockfalls;
@@ -401,8 +410,7 @@ def check_encounter(folder, name):
         level, _ = stage_overlay(folder, name)
     check_before_overlay(folder, name, level, script)
     stop = STOPS[name]
-    route = 'FINAL-generator' if name == 'FINAL' else name
-    copyfile(f'native/routes/{route}.txt', folder / 'route.txt')
+    copyfile(f'native/routes/{name}.txt', folder / 'route.txt')
     target = {'RACE': (32, 34, 8), 'FINAL': (247, 135, 6)}.get(name)
     defeat = ['--require-defeat', *map(str, target)] if target else []
     log = run(exe, name, '--route', 'route.txt', '--route-frame', str(stop), '--test-route-save', *defeat)

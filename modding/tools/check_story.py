@@ -3,6 +3,7 @@
 Run from the repository root. The executable, disc audio, pack and test save
 live in a temporary fixture. Use --through LEVEL to stop after a particular win.
 --entries DIR keeps each verified handoff for record_route.py and the route logs.
+The full run also tests the direct route to the ending from the same FINAL entry.
 """
 import argparse
 from pathlib import Path
@@ -39,6 +40,8 @@ def snapshot(root, levels):
                     Path('disc/Star Wars - Episode I - The Phantom Menace (Europe).bin')))
     sources.update(Path('modding/extracted') / name for name in ('FRONT.VRM', 'ETITLE.VRM', 'TPAGE1.BTP'))
     sources.update(Path('native/routes') / f'{level}.txt' for level in levels)
+    if 'FINAL' in levels:
+        sources.add(Path('native/routes/FINAL-bypass.txt'))
     for src in sorted(sources):
         dst = root / src
         dst.parent.mkdir(parents=True, exist_ok=True)
@@ -106,6 +109,40 @@ def verify_defeat(target, log, finish):
     print('  ', death[0], flush=True)
 
 
+def play_route(root, level, route, carry, history, transition, entries):
+    """Verify one win without counting alternate routes in the campaign record."""
+    index = CAMPAIGN.index(level)
+    cmd = [str(root / EXE), level, '--route', f'native/routes/{route}.txt']
+    if carry is not None:
+        cmd.extend(('--carry=' + carry.hex(), '--rating=' + history.hex()))
+    if level in DEFEATS:
+        cmd.extend(defeat_args(DEFEATS[level]))
+    if transition:
+        cmd.append('--test-transition')
+    source = 'built' if level in PACKED_CAMPAIGN else 'extracted'
+    path = f'modding/{source}/{level}.LVL'
+    script = root / 'modding/built' / (level + '.MIS')
+    print(route, 'LVL', sha256(root / path), 'MIS', sha256(script) if script.exists() else 'none',
+          'route', sha256(root / cmd[3]), flush=True)
+    result = subprocess.run(cmd, cwd=root, env=benchmark_env(), timeout=240,
+                            text=True, errors='replace', stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    log = result.stdout
+    if entries is not None:
+        with (entries / (route+'.log')).open('x', encoding='utf-8') as out:
+            out.write(log)
+    win = re.search(rf'^Route won {level} at tick (\d+) health ([1-9]\d*)$', log, re.M)
+    print(route, 'exit', result.returncode, win[0] if win else 'no win', flush=True)
+    if (result.returncode or not win or f'Loading {path}' not in log[:win.start()] or
+            (level in AUTHORS and f'Mission {level}:' not in log[:win.start()]) or
+            'Mechanics test:' in log or 'back to the checkpoint' in log or
+            'EU disc image unavailable' in log or 'Failed line ' in log or
+            (index and f'Campaign entry {index} ' not in log[:win.start()])):
+        raise RuntimeError(log[-2200:])
+    if level in DEFEATS:
+        verify_defeat(DEFEATS[level], log[:win.start()], int(win[1]))
+    return log[:win.start()], int(win[1]), log[win.end():]
+
+
 def play(root, levels, entries=None):
     from check_campaign_missions import verify_encounter
 
@@ -113,44 +150,16 @@ def play(root, levels, entries=None):
     carry = history = None
     times = []
     for index, level in enumerate(levels):
-        cmd = [str(root / EXE), level, '--route', f'native/routes/{level}.txt']
-        if carry is not None:
-            cmd.extend(('--carry=' + carry.hex(), '--rating=' + history.hex()))
-        if level in DEFEATS:
-            cmd.extend(defeat_args(DEFEATS[level]))
         advance = index + 1 < len(levels)
         if advance:
             slot.unlink(missing_ok=True)
             slot.with_suffix('.sav.rating').unlink(missing_ok=True)
-        if advance or level == CAMPAIGN[-1]:
-            cmd.append('--test-transition')
-        source = 'built' if level in PACKED_CAMPAIGN else 'extracted'
-        path = f'modding/{source}/{level}.LVL'
-        script = root / 'modding/built' / (level + '.MIS')
-        print(level, 'LVL', sha256(root / path), 'MIS', sha256(script) if script.exists() else 'none',
-              'route', sha256(root / cmd[3]), flush=True)
-        result = subprocess.run(cmd, cwd=root, env=benchmark_env(), timeout=240,
-                                text=True, errors='replace', stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
-        log = result.stdout
-        if entries is not None:
-            with (entries / (level+'.log')).open('x', encoding='utf-8') as out:
-                out.write(log)
-        win = re.search(rf'^Route won {level} at tick (\d+) health ([1-9]\d*)$', log, re.M)
-        print(level, 'exit', result.returncode, win[0] if win else 'no win', flush=True)
-        if (result.returncode or not win or f'Loading {path}' not in log[:win.start()] or
-                (level in AUTHORS and f'Mission {level}:' not in log[:win.start()]) or
-                'Mechanics test:' in log or
-                'EU disc image unavailable' in log or 'Failed line ' in log or
-                (index and f'Campaign entry {index} ' not in log[:win.start()])):
-            raise RuntimeError(log[-2200:])
-        if level in DEFEATS:
-            verify_defeat(DEFEATS[level], log[:win.start()], int(win[1]))
-        if level in ('RACE', 'MAUL', 'BIGCITY'):
-            verify_encounter(level, log[:win.start()], connected=True)
+        log, tick, after = play_route(root, level, level, carry, history, advance or level == CAMPAIGN[-1], entries)
+        if level in ('RACE', 'MAUL', 'BIGCITY', 'FINAL'):
+            verify_encounter(level, log, connected=True)
             print('  ', level, 'encounter passed with carried inventory', flush=True)
-        times.append(int(win[1]) // 30)
+        times.append(tick // 30)
         if level == CAMPAIGN[-1]:
-            after = log[win.end():]
             for message in (f'Campaign rating 9 seconds {sum(times)}\n',
                             'Credits returned to a fresh FEDSHIP title', 'Campaign ending returned to title'):
                 if message not in after:
@@ -159,13 +168,16 @@ def play(root, levels, entries=None):
                 with (entries / 'rating.bmp').open('xb') as out:
                     out.write((root / EXE.with_name('rating.bmp')).read_bytes())
             print(f'   Credits, rating 9 ({sum(times)} seconds), title and new game passed', flush=True)
+            direct, _, _ = play_route(root, level, 'FINAL-bypass', carry, history, False, entries)
+            if 'Switch pair charge ground' in direct or 'Mission FINAL: 9 pieces, 2 switches, 4 rules' not in direct:
+                raise RuntimeError('The direct route must leave the installed generator alone')
+            print('   Direct route won without using the generator', flush=True)
         if advance:
-            after = log[win.end():]
             for message in (f'Campaign entry {index+1} ', 'Restored 100 ticks:',
                             'Restart matched saved campaign entry', 'Campaign transition, save and replay passed'):
                 if message not in after:
                     raise RuntimeError(f'Missing {message!r} after {level}\n{after[-1600:]}')
-            carry = entry(slot, index+1)
+            carry = entry(slot, index+1, check_level=True)
             history = rating_entry(slot, index+1)
             skills = [min(9, 4+i) for i in range(len(times))]
             empty = [0]*(len(CAMPAIGN)-len(times))
