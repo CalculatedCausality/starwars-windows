@@ -40,7 +40,8 @@ def check_blank(root):
         (extracted / (name + '.LVL')).write_bytes(world)
     (built / 'BATTLE.LVL').write_bytes(world + b'built')
     authored = set(names) - edit_mission.BLANK_MAPS
-    assert {'SWAMP', 'FEDSHIP', 'GUNGA', 'GARDEN', 'QUEEN', 'ESPA', 'ASSAULT'} <= authored
+    assert edit_mission.BLANK_MAPS == {'BATTLE'}
+    assert set(edit_mission.CAMPAIGN) <= authored
     for name in authored:
         (built / (name + '.MIS')).write_bytes(b'floor -123\r\n')
     cli(built, '--all')
@@ -57,9 +58,10 @@ def check_blank(root):
     assert 'Existing file preserved' in cli(built, '--all', fails=True)
     assert unrelated.read_bytes() == b'<html>Handmade</html>'
 
-    mission, editor = built / 'RACE.MIS', built / 'RACE.html'
-    level, exported = extracted / 'RACE.LVL', root / 'RACE-edited.MIS'
-    saved = root / 'mission-overrides' / 'RACE.json'
+    mission, editor = built / 'BATTLE.MIS', built / 'BATTLE.html'
+    level, exported = built / 'BATTLE.LVL', root / 'BATTLE-edited.MIS'
+    saved = root / 'mission-overrides' / 'BATTLE.json'
+    current = level.read_bytes()
     first = b'piece solid1 0 64 0 64 -1000 -744 1 2 0 0 0\n'
     second = first.replace(b'-744', b'-700')
 
@@ -87,14 +89,14 @@ def check_blank(root):
     exported.write_bytes(second)
     assert 'your own script' in cli(mission, '--keep', editor, exported, fails=True)
     saved.parent.mkdir()
-    saved.write_text(json.dumps(dict(base=edit_mission.digest(first), level=edit_mission.digest(world),
+    saved.write_text(json.dumps(dict(base=edit_mission.digest(first), level=edit_mission.digest(current),
                                      edited=edit_mission.digest(second), text=second.decode())))
     kept = saved.read_bytes()
     rebuild()
     assert mission.read_bytes() == first and saved.read_bytes() == kept
     mission.write_bytes(b'')
     rebuild()
-    assert mission.read_bytes() == b'' and level.read_bytes() == world
+    assert mission.read_bytes() == b'' and level.read_bytes() == current
     mission.rename(root / 'aside.MIS')
     rebuild()
     assert not mission.exists() and saved.read_bytes() == kept
@@ -232,6 +234,15 @@ def check_pickups():
         except ValueError:
             continue
         raise AssertionError('Edited a fixed pickup or displaced its overlay marker')
+    escort = 'overlay\ncityEscort\nwhen\nif start\ndo 0 win\n'
+    edit_mission.validate_export(escort, escort, 7)
+    for changed in (escort.replace('cityEscort\n', ''), escort + 'cityEscort\n',
+                    escort.replace('cityEscort\n', '') + 'cityEscort\n'):
+        try:
+            edit_mission.validate_export(escort, changed, 7)
+        except ValueError:
+            continue
+        raise AssertionError('Edited or displaced the fixed escort directive')
 
     def reject(src=0, xyz=at):
         try:

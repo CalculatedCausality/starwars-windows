@@ -57,6 +57,7 @@ static void startGame(HDC dc,int encounter,int battle,int exitProof){
 #include "squad.h"
 #include "walkers.h"
 #include "mission.h"
+#include "escort.h"
 #include "tanks.h"
 #include "assault.h"
 static int infantry(Actor *a){

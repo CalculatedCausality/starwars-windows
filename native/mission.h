@@ -9,7 +9,7 @@ enum { EMITTERS=64, PIECES=192, RULES=128, CONDITIONS=4, ACTIONS=256, GROUPS=32,
 typedef struct {
     char name[24];
     float min[3],max[3],at[3],from[3],to[3],swing[3];
-    int top,side,hidden,restores,crushes,button,pressed,held,activated;
+    int top,side,hidden,restores,crushes,button,pressed,held,activated,rock;
     int time,length,period,pause,phase,running,delay,falls;
     float speed;
 } MissionPiece;
@@ -20,7 +20,7 @@ typedef struct {
     int second,limit,left;
 } MissionCondition;
 enum { DO_SAY, DO_CHECKPOINT, DO_MOVE, DO_FALL, DO_SHOW, DO_HIDE, DO_RUN, DO_WAKE,
-       DO_CAMERA, DO_BLAST, DO_SHAKE, DO_CHECKPOINT3, DO_WIN };
+       DO_CAMERA, DO_BLAST, DO_SHAKE, DO_CHECKPOINT3, DO_DUST, DO_WIN };
 typedef struct {int type,delay,index;int64_t due;float v[7];char text[64];} MissionAction;
 typedef struct {int conditions,first,count,fired;MissionCondition when[CONDITIONS];} MissionRule;
 typedef struct {char name[24];int count,woken,bounded,ids[24];float box[4];} MissionGroup;
@@ -29,7 +29,7 @@ typedef struct {int x0,x1,y0,y1,floor;} MissionPit;
 typedef struct {int embers,period,size;unsigned colour;SVec at;} MissionEmitter;
 static struct {
     int on,floor,pieces,rules,actions,groups,switches,emitters,shake,cameraTime,falls,done;
-    int pits,hasFloor,checkpointZ,countdown,retry;
+    int pits,hasFloor,checkpointZ,countdown,retry,cityEscort;
     MissionPit pit[RULES];
     float camera[6],checkpoint[3];
     char objective[64];
@@ -137,7 +137,11 @@ static void missionLoad(const char *level,FILE *f){
         int used=0;
         if(sscanf(line,"%23s%n",word,&used)!=1)continue;
         const char *rest=line+used;
-        if(!strcmp(word,"floor")){
+        if(!strcmp(word,"cityEscort")){
+            CHECK(overlay && !rule && !mission.cityEscort && !_stricmp(level,"BIGCITY"));
+            CHECK(!rest[strspn(rest," \t\r\n")]);
+            mission.cityEscort=1;
+        }else if(!strcmp(word,"floor")){
             CHECK(sscanf(rest,"%d",&mission.floor)==1 && !mission.hasFloor);
             CHECK(mission.floor>=-32768 && mission.floor<=32767);
             mission.hasFloor=1;
@@ -152,9 +156,20 @@ static void missionLoad(const char *level,FILE *f){
             CHECK(sscanf(rest,"%23s %f %f %f %f %f %f %d %d %d %d %d",p->name,p->min,p->max,p->min+1,p->max+1,
                 p->min+2,p->max+2,&p->top,&p->side,&p->hidden,&p->restores,&p->crushes)==12);
             p->button=-1;
+        }else if(!strcmp(word,"rock")){
+            char extra;
+            CHECK(!rule && sscanf(rest,"%23s %c",a,&extra)==1);
+            MissionPiece *p=mission.piece+missionPiece(a);
+            // Crushing uses a box test, so it cannot be enabled on a rock.
+            CHECK(!p->rock && !p->crushes && p->button<0);
+            for(int k=0;k<3;k++)
+                CHECK(p->min[k]>=-32768 && p->max[k]<=32767 && p->max[k]-p->min[k]>=1);
+            p->rock=1;
         }else if(!strcmp(word,"button")){
             CHECK(sscanf(rest,"%23s",a)==1 && mission.switches<SWITCHES);
-            mission.piece[missionPiece(a)].button=mission.switches++;
+            MissionPiece *p=mission.piece+missionPiece(a);
+            CHECK(!p->rock);
+            p->button=mission.switches++;
         }else if(!strcmp(word,"shuttle")){
             MissionPiece *p;float s[3];int period,pause,on;
             CHECK(sscanf(rest,"%23s %f %f %f %d %d %d",a,s,s+1,s+2,&period,&pause,&on)==7 && period>0);
@@ -217,7 +232,7 @@ static void missionLoad(const char *level,FILE *f){
             static const struct {const char *name;int named,numbers;} verbs[]={
                 {"say",0,0},{"checkpoint",0,3},{"move",1,4},{"fall",1,1},{"show",1,0},{"hide",1,0},
                 {"run",1,0},{"wake",2,0},{"camera",0,7},{"blast",0,3},{"shake",0,1},
-                {"checkpoint3",0,4},{"win",0,0}};
+                {"checkpoint3",0,4},{"dust",0,4},{"win",0,0}};
             CHECK(rule && mission.actions<ACTIONS);
             MissionAction *x=mission.action+mission.actions++;
             rule->count++;
@@ -234,8 +249,17 @@ static void missionLoad(const char *level,FILE *f){
                 x->index=verbs[x->type].named==2?missionGroup(b):missionPiece(b);
             }
             for(int i=0;i<verbs[x->type].numbers;i++){
+                if(x->type==DO_DUST){
+                    char *end;
+                    CHECK(*rest==' ' || *rest=='\t');
+                    long n=strtol(rest,&end,10);
+                    CHECK(end!=rest && (i==3 ? n>=1 && n<=512 : n>=-32768 && n<=32767));
+                    x->v[i]=n;rest=end;
+                    continue;
+                }
                 CHECK(sscanf(rest,"%f%n",x->v+i,&used)==1);rest+=used;
             }
+            if(x->type==DO_DUST)CHECK(x->delay>=0 && !rest[strspn(rest," \t\r\n")]);
         }else{
             fprintf(stderr,"Mission: unknown line %s",line);exit(1);
         }
@@ -274,6 +298,30 @@ static void missionFace(Vec a,Vec u,Vec v,int kind,Contact contact){
     for(int i=0;i<n;i++)for(int j=0;j<m;j++)
         missionQuad(addScaled(addScaled(a,du,i),dv,j),du,dv,kind,contact);
 }
+// The same triangles feed the renderer and the ground/wall grid. Rotate the
+// asymmetric footprint by quarter turns without consuming gameplay randomness.
+static void missionRock(const MissionPiece *p,int index,Vec base,float w,float d,float h,
+                        Contact top,Contact side){
+    static const float rim[7][3]={
+        {.02f,.34f,.48f},{.31f,0,.69f},{.78f,.05f,.53f},{1,.43f,.75f},
+        {.86f,.81f,.56f},{.41f,1,.70f},{0,.76f,.62f}};
+    Vec v[15];
+    float bevel=fminf(h*.44f,fminf(w,d)*.17f);
+    for(int i=0;i<7;i++){
+        float x=rim[i][0],y=rim[i][1];
+        for(int k=0;k<(index&3);k++){float t=x;x=1-y;y=t;}
+        v[i]=(Vec){base.x+w*x,base.y+d*y,base.z};
+        float scale=rim[i][2];
+        v[i+7]=(Vec){base.x+w*(.5f+(x-.5f)*scale),base.y+d*(.5f+(y-.5f)*scale),
+                     base.z+h-bevel*(1-scale)*1.9f};
+    }
+    v[14]=(Vec){base.x+w*.48f,base.y+d*.54f,base.z+h};
+    for(int i=0;i<7;i++){
+        int j=(i+1)%7;
+        polygon(v,(int[]){i,j,i+7,j+7},p->side,side);
+        polygon(v,(int[]){i+7,j+7,14,14},p->top,top);
+    }
+}
 // Called with the disc's movers, so the pieces are drawn and solid together.
 static void missionEmit(void){
     if(!mission.on)return;
@@ -283,6 +331,10 @@ static void missionEmit(void){
         float x0=missionAt(p,0,0),x1=missionAt(p,0,1),y0=missionAt(p,1,0),y1=missionAt(p,1,1);
         float z0=missionAt(p,2,0),z1=missionAt(p,2,1),w=x1-x0,d=y1-y0,h=z1-z0;
         Contact top={&missionFloor,i+1,-1,{x0,y0,z0}},side={&missionWall,i+1,-1,{x0,y0,z0}};
+        if(p->rock){
+            missionRock(p,i,(Vec){x0,y0,z0},w,d,h,top,side);
+            continue;
+        }
         if(p->button>=0)side.kind=mission.buttons+p->button;
         missionFace((Vec){x0,y0,z1},(Vec){w,0,0},(Vec){0,d,0},p->top,top);
         missionFace((Vec){x0,y0,z1},(Vec){0,d,0},(Vec){0,0,-h},p->side,side);
@@ -330,8 +382,16 @@ static int missionMet(MissionCondition *c,const Player *p){
         // surface actually emitted this tick, before its next movement.
         const MissionPiece *q=mission.piece+c->index;
         const FaceHit *under=&p->hero.under;
-        return !q->hidden && under->face==(u32)&missionFloor && under->thing==c->index+1 &&
-            p->at.z==under->corner.z+(int)(q->max[2]-q->min[2]);
+        if(q->hidden || under->face!=(u32)&missionFloor || under->thing!=c->index+1)return 0;
+        if(q->rock){
+            // The crown slopes away from its peak. Sample the actual triangle
+            // at the player's final position, after the walking step.
+            SVec at=p->at;
+            FaceHit hit={0};
+            findGroundFaceAtPoint(&at,&hit);
+            return hit.face==under->face && hit.thing==under->thing && !hit.distance;
+        }
+        return p->at.z==under->corner.z+(int)(q->max[2]-q->min[2]);
     }
     // The others stay met once they have happened.
     if(c->met)return 1;
@@ -378,6 +438,11 @@ static void missionDo(MissionAction *x){
         break;}
     case DO_CAMERA:memcpy(mission.camera,x->v,sizeof mission.camera);mission.cameraTime=x->v[6];break;
     case DO_BLAST:spawnImpactEffectAtCoords(0,x->v[0],x->v[1],x->v[2],1);break;
+    case DO_DUST:{
+        SVec at={x->v[0],x->v[1],x->v[2]};
+        fxFlash(&at,x->v[3],0,36,0x507ba4,1);
+        if(route)printf("Dust %u at %d %d %d size %d\n",ticks,at.x,at.y,at.z,(int)x->v[3]);
+        break;}
     case DO_SHAKE:mission.shake=x->v[0];break;
     case DO_WIN:D_800B6AD8=3;break;
     }

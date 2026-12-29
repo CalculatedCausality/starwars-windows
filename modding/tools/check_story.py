@@ -2,7 +2,7 @@
 
 Run from the repository root. The executable, disc audio, pack and test save
 live in a temporary fixture. Use --through LEVEL to stop after a particular win.
---entries DIR keeps a copy of each verified handoff for record_route.py.
+--entries DIR keeps each verified handoff for record_route.py and the route logs.
 """
 import argparse
 from pathlib import Path
@@ -107,6 +107,8 @@ def verify_defeat(target, log, finish):
 
 
 def play(root, levels, entries=None):
+    from check_campaign_missions import verify_encounter
+
     slot = root / EXE.with_name('menu-test.sav')
     carry = history = None
     times = []
@@ -130,6 +132,9 @@ def play(root, levels, entries=None):
         result = subprocess.run(cmd, cwd=root, env=benchmark_env(), timeout=240,
                                 text=True, errors='replace', stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
         log = result.stdout
+        if entries is not None:
+            with (entries / (level+'.log')).open('x', encoding='utf-8') as out:
+                out.write(log)
         win = re.search(rf'^Route won {level} at tick (\d+) health ([1-9]\d*)$', log, re.M)
         print(level, 'exit', result.returncode, win[0] if win else 'no win', flush=True)
         if (result.returncode or not win or f'Loading {path}' not in log[:win.start()] or
@@ -140,6 +145,9 @@ def play(root, levels, entries=None):
             raise RuntimeError(log[-2200:])
         if level in DEFEATS:
             verify_defeat(DEFEATS[level], log[:win.start()], int(win[1]))
+        if level in ('RACE', 'MAUL', 'BIGCITY'):
+            verify_encounter(level, log[:win.start()], connected=True)
+            print('  ', level, 'encounter passed with carried inventory', flush=True)
         times.append(int(win[1]) // 30)
         if level == CAMPAIGN[-1]:
             after = log[win.end():]

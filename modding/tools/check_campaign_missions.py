@@ -1,4 +1,8 @@
-"""Check the campaign detours and astromech from fresh starts in a private pack."""
+"""Check the campaign detours and astromech from fresh starts in a private pack.
+
+Pass RACE, MAUL, BIGCITY or FINAL to exercise just those encounters and saves.
+"""
+import argparse
 import os
 from pathlib import Path
 import re
@@ -130,6 +134,20 @@ def verify_hoist(log):
     print('ASSAULT: five rockets, both guards through, returned to the escort at full health')
 
 
+def check_before_overlay(folder, name, level, script):
+    """Load an LVL-only save after installing a new mission on the same LVL."""
+    exe = (folder / 'native/build/level.exe').resolve()
+    save = exe.with_name('menu-test.sav')
+    original = script.read_bytes()
+    script.unlink()
+    assert f'Mission {name}:' not in run(exe, name, '--test-menu')
+    plain = save.read_bytes()
+    assert unpack_from('<I', plain, 20)[0] == fingerprint(level)
+    script.write_bytes(original)
+    old = run(exe, '--test-load')
+    assert 'Restored 100 ticks' in old and f'Mission {name}:' not in old and save.read_bytes() == plain
+
+
 def check_hoist(folder):
     exe = (folder / 'native/build/level.exe').resolve()
     save = exe.with_name('menu-test.sav')
@@ -139,14 +157,7 @@ def check_hoist(folder):
     assert len(b.Level(level).table) == 271
     assert original.splitlines()[0] == b'overlay'
     assert original.splitlines()[10:12] == [b'pickup 271 186 -17856 -17848 -22100', b'group rockets 271']
-    # Recreate a pre-hoist save, then put the new overlay back.
-    script.unlink()
-    assert 'Mission ASSAULT:' not in run(exe, 'ASSAULT', '--test-menu')
-    plain = save.read_bytes()
-    assert unpack_from('<I', plain, 20)[0] == fingerprint(level)
-    script.write_bytes(original)
-    old = run(exe, '--test-load')
-    assert 'Restored 100 ticks' in old and 'Mission ASSAULT:' not in old and save.read_bytes() == plain
+    check_before_overlay(folder, 'ASSAULT', level, script)
 
     # Keep speech timing enabled, including when leaving the room normally.
     copyfile('native/routes/ASSAULT-hoist.txt', folder / 'route.txt')
@@ -261,6 +272,158 @@ def check_freight(folder):
     print('ESPA: rode the lift, crossed the walkway, defeated the creature and guard, healed and replayed past gate 15')
 
 
+def ground(log):
+    """Allow the two units of rounding seen on the sled's vertical climb."""
+    return [tuple(map(int, m)) for m in re.findall(
+        r'^Ground \d+ at (-?\d+) (-?\d+) (-?\d+) flags 10080000 distance -?[0-2] crate -1$', log, re.M)]
+
+
+def verify_trench(log, *, connected):
+    assert 'Mission RACE: 5 pieces, 0 switches, 5 rules' in log
+    inward, healed = log.split('Route 59 tick ')
+    assert 'Actor 222 -13568 -13556 -26368 ' in inward and 'Actor 222 ' not in healed
+    assert re.search(r'Route 58 tick .* hp 91 ', inward) and ' hp 100 ' in healed.splitlines()[0]
+    path = ground(inward)
+    for edge in (-12608, -12800, -12992):
+        assert any(edge-192 <= y < edge and z == -26336 for x, y, z in path)
+    ride = healed.split('Route 60 tick ')[1].split('Route 61 tick ')[0]
+    assert ' -> 0 0 BTQ' in ride
+    points = ground(ride)
+    assert points[0][2] == -26336 and points[-1][2] == -26208
+    assert all(a[1] <= b[1] for a, b in zip(points, points[1:]))
+    if connected:
+        assert len(points) == 102 and points[-1][1]-points[0][1] >= 3560
+        assert re.search(r'Route 61 tick \d+ at -13661 -9719 -26208 heading \d+ hp 100 ', healed)
+        assert re.search(r'Route 63 tick \d+ at -10446 -7389 -25994 heading \d+ hp [1-9]', healed)
+    else:
+        assert len(points) == 74 and points[-1][1]-points[0][1] > 2300
+
+
+def verify_rockfall(log):
+    assert 'Mission MAUL: 10 pieces, 0 switches, 2 rules' in log
+    approach, passed = log.split('Route 2 tick ')
+    puffs = [tuple(map(int, m)) for m in re.findall(
+        r'^Dust (\d+) at (-?\d+) (-?\d+) (-?\d+) size (\d+)$', approach, re.M)]
+    assert len(puffs) == 8 and 'Dust ' not in passed
+    for start, group in [((-124, 8636), puffs[:4]), ((1220, 9756), puffs[4:])]:
+        assert group[0][1:3] == start
+        assert [(tick-group[0][0], size) for tick, x, y, z, size in group] == [
+            (0, 344), (12, 410), (17, 375), (22, 438)]
+    assert puffs[3][0] < puffs[4][0]
+    assert re.match(r'\d+ at 339 10019 -26880 heading \d+ hp [1-9]', passed)
+
+
+def verify_tram(log, *, connected):
+    assert 'Mission BIGCITY: 35 pieces, 1 switches, 2 rules' in log
+    before, use = log.split('Route 8 tick ')
+    opened, after = use.split('Route 10 tick ')
+    assert 'Actor 201 ' not in before + after and 'button 74 ' in opened
+    assert 'Actor 201 -14432 -11232 -8896 ' in opened
+    assert 'ammo 0 0 0 0 0 0 0 0 0 200 ' in before
+    assert 'ammo 0 0 0 0 0 0 5 0 0 200 ' in after
+    assert 'Ground 2280 at -13143 -11519 -8973 flags 10080000 distance 0 ' in before
+    assert 'Ground 2600 at -13083 -11522 -8979 flags 10080000 distance 0 ' in after
+    if connected:
+        assert 'Junction ' not in log  # Walking the full corner needs no recovery.
+        assert re.search(r'Route 14 tick \d+ at -112\d\d -115\d\d -9240 heading \d+ hp 100 ', after)
+        fight = after.split('Route 24 tick ')[1].split('Route 29 tick ')[0]
+        for actor, label in ((16, 7), (17, 7), (18, 7), (5, 8)):
+            assert re.search(fr'^Actor {actor} .* health [1-9]', fight, re.M)
+            assert re.search(fr'^Actor {actor} .* health 0 .* label {label} ', fight, re.M)
+        escort = after.split('Route 42 tick ')[1]
+        for cue in ('Speech 900:', 'Actor 49 -1575 -9417 -9216 health ', 'Actor 49 -185 -10860 -9216 health ',
+                    'Speech 940:', 'Speech 944:', 'Actor 79 6627 -18226 -27642 health 100 '):
+            assert cue in escort, cue
+            escort = escort.split(cue, 1)[1]
+
+
+def check_escort(folder, exe, script):
+    # Cut east before the Queen has rounded the raised edge. With a point
+    # sight check alone she can see the player but never clear the corner.
+    lines = (folder / 'route.txt').read_text().splitlines()
+    bend = lines.index('-1536 -9650 70 210 RTG')
+    assert lines[bend+1] == '0 0 0 85 TG'
+    lines[bend:bend+2] = ['-1536 -9472 120 210 R']
+    (folder / 'run-ahead.txt').write_text('\n'.join(lines)+'\n')
+    assert script.read_bytes().splitlines()[:2] == [b'overlay', b'cityEscort']
+    log = run(exe, 'BIGCITY', '--route', 'run-ahead.txt', '--route-frame', '8500', '--test-route-save')
+    assert 'Saved route at tick 8500' in log and 'EU disc image unavailable' not in log
+    before, after = log.split('Junction ')
+    assert 'Speech 900:' in before and ' via -1536 -9472 to ' in after.splitlines()[0]
+    assert re.search(r'^Actor 49 -1\d\d -108\d\d -9216 health [1-9]\d* state 1 label 17 ', after, re.M)
+    assert 'Speech 951:' in after
+    replay = run(exe, '--test-load')
+    assert 'Restored 8500 ticks:' in replay
+    assert re.findall(r'^Junction .*', replay, re.M) == re.findall(r'^Junction .*', log, re.M)
+    print('BIGCITY: Queen rounded the corner after the player ran ahead, including on replay')
+
+
+def verify_generator(log):
+    assert 'Mission FINAL: 9 pieces, 2 switches, 4 rules' in log and 'Speech 904:' in log
+    events = re.findall(r'^Switch pair charge ground (\w+) at (\d+)$', log, re.M)
+    assert [e for e, t in events] == ['armed', 'completed']
+    assert 0 < int(events[1][1]) - int(events[0][1]) <= 180
+    before, opened = log.split('Switch pair charge ground completed')
+    reveal, taken = opened.split('Route 10 tick ')
+    assert 'Actor 274 ' not in before + taken and 'Actor 274 2912 5456 -22272 ' in reveal
+    assert 'ammo 0 0 0 0 0 ' in reveal
+    approach, attack = taken.split('Route 14 tick ')
+    assert 'Weapon 5 ammo 0 0 0 0 1 ' in approach and 'Weapon 5 ammo 0 0 0 0 0 ' in attack
+    assert re.search(r'Actor 247 .* health 6 ', taken)
+    assert re.search(r'Actor 247 .* health -19 .* label 6 ', attack)
+
+
+def verify_encounter(name, log, *, connected):
+    assert 'back to the checkpoint' not in log and 'EU disc image unavailable' not in log
+    if name == 'RACE':
+        verify_trench(log, connected=connected)
+    elif name == 'MAUL':
+        verify_rockfall(log)
+    elif name == 'BIGCITY':
+        verify_tram(log, connected=connected)
+    elif name == 'FINAL':
+        verify_generator(log)
+
+
+# Save in motion on the sled and the return tram; after both rockfalls;
+# and just after throwing the thermal detonator in the generator corridor.
+STOPS = {'RACE': 12552, 'MAUL': 1550, 'BIGCITY': 2601, 'FINAL': 1250}
+
+
+def check_encounter(folder, name):
+    exe = (folder / 'native/build/level.exe').resolve()
+    save = exe.with_name('menu-test.sav')
+    script = folder / 'modding/built' / f'{name}.MIS'
+    if name in b.PACKED_CAMPAIGN:
+        level = script.with_suffix('.LVL').read_bytes()
+        assert script.read_bytes().splitlines()[0] == b'overlay'
+    else:
+        level, _ = stage_overlay(folder, name)
+    check_before_overlay(folder, name, level, script)
+    stop = STOPS[name]
+    route = 'FINAL-generator' if name == 'FINAL' else name
+    copyfile(f'native/routes/{route}.txt', folder / 'route.txt')
+    target = {'RACE': (32, 34, 8), 'FINAL': (247, 135, 6)}.get(name)
+    defeat = ['--require-defeat', *map(str, target)] if target else []
+    log = run(exe, name, '--route', 'route.txt', '--route-frame', str(stop), '--test-route-save', *defeat)
+    assert f'Saved route at tick {stop}' in log
+    verify_encounter(name, log, connected=False)
+    slot = save.read_bytes()
+    raw = script.read_bytes()
+    assert unpack_from('<II', slot, 16) == (stop, fingerprint(level + raw))
+    x, y, z = unpack_from('<3h', slot, 24)
+    replay = run(exe, '--test-load')
+    assert f'Mission {name}:' in replay and f'Restored {stop} ticks: {x},{y},{z} ' in replay
+    assert re.findall(r'^Weapon .*', log, re.M)[-1:] == re.findall(r'^Weapon .*', replay, re.M) != []
+    script.write_bytes(raw + b'\n')
+    assert 'mission script has changed' in run(exe, '--test-load', expected=1)
+    assert save.read_bytes() == slot
+    script.write_bytes(raw)
+    print(name, 'encounter, earlier save, replay and script mismatch passed')
+    if name == 'BIGCITY':
+        check_escort(folder, exe, script)
+
+
 def verify_balcony(log, retry):
     assert 'Mission QUEEN: 3 pieces, 2 switches' in log and 'back to the checkpoint' not in log
     events = re.findall(r'^Switch pair east north (\w+) at (\d+)$', log, re.M)
@@ -310,7 +473,7 @@ def play(folder, name, route, stop):
     return result.stdout
 
 
-def check(folder):
+def check(folder, selected=None):
     exe = Path('native/build/level.exe')
     extracted = Path('modding/extracted')
     out = folder / 'modding/built'
@@ -319,7 +482,9 @@ def check(folder):
                 extracted / 'TPAGE1.BTP', extracted / 'ETITLE.VRM'):
         (folder / src).parent.mkdir(parents=True, exist_ok=True)
         copyfile(src, folder / src)
-    for name in b.campaign_missions.AUTHORS.keys() & set(b.PACKED_CAMPAIGN):
+    for name in b.PACKED_CAMPAIGN:
+        if selected and name not in selected:
+            continue
         original = (b.ext / f'{name}.LVL').read_bytes()
         b.campaign_level(name, original, b.droids.brain_source(b.pack), out)
         lines = b.Level(original).texts()
@@ -328,6 +493,12 @@ def check(folder):
         assert all(line in b.droids.BARKS.values() for line in added[len(lines):])
         for ext in ('VRM', 'VRJ'):
             copyfile(b.ext / f'{name}.{ext}', out / f'{name}.{ext}')
+    image = Path('disc/Star Wars - Episode I - The Phantom Menace (Europe).bin')
+    if selected:
+        copyfile(image, folder / image)
+        for name in selected:
+            check_encounter(folder, name)
+        return
     for name, room, stop in [('FEDSHIP', 'security', 1300), ('SWAMP', 'shoal', 1030), ('GARDEN', 'pier', 1300)]:
         route = Path('native/routes') / f'{name}-{room}.txt'
         # Stop in the final hold: these detours return to play without a level win.
@@ -348,7 +519,6 @@ def check(folder):
 
     # Speech timing affects the heading on the collapsing bridge jump.
     # Keep the previous routes in their original silent fixture.
-    image = Path('disc/Star Wars - Episode I - The Phantom Menace (Europe).bin')
     copyfile(image, folder / image)
     check_hoist(folder)
     check_fan(folder)
@@ -370,8 +540,15 @@ def check(folder):
     lines[-2:-2] = ['-5200 20416 52 135 RT', '0 0 0 22 T']
     retry.write_text('\n'.join(lines) + '\n')
     verify_balcony(play(folder, 'QUEEN', retry, 2950), True)
+    for name in STOPS:
+        check_encounter(folder, name)
 
 
 if __name__ == '__main__':
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('levels', nargs='*', metavar='LEVEL')
+    args = parser.parse_args()
+    if set(args.levels) - STOPS.keys():
+        parser.error('Choose from ' + ', '.join(STOPS))
     with TemporaryDirectory(dir='native/build', prefix='campaign-check-') as root:
-        check(Path(root))
+        check(Path(root), dict.fromkeys(args.levels))

@@ -1,7 +1,8 @@
 """Optional encounters in the extracted campaign rooms. All spawns start asleep."""
 from field import FLOOR
 from front_terrain import GROUND
-from mission import Mission, after, blast, camera, dead, enter, hide, move, press, run, sequence, stand, start, wake
+from mission import (Mission, after, blast, camera, dead, dust, enter, hide, move, press,
+                     run, sequence, shake, show, stand, start, wake)
 
 
 def _ship(level):
@@ -230,6 +231,102 @@ def _espa(level):
     return m
 
 
+def _race(level):
+    # The service trench past the east exit already has a health kit.
+    # Preserve its script, including the conditions that make it appear.
+    assert level.actors[222]['name'] == 'pwrhlth1'
+    assert level.waypoints(222) == [(-13568, -13556, -26368)]
+    deck = -26368 - FLOOR
+    m = Mission({('stripe', GROUND): 201, ('grille', GROUND): 2701,
+                 ('drive', GROUND): 14, ('ring', GROUND): 2923}, floor=None)
+    # Each tread buckles independently. A blast shutter cuts off pursuit.
+    # The trench floor remains intact, even if the player stops or jumps.
+    treads = []
+    for i in range(3):
+        y = -12608 - 192*i
+        treads.append(m.piece(f'tread{i}', (-13728, -13408, y-192, y),
+                              deck-32, 64, 'stripe', 'grille'))
+    cart = m.piece('sled', (-13728, -13408, -13440, -13184),
+                   deck-32, 64, 'ring', 'drive')
+    gate = m.piece('shutter', (-13784, -13352, -12588, -12540),
+                   deck-352, 344, 'stripe', 'drive')
+    m.when(enter((-13824, -13312, -14272, -12768)), then=[
+        move(gate, z=352, ticks=6), after(66, move(gate, ticks=9)), after(76, hide(gate)),
+        camera((-13454, -13720, deck+315), (-13605, -12964, deck+88), 24)])
+    for i, tread in enumerate(treads):
+        y = -12704 - 192*i
+        m.when(stand(tread), then=[blast(-13710 if i % 2 else -13426, y, deck+55),
+                                   after(9, move(tread, z=-72, ticks=6)),
+                                   after(16, hide(tread))])
+    # Clear the track even if the player vaulted the treads. Boarding on
+    # the way back carries the rider through the crossfire to the north.
+    m.when(enter((-13824, -13312, -14272, -13465)), stand(cart), then=[
+        *(hide(t) for t in treads), move(gate, ticks=9), blast(-13568, -13436, deck+52),
+        after(9, move(cart, y=1104, z=128, ticks=36)),
+        after(46, move(cart, x=-90, y=3560, z=128, ticks=56)),
+        after(104, move(cart, x=-90, y=3560, z=-72, ticks=16)),
+        after(121, hide(cart))])
+    return m
+
+
+def _city(level):
+    # West apron: deck -9216, rim -9104. The ship sits east in the
+    # recessed -9240 lane. Leave the north taxi approach untouched.
+    deck = -9216 - FLOOR
+    materials = dict(rim=37, edge=14, skin=13, deck=5, pad=75, lamp=431,
+                     rail=136, vent=155, pipe=187, power=671,
+                     hazard=1328, red=164, locked=2619, ready=1152,
+                     strip=573, screen=431, gunmetal=174, panel=196)
+    m = Mission({(name, GROUND): k for name, k in materials.items()}, floor=None)
+    # The Queen can catch the raised edge if the player leads her east
+    # too early. Use the bend in her own route, only with this overlay.
+    assert level.actors[49]['name'] == 'queenprs' and level.actors[49]['script'] == 74
+    assert level.waypoints(49)[5:] == [(-1536, -9472, -9216), (-243, -12416, -9216)]
+    m.lines.append('cityEscort')
+    for i in range(4):
+        x = -11584 - 96*i
+        m.piece(f'tread{i}', (x-96, x, -11808, -11232), deck, 32*(i+1), 'rim', 'skin')
+    m.piece('lip', (-12032, -11968, -11808, -11232), deck+112, 16, 'edge')
+    tram = m.piece('tram', (-12672, -12032, -11808, -11232), deck+16, 112, 'deck', 'skin')
+    m.shuttle(tram, x=-1280, z=192, period=90, pause=240)
+    m.when(stand(tram), then=[run(tram)])
+    station = m.piece('station', (-14720, -13952, -11904, -11136), deck+128, 192, 'panel', 'rail')
+    m.piece('back', (-14752, -14720, -11904, -11136), deck+128, 316, 'gunmetal', 'vent')
+    # Short power runs stay beneath the station, clear of the fall path.
+    m.piece('bus', (-14592, -14048, -11872, -11168), deck-128, 256, 'gunmetal', 'power')
+    m.piece('intake', (-14208, -14048, -11712, -11328), deck-320, 192, 'rail', 'vent')
+    for i, y in enumerate((-11664, -11440)):
+        m.piece(f'feed{i}', (-14048, -13968, y, y+80), deck-256, 384, 'pipe')
+        for j, z in enumerate((-256, 64)):
+            m.piece(f'collar{i}{j}', (-14048, -13956, y-12, y+92), deck+z, 64, 'gunmetal', 'vent')
+    for i, y in enumerate((-11936, -11136)):
+        m.piece(f'rail{i}', (-14752, -13952, y, y+32), deck+128, 316, 'gunmetal', 'rail')
+        m.piece(f'post{i}', (-14752, -14656, y-32, y+64), deck+444, 208, 'pipe', 'power')
+        m.piece(f'beacon{i}', (-14744, -14664, y-24, y+56), deck+652, 32, 'strip')
+        m.piece(f'cap{i}', (-14752, -14656, y-32, y+64), deck+684, 18, 'pipe')
+        m.piece(f'dock{i}', (-13952, -13936, y+16 if not i else y-144,
+                             y+160 if not i else y), deck+250, 44, 'gunmetal', 'strip')
+    latch = m.console('latch', -14624, -11520, deck+320)
+    m.piece('terminal', (-14720, -14636, -11636, -11404), deck+480, 164, 'gunmetal', 'screen')
+    m.piece('hood', (-14732, -14616, -11648, -11392), deck+644, 20, 'vent', 'gunmetal')
+    for i, y in enumerate((-11652, -11424)):
+        m.piece(f'jamb{i}', (-14720, -14616, y, y+36), deck+320, 324, 'gunmetal', 'power')
+    # The whole armoured hatch sinks into a well. Once open the light
+    # changes and the grenade pickup appears on the flush deck.
+    case = m.piece('locker', (-14528, -14336, -11328, -11136), deck+320, 144, 'vent', 'red')
+    lid = m.piece('lid', (-14528, -14336, -11328, -11136), deck+464, 40, 'red', 'hazard')
+    lock = m.piece('lock', (-14336, -14326, -11276, -11188), deck+356, 82, 'gunmetal', 'locked')
+    light = (-14520, -14344, -11144, -11136)
+    indicator = m.piece('open', light, deck+338, 66, 'gunmetal', 'ready', hidden=True)
+    assert level.actors[165]['name'] == 'pwrgrend'
+    m.group('cache', [m.pickup(level, 165, (-14432, -11232, -8884))])
+    m.when(stand(station), press(latch), then=[
+        camera((-14068, -11690, deck+700), (-14500, -11372, deck+424), 45),
+        hide(lock), move(case, z=-184, ticks=18), move(lid, z=-184, ticks=18),
+        after(19, hide(case)), after(19, hide(lid)), after(19, show(indicator)), after(19, wake('cache'))])
+    return m
+
+
 def _assault(level):
     # West of the starting aisle. A missed jump lands on the original floor.
     deck = -22272 - FLOOR
@@ -267,8 +364,81 @@ def _assault(level):
     return m
 
 
+def _desert(level):
+    """MAUL: two sandstone stacks split towards the trail on the run down to the pass."""
+    assert len(level.table) == 66
+    deck = -26880 - FLOOR
+    m = Mission({('stone', GROUND): 8, ('strata', GROUND): 10,
+                 ('sand', GROUND): 12, ('chip', GROUND): 11}, floor=None)
+
+    def stack(name, x, y, direction, trigger):
+        # Local u points into the lane. Leave the centre open even at full travel.
+        def slab(tag, u, v, width, depth, z, height, side):
+            cx = x + direction*u
+            return m.rock(name+tag, (cx-width, cx+width, y+v-depth, y+v+depth),
+                          deck+z, height, 'sand' if tag == 'Foot' else 'chip', side)
+        slab('Foot', -16, 0, 178, 148, -24, 150, 'stone')
+        tall = direction < 0
+        h = 175 if tall else 118
+        slab('Spur', -111, 52, 102, 118, -16, 235 if tall else 145, 'chip')
+        core = slab('Core', 36, -28, 135, 130, 67, h+49, 'strata')
+        cap = slab('Cap', 48, -20, 89 if tall else 117, 84, 53+h, 122, 'stone')
+        shard = slab('Shard', 85, 22, 49, 52, 125+h, 96, 'chip')
+        m.when(enter((-1400, 2700, trigger, trigger+480)), then=[
+            blast(x, y-135, deck+250), shake(6),
+            dust(x, y-154, deck+182, 344),
+            move(shard, x=direction*321, y=-112, z=-135-h, ticks=18),
+            after(3, move(core, x=direction*239, y=66, z=-112, ticks=14)),
+            after(6, move(cap, x=direction*202, y=-204, z=-78-h, ticks=16)),
+            after(12, dust(x+direction*216, y-124, deck+132, 410)),
+            after(17, blast(x+direction*392, y+50, deck+65)),
+            after(17, dust(x+direction*379, y+40, deck+117, 375)),
+            after(22, dust(x+direction*328, y-312, deck+92, 438)),
+            after(22, blast(x+direction*328, y-324, deck+40)), after(22, shake(5))])
+
+    stack('West', -124, 8790, 1, 8220)
+    stack('East', 1220, 9910, -1, 9150)
+    return m
+
+
+def _final(level):
+    # The opening corridor stays clear until the player goes north to the
+    # generator. Charge both pistons, then ground them to open the shutters.
+    deck = -22272 - FLOOR
+    m = Mission({('pad', GROUND): 1625, ('lamp', GROUND): 1019,
+                 ('shell', GROUND): 911, ('vent', GROUND): 923,
+                 ('core', GROUND): 1295, ('piston', GROUND): 504}, floor=None)
+    supply = m.console('charge', 2896, 5064, deck-176)
+    drain = m.console('ground', 2896, 5848, deck-176)
+    deploy = [move(supply, z=176, ticks=14), move(drain, z=176, ticks=14)]
+    release = [camera((3696, 5456, deck+394), (2896, 5456, deck+152), 68)]
+    for i, sign in enumerate((1, -1)):
+        y = 5456 + sign*212
+        sleeve = m.piece(f'sleeve{i}', (2820, 2980, y-88, y+88), deck, 208, 'pad', 'shell', hidden=True)
+        ram = m.piece(f'ram{i}', (2840, 2960, y-64, y+64), deck+208, 76, 'pad', 'piston', hidden=True)
+        deploy.extend([show(sleeve), show(ram)])
+        m.shuttle(ram, z=104, period=14+i*3, pause=3)
+        m.when(press(supply), then=[run(ram)])
+        delay = 12*i
+        release.extend([after(delay, blast(2984, y, deck+204)), after(delay+2, hide(ram)),
+                        after(delay+3, move(sleeve, z=-216, ticks=14)), after(delay+18, hide(sleeve))])
+    for i in range(3):
+        z = deck+96*i
+        shutter = m.piece(f'slat{i}', (2816, 3000, 5332, 5580), z, 96, 'pad',
+                          'core' if i == 1 else 'vent', hidden=True)
+        deploy.append(show(shutter))
+        release.extend([after(24+i*6, move(shutter, z=-304, ticks=16)),
+                        after(41+i*6, hide(shutter))])
+    m.when(enter((2800, 3860, 4750, 4900)), then=deploy)
+    assert level.actors[173]['name'] == 'pwrthrm1'
+    m.group('thermal', [m.pickup(level, 173, (2912, 5456, -22260))])
+    m.when(sequence(supply, drain, 180), then=[*release, after(55, wake('thermal'))])
+    return m
+
+
 AUTHORS = {'FEDSHIP': _ship, 'SWAMP': _swamp, 'GUNGA': _gunga, 'GARDEN': _garden,
-           'QUEEN': _palace, 'ESPA': _espa, 'ASSAULT': _assault}
+           'QUEEN': _palace, 'ESPA': _espa, 'RACE': _race, 'MAUL': _desert,
+           'BIGCITY': _city, 'ASSAULT': _assault, 'FINAL': _final}
 
 
 def build(name, level):

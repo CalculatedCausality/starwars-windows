@@ -34,7 +34,8 @@ def check(root):
     assert len(set(PACKED_CAMPAIGN)) == len(PACKED_CAMPAIGN) == 6
     assert set(PACKED_CAMPAIGN) < set(CAMPAIGN)
     assert EXTRACTED_CAMPAIGN == {'GUNGA', 'BIGCITY', 'RACE', 'ESPA', 'MAUL'}
-    assert EXTRACTED_CAMPAIGN - BLANK_MAPS == {'ESPA', 'GUNGA'} <= PROMOTED_MAPS
+    assert EXTRACTED_CAMPAIGN.isdisjoint(BLANK_MAPS)
+    assert EXTRACTED_CAMPAIGN <= PROMOTED_MAPS
     save = exe.with_name('menu-test.sav')
     assert 'Mission ' not in run(exe, 'GUNGA', '--test-menu')
     plain = save.read_bytes()

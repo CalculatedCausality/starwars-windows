@@ -78,6 +78,12 @@ s32 moveActorTowardGoal(Actor* actor, s32 whom, s32 anim, s32 near) {
         if (resolveActorMovementGoal(actor, &to, whom) == 0) {
             return 1;
         }
+#ifdef TPM_PORT
+        extern int cityDetour(Actor*, SVec*);
+        if (actor->number == 49 && goal == GOAL_PLAYER && cityDetour(actor, &to)) {
+            actor->flags |= ACTOR_WAY_ROUND;
+        } else
+#endif
         if (actor->flags & ACTOR_LOOKS) {
             if (isActorPathBlocked(&actor->at, &to) == 0) {
                 if (goal < 8 && goal != GOAL_ENEMY && goal != GOAL_PLAYER) { /* (these move) */

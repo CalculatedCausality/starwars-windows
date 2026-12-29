@@ -37,6 +37,9 @@ h2{font-size:16px;margin:18px 0 8px;border-top:1px solid #42525f;padding-top:13p
 label{display:block;margin:7px 0}
 aside input,aside select,dialog textarea{width:100%;color:white;background:#101a23;display:block}
 input[type=checkbox]{width:auto;display:inline;accent-color:#9ce8dc}
+input[type=color]{height:36px;padding:2px;cursor:pointer}
+#fields #ground{align-self:end;margin:0 0 7px;font-size:14px;padding-inline:4px;min-height:36px}
+#ground:nth-child(3){grid-column:1/-1}
 .pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 10px}
 .xyz{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
 .xyz input{padding-inline:5px;appearance:textfield}
@@ -64,6 +67,16 @@ details button{width:100%;margin-top:6px}
 dialog .row button{flex:auto}
 dialog{background:#19242f;color:white;width:min(680px,95vw);border:1px solid #546979}
 dialog::backdrop{background:#000a}
+#motion canvas{display:block;width:100%;height:min(35dvh,300px);background:#10171e;cursor:default}
+#motion p{margin:8px 0;overflow-wrap:anywhere}
+#motion input{width:100%;padding:0;margin:0;height:36px;accent-color:#9ce8dc;touch-action:none}
+#motion .row>*{flex:none}
+#motion select{margin-left:auto}
+#motion table{width:100%;font:14px/24px monospace;text-align:right;border-spacing:4px 0}
+#motion :is(th,td){padding:0}
+#motion th:first-child{text-align:left;overflow-wrap:anywhere}
+#readings{max-height:168px;overflow:auto}
+#motion thead{position:sticky;top:0;background:#19242f;color:#c2d1de}
 textarea{height:50dvh;white-space:pre;font:14px monospace;margin:12px 0}
 @media(max-width:760px){
  main{display:flex;flex-direction:column}
@@ -73,6 +86,7 @@ textarea{height:50dvh;white-space:pre;font:14px monospace;margin:12px 0}
  strong{font-size:15px}
  button,select{padding:6px}
  nav .row{width:100%;gap:5px}
+ nav .row:first-child:not(:has(#cancelCamera:not([hidden])))>*{flex:1 0 21%}
  nav label{flex:2}
  #hint{font-size:13px;padding:4px;bottom:30px}
  #legend{gap:8px;font-size:12px}
@@ -92,8 +106,11 @@ textarea{height:50dvh;white-space:pre;font:14px monospace;margin:12px 0}
     <button data-tool="select">Select</button>
     <button data-tool="pan">Pan</button>
     <button data-tool="solid">+ Solid</button>
+    <button data-tool="rock">+ Rock</button>
     <button data-tool="switch">+ Switch</button>
     <button data-tool="pit">+ Pit</button>
+    <button data-tool="smoke">+ Smoke</button>
+    <button data-tool="embers">+ Embers</button>
     <button id="cancelCamera" hidden>Cancel camera</button>
    </div>
    <div class="row">
@@ -136,17 +153,36 @@ textarea{height:50dvh;white-space:pre;font:14px monospace;margin:12px 0}
  <div class="row"><button id="copy">Copy text</button><button id="save">Save as…</button><button id="download">Download MIS</button><button id="close">Close</button></div>
  <p id="result"></p>
 </dialog>
+<dialog id="motion" aria-labelledby="motionTitle">
+ <div class="row"><strong id="motionTitle"></strong><button id="exitMotion">Close preview</button></div>
+ <p id="scope"></p>
+ <canvas id="profile" aria-label="Piece positions. Dashed outlines mark starting positions."></canvas>
+ <input type="range" id="tick" min="0" aria-label="Preview tick">
+ <div class="row">
+  <button id="play">Play</button><output id="clock"></output>
+  <select id="plane" aria-label="View"><option value="02">Side XZ</option><option value="12">Side YZ</option><option value="01">Top XY</option></select>
+ </div>
+ <p>30 ticks per second. Dashed outlines mark starting positions.</p>
+ <div id="readings"><table>
+  <thead><tr><th>Piece</th><th>ΔX</th><th>ΔY</th><th>ΔZ</th><th>Top Z</th></tr></thead>
+  <tbody id="states"></tbody>
+ </table></div>
+</dialog>
 <script>
 "use strict";
 const data = /*MISSION*/;
 const eol = data.source.match(/\r?\n/)?.[0] || "\n";
 const split = text => text ? text.split(/(?<=\n)/) : [];
 const tokens = line => line.match(/\S+/g) || [];
-const authored=new Set(), authoredPaths=[], legacyPaths=new Map(), fixedCameras=new Set();
+const fixedEffects=[];
+// MIS stores BBGGRR. Both the canvas and the colour picker use RRGGBB.
+const swapRB=hex=>hex.slice(4)+hex.slice(2,4)+hex.slice(0,2);
+const authored=new Set(), authoredPaths=[], authoredRocks=[], legacyPaths=new Map(), fixedCameras=new Set();
 for(const line of split(data.source)) {
   const [op,name]=tokens(line);
   if(op==="piece") authored.add(name);
   if(op==="shuttle") authoredPaths.push(name);
+  if(op==="rock") authoredRocks.push(name);
 }
 const message = line => line.replace(/^\s*do\s+\S+\s+say[ \t]*/, "").replace(/\r?\n$/, "");
 function replaceToken(line, index, value) {
@@ -158,10 +194,17 @@ function replaceToken(line, index, value) {
 function parse(lines,readingSource=false) {
   const pieces = new Map(), buttons = new Set(), groups = new Set(), zones = [], rules = [];
   const pits=[], returns=[], members=new Map(), shown=new Set(), plates=new Set();
+  const effects=[],dust=[];
+  let emitters=0,locked=0,rocks=0;
   let floor = null, actions = 0, paths = 0;
   lines.forEach((line,i) => {
     const t = tokens(line), [op,name,verb,target] = t;
     const fail = reason => {throw Error(`Line ${i+1}: ${reason}`)};
+    if(op==="rock" || (op==="do" && verb==="dust")) {
+      const record=line.replace(/\r?\n$/,"");
+      if(/[^\S \t]/.test(record) || new TextEncoder().encode(record).length>509)
+        fail("Use spaces or tabs and keep the line within 509 bytes.");
+    }
     function numbers(start,count,min=-32768,max=32767) {
       const a = t.slice(start,start+count);
       if (a.length !== count || a.some(s => !/^-?\d+$/.test(s) || +s < min || +s > max))
@@ -182,6 +225,23 @@ function parse(lines,readingSource=false) {
       if(t.length!==6) fail("Enter four pit bounds and a floor Z.");
       pits.push({...box(1),pit:true,z:numbers(5,1)[0],name:`Pit ${pits.length+1}`});
     }
+    if(op==="smoke" || op==="embers") {
+      if(++emitters>64) fail("Use up to 64 smoke and ember emitters combined.");
+      try {
+        const [x,y,z]=numbers(1,3);
+        numbers(4,1,1);
+        if(op==="smoke") numbers(5,1,1); else numbers(5,1,0,0);
+        if(t.length!==7 || !/^(?:0x)?[a-f\d]{1,6}$/i.test(t[6])) fail("Use a 24-bit colour.");
+        if(new TextEncoder().encode(line.replace(/\r?\n$/,"")).length>509) fail("Shorten the emitter line.");
+        const colour="#"+swapRB(t[6].replace(/^0x/i,"").padStart(6,"0"));
+        effects.push({i,l:x,r:x,b:y,h:y,z,point:true,effect:op,colour,
+          name:`${op==="smoke"?"Smoke":"Embers"} ${emitters}`});
+      } catch(error) {
+        const record=line.replace(/\r?\n$/,"");
+        if(readingSource) fixedEffects.push(record);
+        if(fixedEffects[locked++]!==record) throw error;
+      }
+    }
     if (op==="group" && name) {
       groups.add(name);
       members.set(name,t.slice(2).map(Number));
@@ -192,10 +252,18 @@ function parse(lines,readingSource=false) {
       if (low>=high) fail("Top Z must exceed base Z.");
       numbers(8,2,1,data.limit ?? 4095);
       numbers(10,3,0,1);
-      pieces.set(name, {...box(),low,high,solid:true,hidden:+t[10],moves:[],falls:0});
+      pieces.set(name, {...box(),low,high,solid:true,hidden:+t[10],crushes:+t[12],index:pieces.size,moves:[],falls:0});
+    }
+    if(op==="rock") {
+      if(rules.length || t.length!==2) fail("Name one rock before the first rule.");
+      const o=piece(name);
+      if(o.rock || o.button || o.crushes) fail("A rock must be unique and cannot crush or act as a switch.");
+      if(authored.has(name) && authoredRocks[rocks++]!==name) fail("Keep the original rock names.");
+      o.rock=true;
     }
     if (op==="button") {
       if (buttons.has(name)) fail("Duplicate switch.");
+      if(piece(name).rock) fail("A rock cannot act as a switch.");
       buttons.add(name);
       piece(name).button = true;
     }
@@ -232,6 +300,12 @@ function parse(lines,readingSource=false) {
         rule.actions.push(i);
         actions++;
         numbers(1,1,0,2147483647);
+        if(verb==="dust") {
+          if(t.length!==7) fail("Enter dust X, Y, Z and size.");
+          const [x,y,z]=numbers(3,3);
+          numbers(6,1,1,512);
+          dust.push({i,l:x,r:x,b:y,h:y,z,point:true,dust:true,name:`Dust ${dust.length+1}`});
+        }
         if (verb==="camera") {
           try {
             if(t.length!==10) fail("Enter eye XYZ, target XYZ and a duration in ticks.");
@@ -272,7 +346,10 @@ function parse(lines,readingSource=false) {
       }
     }
   });
+  if(locked!==fixedEffects.length)
+    throw Error("Keep unsupported emitter lines unchanged.");
   if(paths!==authoredPaths.length) throw Error("Keep the original shuttle definitions.");
+  if(rocks!==authoredRocks.length) throw Error("Keep the original rock definitions.");
   if (pieces.size>192 || buttons.size>24 || pits.length>128 || rules.length>128 || actions>256)
     throw Error("Mission limit: 192 pieces, 24 switches, 128 pits, 128 rules and 256 actions.");
   if(floor!==null && pits.some(p=>p.z>=floor)) throw Error(`Set the pit floor below ${floor}.`);
@@ -294,7 +371,8 @@ function parse(lines,readingSource=false) {
         throw Error(`Keep the destination of ${o.name} within -32768 to 32767 on ${"XYZ"[axis]}. Shorten the trip or move the platform.`);
     }
   }
-  return {floor,pits,returns,members,buttons,groups,pieces,zones,rules,objects:[...pieces.values(),...pits,...returns,...zones]};
+  return {floor,pits,returns,effects,dust,emitters,members,buttons,groups,pieces,zones,rules,
+    objects:[...pieces.values(),...pits,...returns,...zones,...effects,...dust]};
 }
 
 function place(lines,model,type,x,y,z,kind) {
@@ -302,22 +380,30 @@ function place(lines,model,type,x,y,z,kind) {
   let n = 1;
   while (model.pieces.has(type+n)) n++;
   const id = type+n;
-  const sample = model.objects.find(o => o.solid && !!o.button===button) || model.pieces.values().next().value;
+  const sample = model.objects.find(o => o.solid && !!o.button===button && !!o.rock===(type==="rock")) ||
+    model.pieces.values().next().value;
   const kinds = sample ? tokens(lines[sample.i]).slice(8,10).join(" ") : `${kind} ${kind}`;
   const at = model.rules[0]?.i ?? lines.length;
   if (at && !lines[at-1].endsWith("\n")) lines[at-1]+=eol;
+  if(type==="smoke" || type==="embers") {
+    const settings=type==="smoke"?"14 90 788088":"20 0 1070ff";
+    lines.splice(at,0,`${type} ${x} ${y} ${z} ${settings}${eol}`);
+    return at;
+  }
   if(type==="pit") {
     lines.splice(at,0,`pit ${x-256} ${x+256} ${y-256} ${y+256} ${z-768}${eol}`);
     return at;
   }
   lines.splice(at,0,`piece ${id} ${x-size} ${x+size} ${y-size} ${y+size} ${z} ${z+(button?160:256)} ${kinds} 0 0 0${eol}`);
   if (button) lines.splice(at+1,0,`button ${id}${eol}`);
+  if (type==="rock") lines.splice(at+1,0,`rock ${id}${eol}`);
   return at;
 }
 function translate(lines,o,dx,dy) {
   const coords=o.point?[o.l+dx,o.b+dy]:[o.l+dx,o.r+dx,o.b+dy,o.h+dy];
   coords.forEach((v,k) => {
-    lines[o.i] = replaceToken(lines[o.i],(o.point?3:o.pit?1:2)+k,v);
+    if(o.point && !(k?dy:dx)) return;
+    lines[o.i] = replaceToken(lines[o.i],(o.effect||o.pit?1:o.point?3:2)+k,v);
   });
 }
 </script>
@@ -581,10 +667,37 @@ function shuttleControls(fields,o) {
     };
   }
 }
+function effectControls(fields,o) {
+  node(fields,"h2",`${o.name} · ${model.emitters} of 64 emitters`);
+  const xyz=node(fields,"div"); xyz.className="xyz";
+  ["X","Y","Z"].forEach((axis,k)=>field(xyz,`Emitter ${axis}`,o.i,k+1));
+  const settings=node(fields,"div"); settings.className="pair";
+  field(settings,"Interval (ticks)",o.i,4);
+  if(o.effect==="smoke") field(settings,"Smoke size",o.i,5);
+  const picker=node(node(settings,"label","Colour"),"input");
+  picker.type="color"; picker.value=o.colour;
+  picker.onchange=()=>commit(next=>{
+    const prefix=tokens(lines[o.i])[6].match(/^0x/i)?.[0]??"";
+    next[o.i]=replaceToken(lines[o.i],6,prefix+swapRB(picker.value.slice(1)));
+  },true);
+  const ground=node(settings,"button");
+  ground.id="ground";
+  ground.onclick=()=>commit(next=>{
+    const {l,b}=current();
+    next[o.i]=replaceToken(lines[o.i],3,placement(l,b).z);
+  });
+  node(fields,"small","Moving keeps Z fixed. 30 ticks = 1 second.");
+}
 function refresh() {
   $("undo").disabled=!past.length; $("redo").disabled=!future.length;
   $("title").textContent=data.name+(lines.join("")===data.source?"":" •");
   const o=current();
+  if(o?.effect) {
+    const ground=placement(o.l,o.b);
+    $("ground").textContent=`Set Z to ${ground.z}`;
+    $("ground").title="Set emitter Z to this height";
+    $("ground").disabled=o.z===ground.z;
+  }
   if (o?.solid) {
     const [x,y]=[(o.l+o.r)/2,(o.b+o.h)/2];
     const ground=placement(x,y);
@@ -610,14 +723,24 @@ function refresh() {
 }
 function render() {
   const o=current(), fields=$("fields"), actions=$("actions");
-  options($("object"),model.objects.map(a=>[a.i,(a.button?"Switch: ":"")+a.name]),selected);
+  options($("object"),model.objects.map(a=>[a.i,(a.button?"Switch: ":a.rock?"Rock: ":"")+a.name]),selected);
   $("focus").disabled=!o;
   $("groups").hidden=!model.groups.size;
   $("link").hidden=!(o?.solid || o?.zone) || (o.shuttle!=null && !o.button);
   if (o) $("link").textContent=o.zone?`Activate in ${o.name}’s rule`:
     o.button?`Activate when ${o.name} is pressed`:`Lower ${o.name} after group defeat`;
   fields.replaceChildren();
-  if (o?.point) {
+  if(o?.effect) effectControls(fields,o);
+  else if(o?.dust) {
+    node(fields,"h2",`${o.name} · Rule ${model.rules.findIndex(r=>r.actions.includes(o.i))+1}`);
+    const xyz=node(fields,"div");xyz.className="xyz";
+    ["X","Y","Z"].forEach((axis,k)=>field(xyz,`Dust ${axis}`,o.i,3+k));
+    const settings=node(fields,"div");settings.className="pair";
+    field(settings,"Dust size",o.i,6);
+    field(settings,"Dust delay (ticks)",o.i,1);
+    node(fields,"small","One puff when the delay ends. Size: 1 to 512. Moving keeps Z fixed.");
+  }
+  else if (o?.point) {
     node(fields,"h2",o.name);
     pair(fields,o.i,3,["Return X","Return Y"]);
     if(o.z!==null) pair(fields,o.i,5,["Return Z","Angle"]);
@@ -632,7 +755,7 @@ function render() {
     field(fields,"Return point delay (ticks)",o.i,1);
     node(fields,"small","Angle: 4096 units per turn. Moving the marker keeps its height.");
   } else if (o) {
-    node(fields,"h2",o.pit?"Pit bounds":o.zone?"Trigger bounds":o.button?"Switch bounds":"Solid bounds");
+    node(fields,"h2",o.pit?"Pit bounds":o.zone?"Trigger bounds":o.button?"Switch bounds":o.rock?"Rock bounds":"Solid bounds");
     pair(fields,o.i,o.pit?1:2,["Min X","Max X","Min Y","Max Y"]);
     if(o.pit) {
       field(fields,"Pit floor Z",o.i,5);
@@ -657,6 +780,7 @@ function render() {
       pair(fields,o.i,6,["Base Z","Top Z","Top material","Side material"]);
       const row=node(fields,"div"); row.className="row";
       ["Hidden","Restores","Crushes"].forEach((label,k)=>{
+        if(o.rock && k===2) return;
         const box=node(node(row,"label",label),"input");
         box.type="checkbox"; box.checked=+tokens(lines[o.i])[10+k];
         box.onchange=()=>commit(next=>{next[o.i]=replaceToken(next[o.i],10+k,+box.checked)});
@@ -753,6 +877,9 @@ function render() {
   const describe=i=>tokens(lines[i]).slice(1).join(" ");
   actions.replaceChildren();
   const rule=model.rules[ruleIndex];
+  if(rule?.actions.length) node(actions,"button","Place dust").onclick=()=>{triggerTarget=rule;mode("dust")};
+  if(rule?.actions.some(i=>["move","fall","show","hide","run"].includes(tokens(lines[i])[2])))
+    node(actions,"button","Preview movement").onclick=previewMovement;
   for (const i of rule?.conditions || []) {
     if (tokens(lines[i])[1]==="press") field(actions,"Press switch",i,2,model.buttons);
     if (tokens(lines[i])[1]==="sequence") {
@@ -794,8 +921,8 @@ function render() {
       field(actions,"Activate group",i,3,model.groups);
       field(actions,"Activation delay (ticks)",i,1);
     }
-    else if (verb==="checkpoint" || verb==="checkpoint3") {
-      const point=model.returns.find(p=>p.i===i);
+    else if (verb==="dust" || verb==="checkpoint" || verb==="checkpoint3") {
+      const point=(verb==="dust"?model.dust:model.returns).find(p=>p.i===i);
       node(actions,"button",`Locate ${point.name}`).onclick=()=>{choose(i);locate()};
     }
     else if (verb==="fall") {
@@ -971,6 +1098,33 @@ function drawCamera(points) {
   if(points.length===2) marker(u,v,"Target",v>=y,9);
   ctx.restore();
 }
+// missionRock rotates the footprint by piece index, then tapers the upper rim.
+function drawRock(c,index,left,top,width,height) {
+  const rim=[[.02,.34,.48],[.31,0,.69],[.78,.05,.53],[1,.43,.75],[.86,.81,.56],[.41,1,.70],[0,.76,.62]];
+  const base=[],cap=[];
+  for(let [x,y,s] of rim) {
+    for(let k=0;k<(index&3);k++) [x,y]=[1-y,x];
+    base.push([left+x*width,top+(1-y)*height]);
+    cap.push([left+(.5+(x-.5)*s)*width,top+(.5-(y-.5)*s)*height]);
+  }
+  function polygon(points) {
+    c.beginPath();
+    for(const [x,y] of points) c.lineTo(x,y);
+    c.closePath();c.fill();c.stroke();
+  }
+  c.save();
+  polygon(base);
+  if(Math.min(width,height)>12) {
+    c.strokeStyle="#32231c99";c.lineWidth=1;
+    c.fillStyle="#ffe5b655";polygon(cap);
+    c.beginPath();
+    cap.forEach(([x,y],k)=>{
+      c.moveTo(...base[k]);c.lineTo(x,y);c.lineTo(left+.48*width,top+.46*height);
+    });
+    c.stroke();
+  }
+  c.restore();
+}
 function draw() {
   if (!scale) return;
   ctx.clearRect(0,0,w,h);
@@ -1018,15 +1172,34 @@ function draw() {
       !labels.some(([u,v,a,b])=>left<u+a+1 && left+len+1>u && top<v+b+1 && top+height+1>v) &&
       !dots.some(([,u,v])=>u>left-5 && u<left+len+5 && v>top-5 && v<top+height+5);
   }
-  for(const o of [...model.pits,...model.zones,...model.pieces.values(),...model.returns].filter(o=>o!==active).concat(active)) {
+  for(const o of [...model.pits,...model.zones,...model.pieces.values(),...model.returns,...model.effects,...model.dust].filter(o=>o!==active).concat(active)) {
     if (!o) continue;
     const dx=o===active && drag?.object ? drag.dx : 0, dy=o===active && drag?.object ? drag.dy : 0;
     const a=X(o.l+dx),b=Y(o.h+dy),width=(o.r-o.l)*scale,height=(o.h-o.b)*scale;
-    const color=o.pit?"#ff998c":o.zone?"#ade6a0":o.button?"#ffbf54":"#70ceef";
+    const color=o.pit?"#ff998c":o.zone?"#ade6a0":o.button?"#ffbf54":o.rock?"#e9ac73":"#70ceef";
     ctx.fillStyle=color+(o.pit?"12":o.zone?"22":o.hidden?"55":"cc");
     ctx.strokeStyle=o===active?"white":color;
     ctx.setLineDash(o.zone||o.hidden||o.pit?[4,3]:[]);
-    if(o.point) {
+    if(o.rock) drawRock(ctx,o.index,a,b,width,height);
+    else if(o.dust) {
+      ctx.fillStyle="#ffdaa2";ctx.strokeStyle="#312417";
+      for(const [x,y,r] of [[-4,2,3],[2,1,4],[0,-5,2]]) {
+        ctx.beginPath();ctx.arc(a+x,b+y,r,0,Math.PI*2);ctx.fill();ctx.stroke();
+      }
+      if(o===active) {ctx.strokeStyle="white";ctx.strokeRect(a-11,b-11,22,22)}
+    } else if(o.effect) {
+      ctx.save();
+      ctx.translate(a,b);
+      if(o!==active && scale<.08) ctx.scale(.6,.6);
+      ctx.fillStyle=o.colour;
+      ctx.beginPath();
+      if(o.effect==="smoke") ctx.arc(0,0,6,0,Math.PI*2);
+      else {ctx.moveTo(0,-8);ctx.lineTo(5,0);ctx.lineTo(0,8);ctx.lineTo(-5,0);ctx.closePath()}
+      ctx.strokeStyle="#10171e";ctx.lineWidth=4;ctx.stroke();
+      ctx.fill();ctx.strokeStyle="white";ctx.lineWidth=1;ctx.stroke();
+      if(o===active) {ctx.lineWidth=2;ctx.strokeRect(-11,-11,22,22)}
+      ctx.restore();
+    } else if(o.point) {
       ctx.fillStyle="#fff";ctx.strokeStyle="#10171e";
       ctx.beginPath();ctx.moveTo(a,b);ctx.lineTo(a,b-16);ctx.lineTo(a+12,b-11);ctx.lineTo(a+2,b-7);ctx.lineTo(a+2,b);ctx.closePath();
       ctx.fill();ctx.stroke();
@@ -1051,13 +1224,13 @@ function draw() {
     if(o.button){ctx.fillStyle=color;ctx.beginPath();ctx.arc(a+width/2,b+height/2,5,0,Math.PI*2);ctx.fill()}
     const end=ends.get(o);
     if((o===active || end) && a+width>=0 && b+height>=0 && a<=w && b<=h) {
-      if(o===active) ctx.strokeRect(a-3,b-3,width+6,height+6);
+      if(o===active && !o.effect && !o.dust) ctx.strokeRect(a-3,b-3,width+6,height+6);
       ctx.font="bold 14px system-ui";
       const name=end?`${end.order}. ${o.name}`:o.name;
       const len=ctx.measureText(name).width+14;
       const left=Math.min(w-len-6,Math.max(6,a+width/2-len/2));
       const below=end?.below && b+height<h-36;
-      const top=o.point && b<h-36?b+8:!below && b>=36?b-30:b+height<h-36?b+height+6:8;
+      const top=o.effect||o.dust?(b<h-44?b+16:b-40):o.point && b<h-36?b+8:!below && b>=36?b-30:b+height<h-36?b+height+6:8;
       const mid=b+height/2-12;
       const options=[[left,top],[a+width+10,mid],[a-len-10,mid],[left,b-30],[left,b+height+6]];
       const pos=options.find(([x,y])=>clearLabel(x,y,len,24))??(points.length?null:options[0]);
@@ -1114,7 +1287,9 @@ function mode(value) {
   $("hint").textContent=tool==="select"?"":tool==="pan"?"Drag anywhere to pan. Choose Select to edit.":
     cameraPick?`Rule ${ruleIndex+1}: tap the ${cameraPick.eye || cameraPick.k===6?"target":"eye"} position. ${cameraPick.i==null?"The second tap adds a 60-tick shot.":"Z stays fixed."}`:
     tool==="activate"?`Place a trigger to activate ${triggerTarget}. Select cancels.`:
+    tool==="smoke" || tool==="embers"?`Tap the map to place ${tool} at ground level. Select cancels.`:
     tool==="return"?`Tap the map to set the return point for rule ${ruleIndex+1}. Select cancels.`:
+    tool==="dust"?`Tap the map to place dust for rule ${ruleIndex+1}. Select cancels.`:
     tool==="trigger"?`Place a trigger on the map. Entering it moves ${triggerTarget} up 256 units. Select cancels.`:
     `Tap the map to place a ${tool}. Select cancels.`;
 }
@@ -1125,15 +1300,16 @@ canvas.onpointerdown=e=>{
   const x=cx+(e.offsetX-w/2)/scale,y=cy-(e.offsetY-h/2)/scale;
   if(tool!=="select" && tool!=="pan" && !e.button) {
     if(cameraPick) return pickCameraPoint(snap(x),snap(y));
-    if(tool==="return") {
+    if(tool==="return" || tool==="dust") {
+      const dust=tool==="dust";
       const at=triggerTarget.actions.at(-1)+1, ground=placement(snap(x),snap(y));
       if(commit(next=>{
         if(!next[at-1].endsWith("\n")) next[at-1]+=eol;
-        next.splice(at,0,`do 0 checkpoint3 ${snap(x)} ${snap(y)} ${ground.z} 0${eol}`);
+        next.splice(at,0,`do 0 ${dust?"dust":"checkpoint3"} ${snap(x)} ${snap(y)} ${ground.z} ${dust?180:0}${eol}`);
         return at;
       })) {
         document.querySelector("aside").scrollTop=0;
-        if(ground.fallback) $("status").textContent=`${ground.label} ${ground.z} used. Check Return Z.`;
+        if(ground.fallback) $("status").textContent=`${ground.label} ${ground.z} used. Check ${dust?"Dust":"Return"} Z.`;
       }
     } else if(tool==="trigger" || tool==="activate") {
       const activate=tool==="activate";
@@ -1156,6 +1332,8 @@ canvas.onpointerdown=e=>{
   const hit=o=>x>=o.l-pad && x<=o.r+pad && y>=o.b-pad && y<=o.h+pad;
   const object=tool==="select" && !e.button && !e.shiftKey &&
     ( [current()].find(o=>(o?.solid || o?.point) && hit(o)) ||
+      [...model.effects,...model.dust].filter(o=>Math.hypot(o.l-x,o.b-y)*scale<=10)
+        .sort((a,b)=>Math.hypot(a.l-x,a.b-y)-Math.hypot(b.l-x,b.b-y))[0] ||
       model.returns.find(o=>hit(o) || (x>=o.l && x<=o.l+12/scale && y>=o.b && y<=o.b+16/scale)) ||
       Array.from(model.pieces.values()).find(hit) || model.zones.find(hit) || model.pits.find(hit) );
   if(object) choose(object.i);
@@ -1181,7 +1359,7 @@ canvas.onpointerup=e=>{
 };
 canvas.onpointercancel=e=>{if(e.pointerId===drag?.id){drag=null;draw()}};
 document.onkeydown=e=>{
-  if(dialog.open || e.target.matches("input,textarea,select")) return;
+  if(dialog.open || $("motion").open || e.target.matches("input,textarea,select")) return;
   if(e.key==="Escape"){drag=null;mode("select");draw()}
   if(drag) return;
   if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="z"){
@@ -1192,6 +1370,163 @@ document.onkeydown=e=>{
     e.preventDefault();commit(next=>translate(next,current(),...delta.map(n=>n*+$("snap").value)));
   }
 };
+// missionTick advances pieces first, then applies due actions in file order.
+// Seek from initial positions, skipping idle spans even for long action delays.
+function motionAt(piece,tick) {
+  const f=Math.fround;
+  function ease(n,d) {
+    const t=f(n/d);
+    return f(f(t*t)*f(3-2*t));
+  }
+  let at=[0,0,0],hidden=piece.hidden,move,wait=null,speed=0,time=0;
+  const {trip,pause,auto,travel}=piece;
+  let start=auto?0:null;
+  function advance(end) {
+    while(time<end) {
+      const falling=wait!==null && !hidden;
+      const step=falling?Math.min(end-time,wait||1):end-time;
+      time+=step;
+      if(move) {
+        const {from,to,due,length}=move;
+        const t=ease(Math.min(time-due,length),length);
+        at=from.map((v,k)=>f(v+f(f(to[k]-v)*t)));
+        if(time-due>=length) move=null;
+      }
+      if(start!==null) {
+        const half=trip+pause,phase=(time-start)%(2*half);
+        const t=ease(Math.max(0,phase%half-pause),trip);
+        at=travel.map(v=>f(v*(phase>=half?f(1-t):t)));
+      }
+      if(falling) {
+        if(wait) wait-=step;
+        else {
+          at[2]=f(at[2]-(speed+=7));
+          if(at[2]<-2200) hidden=true;
+        }
+      }
+    }
+  }
+  for(const {due,verb,args} of piece.events) {
+    if(due>tick) break;
+    advance(due);
+    if(verb==="move") move={from:at.slice(),to:args,due,length:args[3]};
+    if(verb==="fall") {wait=args[0];speed=0}
+    if(verb==="run") start??=due+1;
+    if(verb==="hide" || verb==="show") hidden=verb==="hide";
+  }
+  advance(tick);
+  return {at,hidden:!!hidden,wait,speed};
+}
+function previewMovement() {
+  const modal=$("motion"),slider=$("tick"),plane=$("plane"),play=$("play"),plot=$("profile");
+  const pieces=new Map(),rows=$("states");
+  rows.replaceChildren();
+  let end=1,frame;
+  for(const i of model.rules[ruleIndex].actions) {
+    const [,delay,verb,id,...values]=tokens(lines[i]);
+    if(!["move","fall","show","hide","run"].includes(verb)) continue;
+    const o=model.pieces.get(id);
+    if(!pieces.has(id)) {
+      const [trip,pause,auto]=o.shuttle==null?[]:tokens(lines[o.shuttle]).slice(5).map(Number);
+      const row=node(rows,"tr");
+      node(row,"th",id);
+      pieces.set(id,{...o,trip,pause,auto,events:[],cells:Array.from({length:4},()=>node(row,"td")),
+        lowAt:[o.l,o.b,o.low],highAt:[o.r,o.h,o.high],targets:[[0,0,0]]});
+    }
+    const p=pieces.get(id),due=+delay,args=values.map(Number);
+    p.events.push({due,verb,args});
+    if(verb==="move") p.targets.push(args.slice(0,3));
+    if(verb==="fall") p.targets.push([0,0,-2275]);
+    end=Math.max(end,due+(verb==="move"?args[3]:0));
+  }
+  for(const p of pieces.values()) {
+    p.events.sort((a,b)=>a.due-b.due);
+    if(p.auto || p.events.some(a=>a.verb==="run")) {
+      p.targets.push(p.travel);
+      end=Math.max(end,p.events.at(-1).due+1+2*(p.trip+p.pause));
+    }
+    // Finish a fall after the final action or move, including a paused countdown.
+    if(p.events.some(a=>a.verb==="fall")) {
+      const last=Math.max(...p.events.map(a=>a.due+(a.verb==="move"?a.args[3]:0)));
+      const {at,hidden,wait,speed}=motionAt(p,last);
+      if(!hidden) {
+        let n=1;
+        while(at[2]-n*speed-7*n*(n+1)/2>=-2200) n++;
+        end=Math.max(end,last+wait+n);
+      }
+    }
+  }
+  const all=[...pieces.values()];
+  const bounds=[0,1,2].map(k=>{
+    const lo=Math.min(...all.map(p=>p.lowAt[k]+Math.min(...p.targets.map(v=>v[k]))));
+    const hi=Math.max(...all.map(p=>p.highAt[k]+Math.max(...p.targets.map(v=>v[k]))));
+    return {lo,span:hi-lo};
+  });
+  function paint() {
+    const tick=+slider.value;
+    $("clock").textContent=`Tick ${tick} / ${end}`;
+    const [a,b]=plane.value.split("").map(Number),w=plot.clientWidth,h=plot.clientHeight,d=devicePixelRatio;
+    plot.width=w*d;plot.height=h*d;
+    const c=plot.getContext("2d");
+    c.scale(d,d);
+    const scale=Math.min((w-32)/bounds[a].span,(h-32)/bounds[b].span);
+    const labels=[];
+    function rect(p,at,ghost) {
+      const x=(w-bounds[a].span*scale)/2+(p.lowAt[a]+at[a]-bounds[a].lo)*scale;
+      const y=(h+bounds[b].span*scale)/2-(p.highAt[b]+at[b]-bounds[b].lo)*scale;
+      const width=Math.max(2,(p.highAt[a]-p.lowAt[a])*scale),height=Math.max(2,(p.highAt[b]-p.lowAt[b])*scale);
+      const colour=p.button?"#ffbf54":p.rock?"#e9ac73":"#70ceef";
+      c.strokeStyle=ghost?"#9daeba":colour;
+      c.setLineDash(ghost?[4,3]:[]);
+      if(!ghost) {
+        c.fillStyle=colour+"88";
+        if(p.rock && b===1) drawRock(c,p.index,x,y,width,height);
+        else c.fillRect(x,y,width,height);
+        c.font="bold 13px system-ui";
+        const len=c.measureText(p.name).width;
+        if(width>len+4 || all.length<=2) {
+          const left=Math.max(3,Math.min(w-len-3,x+(width-len)/2));
+          const top=height>17?y+(height-14)/2:y>20?y-19:y+height+5;
+          if(!labels.some(([u,v,l])=>left<u+l+3 && u<left+len+3 && Math.abs(top-v)<16))
+            labels.push([left,top,len,p.name]);
+        }
+      }
+      if(ghost || !p.rock || b!==1) c.strokeRect(x,y,width,height);
+    }
+    for(const p of all) rect(p,[0,0,0],true);
+    for(const p of all) {
+      const {at,hidden}=motionAt(p,tick);
+      if(!hidden) rect(p,at,false);
+      [...at,hidden?"Hidden":p.high+at[2]].forEach((v,k)=>p.cells[k].textContent=typeof v==="number"?Math.round(v):v);
+    }
+    c.fillStyle="white";c.strokeStyle="#10171e";c.lineWidth=3;
+    for(const [x,y,,name] of labels) {c.strokeText(name,x,y+12);c.fillText(name,x,y+12)}
+  }
+  function pause() {cancelAnimationFrame(frame);frame=null;play.textContent="Play"}
+  play.onclick=()=>{
+    if(frame!=null) return pause();
+    if(+slider.value===end) slider.value=0;
+    const origin=performance.now()-slider.value*1000/30;
+    play.textContent="Pause";
+    function step(now) {
+      const tick=Math.max(0,Math.floor((now-origin)*30/1000));
+      slider.value=tick;paint();
+      if(tick>=end) pause();else frame=requestAnimationFrame(step);
+    }
+    frame=requestAnimationFrame(step);
+  };
+  slider.oninput=()=>{pause();paint()};
+  plane.onchange=paint;
+  $("exitMotion").onclick=()=>modal.close();
+  const observer=new ResizeObserver(paint);
+  modal.onclose=()=>{pause();observer.disconnect()};
+  $("motionTitle").textContent=`Rule ${ruleIndex+1} movement`;
+  $("scope").textContent="This rule fires at tick 0. Only its pieces move, from their initial positions.";
+  plane.value=bounds[1].span>bounds[0].span?"12":"02";
+  slider.max=end;slider.value=0;
+  $("readings").scrollTop=0;
+  modal.showModal();slider.focus();paint();observer.observe(plot);
+}
 $("export").onclick=()=>{
   parse(lines);
   preview.value=lines.join("");

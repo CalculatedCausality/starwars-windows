@@ -32,8 +32,9 @@ same level files and game version. Changed level data is rejected, and
 restoration checks position, health, actor count and kills before resuming.
 
 Run `nice -n 10 python3 -IB modding/tools/build_pack.py` to regenerate
-six changed campaign LVLs, the original GARDEN.VRM, the custom units and the
-standalone maps under `modding/built/`. Keep the scripts, original files
+six changed campaign LVLs, all eleven campaign mission scripts, the original
+GARDEN.VRM, the custom units and the standalone maps under `modding/built/`.
+Keep the scripts, original files
 and any of your own edits (see **Level editor**). Bare level names
 prefer built data and use extracted files for unchanged assets.
 `--original` forces extracted data. Explicit paths select files directly.
@@ -196,8 +197,8 @@ private folder. The final check totals the mission times, verifies the
 rating after the credits and starts a fresh game from the title. The route
 checks skip intermediate rendering.
 Use `--through ESPA` to stop after the cage mission. `--entries DIR` keeps
-the verified transition saves and rating files in a new directory for
-recording, plus `rating.bmp` when the campaign ends.
+each route log, the verified transition saves and rating files in a new
+directory for recording, plus `rating.bmp` when the campaign ends.
 
 | Mission | Win tick | Health left | Route |
 | --- | ---: | ---: | --- |
@@ -232,15 +233,38 @@ off the far end of the walkway. The lift keeps cycling if you miss a ride.
 In the cage, jump and use Force Push against the guard on the ledge. The
 health pickup is behind him. Break the power unit below to open the gate.
 
+**Mos Espa Arena:** After escaping the pit, head down the service trench
+beyond the east exit. The three grates buckle underfoot. Pick up the health
+kit at the far end, turn back and step onto the sled. Stay aboard as it
+climbs over the grates and carries you north.
+
+**Encounter in the Desert:** Keep to the middle of the pass as the sandstone
+stacks break apart on either side. You can climb the fallen rocks.
+
+**Coruscant:** From the landing pad, climb the short flight of steps to the
+west. Ride the tram, press E at the far console and collect five grenades
+from the locker. The tram returns to the ship. Later, if you turn east
+early during the rescue, the Queen can use her original waypoint to get
+around the raised edge. She checks for walls and solid ground on both legs.
+
 **Assault on Theed:** Before joining the escort, head left from the opening
 aisle. Step onto the rising platform and press E at the wall control.
 Cross the three rising sections and step on the plate to uncover five
 rockets. The hoist retracts as you leave the room so the guards can follow.
 
+**Final Battle:** Go north from the opening corridor. Press E at the first
+generator control, move past the pistons and use the second control within
+six seconds. If the timer expires, press the first one again. The shutters
+slide down to reveal a thermal detonator. You can also head straight to the
+fight and leave the generator alone.
+
 `nice -n 10 python3 -IB modding/tools/check_campaign_missions.py` exercises
 the detours in a private pack. It checks a timeout and retry in Otoh Gunga,
 replays saves after the cage escape and the rocket pickup, and checks the
-guards' progress both with and without the hoist detour.
+guards' progress both with and without the hoist detour. Append any of
+`RACE MAUL BIGCITY FINAL` to test just those encounters. The Coruscant check
+also runs ahead of the Queen and replays the rescue. `check_city.py` checks
+the skyline geometry, texture selection, haze and the views down the shafts.
 For a separate campaign route check, `--route-frame N --test-route-save`
 writes `native/build/menu-test.sav` at tick N. It requires normal health.
 
@@ -353,6 +377,20 @@ Use **+ Pit** for a lower floor and **Mark return point** for a checkpoint
 at that height. **Export MIS** writes the mission script. It leaves the
 original terrain and dialogue alone.
 
+**Preview movement:** Select a rule that moves, drops, starts, shows or hides
+a piece. Choose **Preview movement**, then play or drag the slider. Switch
+between the two side views and the top view to check travel, clearance and
+timing. Dashed outlines mark the starting positions. The preview fires the
+selected rule at tick zero. It leaves out the player, enemies and other
+rules. Close it with Esc or **Close preview** to resume editing.
+
+**Rocks and effects:** Use **+ Rock** to place a solid with sloping sides
+and a faceted top. It can move or trigger a pressure plate. Switches and
+crushers need flat blocks. **+ Smoke** and **+ Embers** repeat at the interval
+you set. Choose a colour and adjust the height above the ground. For a
+single puff, select a rule, choose **Place dust** and click the map. Set
+**Dust size** (1 to 512) and **Dust delay (ticks)** for each puff.
+
 **Timed switches:** Select the first switch. Under **When pressed**, choose
 **Second switch** and **Time limit (ticks)**. Choose a solid to move or hide,
 or start a waiting shuttle. In the new rule, **Locate both switches** shows
@@ -375,8 +413,8 @@ counts from the trigger, so change it too if you lengthen an earlier shot.
 Hand-written shots outside the editor's range are preserved as read-only
 actions. In `QUEEN.html`, the balcony rule shows the open locker for 55 ticks.
 
-**Maps with their own pack scripts:** FEDSHIP, SWAMP, GUNGA, GARDEN, QUEEN, ESPA,
-ASSAULT, CANYON, RELAY and GEONOSIS. Save a separate `GEONOSIS-edited.MIS`,
+**Maps with their own pack scripts:** All eleven campaign levels, CANYON,
+RELAY and GEONOSIS. Save a separate `GEONOSIS-edited.MIS`,
 then keep the edit for matching builds:
 
 ```
@@ -391,8 +429,8 @@ file aside to return to the authored level, then rebuild. Generate a fresh
 HTML file after rebuilding to edit the current version. A second export cannot
 replace an edit still waiting for its first rebuild.
 
-If you already have a standalone `GUNGA.MIS`, `QUEEN.MIS`, `ESPA.MIS` or `ASSAULT.MIS`,
-the builder stops before overwriting it. Move your file somewhere safe,
+If you already have a standalone mission for GUNGA, QUEEN, ESPA, RACE, MAUL,
+BIGCITY, ASSAULT or FINAL, the builder stops before overwriting it. Move your file somewhere safe,
 rebuild, then open the new editor to reapply your changes. Keep each
 generated `.MIS.sha256` beside its `.MIS` so the builder can recognise
 its own output. Use the same Python platform when rebuilding an override:
@@ -406,18 +444,24 @@ would leave that script active as a standalone edit. Rebuild the pack,
 restore any pre-puzzle standalone GUNGA script you kept, then regenerate
 the editors.
 
-**Other maps:** Keep your exported script separately and copy it to
-`modding/built/NAME.MIS`, for example `modding/built/RACE.MIS`. Back up
-any existing script first. The builder leaves these files alone. Move the
-copy aside to undo the edit. Check your script again if the level changes.
-Use `BATTLE.html` and `BATTLE.MIS` for all three Gungan battle sizes.
+**Rolling back the trench, desert, tram and generator:** Back up your saves
+and matching pack first. Move the `RACE`, `MAUL`, `BIGCITY` and `FINAL`
+`.MIS` and `.MIS.sha256` files out of `modding/built/` in pairs. Rebuild
+both the executable and pack from `f4324f6`. Restore any standalone scripts
+you had before these additions, then regenerate the editors. Earlier builds
+cannot read the new rock, dust or escort directives.
+
+**Gungan battle:** All three sizes share `BATTLE.html` and `BATTLE.MIS`.
+Keep your export separately and copy it to `modding/built/BATTLE.MIS`.
+Back up any existing script first. The pack builder leaves this file alone.
+Move it aside to undo the edit. Check it again if the level changes.
 
 Start the level from **Level select** or by name. GUNGA, ESPA, RACE, MAUL
 and BIGCITY use the extracted level and artwork with the script.
 `--original` and explicit paths to these extracted levels skip the script.
 Saves made on these five maps before a script was added still load without
 it. This also applies to packed levels with `overlay` on the first line,
-including ASSAULT. On these maps, a save made with a script needs the exact
+including ASSAULT and FINAL. On these maps, a save made with a script needs the exact
 same file to replay. Restore the copy you used when saving if the game
 reports a change.
 
@@ -433,6 +477,8 @@ level of that name, including a built campaign level:
 
 - `piece(name, box, z, height, top, side)`: a solid block that can be stood on.
   `hidden`, `restores` (whole again after a fall) and `crushes`.
+- `rock(name, box, z, height, top, side)`: the same bounds, with a tapered
+  crown. The visible triangles also define the walls and the walking surface.
 - `console(name, x, y)`: a switch the player uses with the use key. Set
   `half_depth=32` for a shallow wall control, or leave it at 64.
 - `shuttle(piece, x, y, z, period, pause)`: a lift, ferry or crusher.
@@ -445,13 +491,14 @@ level of that name, including a built campaign level:
   coordinates without rewriting the level. Add it to a group and call `wake`
   to reveal it. Use an unscripted shield, health pack or ammo pickup with one waypoint. Add up to
   32 items after the last level spawn. The editor shows their positions and
-  preserves the pickup records and the first-line `overlay` marker.
+  preserves the pickup records, the first-line `overlay` marker and the
+  `cityEscort` directive specific to BIGCITY.
 - `pit(box, z)` gives a lower room its own fall threshold. `checkpoint3`
   sets a return point there. Use `Mission(..., floor=None)` to keep campaign
   fall handling outside any pits.
 - `when(*conditions, then=actions)`: `start`, `enter`, `press`, `sequence`, `dead`, `stand`
   lead to `say`, `checkpoint`, `checkpoint3`, `move`, `fall`, `show`, `hide`, `run`, `wake`,
-  `camera`, `blast`, `shake`, `win`, each optionally `after(ticks, ...)`.
+  `camera`, `blast`, `dust`, `shake`, `win`, each optionally `after(ticks, ...)`.
 - `sequence(first, second, ticks)` requires two different switches and a
   limit of 1 to 32,767 ticks. The last tick counts. A completed sequence
   stays satisfied while the rule waits for its other conditions.

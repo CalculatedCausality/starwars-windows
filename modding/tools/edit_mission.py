@@ -128,9 +128,11 @@ def validate_export(original, edited, limit, *, replay=False):
     def scan(text, authored=None):
         fixed, pieces, buttons, groups = [], set(), set(), set()
         bounds, shuttles, falls = {}, {}, Counter()
+        rocks, crushers = set(), set()
         # The editor appends rules. Within a rule it can add conditions/actions
         # and edit their arguments, but cannot transfer them to another rule.
         membership = Counter()
+        effects = Counter()
         rules = actions = conditions = 0
         pits = []
         plate = None
@@ -163,19 +165,44 @@ def validate_export(original, edited, limit, *, replay=False):
                 x, X, y, Y, z = numbers(t[1:], 5)
                 pits.append(z)
                 check(x < X and y < Y and len(pits) <= 128)
+            elif op in ('smoke', 'embers'):
+                effects[op] += 1
+                check(sum(effects.values()) <= 64)
+                try:
+                    numbers(t[1:4], 3)
+                    numbers(t[4:5], 1, 1)
+                    if op == 'smoke':
+                        numbers(t[5:6], 1, 1)
+                    else:
+                        numbers(t[5:6], 1, 0, 0)
+                    check(len(t) == 7 and re.fullmatch(r'(?:0[xX])?[0-9a-fA-F]{1,6}', t[6]))
+                except ValueError:
+                    # Keep previously opaque hand-written directives read-only.
+                    fixed.append((rules, line))
             elif op == 'piece':
                 check(not rules and len(t) == 13 and len(t[1].encode()) <= 23 and t[1] not in pieces)
                 x, X, y, Y, z, Z = numbers(t[2:8], 6)
                 check(x < X and y < Y and z < Z)
                 bounds[t[1]] = ((x, X), (y, Y), (z, Z))
                 numbers(t[8:10], 2, 1, limit)
-                hidden, _, _ = numbers(t[10:], 3, 0, 1)
+                hidden, _, crushes = numbers(t[10:], 3, 0, 1)
+                if crushes:
+                    crushers.add(t[1])
                 if not hidden:
                     visible.add(t[1])
                 pieces.add(t[1])
             elif op == 'button':
                 check(not rules and len(t) == 2 and t[1] in pieces and t[1] not in buttons)
+                check(t[1] not in rocks)
                 buttons.add(t[1])
+            elif op == 'rock':
+                check(not rules and len(t) == 2 and t[1] in pieces and t[1] not in rocks)
+                check(not re.search(r'[^\S \t]', line))
+                check(t[1] not in buttons and t[1] not in crushers)
+                rocks.add(t[1])
+                # Existing pieces keep their shape. New pieces may be rocks.
+                if authored is None or t[1] in authored:
+                    fixed.append(line)
             elif op == 'shuttle':
                 check(not rules and len(t) == 8 and t[1] in pieces and t[1] not in shuttles)
                 shuttles[t[1]] = numbers(t[2:5], 3)
@@ -220,6 +247,10 @@ def validate_export(original, edited, limit, *, replay=False):
                 membership[rules, op, 'checkpoint' if verb == 'checkpoint3' else verb] += 1
                 if verb == 'say':
                     check(len(t) > 3 and len(line.split(None, 3)[3].encode()) <= 63)
+                elif verb == 'dust':
+                    check(not re.search(r'[^\S \t]', line))
+                    numbers(t[3:6], 3)
+                    numbers(t[6:], 1, 1, 512)
                 elif verb == 'camera':
                     try:
                         x, y, _, tx, ty, _ = numbers(t[3:9], 6)
@@ -247,9 +278,9 @@ def validate_export(original, edited, limit, *, replay=False):
                         if verb == 'show' and t[3] != plate:
                             visible.add(t[3])
                 else:
-                    fixed.append(line)
+                    fixed.append((rules, line))
             else:
-                if op == 'pickup':
+                if op in ('pickup', 'cityEscort'):
                     check(not rules)
                 if op == 'group':
                     check(len(t) >= 2)
@@ -281,7 +312,7 @@ def validate_export(original, edited, limit, *, replay=False):
             raise ValueError('A pressure plate must be visible or have a show action')
         if floor is not None and any(z >= floor for z in pits):
             raise ValueError('Pit floor must be below the mission floor')
-        return fixed, pieces, buttons, rules, actions, len(pits), membership
+        return fixed, pieces, buttons, rules, actions, len(pits), membership, effects
 
     before = scan(original)
     after = scan(edited, before[1])

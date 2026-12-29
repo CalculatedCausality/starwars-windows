@@ -41,6 +41,14 @@ shake = lambda ticks: _do('shake', ticks)
 win = lambda: _do('win')
 
 
+def dust(x, y, z=0, size=180):
+    """One sand puff; like blast(), z is above the deck."""
+    if (any(type(n) is not int for n in (x, y, z, size)) or not 1 <= size <= 512
+            or not all(-32768 <= n <= 32767 for n in (x, y, FLOOR+z))):
+        raise ValueError('Invalid dust position or size')
+    return _do('dust', x, y, FLOOR+z, size)
+
+
 def camera(eye, target, ticks):
     """Look from `eye` at `target` for a while; heights are above the deck."""
     return _do('camera', eye[0], eye[1], FLOOR+eye[2], target[0], target[1], FLOOR+target[2], ticks)
@@ -73,6 +81,15 @@ class Mission:
         self.pieces[name] = box
         self.lines.append(f'piece {name} {" ".join(map(str, box))} {FLOOR+z} {FLOOR+z+height} '
                           f'{kind(top)} {kind(side or top)} {int(hidden)} {int(restores)} {int(crushes)}')
+        return name
+
+    def rock(self, name, box, z, height, top, side=None):
+        """A solid faceted rock inside the given piece bounds."""
+        if (any(type(n) is not int or not -32768 <= n <= 32767
+                for n in (*box, FLOOR+z, FLOOR+z+height)) or len(name) > 23):
+            raise ValueError('Invalid rock bounds or name')
+        self.piece(name, box, z, height, top, side)
+        self.lines.append(f'rock {name}')
         return name
 
     def console(self, name, x, y, z=0, *, half_depth=64):

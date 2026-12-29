@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
-const [file, output] = process.argv.slice(2).filter(arg => arg !== '--template');
+const [file, output] = process.argv.slice(2).filter(arg => !arg.startsWith('--'));
 const payload = fs.readFileSync(file, 'utf8').match(/^const data = (.*);$/m)[1];
 const data = JSON.parse(payload);
 const template = fs.readFileSync(path.join(__dirname, 'mission_editor.html'), 'utf8');
@@ -60,7 +60,7 @@ async function check(browser, width) {
     await el.fill(String(value));
     await el.press('Enter');
   };
-  const map = page.locator('canvas');
+  const map = page.locator('section canvas');
   const point = async (x,y) => {
     const rect = await map.boundingBox();
     return [rect.x+rect.width*x,rect.y+rect.height*y];
@@ -87,6 +87,256 @@ async function check(browser, width) {
     if(phone) await page.touchscreen.tap(...xy);
     else await page.mouse.click(...xy);
   };
+  if(process.argv.includes('--rocks-only')) {
+    const rock=original.match(/^rock (\S+)/m)[1];
+    await page.locator('#object').selectOption({label:`Rock: ${rock}`});
+    await activate('Locate');
+    assert.equal(await page.getByLabel('Crushes').count(),0);
+    assert.equal(await download(),data.source);
+    await shot('rock');
+    const top=+await page.getByLabel('Top Z').inputValue();
+    await edit('Top Z',top+1);
+    assert.equal(await download(),data.source.replace(` ${top} `,` ${top+1} `));
+    await click('Undo');
+    await place('+ Rock',.8,.5);
+    const added=await download();
+    assert.match(added,/^piece rock1 (?:-?\d+ ){10}0\r?\nrock rock1\r?$/m);
+    assert.equal(added.replace(/^piece rock1 .*\r?\nrock rock1\r?\n/m,''),data.source);
+    await click('Locate');
+    await drag(await point(.5,.5),await point(.7,.5));
+    assert.notEqual(await download(),added);
+    await click('Undo');
+    await click('Undo');
+    await place('+ Solid',.8,.5);
+    assert.equal(await page.getByLabel('Crushes').count(),1);
+    assert.equal(await page.evaluate(()=>!!current().rock),false);
+    await click('Undo');
+    await activate('Locate Dust 1');
+    const originalDust=data.source.match(/^do (\d+) dust (.+)$/m);
+    await edit('Dust size',512);
+    await edit('Dust delay (ticks)',31);
+    const edited=data.source.replace(originalDust[0],originalDust[0].replace(/^do \d+/,'do 31').replace(/\d+$/,'512'));
+    assert.equal(await download(),edited);
+    await shot('dust');
+    for(const [label,v] of [['Dust size',0],['Dust size',513],['Dust X',-32769],['Dust Y',32768],
+        ['Dust Z',1.5],['Dust delay (ticks)',-1]]) {
+      await edit(label,v);
+      assert.match(await page.locator('#status').innerText(),/whole numbers/);
+    }
+    assert.equal(await download(),edited);
+    await click('Undo');await click('Undo');
+    await page.locator('#rules').selectOption('1');
+    const z=await page.evaluate(()=>placement(snap(cx),snap(cy)).z);
+    await place('Place dust',.5,.5);
+    assert.equal(+await page.getByLabel('Dust Z').inputValue(),z);
+    const placed=await download();
+    if(output && !phone) fs.writeFileSync(path.join(output,'MAUL-dust.MIS'),placed);
+    assert.match(placed.slice(data.source.length),/^do 0 dust -?\d+ -?\d+ -?\d+ 180\r?\n$/);
+    assert(placed.startsWith(data.source));
+    const x=+await page.getByLabel('Dust X').inputValue();
+    await map.focus();await page.keyboard.press('ArrowRight');
+    assert.equal(+await page.getByLabel('Dust X').inputValue(),x+64);
+    await click('Undo');await click('Undo');
+    assert.equal(await download(),data.source);
+    await click('Redo');
+    assert.equal(await download(),placed);
+    await click('Undo');
+    const source='piece slab 0 64 0 64 -120 -50 1 1 0 0 0\r\nrock slab\r\n'+
+      'piece wall 0 64 64 128 -120 -50 1 1 0 0 0\r\nwhen\r\nif start\r\ndo 2 shake 6\r\ndo 0 dust\t001  2 -120 50';
+    await page.goto('about:blank');
+    await page.setContent(template.replace('/*MISSION*/',()=>JSON.stringify({name:data.name,source,faces:[]})));
+    await activate('Locate Dust 1');
+    await edit('Dust size',1);
+    assert.equal(await download(),source.replace('-120 50','-120 1'));
+    await click('Undo');
+    assert.equal(await download(),source);
+    await page.evaluate(()=>{
+      const tag=lines[1];
+      for(const invalid of [lines.toSpliced(1,1),lines.toSpliced(1,0,tag),lines.toSpliced(1,0,'button slab\n'),
+          lines.toSpliced(2,0,'button slab\n'),lines.toSpliced(0,1,replaceToken(lines[0],12,1)),
+          lines.toSpliced(1,1).toSpliced(2,0,'rock wall\n'),lines.toSpliced(3,0,'rock wall\n'),
+          lines.toSpliced(1,1,'rock slab extra\n'),[...lines,tag],[...lines,'do 0 dust 1 2 3 4 extra\n'],
+          [...lines,'do 0 dust\u00a01 2 3 4\n']]) {
+        try {parse(invalid)} catch {continue}
+        throw Error('Accepted invalid rock or dust record');
+      }
+    });
+    assert.deepEqual(errors,[]);
+    await page.close();
+    console.log(`${data.name} ${width}px: rocks, dust, validation, movement, undo and raw export passed`);
+    return;
+  }
+  if(process.argv.includes('--movement-only')) {
+    const slider=page.locator('#tick');
+    const state=()=>page.evaluate(()=>[selected,ruleIndex,cameraIndex,cx,cy,scale,tool,past.length,future.length]);
+    const seek=async(t,name)=>{
+      await slider.evaluate((s,t)=>{s.value=t;s.dispatchEvent(new Event('input'))},t);
+      assert.equal(+await slider.inputValue(),t);
+      return page.evaluate(name=>[...document.querySelectorAll('#states tr')].find(r=>r.cells[0].textContent===name)
+        .innerText.split('\t').slice(1).map(v=>v==='Hidden'?v:+v),name);
+    };
+    async function preview(action,check) {
+      const index=original.split(/^when\s*$/m).findIndex(s=>s.includes(action))-1;
+      assert(index>=0);
+      await page.locator('#rules').selectOption(String(index));
+      const before=await state();
+      await activate('Preview movement');
+      await slider.press('ArrowRight');
+      assert.equal(await slider.inputValue(),'1');
+      if(phone) {
+        const r=await slider.boundingBox();
+        await page.touchscreen.tap(r.x+r.width*.5,r.y+15);
+        assert(+await slider.inputValue()>1);
+      }
+      await slider.press('Home');
+      await activate('Play');
+      await page.waitForFunction(()=>document.querySelector('#tick').valueAsNumber>2);
+      await activate('Pause');
+      await check();
+      assert(await page.locator('#motion').evaluate(e=>e.scrollWidth<=e.clientWidth && e.scrollHeight<=e.clientHeight));
+      if(phone) await activate('Close preview');else await page.keyboard.press('Escape');
+      await page.locator('#motion').waitFor({state:'hidden'});
+      assert.deepEqual(await state(),before);
+      assert.equal(await download(),data.source);
+    }
+    if(data.name==='GUNGA.MIS') await preview('move rib0',async()=>{
+      assert.equal((await seek(18,'foot'))[3],-20264);
+      assert.equal((await seek(19,'foot'))[3],'Hidden');
+      assert.equal((await seek(34,'rib0'))[2],0);
+      assert.equal((await seek(47,'rib0'))[2],252);
+      await shot('shutters');
+      assert.equal((await seek(60,'rib0'))[2],504);
+    });
+    else if(data.name==='GEONOSIS.MIS') {
+      await preview('fall plank0',async()=>{
+        for(const [tick,z] of [[24,0],[25,-7],[26,-21],[48,-2100],[49,-2275]]) {
+          const row=await seek(tick,'plank0');
+          assert.equal(row[2],z);
+          assert.equal(row[3],tick===49?'Hidden':-24576+z);
+        }
+        await seek(42,'plank0');await shot('fall');
+      });
+      await preview('show span1',async()=>{
+        assert.equal((await seek(11,'span1'))[3],'Hidden');
+        assert.deepEqual(await seek(12,'span1'),[0,0,0,-24576]);
+        assert.equal((await seek(30,'span1'))[0],-512);
+        await page.locator('#plane').selectOption('01');
+        await shot('bridge');
+      });
+    } else if(data.name==='ESPA.MIS') await preview('run freightLift',async()=>{
+      for(const [tick,z] of [[65,0],[66,1],[113,648],[177,648],[201,324],[225,0],[89,324]])
+        assert.equal((await seek(tick,'freightLift'))[2],z);
+      assert.equal((await seek(89,'tongue'))[0],192);
+      await shot('lift');
+    });
+    else throw Error('Use GUNGA, GEONOSIS or ESPA for the movement checks');
+    if(data.name==='GUNGA.MIS') {
+      const source=['future  untouched','piece deck 0 64 0 64 -1000 -984 1 1 0 0 0',
+        'piece gate 256 320 0 64 -1000 -744 1 1 0 0 0','shuttle deck 64 0 0 4 1 0',
+        'when','if start','do 0 camera 0 0 0 10 10 10 30','do 5 run deck','do 8 run deck',
+        'do 12 move gate 0 0 0 4','do 2 move gate 0 0 100 20','do 16 fall gate 2',
+        'do 17 hide gate','do 20 show gate','do 20 hide gate','do 21 show gate'].join('\r\n');
+      await page.goto('about:blank');
+      await page.setContent(template.replace('/*MISSION*/',()=>JSON.stringify({name:data.name,source,faces:[]})));
+      await click('Locate');
+      await drag(await point(.5,.5),await point(.65,.5));
+      const changed=await download();
+      assert.notEqual(changed,source);
+      await click('Locate eye and target');
+      const before=await state();
+      await activate('Preview movement');
+      assert.equal((await seek(7,'deck'))[0],0);
+      assert.equal((await seek(9,'deck'))[0],32);
+      assert.equal((await seek(12,'gate'))[2],50);
+      assert.equal((await seek(14,'gate'))[2],25);
+      assert.equal((await seek(20,'gate'))[3],'Hidden');
+      assert.equal((await seek(22,'gate'))[2],0);
+      assert.equal((await seek(23,'gate'))[2],-7);
+      await activate('Play');
+      await activate('Close preview');
+      await page.waitForFunction(()=>document.querySelector('#play').textContent==='Play');
+      assert.deepEqual(await state(),before);
+      assert.equal(await download(),changed);
+      await click('Undo');
+      assert.equal(await download(),source);
+    }
+    assert.deepEqual(errors,[]);
+    await page.close();
+    console.log(`${data.name} ${width}px: motion timing, controls, state and raw export passed`);
+    return;
+  }
+  if(process.argv.includes('--effects-only') || data.name==='GEONOSIS.MIS') {
+    const first=await page.evaluate(()=>model.effects[0]);
+    if(first) {
+      await page.locator('#object').selectOption({label:first.name});
+      await activate('Locate');
+      assert.equal(+await page.getByLabel('Emitter Z').inputValue(),first.z);
+      assert.equal(await download(),data.source);
+      await shot('emitter');
+    } else if(data.entry) await click('Entry');
+    for(const type of ['Smoke','Embers']) {
+      const ground=await page.evaluate(()=>placement(snap(cx),snap(cy)).z);
+      await place('+ '+type,.5,.5);
+      assert.equal(+await page.getByLabel('Emitter Z').inputValue(),ground);
+      const smoke=type==='Smoke';
+      assert.equal(await page.getByLabel('Smoke size').count(),+smoke);
+      assert.equal(await page.getByLabel('Colour').inputValue(),smoke?'#888078':'#ff7010');
+      await page.getByLabel('Colour').fill('#aabbcc');
+      await edit('Interval (ticks)',33);
+      if(smoke) await edit('Smoke size',128);
+      await edit('Emitter Z',ground+12);
+      await click('Locate');
+      const x=+await page.getByLabel('Emitter X').inputValue();
+      await drag(await point(.5,.5),await point(.68,.5));
+      const moved=+await page.getByLabel('Emitter X').inputValue();
+      assert(moved>x);
+      await map.focus();
+      await page.keyboard.press('ArrowLeft');
+      assert.equal(+await page.getByLabel('Emitter X').inputValue(),moved-64);
+      await shot(type);
+      const revised=await download();
+      assert(revised.includes(`${type.toLowerCase()} ${moved-64} ${await page.getByLabel('Emitter Y').inputValue()} ${ground+12} 33 ${smoke?128:0} ccbbaa`));
+      for(const [label,value] of [['Interval (ticks)',0],['Emitter X',32768],['Emitter Z',1.5]]) {
+        await edit(label,value);
+        assert.match(await page.locator('#status').innerText(),/whole numbers/);
+      }
+      assert.equal(await download(),revised);
+      await click('Undo'); await click('Redo');
+      assert.equal(await download(),revised);
+      for(let i=0;i<(smoke?7:6);i++) await click('Undo');
+      assert.equal(await download(),data.source);
+    }
+    await click('Fit map');
+    if(process.argv.includes('--effects-only')) {
+      const source='floor -1000\r\npit -64 64 -64 64 -1500\r\nfuture untouched\r\n'+
+        '  smoke\t0001  002 -990 3 42 0XAbC  \r\nembers 1 2 3 4 5 ff\r\nwhen\r\nif start\r\ndo 0 say Keep';
+      await page.goto('about:blank');
+      await page.setContent(template.replace('/*MISSION*/',()=>JSON.stringify({name:data.name,source,faces:[]})));
+      await page.locator('#object').selectOption({label:'Smoke 1'});
+      await click('Set Z to -1500');
+      assert.equal(await download(),source.replace('-990','-1500'));
+      await click('Undo');
+      await edit('Smoke size',90);
+      assert.equal(await download(),source.replace('42 0X','90 0X'));
+      await click('Undo');
+      await place('+ Embers',.5,.5);
+      assert.equal(await download(),source.replace('when','embers 0 0 -1500 20 0 1070ff\r\nwhen'));
+      await page.evaluate(()=>{
+        const line='smoke 1 2 3 4 5 abc\n';
+        const locked='embers 1 2 3 4 5 ff\n';
+        parse([locked,...Array(63).fill(line)]);
+        for(const candidate of [Array(65).fill(line),['embers 0 0 0 1 1 abc'],['smoke 0 0 0 1 0 abc'],
+            ['smoke 0 0 0 1 1 fffffff'],['embers 0 0 0 1 0 ff extra']]) {
+          try {parse([locked,...candidate])} catch {continue}
+          throw Error('Accepted invalid emitter');
+        }
+      });
+      assert.deepEqual(errors,[]);
+      await page.close();
+      console.log(`${data.name} ${width}px: effects passed`);
+      return;
+    }
+  }
   const camera=original.match(/^do (\d+) camera (.*)$/m);
   if(camera) {
     const index=original.slice(0,camera.index).match(/^when$/gm).length-1;
@@ -96,9 +346,12 @@ async function check(browser, width) {
       .every(([a,b])=>X(a)>0 && X(a)<w && Y(b)>0 && Y(b)<h)));
     assert.equal(await download(),data.source);
     const ticks=camera[2].split(' ').at(-1)==='55'?75:55;
+    // GUNGA already delays its shot by 12 ticks. Both edits must create
+    // real undo steps before we move the two markers.
+    const newDelay=+camera[1]===12?18:12;
     await edit('Shot length (ticks)',ticks);
-    await edit('Camera delay (ticks)',12);
-    const revised=data.source.replace(camera[0],camera[0].replace(/^do \d+/,'do 12').replace(/\d+$/,ticks));
+    await edit('Camera delay (ticks)',newDelay);
+    const revised=data.source.replace(camera[0],camera[0].replace(/^do \d+/,`do ${newDelay}`).replace(/\d+$/,ticks));
     assert.equal(await download(),revised);
     await activate('Locate eye and target');
     await shot('camera');
@@ -417,10 +670,13 @@ async function check(browser, width) {
   if (data.entry && !/^floor\s/m.test(original)) {
     await click('Entry');
     const [x,y,z]=data.entry;
-    assert.equal(await page.evaluate(([x,y])=>placement(x,y).z,[x,y]),z);
+    // Entry Z can be above or below the nearest floor. These heights
+    // come from the LVL corners checked in check_editor_ground.py.
+    const ground={'BIGCITY.MIS':-9240,'GUNGA.MIS':-20096,'SWAMP.MIS':-25856}[data.name] ?? z;
+    assert.equal(await page.evaluate(([x,y])=>placement(x,y).z,[x,y]),ground);
     assert.equal(await page.evaluate(([x,y])=>placement(x,y).fallback ?? false,[x,y]),false);
     await place('+ Solid',.5,.5);
-    assert.equal(+await page.getByLabel('Base Z').inputValue(),z);
+    assert.equal(+await page.getByLabel('Base Z').inputValue(),ground);
     assert(!/^floor\s/m.test(await exportText()));
     await click('Undo');
     if (data.name==='FEDSHIP.MIS') {

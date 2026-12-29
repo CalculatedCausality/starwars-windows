@@ -12,6 +12,8 @@ source = r'''
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
+#define _stricmp strcasecmp
 #define CHECK(test) do {if(!(test)){fprintf(stderr,"Rejected: %s\n",#test);exit(1);}} while(0)
 #define min(a,b) ((a)<(b)?(a):(b))
 #define max(a,b) ((a)>(b)?(a):(b))
@@ -19,7 +21,12 @@ typedef uintptr_t u32;
 typedef unsigned char u8;
 typedef struct {int x,y,z;} SVec;
 typedef struct {int flags,blocks;} Face;
-typedef struct {u32 face;int thing;SVec corner;} FaceHit;
+typedef struct {u32 face;int thing;SVec corner;int distance;} FaceHit;
+static FaceHit ground;
+static void findGroundFaceAtPoint(SVec *at,FaceHit *hit){
+    *hit=ground;
+    hit->distance-=at->z;
+}
 typedef struct {int health;} Actor;
 typedef struct {
     int flags,made,what,script,kind,nextCount,wayCount,x,y,z;
@@ -34,10 +41,18 @@ static Level level,*D_8009A9A0=&level;
 static u32 movers[1];
 static u8 *D_8009A9A4=(u8*)movers;
 static unsigned ticks;
+static FILE *route;
 static int D_800B6AD8;
 #define PLAYER_PLAYS 0
 #define spawnImpactEffectAtCoords(...) abort()
-static void fxFlash(SVec *at,int size,int delay,int duration,u32 colour,int smoke){}
+static int dust;
+static void fxFlash(SVec *at,int size,int delay,int duration,u32 colour,int smoke){
+    if(smoke){
+        CHECK(at->x==-32768 && at->y==5 && at->z==32767 && size==512);
+        CHECK(!delay && duration==36 && colour==0x507ba4);
+        dust++;
+    }
+}
 '''
 # Keep the loader, conditions, action dispatch and tick loop. Skip file opening,
 # drawing, particles and checkpoint recovery on this flat synthetic level.
@@ -55,7 +70,34 @@ int main(int argc,char **argv){
     Spawn *spawns[]={&donor,&guard,&crate,&scripted,&moving};
     level=(Level){.spawnCount=5,.spawns=spawns,.unk18=1,.unk20=2};
     if(argc==3 && !strcmp(argv[1],"kind"))donor.what=atoi(argv[2]);
-    missionLoad("test",stdin);
+    int city=argc==2 && !strcmp(argv[1],"city");
+    missionLoad(city?"BIGCITY":"test",stdin);
+    if(city){
+        CHECK(mission.cityEscort);
+        free(mission.states);
+        return 0;
+    }
+    if(argc==2 && !strcmp(argv[1],"rock")){
+        CHECK(mission.pieces==1 && mission.piece[0].rock);
+        // A faceted top is below the peak (Z=100) at this point.
+        // A nearby jumper and a player on a different solid must not fire it.
+        player.hero.under=ground=(FaceHit){(u32)&missionFloor,1,{0},84};
+        player.at.z=100;
+        missionTick(&player);
+        CHECK(!mission.rule[0].fired);
+        ticks++;player.at.z=84;ground.thing=2;
+        missionTick(&player);
+        CHECK(!mission.rule[0].fired);
+        ticks++;ground.thing=1;
+        missionTick(&player);
+        CHECK(mission.rule[0].fired && !dust);
+        for(ticks=3;ticks<=7;ticks++){
+            missionTick(&player);
+            CHECK(dust==(ticks>=5));
+        }
+        free(mission.states);
+        return 0;
+    }
     if(argc==3 && !strcmp(argv[1],"kind")){
         CHECK(level.spawnCount==6 && level.spawns[5]->what==donor.what);
         free(mission.spawns);
@@ -134,6 +176,27 @@ with TemporaryDirectory(dir='/tmp/opencode') as directory:
     binary = Path(directory) / 'sequence'
     subprocess.run(['cc', '-std=c11', '-Werror', '-x', 'c', '-', '-lm', '-o', binary],
                    input=source, text=True, check=True, env=dict(os.environ, TMPDIR=directory))
+    slab = 'piece slab 0 256 0 256 0 100 1 2 0 0 0\n'
+    rock = slab + 'rock slab\n'
+    trigger = 'when\nif stand slab\ndo 3 dust '
+    subprocess.run([binary, 'rock'], text=True, check=True,
+                   input=rock + trigger + '-32768 5 32767 512\r\n')
+    for invalid in (rock+'rock slab\n', slab+'rock missing\n', rock+'button slab\n',
+                    slab+'button slab\nrock slab\n', slab+'rock slab extra\n',
+                    rock.replace('0 0 0\n', '0 0 1\n'), rock.replace('0 100', '0 0'),
+                    *(rock + trigger + args + '\n' for args in (
+                        '1 2 3 0', '1 2 3 513', '0 0 -32769 4', '0 32768 0 1',
+                        'nan 0 0 1', '0 0 0 1.5', '0-2 2 1', '1 2 3', '1 2 3 4 extra'))):
+        result = subprocess.run([binary], input=invalid, text=True, capture_output=True)
+        assert result.returncode == 1, (invalid, result.returncode)
+    print('Rock contacts, delayed dust and invalid directives passed')
+    city = 'overlay\r\ncityEscort\r\n'
+    subprocess.run([binary, 'city'], text=True, check=True, input=city)
+    for args, data in [([], city), (['city'], 'cityEscort\n'), (['city'], city + 'cityEscort\n'),
+                       (['city'], 'overlay\ncityEscort bad\n'), (['city'], 'overlay\nwhen\ncityEscort\n')]:
+        result = subprocess.run([binary, *args], input=data, text=True, capture_output=True)
+        assert result.returncode == 1 and 'Rejected:' in result.stderr, data
+    print('Coruscant escort: restricted to the marked overlay before the first rule')
     pickups = 'overlay\r\n' + ''.join(f'pickup {i} 0 -32768 {i} 32767\r\n' for i in range(5, 37))
     subprocess.run([binary, 'pickup'], text=True, check=True, input=(
         pickups + 'group rockets 5\nwhen\nif start\ndo 0 wake rockets\n'))

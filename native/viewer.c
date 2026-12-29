@@ -123,6 +123,7 @@ static unsigned atlasSize;
 #include "audio.h"
 #include "units.h"
 #include "models.h"
+#include "city.h"
 static GLuint worldTexture;
 static void textures(const char *name){
     // VRJ contains 256 strips of 4-bit indices and 16-entry RGB555 palettes.
@@ -135,10 +136,17 @@ static void textures(const char *name){
     atlasSize=1024;
     while(atlasSize<4096 && atlasSize*atlasSize<count*64*64) atlasSize*=2;
     CHECK(count<=4096);
+    unsigned extra[128],total=count;
+    if(D_800B6AD4==8){
+        CHECK(stride>=32);
+        total=cityPictures(count,extra);
+    }
+    // Reserve the final slot in the city for collision-only faces.
+    CHECK(total+(D_800B6AD4==8)<=atlasSize*atlasSize/4096);
     u8 *rgba=calloc(atlasSize*atlasSize,4);
     CHECK(rgba);
-    for(unsigned i=0;i<count;i++){
-        u8 *desc=D_8009A990+24*i;
+    for(unsigned i=0;i<total;i++){
+        u8 *desc=D_8009A990+(i<count?24*i:12*extra[i-count]);
         u32 t=word(desc);
         int x0=((t&15)-5)*256+((t>>15)&255), y0=(t>>23)&255;
         unsigned pal=(t>>6)&255;
@@ -147,7 +155,7 @@ static void textures(const char *name){
             int sx=x0+x,sy=y0+y;
             if(sx<0 || sx>=stride*4 || sy>=256) continue;
             int index=(pixels[sy*stride+sx/4]>>(4*(sx%4)))&15;
-            u16 c=pixels[pal*stride+index];
+            u16 c=pixels[pal*stride+index+(i<count?0:16)];
             u8 *out=rgba+4*((oy+y)*atlasSize+ox+x);
             for(int k=0;k<3;k++) out[k]=((c>>(5*k))&31)*255/31;
             out[3]=c?255:0;
@@ -186,6 +194,10 @@ static void polygon(Vec *points,int *ids,unsigned kind,Contact contact){
         int k=order[j];
         float u=tex*64%atlasSize+uv[k*2]+.5f;
         float v=tex*64/atlasSize*64+uv[k*2+1]+.5f;
+        // hand1.c draw_blocks and piece_faces: texture zero marks
+        // collision only. Sample an empty atlas slot without removing
+        // contacts or blanking picture zero used by distant terrain.
+        if(D_800B6AD4==8 && !tex)u=v=atlasSize-.5f;
         if(j%3==0)contacts[vertices/3]=contact;
         mesh[vertices++]=(Vertex){points[ids[k]],u/atlasSize,v/atlasSize};
     }
@@ -227,6 +239,7 @@ static void block(int x,int y,int z,u32 b){
     }while(head&32);
 }
 static void cells(void){
+    cityRuns=0;
     waveCount=0;
     for(int y=0;y<256;y++){
         u8 *p=D_80099128+2*y;
@@ -250,7 +263,10 @@ static void cells(void){
                         if(pz>=-0x4000){py-=0x4600;pz+=0xa00;}
                         else pz-=0xa00;
                     }
+                    unsigned first=vertices;
                     block((x-128)*256,py,pz,word(D_8009A998+start));
+                    if(D_800B6AD4==8 && vertices!=first)
+                        cityRecord(first,x-128,py/256,pz/256);
                 }
             }
             p+=2;
@@ -903,6 +919,10 @@ int main(int argc,char **argv){
                 checkRanks();
             }
             glViewport(0,0,w,h);
+            if(D_800B6AD4==8){
+                const GLfloat *haze=cityHaze();
+                glClearColor(haze[0],haze[1],haze[2],1);
+            }
             glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);
             glMatrixMode(GL_PROJECTION);glLoadIdentity();
             double f=2.5*w/h;
@@ -913,9 +933,11 @@ int main(int argc,char **argv){
             glBindTexture(GL_TEXTURE_2D,worldTexture);
             glVertexPointer(3,GL_FLOAT,sizeof(Vertex),mesh);
             glTexCoordPointer(2,GL_FLOAT,sizeof(Vertex),&mesh[0].u);
+            if(D_800B6AD4==8)drawCity();
             ripple();
             if(battle){drawHorizon(battle,ticks);horizonFog(battle);}
-            glDrawArrays(GL_TRIANGLES,0,movingVertices);
+            if(D_800B6AD4==8 && cityExterior())cityDrawRuns(fixedVertices,movingVertices);
+            else glDrawArrays(GL_TRIANGLES,0,movingVertices);
             if(battle)glDisable(GL_FOG);
             drawModels();
             overlay(w,h);
@@ -990,6 +1012,7 @@ done:
     free(inputs);
     closeAudio();
     freeStatusArt();
+    free(cityRun);
     free(waves);freeCrates();free(active);freeModels();free(mesh);free(contacts);freeSurfaces();free(file);
     free(halos);free(squad);free(tankPilots);free(mission.states);free(mission.spawns);
     assaultReset();
