@@ -544,6 +544,41 @@ static inline void draw_bar(s32 x, s32 y, s32 part, u8* color) {
         drawOverlaySprite(x, y, width - 51, PIECE_BAR, color);
     }
 }
+/* Also used by a pilot on foot, without binding a campaign player. */
+static void drawPlayerHealth(s32 bright, s32 health, s32 shown, s32 clock, const u8* c) {
+    s32 part, red, green;
+    u8 color[4];
+    if (bright > BRIGHT) {
+        bright = BRIGHT;
+    }
+    if (health < 16) {
+        /* it blinks */
+        s32 sine = lookupFixedSine(clock & 0xFFF);
+        color[0] = (((ABS(sine) - 1) >> 5) + 20) * bright >> 12;
+        color[1] = c[1] * bright >> 11;
+        color[2] = c[2] * bright >> 11;
+    } else {
+        color[0] = c[0] * bright >> 12;
+        color[1] = c[1] * bright >> 12;
+        color[2] = c[2] * bright >> 12;
+    }
+    drawOverlaySprite(20, 208, 0, PIECE_FRAME, color);
+    /* green when all is well, then yellow, then red */
+    part = (shown << 12) / 100;
+    if (part >= 2048) {
+        red = (4096 - (part - 2048) * 2) >> 4;
+        red = red > 255 ? 255 : red < 0 ? 0 : red;
+        green = 127;
+    } else {
+        green = part * 2 >> 4;
+        green = green > 255 ? 255 : green < 0 ? 0 : green;
+        red = 127;
+    }
+    color[0] = red * bright >> 12;
+    color[1] = green * bright >> 12;
+    color[2] = 0;
+    draw_bar(25, 210, part, color);
+}
 /* the task "Player Status" */
 s32 handlePlayerStatusMessage(s32 message, s32 a, s32 time) {
     s32 answer = TASK_IGNORES;
@@ -608,40 +643,8 @@ s32 handlePlayerStatusMessage(s32 message, s32 a, s32 time) {
         if (brighten(&D_800B8608, D_800B8618, time) && D_800B8760 == 0) {
             D_800B8618 = 0;
         }
-        bright = D_800B85FC;
-        if (bright != 0) {
-            u8* c = D_8007AB1C[D_800B8894];
-            s32 part, red, green;
-            if (bright > BRIGHT) {
-                bright = BRIGHT;
-            }
-            if (D_800B2F10->health < 16) {
-                /* it blinks */
-                s32 sine = lookupFixedSine(D_800B861C & 0xFFF);
-                color[0] = (((ABS(sine) - 1) >> 5) + 20) * bright >> 12;
-                color[1] = c[1] * bright >> 11;
-                color[2] = c[2] * bright >> 11;
-            } else {
-                color[0] = c[0] * bright >> 12;
-                color[1] = c[1] * bright >> 12;
-                color[2] = c[2] * bright >> 12;
-            }
-            drawOverlaySprite(20, 208, 0, PIECE_FRAME, color);
-            /* green when all is well, then yellow, then red */
-            part = (D_800B8620 << 12) / 100;
-            if (part >= 2048) {
-                red = (4096 - (part - 2048) * 2) >> 4;
-                red = red > 255 ? 255 : red < 0 ? 0 : red;
-                green = 127;
-            } else {
-                green = part * 2 >> 4;
-                green = green > 255 ? 255 : green < 0 ? 0 : green;
-                red = 127;
-            }
-            color[0] = red * bright >> 12;
-            color[1] = green * bright >> 12;
-            color[2] = 0;
-            draw_bar(25, 210, part, color);
+        if (D_800B85FC != 0) {
+            drawPlayerHealth(D_800B85FC, D_800B2F10->health, D_800B8620, D_800B861C, D_8007AB1C[D_800B8894]);
         }
         if (D_800B8604 != 0 && (u32)D_800B8894 < 2) {
             u8* c = D_8007AB1C[D_800B8894];

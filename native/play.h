@@ -16,6 +16,9 @@ static Spawn *target;
 static int teleports,balls,opposing;
 static void noticeStart(int level);
 static void stepsLoad(FILE *exe);
+static void loadBarColours(FILE *art){
+    table(art,0x7ab48-0xf800,D_8007AB1C,sizeof D_8007AB1C);
+}
 #include "shocks.h"
 #include "interaction_trace.h"
 static void startGame(HDC dc,int encounter,int battle,int exitProof){
@@ -25,7 +28,7 @@ static void startGame(HDC dc,int encounter,int battle,int exitProof){
     loadTables();
     initStatusArt();
     FILE *art=fopen("disc/SLES_020.34","rb");CHECK(art);
-    table(art,0x7ab48-0xf800,D_8007AB1C,sizeof D_8007AB1C);
+    loadBarColours(art);
     table(art,0x7ab30-0xf800,D_8007AB04,sizeof D_8007AB04);
     table(art,0x82740-0xf800,heights,sizeof heights);
     stepsLoad(art);

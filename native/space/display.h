@@ -8,7 +8,7 @@ typedef struct {
 
 /* Pull the shoulder camera up to cover before it sees through a wall.
    The muzzle stays on the player's line of aim when the view contracts. */
-static SpaceVec spaceShoulder(const SpaceMatch *m,const SpaceShip *p){
+static SpaceVec spaceShoulder(const SpaceMatch *m,const SpaceShip *p,float *focal){
     int base=p->base;
     SpaceVec origin=spaceLocal(base,p->pos);
     origin.z=1.3f;
@@ -20,6 +20,13 @@ static SpaceVec spaceShoulder(const SpaceMatch *m,const SpaceShip *p){
     float room=sbDeckRay(m,base,origin,dir,length,.24f);
     for(int j=0;j<SPACE_PORT;j++)
         room=fminf(room,sfContact(origin,dir,length,spacePart(j),3.35f));
+    /* At dismount the parked fighter can halve the camera distance.
+       Widen the normal view until clear, keeping the same eye and aim. */
+    if(!sortie.focus && p->hp && room<length){
+        SpaceDeckBox berth=sbBerth(p->pad);
+        if(spaceBoxRay(origin,dir,length,&berth,.24f)<=room)
+            *focal=fmaxf(104,*focal*room/length);
+    }
     return spaceWorld(base,spaceAdd(origin,spaceScale(dir,fminf(length,fmaxf(0,room-.06f)))));
 }
 
@@ -31,9 +38,9 @@ static SpaceView spaceView(const SpaceMatch *m,const SpaceShip *p,int hangar){
     float focal=hangar?210.f:p->boost?172.f:192.f;
     SpaceVec eye={0};
     if(!hangar && p->mode==SPACE_FOOT){
-        eye=spaceShoulder(m,p);
-        pitch-=sortie.focus?.045f:.09f;
         focal=sortie.focus?246:174;
+        eye=spaceShoulder(m,p,&focal);
+        pitch-=sortie.focus?.045f:.09f;
     }else if(!hangar){
         float rear=34+42*dead+2*p->boost,above=10+12*dead;
         if(p->mode!=SPACE_FLYING){

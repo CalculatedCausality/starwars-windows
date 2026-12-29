@@ -11,7 +11,7 @@ setter = hud[hud.index('void setEnemyHealthBar(s32 percent) {'):]
 setter = setter[:setter.index('#endif')]
 play = (native / 'play.h').read_text()
 assert play.count('statusTick(D_800B7780);') == 1
-assert play.count('else statusDraw();') == 1
+assert play.count('if(!cinematicBars)statusDraw();') == 1
 assert 'lastDraw' not in play
 assert '0x7ab48-0xf800,D_8007AB1C' in play
 with (native.parent / 'disc/SLES_020.34').open('rb') as disc:
@@ -27,12 +27,23 @@ typedef unsigned char u8;
 static s32 D_800B85FC,D_800B8604,D_800B8600,D_800B8608,D_800B860C,D_800B8614,D_800B8610,D_800B8618;
 static s32 D_800B8620=100,D_800B8624=100,D_800B8628,D_800B8760,D_800B861C,D_800B8894;
 static int cinematicBars,frames,fills,player,weapon,digits,force,health;
+static int pilot,frameRed,fillRed,fillGreen,fillWidth;
 static u8 D_8007AB1C[4][4]={{72,127,72,0}};
 static short D_8007AB04[12]={[2]=42};
 static struct Status {int health,force,weapon,ammo[13];} status={100,100,0,{0}}, *D_800B2F10=&status;
 #define ABS abs
 static int lookupFixedSine(int n){return n;}
 static void drawOverlaySprite(int x,int y,int wider,int piece,u8 *color){
+    if(pilot){
+        if(x==20 && y==208){
+            assert(piece==58 && !wider);
+            frameRed=color[0];player++;
+        }else{
+            assert(x==25 && y==210 && piece==59 && !color[2]);
+            fillRed=color[0];fillGreen=color[1];fillWidth=wider+51;health++;
+        }
+        return;
+    }
     if(x==140 && y==20){assert(piece==58 && !wider);frames++;}
     if(x==145 && y==22){
         assert(piece==59 && wider>=-48 && wider<=1);
@@ -101,6 +112,17 @@ int main(void){
     cinematicBars=1;advance(1381);cinematicBars=0;
     advance(1);check(0,0);
     advance(180000);check(0,0);
+    // A pilot never creates a campaign player or borrows its weapon state.
+    D_800B2F10=NULL;
+    pilot=1;player=health=0;
+    drawPlayerHealth(BRIGHT,100,100,0,D_8007AB1C[0]);
+    assert(frameRed==72 && !fillRed && fillGreen==127 && fillWidth==52);
+    drawPlayerHealth(BRIGHT,16,50,0,D_8007AB1C[0]);
+    assert(frameRed==72 && fillRed==255 && fillGreen==127 && fillWidth==26);
+    drawPlayerHealth(BRIGHT,15,1,0,D_8007AB1C[0]);
+    assert(frameRed==19 && fillRed==127 && fillGreen==5 && fillWidth==3);
+    drawPlayerHealth(BRIGHT,15,1,1024,D_8007AB1C[0]);
+    assert(frameRed==51 && player==4 && health==4);
 }
 '''
 with TemporaryDirectory() as tmp:
@@ -109,4 +131,4 @@ with TemporaryDirectory() as tmp:
                     '-fno-sanitize-recover=all', '-x', 'c', '-', '-o', exe],
                    input=source, text=True, check=True)
     subprocess.run([exe], check=True, cwd=tmp)
-print('Ship HUD: green player frames and ammo, blue Force, no enemy frame. Enemy health, fade and skipped draws passed.')
+print('Ship HUD: campaign and pilot health, low-health blink, ammo, Force, enemy health, fade and skipped draws passed.')

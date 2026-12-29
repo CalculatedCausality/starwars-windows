@@ -131,7 +131,7 @@ static void spaceDeckPrompt(const SpaceMatch *m,const SpaceShip *p,int width){
     else if(!active || m->breach[base])strcpy(text,"Return to your fighter");
     else if(hostile)strcpy(text,"Destroy the systems");
     else strcpy(text,"Defend engineering");
-    int room=width-196;
+    int room=min(width-196,width/2-12);
     hudLabel(text,width/2,223,0,room,FONT_SMALL,HUD_GOLD);
     if(charge>=0){
         int t=m->system[base][charge].charge;
@@ -143,9 +143,45 @@ static void spaceDeckPrompt(const SpaceMatch *m,const SpaceShip *p,int width){
     }
 }
 
+typedef struct {int x,y;} SpaceCaption;
+static int spaceGateRow(SpaceCaption tag,SpaceLock lock,SpaceCaption other){
+    int overLock=lock.bottom && abs(tag.x-lock.x)<(SPACE_GATE_TEXT+SPACE_TARGET_TEXT)/2+4;
+    int overBay=other.y && abs(tag.x-other.x)<SPACE_GATE_TEXT+4;
+    /* Nearest free baseline between the evacuation timers and Land.
+       The lock can exclude at most 70 rows and the other bay 31 of 107. */
+    int best=0;
+    for(int row=68;row<=174;row++){
+        if(overLock && row>=lock.top-3 && row<=lock.bottom+12)continue;
+        if(overBay && abs(row-other.y)<16)continue;
+        if(!best || abs(row-tag.y)<abs(best-tag.y))best=row;
+        if(row>=tag.y)break;
+    }
+    return best;
+}
+static SpaceCaption spaceGateCaption(int width,float x,float y,float r,SpaceLock lock,SpaceCaption other){
+    int side=x<width*.5f?-1:1;
+    float offset=fmaxf(r+5,34-fabsf(x-width*.5f))+SPACE_GATE_TEXT/2;
+    SpaceCaption tag={(int)(x+side*offset),(int)y+4};
+    int margin=12+SPACE_GATE_TEXT/2;
+    if(tag.x<margin || tag.x>width-margin){
+        tag.x=max(margin,min((int)x,width-margin));
+        tag.y=(int)(y-r-4);
+        if(tag.y<68)tag.y=(int)(y+r+13);
+    }
+    int row=spaceGateRow(tag,lock,other);
+    /* When the bay is straight ahead either side of the sights works.
+       Prefer the unobstructed side to writing across the fighter below. */
+    if(row!=tag.y && fabsf(x-width*.5f)+r<29){
+        SpaceCaption opposite={width-tag.x,tag.y};
+        if(spaceGateRow(opposite,lock,other)==tag.y)return opposite;
+    }
+    tag.y=row;
+    return tag;
+}
 static void spaceApproachHud(const SpaceMatch *m,const SpaceView *v,const SpaceShip *p,
-                             int width,float scale){
+                             int width,float scale,SpaceLock lock){
     int team=sortie.seat&1,bay=sbApproach(p);
+    SpaceCaption other={0};
     for(int side=0;side<2;side++){
         int base=team^side;
         SpaceVec gate=spaceWorld(base,scV(0,-2,19));
@@ -153,16 +189,12 @@ static void spaceApproachHud(const SpaceMatch *m,const SpaceView *v,const SpaceS
         float distance=spaceLength(delta),x,y;
         unsigned ink=side?HUD_GOLD:HUD_BLUE;
         if(spaceProject(v,gate,width,&x,&y) && y>62 && y<177){
-            char title[32];
             float r=fminf(22,fmaxf(7,5400/(distance+1)));
             spaceBrackets(x,y,r,scale,ink);
+            char title[32];
             snprintf(title,sizeof title,"%s  %.0f m",side?"Enemy":"Home",distance);
-            /* Leave the middle clear for the fighter lock and its range. */
-            int sideOfAim=x<width*.5f?-1:1;
-            float offset=fmaxf(r+5,34-fabsf(x-width*.5f));
-            if(x+sideOfAim*offset<96 || x+sideOfAim*offset>width-96){
-                hudLabel(title,max(54,min((int)x,width-54)),max(67,(int)(y-r-3)),0,84,FONT_SMALL,ink);
-            }else hudLabel(title,(int)(x+sideOfAim*offset),(int)y+4,-sideOfAim,84,FONT_SMALL,ink);
+            other=spaceGateCaption(width,x,y,r,lock,other);
+            hudLabel(title,other.x,other.y,0,SPACE_GATE_TEXT,FONT_SMALL,ink);
         }else if(side && bay<0){
             /* The gold pointer locates the enemy bay even behind the pilot. */
             float dx=spaceDot(delta,v->right),dy=-spaceDot(delta,v->up);
@@ -196,10 +228,18 @@ static void spaceDeckHud(const SpaceMatch *m,const SpaceView *v,const SpaceShip 
                          int width,float scale){
     int right=width-12;
     if(p->mode==SPACE_FOOT){
-        spaceDeckPlan(m,p);
         spaceFootScope(m,v,p,width,scale);
+        glPushMatrix();
+        glTranslatef(width-82,0,0);
+        spaceDeckPlan(m,p);
+        glPopMatrix();
         spaceDeckPrompt(m,p,width);
-        spaceMeter(right,221,"Health",p->hp,p->hp>25?HUD_GREEN:HUD_FIRE);
+        /* The armed campaign HUD uses a 320 x 240 canvas. Both crews use
+           the first level's frame colour and the same 30 Hz warning pulse. */
+        glPushMatrix();
+        glScalef(width/320.f,1,1);
+        drawPlayerHealth(BRIGHT,p->hp,sortie.shownHealth,(m->tick%SPACE_HZ)*4096/SPACE_HZ,D_8007AB1C[0]);
+        glPopMatrix();
         return;
     }
     int home=p->base==(sortie.seat&1);

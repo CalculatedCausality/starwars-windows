@@ -4,13 +4,15 @@ cd "$(dirname "$0")"
 # Advance all four meters at the simulation rate. A replay or a capture
 # can run thousands of ticks before the first draw.
 status_code(){
-    sed -n '506,511p;519,546p' src/hud.c | sed 's/\bfollow(/hudFollow(/g'
+    sed -n '506,511p;519,546p;/^static void drawPlayerHealth(/,/^}/p' src/hud.c | sed 's/\bfollow(/hudFollow(/g'
     echo 'static void statusTick(s32 time){'
-    sed -n '583,586p' src/hud.c | sed 's/follow(/hudFollow(/g'
+    sed -n '/D_800B8620 = follow(/,/D_800B861C += time;/p' src/hud.c | sed 's/follow(/hudFollow(/g'
     echo '    if(cinematicBars)return;'
-    sed -n '599,610p' src/hud.c
-    echo '} static void statusDraw(void){s32 bright;u8 color[4];'
-    sed -n '611,689p' src/hud.c
+    sed -n '/if (brighten(&D_800B85FC,/,/^        break;$/ {
+        /if (D_800B85FC != 0) {/i\
+} static void statusDraw(void){s32 bright;u8 color[4];
+        /^        break;$/!p
+    }' src/hud.c
     echo '}'
 }
 if [[ ${1:-} == --status ]]; then

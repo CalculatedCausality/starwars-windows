@@ -249,6 +249,9 @@ static void spaceWalkCheck(HWND hwnd){
     spaceTick(spaceControlsNow(hwnd));
     spaceTick(spaceControlsNow(hwnd));
     CHECK(p->mode==SPACE_FOOT && p->held==SPACE_USE_HELD && sbAtFighter(p));
+    CHECK(sortie.shownHealth==100);
+    CHECK(spacePilotHealth(100,74,1)==99 && spacePilotHealth(99,74,0)==99);
+    CHECK(spacePilotHealth(99,74,3)==96 && spacePilotHealth(96,74,80)==74);
     SendMessageA(hwnd,WM_KEYUP,'E',0);
     SendMessageA(hwnd,WM_KEYDOWN,'A',0);
     SendMessageA(hwnd,WM_RBUTTONDOWN,0,0);
@@ -257,6 +260,7 @@ static void spaceWalkCheck(HWND hwnd){
     SpaceVec start=p->pos;
     spaceTick(in);
     CHECK(sortie.focus && sbRange(start,p->pos)>.14f && sbRange(start,p->pos)<.17f);
+    CHECK(spaceView(&sortie.match,p,0).focal==246);
     SendMessageA(hwnd,WM_KEYUP,'A',0);
     SendMessageA(hwnd,WM_RBUTTONUP,0,0);
     SendMessageA(hwnd,WM_KEYDOWN,'D',0);
@@ -270,6 +274,7 @@ static void spaceWalkCheck(HWND hwnd){
     cinemaKey(hwnd,'E');
     spaceTick(spaceControlsNow(hwnd));
     CHECK(p->mode==SPACE_PARKED && p->held==SPACE_USE_HELD && !(spaceControlsNow(hwnd).buttons&SPACE_USE));
+    CHECK(!sortie.shownHealth);
     /* Release/repress E between samples, and keep sprint held as we reboard. */
     cinemaKey(hwnd,'E');
     spaceTick(spaceControlsNow(hwnd));
@@ -284,6 +289,26 @@ static void spaceWalkCheck(HWND hwnd){
     CHECK(p->mode==SPACE_PARKED && !p->held);
     cinemaKey(hwnd,VK_ESCAPE);spaceClick(hwnd,1);
     CHECK(!sortie.match.tick && sortie.match.assault && p->mode==SPACE_PARKED);
+}
+
+/* The Federation escape put Home 2510 m through the 441 m fighter range.
+   Keep the normal position when the fighter disappears behind cover. */
+static void spaceCheckRanges(void){
+    const int widths[]={320,384,427,560};
+    for(unsigned i=0;i<sizeof widths/sizeof *widths;i++){
+        int w=widths[i];
+        SpaceCaption none={0};
+        SpaceLock lock={w/2+57,86,118};
+        SpaceCaption clear=spaceGateCaption(w,w*.5f+1,105,7,(SpaceLock){0},none);
+        SpaceCaption home=spaceGateCaption(w,w*.5f+1,105,7,lock,none);
+        CHECK(clear.x>w/2 && clear.y==109 && home.x<w/2 && home.y==109);
+        for(int edge=0;edge<2;edge++){
+            SpaceLock close={edge?w-54:54,71,125};
+            SpaceCaption other={close.x,153};
+            SpaceCaption bay=spaceGateCaption(w,edge?w-11:11,63,22,close,other);
+            CHECK(bay.x==close.x && bay.y>=169 && bay.y<=174);
+        }
+    }
 }
 
 /* Fly from the actual setup menu. All interactions, including the one-tick
@@ -358,13 +383,23 @@ static void spaceRaidCheck(HWND hwnd,HDC dc,int team){
             if(p->speed>0)walked=1;
             if(p->laser==5 && !fired){
                 fired=m->tick;
+                /* The trailing boot must clear the Board fighter prompt,
+                   even when the fighter itself blocks the chase camera. */
+                SpaceView v=spaceView(m,p,0);
+                SpaceVec foot=spaceSub(p->pos,spaceScale(spaceForward(p->yaw,0),.4f));
+                float x,y;
+                CHECK(sbAtFighter(p) && spaceProject(&v,foot,427,&x,&y) && y<212);
+                CHECK(spaceProject(&v,p->beam,427,&x,&y));
                 spaceFrame(dc,team?"gunner-fed":"gunner-nab");
+                CHECK(statusSprites[PIECE_FRAME].texture && statusSprites[PIECE_BAR].texture);
+                CHECK(!memcmp(statusSprites[PIECE_FRAME].tint,D_8007AB1C[0],3));
             }
             for(int j=0;j<SPACE_PORT;j++){
                 SpaceSystem *q=&m->system[p->base][j];
                 if(!armed && q->owner==team && q->charge){
                     armed=m->tick;
                     CHECK(sbAtSystem(p)==j);
+                    CHECK(spaceView(m,p,0).focal==174);
                     spaceFrame(dc,team?"charge-fed":"charge-nab");
                 }
                 if(armed && p->plants && !destroyed){
@@ -389,6 +424,7 @@ static void spaceRaidCheck(HWND hwnd,HDC dc,int team){
 }
 static void spaceChecks(HWND hwnd,HDC dc){
     CHECK(!IsWindowVisible(hwnd) && !device && !recording && !savePath[0]);
+    spaceCheckRanges();
     spaceFrame(dc,"hangar");
     spaceSoloCheck(hwnd,dc,0);
     spaceSoloCheck(hwnd,dc,1);

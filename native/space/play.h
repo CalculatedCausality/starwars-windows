@@ -25,7 +25,7 @@ static struct {
     SpaceInput orders[SPACE_SEATS];
     SpaceLan net;
     int role,page,row,seat,map,team,ready,leave,resetClock,testing;
-    int centreMouse,clicks,assault,focus,aftermath;
+    int centreMouse,clicks,assault,focus,aftermath,shownHealth;
     unsigned preview;
     unsigned char held[256];
     char address[16],error[96];
@@ -63,6 +63,7 @@ static void spaceLaunch(void){
     spaceSoundReset();
     if(device)waveOutRestart(device);
     spacePage(SB_FLIGHT,0);
+    sortie.shownHealth=0;
     sortie.resetClock=1;
 }
 static void spaceNewRound(void){
@@ -86,6 +87,14 @@ static void spaceResume(void){
         if(device)waveOutRestart(device);
         sortie.resetClock=1;
     }
+}
+
+/* A guest can receive several host ticks together, or the same tick twice.
+   Start from pilot health on dismount, never from the fighter's hull. */
+static int spacePilotHealth(int shown,int health,int elapsed){
+    if(!shown || elapsed<0)return health;
+    while(elapsed-->0 && shown!=health)shown=hudFollow(shown,health);
+    return shown;
 }
 
 /* On a LAN, opening the menu or losing focus must never stop the other
@@ -129,6 +138,8 @@ static void spaceTick(SpaceInput local){
         if(spaceWreck(m)>=0)sortie.aftermath=SPACE_BREAKUP;
     }else if(sortie.aftermath)sortie.aftermath--;
     const SpaceShip *player=m->ship+sortie.seat;
+    sortie.shownHealth=player->mode==SPACE_FOOT && player->hp?
+        spacePilotHealth(sortie.shownHealth,player->hp,m->tick-previous):0;
     sortie.focus=player->mode==SPACE_FOOT && player->hp && (local.buttons&SPACE_MISSILE);
     if(sortie.page==SB_FLIGHT && (player->mode==SPACE_FOOT)==onFoot && player->hp<health)
         requestControllerVibration(player->hp?6:10);
@@ -157,6 +168,9 @@ static int spacePlay(HWND hwnd,HDC dc,int original,int test,int map,int team,int
         return 1;
     }
     initStatusArt();
+    FILE *art=fopen("disc/SLES_020.34","rb");CHECK(art);
+    loadBarColours(art);
+    fclose(art);
     initAudio("FEDSHIP",!test && !tourLast);
     sortie.team=team;sortie.map=map;sortie.assault=assault;sortie.testing=test;
     sortie.ready=1;

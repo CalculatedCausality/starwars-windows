@@ -22,15 +22,24 @@ static void spaceBrackets(float x,float y,float r,float scale,unsigned ink){
         }
     }
 }
+static void spaceMeter(int right,int y,const char *label,int value,unsigned color){
+    hudLabel(label,right-62,y,1,48,FONT_SMALL,HUD_ICE);
+    hudInk(0x081222);glRecti(right-58,y-8,right,y+1);
+    hudInk(0x2a415a);glRecti(right-56,y-6,right-2,y-1);
+    if(value){hudInk(color);glRecti(right-56,y-6,right-56+(54*value+99)/100,y-1);}
+}
+/* Reserve the visible fighter's brackets, lock bar and range as one unit. */
+enum { SPACE_TARGET_TEXT=50, SPACE_GATE_TEXT=84 };
+typedef struct {int x,top,bottom;} SpaceLock;
+#include "assault_hud.h"
 static void spaceScope(const SpaceMatch *m,const SpaceView *v,const SpaceShip *p,int width,float scale){
-    SpaceVec f=sfHeading(p);
-    float x,y;
-    if(spaceProject(v,spaceAdd(p->pos,spaceScale(f,400)),width,&x,&y)){
-        spaceBrackets(x,y,5,scale,HUD_ICE);
-        hudBlip(x,y,.85f,HUD_GOLD);
-    }
+    /* Project once. Hangar ranges need the visible lock's bounds, but
+       the sight and lead marker must stay on top of the navigation HUD. */
+    typedef struct {float x,y,range;int seat;} Contact;
+    Contact seen[SPACE_SEATS/2];
+    SpaceLock lock={0};
     int pilot=sortie.seat,nearest=-1,visible=0;
-    float best=1e9f;
+    float x,y,best=1e9f,r=0;
     for(int i=1-(pilot&1);i<SPACE_SEATS;i+=2){
         const SpaceShip *s=m->ship+i;
         if(!spaceFlying(s))continue;
@@ -39,19 +48,33 @@ static void spaceScope(const SpaceMatch *m,const SpaceView *v,const SpaceShip *p
         if(range<best){nearest=i;best=range;}
         if(!spaceProject(v,s->pos,width,&x,&y) ||
            sfCover(m,p->pos,sfUnit(d),range,0)<=range)continue;
-        visible++;
+        seen[visible++]=(Contact){x,y,range,i};
+        if(i==p->target){
+            r=fminf(18,fmaxf(7,1800/(range+20)));
+            lock=(SpaceLock){(int)x,(int)(y-r-5),(int)(y+r+11)+2};
+        }
+    }
+    if(m->assault)spaceApproachHud(m,v,p,width,scale,lock);
+    if(spaceProject(v,spaceAdd(p->pos,spaceScale(sfHeading(p),400)),width,&x,&y)){
+        spaceBrackets(x,y,5,scale,HUD_ICE);
+        hudBlip(x,y,.85f,HUD_GOLD);
+    }
+    for(int j=0;j<visible;j++){
+        int i=seen[j].seat;
+        const SpaceShip *s=m->ship+i;
+        float range=seen[j].range;
+        x=seen[j].x;y=seen[j].y;
         if(i==p->target){
             char text[32];
-            float r=fminf(18,fmaxf(7,1800/(range+20)));
             unsigned ink=p->lock?HUD_GOLD:HUD_FIRE;
             spaceBrackets(x,y,r,scale,ink);
             snprintf(text,sizeof text,"%.0f m",range);
-            hudLabel(text,(int)x,(int)(y+r+11),0,50,FONT_SMALL,ink);
+            hudLabel(text,lock.x,lock.bottom-2,0,SPACE_TARGET_TEXT,FONT_SMALL,ink);
             if(p->lock){
                 hudInk(HUD_GOLD);
                 glRectf(x-r,y-r-4,x-r+2*r*p->lock/SPACE_LOCK,y-r-2);
             }
-            SpaceVec lead=spaceAdd(p->pos,sfLead(d,s));
+            SpaceVec lead=spaceAdd(p->pos,sfLead(spaceSub(s->pos,p->pos),s));
             if(spaceProject(v,lead,width,&x,&y))hudBlip(x,y,1.7f,HUD_GREEN);
         }else if(range<1350){
             /* A small marker above, never on top of the craft. */
@@ -95,13 +118,6 @@ static void spaceRadar(const SpaceMatch *m,const SpaceShip *p,float scale){
     }
     hudBlip(x,y,1.75f,HUD_GOLD);
 }
-static void spaceMeter(int right,int y,const char *label,int value,unsigned color){
-    hudLabel(label,right-62,y,1,48,FONT_SMALL,HUD_ICE);
-    hudInk(0x081222);glRecti(right-58,y-8,right,y+1);
-    hudInk(0x2a415a);glRecti(right-56,y-6,right-2,y-1);
-    if(value){hudInk(color);glRecti(right-56,y-6,right-56+(54*value+99)/100,y-1);}
-}
-#include "assault_hud.h"
 static void spaceInstruments(const SpaceMatch *m,const SpaceView *v,int width,float scale){
     const SpaceShip *p=m->ship+sortie.seat;
     int right=width-12,mid=width/2;
@@ -132,7 +148,6 @@ static void spaceInstruments(const SpaceMatch *m,const SpaceView *v,int width,fl
         spaceDeckHud(m,v,p,width,scale);
         return;
     }
-    if(m->assault)spaceApproachHud(m,v,p,width,scale);
     spaceScope(m,v,p,width,scale);
     spaceRadar(m,p,scale);
     spaceMeter(right,193,"Hull",p->hp,p->hp>25?HUD_GREEN:HUD_FIRE);
