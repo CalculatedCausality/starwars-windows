@@ -32,7 +32,7 @@ typedef struct {uint8_t triggers[4];} Spawn;
 typedef struct {Spawn *spawn;} Actor;
 static struct {s32 triggerCount; Trigger *triggers;} level,*D_8009A9A0=&level;
 static SVec viewer,*D_8007A08C=&viewer;
-static int calls, sparks, flashes, explosions;
+static int calls, sparks, flashes, explosions, audio;
 static Trigger *expected;
 static int effect;
 static void record(SVec *at,int what){
@@ -42,6 +42,10 @@ static void record(SVec *at,int what){
 #define spawnSparkBurst(n,at,...) (assert((at)==(SVec*)expected),sparks++)
 #define fxFlash(at,...) (assert((at)==(SVec*)expected),flashes++)
 #define spawnOrQueueExplosion(at,...) (assert((at)==(SVec*)expected),explosions++)
+static void fxTriggeredExplosionAudio(SVec *at){
+    assert(at==(SVec*)expected);
+    audio++;
+}
 '''
 source += function(particles, 'void spawnTriggeredEffect(SVec *at,int what){')
 source += '#define spawnTriggeredEffect(at,id) (record(at,id),spawnTriggeredEffect(at,id))\n'
@@ -54,9 +58,10 @@ source += r'''
 static void tick(Trigger *t,int what){
     expected=t;
     effect=what;
-    calls=sparks=flashes=explosions=0;
+    calls=sparks=flashes=explosions=audio=0;
     updateEffectTriggers();
     assert(calls==(t!=0));
+    assert(audio==(t && what==20));
     if(!t)assert(!sparks && !flashes && !explosions);
 }
 
@@ -76,6 +81,22 @@ int main(void){
                         id==15 || id==19 || id==20 || id==34));
         assert(explosions==(id==15 || id==20));
         assert(flashes==(!sparks || id==13 || id==14 || id==19));
+        if(id==6 || id==11 || id==23 || id==25){
+            assert(!t->state);
+            for(int n=0;n<50;n++)tick(0,0);
+            viewer.x+=5;
+            tick(0,0); // Exactly on the radius, still attached.
+            assert(!t->state);
+            viewer.x++;
+            tick(0,0);
+            assert(t->state==1);
+            viewer.x-=6;
+            tick(t,id);
+            assert(!t->state && flashes==1);
+            t->what=(s16)(id|0x8000);
+            tick(0,0);
+        }
+        assert(t->state==1);
     }
     t->what=10; // Forwarded, no native particle handler.
     tick(t,10);
@@ -87,14 +108,6 @@ int main(void){
     viewer.z--;
     tick(t,0);
     tick(t,0); // Dispatch itself does not consume the trigger.
-    t->state=0; // Simulate a particle source attached to the trigger.
-    tick(0,0);
-    viewer.z++;
-    tick(0,0);
-    assert(t->state==0);
-    viewer.x++;
-    tick(0,0);
-    assert(t->state==1);
     viewer=(SVec){10,-10,30,0};
     tick(t,0);
     t->radius=0;

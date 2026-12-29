@@ -12,9 +12,25 @@ from map import World
 
 counts = dict(ASSAULT=36, BIGCITY=35, ESPA=6, FEDSHIP=47, FINAL=37,
               GARDEN=22, GUNGA=28, MAUL=3, QUEEN=43, RACE=3, SWAMP=14)
+terrain = (root/'native/terrain_draw.h').read_text()
 wrapper = '''
+#include <assert.h>
 #include "texture_anim.h"
-static WorldAnimations a;
+#define CHECK assert
+typedef struct {unsigned page;} Tile;
+static Tile tiles[5]={{0x4020},{0x4020},{0x4020},{0x4020},{0x4020}};
+static struct {struct {Tile *tile;} tiles;} terrainDraw={{tiles}};
+''' + terrain[terrain.index('static WorldAnimations animations;'):terrain.index('#include "city.h"')] + '''
+#define a animations
+void blendedZero(void){
+    a.tiles[0]=(WorldAnimation){.target=0,.first=2,.source=2,.frames=3};
+    a.tiles[1]=(WorldAnimation){.target=1,.first=2,.source=2,.frames=3};
+    a.tiles[2]=(WorldAnimation){.target=4,.first=0,.source=0,.frames=2};
+    for(unsigned i=0;i<3;i++)registerAnimation(i);
+    assert(!trackByTile[0] && !currentTile(0));
+    assert(trackByTile[1]==2 && currentTile(1)==2);
+    assert(!trackByTile[4] && currentTile(4)==4);
+}
 int init(const unsigned char *p, size_t n, size_t bytes){
     return worldAnimationsInit(&a,p,n,worldAnimationTextureCount(bytes));
 }
@@ -81,6 +97,8 @@ def main():
                         '-fPIC', '-I', root/'native', '-x', 'c', '-', '-o', so],
                        input=wrapper, text=True, check=True)
         lib = ct.CDLL(str(so))
+        lib.blendedZero.restype = None
+        lib.blendedZero()
         lib.init.argtypes = [ct.c_char_p, ct.c_size_t, ct.c_size_t]
         lib.tick.argtypes = [ct.c_uint, ct.POINTER(ct.c_uint)]
         entry = struct.pack('<Ih', (2 << 20) | 3, 300)

@@ -7,6 +7,15 @@
 static WorldDraw terrainDraw;
 static WorldAnimations animations;
 static unsigned short trackByTile[4096];
+static void registerAnimation(unsigned i){
+    WorldAnimation a=animations.tiles[i];
+    // Tile zero is collision geometry. It has no drawable layer, even if
+    // its descriptor has a blend flag. Never animate it or sample it.
+    if(!a.target || !a.first)return;
+    for(unsigned j=a.first;j<a.first+a.frames;j++)
+        CHECK(!((terrainDraw.tiles.tile[a.target].page^terrainDraw.tiles.tile[j].page)&0x4030));
+    trackByTile[a.target]=i+1;
+}
 static unsigned currentTile(unsigned target){
     unsigned track=trackByTile[target];
     return track?animations.tiles[track-1].source:target;
@@ -23,12 +32,7 @@ static void textures(const char *name){
     if(!battlefield){
         total=cityPictures(count,extra);
         worldAnimationsInit(&animations,D_8009A998,D_8009A990-D_8009A998,count);
-        for(unsigned i=0;i<animations.count;i++){
-            WorldAnimation a=animations.tiles[i];
-            trackByTile[a.target]=i+1;
-            for(unsigned j=a.first;j<a.first+a.frames;j++)
-                CHECK(!((terrainDraw.tiles.tile[a.target].page^terrainDraw.tiles.tile[j].page)&0x4030));
-        }
+        for(unsigned i=0;i<animations.count;i++)registerAnimation(i);
     }
     CHECK(worldUpload(&terrainDraw,data,size,extra,total));
     free(data);
