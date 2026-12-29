@@ -299,14 +299,20 @@ static void runTick(int keys,int walk,int fight){
     if(block && p->mode==PLAYER_PLAYS && p->state==STATE_STAND && p->weapon==WEAPON_SABER)
         if(!tryBeginPlayerShotBlock())tryBeginPlayerMeleeBlock();
     int beforeZ=p->at.z,falling=p->state==STATE_FALL;
+    int fading=p->mode==PLAYER_FADES;
     updatePlayerProcess();
     if(battlefield>=2 && falling)stopAtDeck(p,beforeZ);
-    // No video fade yet. Complete the recovered transition before a scene
-    // can take the old body during PLAYER_FADES.
-    if(p->mode==PLAYER_FADES){
+    // Only the GOES -> FADES tick owns the replay bit. Older recordings
+    // replaced the body on that tick and never dimmed the next picture.
+    if(!fading && p->mode==PLAYER_FADES && !replayEffect(COMBO_FADE)){
         D_8008897C=0;
         updatePlayerProcess();
         CHECK(p->mode==PLAYER_PLAYS);
+        D_8008897C=D_80088A10=0;
+        D_80088A0C=32;
+        fading=1;
+    }
+    if(fading && p->mode==PLAYER_PLAYS){
         commitPlayerBodyTransform();
         CHECK(p->at.x==D_800B84E0.at.x && p->at.y==D_800B84E0.at.y && p->at.z==D_800B84E0.at.z);
         printf("PLAYER_ACT arrived %d,%d,%d facing %d\n",p->at.x,p->at.y,p->at.z,p->around);
@@ -354,6 +360,14 @@ static void runTick(int keys,int walk,int fight){
     stepsTick();
     if(p->blocked && p->action==updatePlayerShotBlock)parries++;
     D_800B84F8=D_800B84F4.on;
+    // video.c: advance once per simulation tick, even without a draw.
+    if(D_8008897C){
+        if(D_80088A0C==(D_8008897C>0?32:0)){
+            if(++D_80088A10>=3)D_8008897C=0;
+        }else D_80088A0C+=D_8008897C>0?2:-2;
+    }
+    if(traceDialogue)printf("Fade %u mode %d dir %d light %d hold %d pos %d %d %d\n",
+        ticks+1,p->mode,D_8008897C,D_80088A0C,D_80088A10,p->at.x,p->at.y,p->at.z);
     if(traceDialogue)dialogueTrace(ticks+1);
     if(encounterTrace.last)interactionTrace(ticks+1,p);
     if(++ticks==1 || ticks==31 || (fight && (ticks%60==0 || ticks==150))){
@@ -436,6 +450,14 @@ static void overlay(int w,int h){
     }
     if(cinematicBars)worldOverlayProjection(w,h,1);
     captionsDraw(w,h);
+    if(D_80088A0C!=32){
+        u8 shade=255-D_80088A0C*8;
+        glDisable(GL_TEXTURE_2D);glDisable(GL_ALPHA_TEST);
+        glEnable(GL_BLEND);worldBlendMode(3);
+        glColor3ub(shade,shade,shade);
+        glRecti(0,0,w,h);
+        worldBlendMode(1);
+    }
     glPopMatrix();glMatrixMode(GL_PROJECTION);glPopMatrix();
     glPopAttrib();
 }

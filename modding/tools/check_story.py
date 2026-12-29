@@ -46,7 +46,8 @@ def snapshot(root, levels):
     sources.update(Path('modding/extracted') / name for name in ('FRONT.VRM', 'ETITLE.VRM', 'TPAGE1.BTP'))
     sources.update(Path('native/routes') / f'{level}.txt' for level in levels)
     if 'FINAL' in levels:
-        sources.add(Path('native/routes/FINAL-bypass.txt'))
+        sources.update(Path('native/routes') / name for name in
+                       ('FINAL-bypass.txt', 'FINAL_story.txt', 'FINAL-bypass_story.txt'))
     for src in sorted(sources):
         dst = root / src
         dst.parent.mkdir(parents=True, exist_ok=True)
@@ -117,7 +118,10 @@ def verify_defeat(target, log, finish):
 def play_route(root, level, route, carry, history, transition, entries):
     """Verify one win without counting alternate routes in the campaign record."""
     index = CAMPAIGN.index(level)
-    cmd = [str(root / EXE), level, '--route', f'native/routes/{route}.txt']
+    # ASSAULT carries different health and ammunition into the finale.
+    # Fresh starts need their own attack, weapon switch and lift timings.
+    inputs = route + '_story' if level == 'FINAL' and carry is not None else route
+    cmd = [str(root / EXE), level, '--route', f'native/routes/{inputs}.txt']
     if carry is not None:
         cmd.extend(('--carry=' + carry.hex(), '--rating=' + history.hex()))
     if level in DEFEATS:

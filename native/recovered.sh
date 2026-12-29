@@ -41,7 +41,8 @@ for unit in "${units[@]}"; do
                 -e '348,401c\    if(anim_marks(p,MARK_ENDED) || (p->strike>=12 && p->strike<=17 && anim_marks(p,MARK_PASSED))){\
         extern int saberNext(int); int strike=saberNext(1);\
         if(strike>=0)startPlayerMeleeStrike(strike); else then=ENDS;\
-    }' -e '1445c\    return \&D_8007A7A8->hero;' "$source" >build/actor6-native.c
+    }' -e '1287s/PLAYER_WAITS/PLAYER_WAITS || p->mode == PLAYER_FADES/' \
+                -e '1445c\    return \&D_8007A7A8->hero;' "$source" >build/actor6-native.c
             source=build/actor6-native.c
         elif [[ $unit == actor3 ]]; then
             # Reserve the unused body word for the shooter's spawn index.

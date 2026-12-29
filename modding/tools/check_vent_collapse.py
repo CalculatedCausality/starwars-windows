@@ -10,7 +10,7 @@ from check_editor_play import BUILT, DISC, make_copy
 from check_population import EXE, benchmark_env, sha256, snapshot
 
 # Allow at least 150 ticks after the approach, including edited starts.
-END = 2750
+END = 2800
 
 
 def prepare(root, trace_view=False):

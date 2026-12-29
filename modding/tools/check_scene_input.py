@@ -20,6 +20,9 @@ from check_story import HEADER_SIZE
 
 LAST = 930
 RELEASE = 896
+START = 928
+ARRIVAL = 947
+GATE = (-1241, 7054, -22016)
 SLOT = EXE.with_name('menu-test.sav')
 OLD = 'c01032009d748b5d2b53de36838c60152ec2f146b48d2d2473216577cccce05f'
 
@@ -44,8 +47,13 @@ def prepare(root, private_exe, expected):
         dst.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(src, dst)
     # No steering or Use. The first two samples are neutral in both runs.
-    (root / 'run.txt').write_text(f'0 0 0 2 I\n0 0 0 {LAST-2} WRI\n')
+    # Two more held samples after arrival prove movement resumes.
+    held_route(root, ARRIVAL + 2)
     (root / 'idle.txt').write_text(f'0 0 0 {LAST + 1} I\n')
+
+
+def held_route(root, last):
+    (root / 'run.txt').write_text(f'0 0 0 2 I\n0 0 0 {last-2} WRI\n')
 
 
 def run(root, *args):
@@ -109,50 +117,100 @@ def play(root, name, frame):
     return views, rgb
 
 
-def historical(data):
-    # Reproduce the c0103200 route recording without retaining a binary save.
-    # Held controls are identical. Early movement reached the transfer at
-    # tick 672 instead of 928, changing final Y and the live actor count.
+def historical(data, legacy=True):
+    # Both pre-fade recordings transferred instantly. Before talk owned
+    # the pad (c0103200), held input reached the gate at 672 instead of 928.
     header = bytearray(data[:HEADER_SIZE])
     frames = bytearray(data[HEADER_SIZE:-4])
-    struct.pack_into('<h', header, 26, 10823)
-    struct.pack_into('<i', header, 36, 13)
-    frames[6::8] = bytes(b & ~16 for b in frames[6::8])
+    struct.pack_into('<3h', header, 24, 3712, 10823 if legacy else 12913, -22016)
+    struct.pack_into('<i', header, 36, 13 if legacy else 16)
+    clear = 8 | (16 if legacy else 0)
+    frames[6::8] = bytes(b & ~clear for b in frames[6::8])
     return header + frames + struct.pack('<I', fingerprint(header) ^ fingerprint(frames))
 
 
-def replay(root, legacy_exe):
-    args = ('FEDSHIP', '--route', 'run.txt', '--route-frame', str(LAST), '--test-route-save')
-    recorded = ownership(run(root, *args), LAST)
+def transfer(log, rows, start, timed):
+    # TalkInput sees the incoming mode; Fade sees the end of the same tick.
+    trace = [line.split() for line in log.splitlines() if line.startswith('Fade ')]
+    if [int(f[1]) for f in trace] != list(range(1, len(rows) + 1)):
+        raise ValueError('Incomplete Fade trace')
+    arrival = ARRIVAL if timed else start
+    if rows[start][5] != 4 or log.count('PLAYER_ACT arrived') != int(len(rows) >= arrival):
+        raise ValueError(f'Wrong transfer at {start}')
+    for t, f in enumerate(trace, 1):
+        mode, direction, light, hold, x, y, z = (int(f[i]) for i in (3, 5, 7, 9, 11, 12, 13))
+        if timed and t >= start:
+            outgoing = t < arrival
+            i = t - (start if outgoing else arrival)
+            dark = max(0, 30 - 2*i)
+            sign = int(i < 18)
+            expected = (3, -sign, dark) if outgoing else (1, sign, 32-dark)
+            if ((mode, direction, light) != expected or hold != max(0, i-15)
+                    or (outgoing and (x, y, z) != GATE)):
+                raise ValueError(f'Wrong fade at {t}: {f}')
+        elif (direction, light, hold) != (0, 32, 0):
+            raise ValueError(f'Unexpected dimming at {t}: {f}')
+        if t == arrival and (mode, x, y, z) != (1, 3712, 12928, -22016):
+            raise ValueError(f'Wrong arrival at {t}: {f}')
+        if t < len(rows) and rows[t+1][5] != mode:
+            raise ValueError(f'Player mode changed between ticks {t} and {t+1}')
+    return trace
+
+
+def timed_replay(root, last):
+    args = ('FEDSHIP', '--route', 'run.txt', '--route-frame', str(last), '--test-route-save')
+    log = run(root, *args)
+    recorded = ownership(log, last)
+    fades = transfer(log, recorded, START, True)
     slot = root / SLOT
     data = slot.read_bytes()
-    if (len(data) != HEADER_SIZE + 8*LAST + 4 or
-            struct.unpack_from('<5I', data) != (0x504d0002, 0, 0, 0, LAST)):
+    if (len(data) != HEADER_SIZE + 8*last + 4 or
+            struct.unpack_from('<5I', data) != (0x504d0002, 0, 0, 0, last)):
         raise ValueError('Unexpected v2 save')
-    marked = [t for t, b in enumerate(data[HEADER_SIZE+6:-4:8], 1) if b & 16]
+    combo = data[HEADER_SIZE+6:-4:8]
+    if [t for t, b in enumerate(combo, 1) if b & 8] != [START]:
+        raise ValueError('COMBO_FADE must mark only the transition at 928')
+    marked = [t for t, b in enumerate(combo, 1) if b & 16]
     if marked != list(range(2, RELEASE)):
         raise ValueError('COMBO_TALK_INPUT did not match the owned frames')
     controls = [data[i:i+3] for i in range(HEADER_SIZE, len(data)-4, 8)]
-    if controls != [bytes(3)] * 2 + [bytes((0, 1, 16))] * (LAST-2):
+    if controls != [bytes(3)] * 2 + [bytes((0, 1, 16))] * (last-2):
         raise ValueError('Expected raw forward and Run throughout the scene and release')
+    log = run(root, '--test-load')
+    rows = ownership(log, last)
+    if rows != recorded or transfer(log, rows, START, True) != fades:
+        raise ValueError('New replay changed input ownership, dialogue or fade')
+    message = f'Restored {last} ticks:'
+    if last == LAST:
+        message += f' {GATE[0]},{GATE[1]},{GATE[2]} health 100 actors 10'
+    if message not in log or slot.read_bytes() != data:
+        raise ValueError(f'Replay mismatch: {log[-500:]}')
+    print(message, 'timed fade matched')
+    return data, recorded
+
+
+def replay(root, legacy_exe):
+    data, recorded = timed_replay(root, LAST)
+    slot = root / SLOT
     old = historical(data)
     if legacy_exe:
         with TemporaryDirectory(dir=root, prefix='legacy-') as tmp:
             legacy = Path(tmp)
             prepare(legacy, legacy_exe, OLD)
-            run(legacy, *args)
+            run(legacy, 'FEDSHIP', '--route', 'run.txt', '--route-frame', str(LAST), '--test-route-save')
             actual = (legacy / SLOT).read_bytes()
             if actual != old:
                 raise ValueError('Reconstructed replay differs from c0103200')
             old = actual
             print('Matched the genuine c0103200 v2 save byte for byte')
-    for legacy, raw, y, actors in ((False, data, 12913, 16), (True, old, 10823, 13)):
-        if legacy:
-            slot.write_bytes(raw)
+    for start, raw, y, actors in ((START, historical(data, legacy=False), 12913, 16),
+                                  (672, old, 10823, 13)):
+        slot.write_bytes(raw)
         log = run(root, '--test-load')
-        rows = ownership(log, LAST, legacy)
-        if not legacy and rows != recorded:
-            raise ValueError('New replay changed input ownership or dialogue')
+        rows = ownership(log, LAST, legacy=start == 672)
+        transfer(log, rows, start, False)
+        if start == START and any(rows[t] != recorded[t] for t in range(1, start+1)):
+            raise ValueError('Talk-owned replay diverged before the gate')
         message = f'Restored {LAST} ticks: 3712,{y},-22016 health 100 actors {actors}'
         if message not in log or slot.read_bytes() != raw:
             raise ValueError(f'Replay mismatch: {log[-500:]}')
@@ -172,15 +230,19 @@ def check(root, args):
         if frame == LAST:
             if (idle[RELEASE][:3] != (-1215, 6226, -22016) or
                     held[RELEASE][:3] != (-1215, 6231, -22016) or
-                    held[928][:3] != (3712, 12928, -22016) or
-                    held[LAST][:3] != (3712, 12913, -22016)):
+                    any(held[t][:3] != GATE for t in range(927, LAST+1))):
                 raise ValueError(f'Wrong release: {idle[RELEASE]} {held[RELEASE]} {held[LAST]}')
             for t in (640, 697, 700, 830, 895, 896, 927, 928, LAST):
                 print(t, 'idle', idle[t][:3], 'run', held[t][:3], 'camera', held[t][7])
         if a.size != b.size or bool(ImageChops.difference(a, b).getbbox()) != (frame == LAST):
             raise ValueError(f'Unexpected capture comparison at {frame}')
+    held, _ = play(root, 'run', ARRIVAL + 2)
+    if (any(held[t][:3] != GATE for t in range(927, ARRIVAL)) or
+            [held[t][:3] for t in range(ARRIVAL, ARRIVAL+3)] !=
+            [(3712, y, -22016) for y in (12928, 12923, 12913)]):
+        raise ValueError('Wrong gate wait, arrival or resumed movement')
     replay(root, args.legacy_exe)
-    print('FEDSHIP: ownership 2..895, movement at 896, captures and both v2 replays passed')
+    print('FEDSHIP: ownership 2..895, movement at 896, arrival 947, captures and three v2 replays passed')
 
 
 if __name__ == '__main__':
