@@ -23,6 +23,9 @@ hardware or a missing image allows silent play.
 **Save game** in the pause menu writes one slot at
 `%LOCALAPPDATA%\PhantomMenaceNative\game.sav`. Back it up together with
 `game.sav.rating` in the same folder to keep your campaign record.
+The empty `game.sav.lock` file lets only one copy of the game save at a time.
+If another window is saving, try again once it finishes. The lock file can
+stay in place and needs no backup.
 Loading replays recorded inputs from the start of the current level without
 drawing intermediate frames. Long sessions take longer to restore. Keep the
 same level files and game version. Changed level data is rejected, and

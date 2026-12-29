@@ -45,6 +45,27 @@ def check_replays(root, save):
     assert 'Restored 1 ticks:' in log and 'Rating entry 0: skill 4 deaths 0 loads 1' in log
     assert save.read_bytes() == first and score.read_bytes() == original
 
+    # An interrupted writer can leave the empty lock file and partial staging
+    # files behind. A failed open must preserve both committed files.
+    guard = save.with_suffix('.sav.lock')
+    assert guard.read_bytes() == b''
+    staged = save.with_suffix('.sav.tmp')
+    staged.mkdir()
+    assert 'Failed line ' in run(root, *one, expected=1)
+    assert save.read_bytes() == first and score.read_bytes() == original
+    staged.rmdir()
+    staged.write_bytes(b'partial replay')
+    partial = score.with_suffix('.rating.tmp')
+    partial.write_bytes(b'partial rating')
+    log = run(root, 'FEDSHIP', '--test-menu')
+    assert 'Competing save refused before writing' in log
+    assert not staged.exists() and not partial.exists()
+    assert rating_entry(save, 0) == pack('<27I', 0, 0, 4, *([0]*24))
+    assert 'Restored 100 ticks:' in run(root, '--test-load')
+    save.write_bytes(first)
+    score.write_bytes(original)
+    print('Exclusive writer, failed save and interrupted temporary files passed', flush=True)
+
     # Keep the replay identical, but block replacement of the companion.
     # The earlier history must not be attributed to this new save.
     blocked = score.with_suffix('.rating.tmp')
@@ -90,7 +111,7 @@ def check_transitions(root, save):
     entrance = '--carry='+carry.hex()
     history = pack('<27I', 0, 1, 5, 0, 6, 298, *([0]*10), 4, *([0]*10))
     start = ('SWAMP', '--test-menu', entrance, '--rating='+history.hex())
-    run(root, *start)
+    assert 'Competing save refused before writing' in run(root, *start)
     assert rating_entry(save, 1) == history
     log = run(root, '--test-load')
     assert 'Restart matched saved campaign entry' in log

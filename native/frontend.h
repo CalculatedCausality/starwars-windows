@@ -214,6 +214,13 @@ static void menuChoose(HWND hwnd){
     else if(!titleScreen && menuRow==1){
         if(hasSave && !saveTest && MessageBoxA(hwnd,"Replace your saved game?","Save game",
                MB_YESNO|MB_DEFBUTTON2|MB_ICONQUESTION)!=IDYES)return;
+        if(saveTest==1){
+            HANDLE competing=lockSaveSlot();
+            CHECK(competing!=INVALID_HANDLE_VALUE);
+            CHECK(!saveGame(ticks,menuOriginal,menuBattle) && GetLastError()==ERROR_SHARING_VIOLATION);
+            CHECK(CloseHandle(competing));
+            puts("Competing save refused before writing");
+        }
         saveSuccess=saveGame(ticks,menuOriginal,menuBattle);
         menuNotice=saveSuccess?"Game saved":D_8007A7A8->dead?"Cannot save after death":"Could not save";
         if(saveSuccess && ratingSaveMissed)menuNotice="Game saved without the rating.";

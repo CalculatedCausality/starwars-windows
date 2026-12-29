@@ -52,12 +52,19 @@ static void recordInput(unsigned tick,int *actions,int *buttons,int *block,Playe
         inputs[tick]=(InputFrame){stickX/4096,stickY/4096,*actions,*block?NATIVE_GUARD:0,*buttons,p->attackIdle==1,0};
     }
 }
-static int saveGame(unsigned count,int original,int battle){
-    if(!recording || !savePath[0] || !count || count>2000000 || D_8007A7A8->dead || levelFailed())return 0;
-    if(battle && (!customLevelName(battle) || original || D_800B6AD4!=3 || initialCarry.level))return 0;
+// Keep the same handle across both renames. A second game must not truncate
+// our temporary files or choose a tag while the companion is still pending.
+// Windows drops the exclusive handle even if the writer exits unexpectedly.
+static HANDLE lockSaveSlot(void){
+    WCHAR path[MAX_PATH];
+    wcscpy(path,savePath);
+    wcscat(path,L".lock");
+    return CreateFileW(path,GENERIC_WRITE,0,NULL,OPEN_ALWAYS,FILE_ATTRIBUTE_NORMAL,NULL);
+}
+static int writeSave(unsigned count,int original,int battle){
     SaveHeader h={0x504d0002,D_800B6AD4,original,battle,count,levelHash,
         D_8007A7A8->at,D_800B2F10->health,actors.count,D_800B88A0[2],yaw,pitch,initialCarry};
-    FILE *f=_wfopen(tempPath,L"wb");if(!f)return 0;
+    FILE *f=_wfsopen(tempPath,L"wb",_SH_DENYRW);if(!f)return 0;
     inputs[0].pad=battle?0:nextRatingTag();
     unsigned check=fingerprint((u8*)inputs,count*sizeof *inputs)^fingerprint((u8*)&h,sizeof h);
     int ok=fwrite(&h,sizeof h,1,f)==1 && fwrite(inputs,sizeof *inputs,count,f)==count &&
@@ -66,6 +73,15 @@ static int saveGame(unsigned count,int original,int battle){
     ratingSaveMissed=!battle && !writeRatingFile(check);
     if(ratingSaveMissed)fprintf(stderr,"Campaign rating not saved\n");
     return 1;
+}
+static int saveGame(unsigned count,int original,int battle){
+    if(!recording || !savePath[0] || !count || count>2000000 || D_8007A7A8->dead || levelFailed())return 0;
+    if(battle && (!customLevelName(battle) || original || D_800B6AD4!=3 || initialCarry.level))return 0;
+    HANDLE lock=lockSaveSlot();
+    if(lock==INVALID_HANDLE_VALUE)return 0;
+    int ok=writeSave(count,original,battle);
+    CloseHandle(lock);
+    return ok;
 }
 static int readSaveChecked(int load,const CampaignCarry *expected){
     missingSaveFiles=0;
@@ -87,7 +103,6 @@ static int readSaveChecked(int load,const CampaignCarry *expected){
     InputFrame *data=ok?malloc(h.count*sizeof *data):NULL;
     ok=data && fread(data,sizeof *data,h.count,f)==h.count && fread(&check,sizeof check,1,f)==1 &&
         fgetc(f)==EOF && check==(fingerprint((u8*)data,h.count*sizeof *data)^fingerprint((u8*)&h,headerBytes));
-    fclose(f);
     // Keep overwrite confirmation for a valid save even if its pack is missing.
     if(ok && h.battle && !customLevelReady(h.battle)){
         missingSaveFiles=1;
@@ -97,6 +112,9 @@ static int readSaveChecked(int load,const CampaignCarry *expected){
         saved=h;initialCarry=h.initial;inputs=data;inputCapacity=h.count;restoring=1;
         if(!h.battle)rating=loadRating(&h,data,check);
     }else free(data);
+    // Keep the replay open until its companion is read so another writer
+    // cannot replace the replay between the two reads.
+    fclose(f);
     return ok;
 }
 static int readSave(int load){
