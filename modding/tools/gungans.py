@@ -4,6 +4,7 @@ from struct import pack_into
 import carrier
 import droids
 import field
+from mission import Mission, GROUND, after, bombard, camera, dead, hold, marked, say, shake, start, win
 
 
 def army(level, positions, pack=Path(__file__).resolve().parents[1] / 'packs' / 'first-pack'):
@@ -127,3 +128,33 @@ def battle(level, squad, brains, pack):
         if i not in fighters:
             pack_into('<hh', level.g, at+0x14, 0, 24000)
     level.table = level.table[first:]
+
+
+def orders(level):
+    """Fire-control plates shared by every deployment. Keep the player lane clear."""
+    ids = field.Plain().ids
+    m = Mission({(key, GROUND): ids[key] for key in ('cap', 'slate')}, floor=None)
+    # Refer only to the common 271 placements. Do not wait for the passengers:
+    # some never dismount if the player destroys the carrier early.
+    for group, index, kind in (('northTank', 260, 'tank'), ('southTank', 259, 'tank'), ('carrier', 17, 'mtt')):
+        actor = level.actors[index]
+        if actor['name'] != kind or not actor['flags'] & 1 or actor['health'] <= 0:
+            raise ValueError(f'Expected active {kind} at BATTLE spawn {index}')
+        m.group(group, [index])
+    y = field.CENTRE
+    north = m.piece('north', (-4944, -4560, y+336, y+720), 0, 16, 'cap', 'slate')
+    south = m.piece('south', (-4944, -4560, y-720, y-336), 0, 16, 'cap', 'slate')
+    front = m.piece('forward', (-3376, -2928, y-224, y+224), 0, 16, 'cap', 'slate')
+    m.when(start(), then=[say('Stand on either gold plate to target a tank')])
+    for plate, target in ((north, 'northTank'), (south, 'southTank')):
+        m.when(hold(plate, 36), then=[bombard(target), say('Tank marked. Stand on the other gold plate')])
+    ready = (marked('northTank'), marked('southTank'))
+    m.when(*ready, then=[say('Mark the carrier from the plate between the rocks')])
+    m.when(*ready, hold(front, 60), then=[
+        bombard('carrier'), say('Catapults firing. Fall back under the shields'),
+        after(30, camera((-2420, y-1770, 910), (-690, y, 600), 42))])
+    m.when(marked('carrier'), dead('northTank'), dead('southTank'), dead('carrier'), then=[
+        say('Both tanks and the carrier destroyed'), shake(12),
+        camera((-3050, y+2110, 1120), (-510, y, 630), 60),
+        after(60, win())])
+    return m.text()

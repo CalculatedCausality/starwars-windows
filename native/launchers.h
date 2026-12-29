@@ -3,7 +3,7 @@
 enum { SL_FLIGHT=36, SL_SPLASH=20, SL_RELOAD=110, SL_RADIUS=405 };
 typedef struct {
     Vec base,axis,start,end;
-    int wait,age;
+    int wait,age,marked; // spawn number + 1, fixed when the shot is aimed
     Body impact; // actor2 keeps hitBy after the touch callback returns
     unsigned shots,landed;
 } FieldSling;
@@ -30,37 +30,74 @@ static int slingEnemy(Actor *a){
     return a->health>0 && a->what==2 && a->body && a->body->side==2 &&
            a->body->what==2 && (a->body->flags&BODY_THERE);
 }
-static int slingAim(FieldSling *s){
-    Actor *choice=NULL;
-    float best=0;
-    for(ListNode *n=actors.first;n;n=n->next){
-        Actor *a=(Actor*)(n+1);
-        if(!slingEnemy(a) || a->at.x<-2304 || a->at.x>0 ||
-           fabsf(a->at.z-s->base.z)>480)continue;
-        float dx=a->at.x+1750,dy=a->at.y-s->base.y;
-        float score=dx*dx+3*dy*dy;
-        if(!choice || score<best){choice=a;best=score;}
+static Vec slingHull(Actor *a){
+    Vec p=fxPoint(a->at);
+    // The MTT's origin is deep inside its hull. Hit the front armour over
+    // the rack, using the same point again to measure the impact distance.
+    if(a==battleCarrier()){p.x-=1140;p.z+=840;}
+    else p.z+=nativeTankControls(a)?264:96;
+    return p;
+}
+// Rotate between called targets. Look up each spawn afresh at release;
+// the projectile keeps its trajectory even if the target moves or dies.
+static Actor *slingOrder(void){
+    for(int k=0;k<mission.groups;k++){
+        int i=(mission.nextOrder+k)%mission.groups;
+        const MissionGroup *g=mission.group+i;
+        if(g->order!=ORDER_MARKED)continue;
+        for(int j=0;j<g->count;j++){
+            Actor *a=D_8009A9A0->spawns[g->ids[j]]->actor;
+            if(a && slingEnemy(a)){
+                mission.nextOrder=i+1;
+                return a;
+            }
+        }
     }
-    if(!choice)return 0;
-    s->end=(Vec){choice->at.x,choice->at.y,s->base.z+20};
+    return NULL;
+}
+static int slingAim(FieldSling *s){
+    Actor *choice=slingOrder();
+    s->marked=choice?choice->number+1:0;
+    if(choice){
+        s->end=slingHull(choice);
+        printf("Salvo %u: sling %d aimed at %d\n",ticks,(int)(s-slings),choice->number);
+    }else{
+        float best=0;
+        for(ListNode *n=actors.first;n;n=n->next){
+            Actor *a=(Actor*)(n+1);
+            if(!slingEnemy(a) || a->at.x<-2304 || a->at.x>0 ||
+               fabsf(a->at.z-s->base.z)>480)continue;
+            float dx=a->at.x+1750,dy=a->at.y-s->base.y;
+            float score=dx*dx+3*dy*dy;
+            if(!choice || score<best){choice=a;best=score;}
+        }
+        if(!choice)return 0;
+        s->end=(Vec){choice->at.x,choice->at.y,s->base.z+20};
+    }
     float x=s->end.x-s->base.x,y=s->end.y-s->base.y;
     float len=hypotf(x,y);
-    s->axis=(Vec){x/len,y/len,0};
+    if(len>0)s->axis=(Vec){x/len,y/len,0};
     return 1;
 }
 static void slingImpact(FieldSling *s){
-    // The hand ball's contact weapon has zero damage; use the tank
-    // round's hit profile for siege plasma. BODY_SHOT routes through
-    // saberDamage for deployed shields and respects actor hit cooldowns.
+    // Ordinary plasma uses the tank round profile. Called volleys use the
+    // thermal charge profile. Both go through the normal hit cooldowns,
+    // shields, kill credit and the victim's own death script.
     Body *by=&s->impact;
+    int kind=s->marked?SHOT_THERMAL:SHOT_TANK;
     *by=(Body){.x=s->end.x,.y=s->end.y,.z=s->end.z,.what=BODY_SHOT,
-        .side=BODY_PLAYER,.weapon=D_80079354[SHOT_TANK].how,.halo=-1,.kind=BODY_BALL};
+        .side=BODY_PLAYER,.weapon=D_80079354[kind].how,.halo=-1,.kind=BODY_BALL};
+    if(s->marked){
+        SVec at={by->x,by->y,by->z};
+        effectVoice((SoundDef){0x8116,0,224,0x822,0x1c00},NULL,&at.x);
+    }
     Process *runs=D_800B7790;
     Touch saved=D_800B77C4;
     for(ListNode *n=actors.first;n;n=n->next){
         Actor *a=(Actor*)(n+1);
         if(!slingEnemy(a))continue;
-        Vec d=fxOffset(fxPoint(a->at),s->end,-1);
+        Vec p=s->marked && a->number==s->marked-1?slingHull(a):fxPoint(a->at);
+        Vec d=fxOffset(p,s->end,-1);
         if(d.x*d.x+d.y*d.y+d.z*d.z>SL_RADIUS*SL_RADIUS)continue;
         Process *owner=a->body->process;
         if(!owner || !owner->touched)continue;
@@ -71,6 +108,9 @@ static void slingImpact(FieldSling *s){
         if(a->health<hp){
             slingHits++;
             slingDamage+=hp-max(0,a->health);
+            if(s->marked && a->number==s->marked-1)
+                printf("Salvo %u: sling %d hit %d health %d to %d\n",
+                       ticks,(int)(s-slings),a->number,hp,a->health);
         }
     }
     D_800B77C4=saved;
@@ -242,6 +282,37 @@ static void slingBurst(Vec p,float t){
         fxGlow(tip,38,0xffedaf,fade);
     }
 }
+// A small gold pointer follows each live order. Draw it in world space so a
+// hill or a shield generator still occludes the vehicle behind it.
+static void slingMarker(Actor *a){
+    if(!a || !slingEnemy(a) || !a->spawn || a->spawn->unk6<=0)return;
+    Vec p=slingHull(a);
+    if(a==battleCarrier()){
+        // Keep the marker on the front armour when the roof is out of view.
+        p.x-=80;p.z+=260;
+    }else p.z+=nativeTankControls(a)?386:190;
+    float pixel=fxPixel(p);
+    if(pixel<1)return;
+    Vec left=fxOffset(p,fxRight,-10*pixel),right=fxOffset(p,fxRight,10*pixel);
+    Vec end=fxOffset(left,fxRight,20*pixel*fminf(1,a->health/(float)a->spawn->unk6));
+    glBegin(GL_QUADS);
+    for(int fill=0;fill<2;fill++){
+        float inset=fill?0:pixel;
+        Vec l=fxOffset(left,fxRight,-inset),r=fxOffset(fill?end:right,fxRight,inset);
+        u32 color=fill?0x438aff:0x1c1617;
+        fxVertex(fxOffset(l,fxUp,-inset),color,1);
+        fxVertex(fxOffset(r,fxUp,-inset),color,1);
+        fxVertex(fxOffset(r,fxUp,2*pixel+inset),color,1);
+        fxVertex(fxOffset(l,fxUp,2*pixel+inset),color,1);
+    }
+    glEnd();
+    glBegin(GL_TRIANGLES);
+    p=fxOffset(p,fxUp,-pixel);
+    fxVertex(fxOffset(p,fxRight,-3*pixel),0x53caff,1);
+    fxVertex(fxOffset(p,fxRight,3*pixel),0x53caff,1);
+    fxVertex(fxOffset(p,fxUp,-3*pixel),0x97faff,1);
+    glEnd();
+}
 static void drawLaunchers(void){
     glDisable(GL_BLEND);
     glDepthMask(GL_TRUE);
@@ -253,14 +324,21 @@ static void drawLaunchers(void){
     }
     glDepthMask(GL_FALSE);
     glEnable(GL_BLEND);
+    glBlendFunc(GL_SRC_ALPHA,GL_ONE_MINUS_SRC_ALPHA);
+    for(int i=0;i<mission.groups;i++){
+        const MissionGroup *g=mission.group+i;
+        if(g->order==ORDER_MARKED)
+            for(int j=0;j<g->count;j++)slingMarker(D_8009A9A0->spawns[g->ids[j]]->actor);
+    }
+    glBlendFunc(GL_SRC_ALPHA,GL_ONE);
     for(int i=0;i<4;i++){
         FieldSling *s=slings+i;
         if(s->wait<66)
             slingOrb(slingCenter(s,pull[i]),fminf(54,(66-s->wait)*3.f));
         if(s->age<SL_FLIGHT){
             Vec p=slingArc(s,s->age);
-            fxBeam(slingArc(s,max(0,s->age-5)),p,61,0xff8428,0,.85f);
-            slingOrb(p,58);
+            fxBeam(slingArc(s,max(0,s->age-5)),p,s->marked?95:61,s->marked?0xffe869:0xff8428,0,.85f);
+            slingOrb(p,s->marked?84:58);
         }else if(s->age<SL_FLIGHT+SL_SPLASH)
             slingBurst(s->end,(s->age-SL_FLIGHT)/(float)SL_SPLASH);
     }

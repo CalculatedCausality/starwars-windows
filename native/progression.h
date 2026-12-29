@@ -190,6 +190,10 @@ static int progressionAfterTick(HWND hwnd,int original){
         return 1;
     }
     if(menuBattle && transitionTest){puts("Custom level complete");return 1;}
+    if(customMapId(menuBattle)==1){
+        MessageBoxA(hwnd,"Gungan battle complete!","Gungan battle",MB_OK|MB_ICONINFORMATION);
+        return 1;
+    }
     if(menuBattle==4){
         MessageBoxA(hwnd,"Geonosis complete!","Clone Wars",MB_OK|MB_ICONINFORMATION);
         return 1;

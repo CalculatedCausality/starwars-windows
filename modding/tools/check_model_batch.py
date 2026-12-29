@@ -36,6 +36,7 @@ typedef int32_t s32;
 #define IS_JEDI(p) 1
 #define BODY_THERE 1
 #define TPM_PORT
+static void beginModelStream(void){} // Compare CPU geometry before GL submission.
 typedef struct {float x,y,z;} Vec;
 typedef struct {Vec p;float u,v;} Vertex;
 static Vec eye;

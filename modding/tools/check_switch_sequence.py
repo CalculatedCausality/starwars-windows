@@ -31,7 +31,7 @@ static void findGroundFaceAtPoint(SVec *at,FaceHit *hit){
     *hit=ground;
     hit->distance-=at->z;
 }
-typedef struct {int health;} Actor;
+typedef struct {int health,unk11F;} Actor;
 typedef struct {
     int flags,made,what,script,kind,nextCount,wayCount,x,y,z;
     Actor *actor;
@@ -84,7 +84,41 @@ int main(int argc,char **argv){
     level=(Level){.spawnCount=5,.spawns=spawns,.unk18=1,.unk20=2};
     if(argc==3 && !strcmp(argv[1],"kind"))donor.what=atoi(argv[2]);
     int city=argc==2 && !strcmp(argv[1],"city");
+    int siege=argc==2 && !strcmp(argv[1],"siege");
+    if(siege){battlefield=1;guard.flags=1;}
     missionLoad(city?"BIGCITY":"test",stdin);
+    if(siege){
+        MissionGroup *target=mission.group;
+        CHECK(target->order==ORDER_PENDING && target->count==1 && target->woken);
+        Actor tank={.health=250};
+        guard.actor=&tank;
+        for(ticks=0;ticks<=2;ticks++){
+            missionTick(&player);
+            CHECK((target->order==ORDER_MARKED)==(ticks==2));
+            CHECK(!mission.rule[1].fired);
+        }
+        // Conditions are sampled before this tick's delayed actions.
+        ticks++;missionTick(&player);
+        CHECK(mission.rule[1].fired && !D_800B6AD8);
+        tank.health=0;
+        ticks++;missionTick(&player);
+        CHECK(!D_800B6AD8); // before STEP_DEAD
+        guard.actor=NULL;
+        for(guard.made=0;guard.made<=1;guard.made++){
+            ticks++;missionTick(&player);
+            CHECK(!D_800B6AD8);
+        }
+        // A tank remains linked during its death script. The carrier
+        // detaches immediately. Either must count, but only once.
+        guard.actor=&tank;tank.unk11F=1;
+        MissionCondition dead={.type=WHEN_DEAD};
+        CHECK(missionMet(&dead,&player));
+        guard.actor=NULL;guard.made=2;
+        ticks++;missionTick(&player);
+        CHECK(D_800B6AD8==3);
+        free(mission.states);
+        return 0;
+    }
     if(argc==2 && !strcmp(argv[1],"hold")){
         player.hero.under=ground=(FaceHit){(u32)&missionFloor,1,{0},100};
         player.at.z=100;
@@ -286,6 +320,21 @@ with TemporaryDirectory(dir='/tmp/opencode') as directory:
                  'hold X 2\nif stand A', 'stand X\nif hold X 1', 'hold X 2\nif hold A 3'):
         check(binary, [rule], reject=True)
     print('Timed plates: prerequisites, resets, moving and sloped contact, countdown and input limits passed')
+    orders = ('overlay\r\ngroup tank 1\nwhen\nif start\ndo\t02 bombard tank\n'
+              'when\nif marked tank\ndo 0 say fired\nwhen\nif marked tank\nif dead tank\ndo 0 win\n')
+    subprocess.run([binary, 'siege'], text=True, check=True, input=orders)
+    for args, data in [([], orders), (['siege'], orders.split('\n', 1)[1]),
+                       (['siege'], orders.replace('group tank 1', 'group tank')),
+                       (['siege'], orders.replace('bombard tank', 'say nothing')),
+                       *((['siege'], orders.replace('do\t02 bombard tank', row)) for row in (
+                           'do -0 bombard tank', 'do +2 bombard tank', 'do 2bombard tank', 'do 0 bombard',
+                           'do 2 bombard tank extra', 'do 0 bombard missing', 'do 2 bombard\vtank',
+                           'do 2147483648 bombard tank', 'do 2 bombard tank'.ljust(510))),
+                       *((['siege'], orders.replace('if marked tank', row)) for row in (
+                           'if marked', 'if marked tank extra', 'if marked missing', 'if marked\rtank'))]:
+        result = subprocess.run([binary, *args], input=data, text=True, capture_output=True)
+        assert result.returncode == 1 and ('Rejected:' in result.stderr or 'no group' in result.stderr), data
+    print('Catapult orders: marked overlay, delayed targeting, death scripts and invalid groups passed')
     city = 'overlay\r\ncityEscort\r\n'
     subprocess.run([binary, 'city'], text=True, check=True, input=city)
     for args, data in [([], city), (['city'], 'cityEscort\n'), (['city'], city + 'cityEscort\n'),

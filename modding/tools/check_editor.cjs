@@ -1,5 +1,6 @@
 // PLAYWRIGHT_CORE=/path/to/playwright-core node check_editor.cjs FILE.html [screenshot-dir] [--template]
 // --template reuses an earlier export's embedded data with the current UI.
+// --orders checks a generated BATTLE editor with the authored catapult orders.
 const { chromium } = require(process.env.PLAYWRIGHT_CORE || 'playwright-core');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -87,6 +88,137 @@ async function check(browser, width) {
     if(phone) await page.touchscreen.tap(...xy);
     else await page.mouse.click(...xy);
   };
+  if(process.argv.includes('--orders')) {
+    assert.equal(data.name,'BATTLE.MIS');
+    assert.match(original,/^overlay\n/);
+    const label='Firing order delay (ticks)', delay=page.getByLabel(label,{exact:true});
+    // Inspect the last painted frame, including pointer moves before commit.
+    await page.evaluate(()=>{
+      const clear=ctx.clearRect.bind(ctx), text=ctx.fillText.bind(ctx), arrow=drawArrow;
+      ctx.clearRect=(...args)=>{window.frameLog={labels:[],arrows:[]};clear(...args)};
+      ctx.fillText=(name,...args)=>{frameLog.labels.push(name);text(name,...args)};
+      drawArrow=(...args)=>{frameLog.arrows.push(args);arrow(...args)};
+    });
+    const linked=async(plate,id,spawn)=>{
+      const {labels,arrows,expected,width,height,rect,s}=await page.evaluate(([plate,spawn])=>{
+        const p=model.pieces.get(plate),[u,v]=data.spawns[spawn];
+        const x=X((p.l+p.r)/2+(drag?.dx??0)),y=Y((p.b+p.h)/2+(drag?.dy??0));
+        return {...frameLog,expected:[x,y,X(u),Y(v)],width:w,height:h,s:scale,rect:canvas.getBoundingClientRect().toJSON()};
+      },[plate,spawn]);
+      assert.deepEqual(arrows,[expected]);
+      assert(labels.includes(`Plate: ${plate}`) && labels.includes(`${id} #${spawn}`),labels.join(', '));
+      const [x,y,u,v]=expected;
+      assert([x,u].every(a=>a>0 && a<width) && [y,v].every(a=>a>0 && a<height));
+      assert(Math.hypot(x-u,y-v)>width*.45);
+      return [rect.x+x,rect.y+y,s];
+    };
+    const locate=async(id,spawn)=>{
+      assert(await page.getByText(`Catapult target: ${id}`,{exact:true}).isVisible());
+      await activate(`Locate ${id} on map`);
+      assert.equal(await page.locator('#group').inputValue(),id);
+      assert.deepEqual(await page.evaluate(()=>[cx,cy,layer]),data.spawns[spawn]);
+      await activate('Frame both');
+      await linked(await page.getByRole('combobox',{name:'Stand on',exact:true}).inputValue(),id,spawn);
+    };
+    await page.locator('#object').selectOption({label:'north'});
+    await locate('northTank',260);
+    await shot('north');
+    assert(await button('Undo').isDisabled());
+    await page.locator('#object').selectOption({label:'south'});
+    await locate('southTank',259);
+    await page.locator('#object').selectOption({label:'forward'});
+    for(const id of ['northTank','southTank'])
+      assert(await page.getByText(`Requires ${id} to be marked.`,{exact:true}).isVisible());
+    await locate('carrier',17);
+    assert.equal(await download(),data.source);
+    await edit('Min X',-4400);
+    await activate('Frame both');
+    assert.equal(await page.evaluate(()=>cx),(-4400+data.spawns[17][0])/2);
+    await linked('forward','carrier',17);
+    await activate('Undo');
+    await activate('Locate eye and target');
+    const camera=await page.evaluate(()=>frameLog);
+    assert.deepEqual(camera.arrows,[]);
+    assert(camera.labels.includes('Eye') && camera.labels.includes('Target'));
+    await activate('Frame both');
+    await activate('Add camera');
+    assert.deepEqual(await page.evaluate(()=>frameLog.arrows),[]);
+    await activate('Cancel camera');
+    await linked('forward','carrier',17);
+    await page.locator('#rules').selectOption('0');
+    assert.deepEqual(await page.evaluate(()=>frameLog.arrows),[]);
+    assert(await button('Frame both').isHidden());
+    await page.locator('#rules').selectOption('4');
+    await edit(label,45);
+    const changed=data.source.replace('do 0 bombard carrier','do 45 bombard carrier');
+    assert.notEqual(changed,data.source);
+    await delay.focus();
+    await page.getByRole('combobox',{name:'Stand on',exact:true}).evaluate(el=>
+      el.closest('label').scrollIntoView({block:innerWidth<500?'start':'center'}));
+    await shot('orders');
+    assert.equal(await download(),changed);
+    await activate('Undo');
+    assert.equal(await download(),data.source);
+    await activate('Redo');
+    for(const value of ['','-0','+1',' 1','1.5','1e2','2147483648','1 extra']) {
+      await edit(label,value);
+      assert.match(await page.locator('#status').innerText(),/2147483647/);
+      assert.equal(await delay.inputValue(),'45');
+    }
+    await edit(label,2147483647);
+    assert.equal(await download(),changed.replace('45 bombard','2147483647 bombard'));
+    await activate('Undo');
+    await page.getByRole('combobox',{name:'Stand on',exact:true}).selectOption('south');
+    await activate('Frame both');
+    const [x,y,s]=await linked('south','carrier',17);
+    assert((await page.evaluate(()=>frameLog.labels)).includes('forward'));
+    await page.mouse.move(x,y);
+    await page.mouse.down();
+    await page.mouse.move(x,y+512*s);
+    const moved=await linked('south','carrier',17);
+    assert(Math.abs(moved[1]-y-512*s)<1);
+    await page.mouse.up();
+    assert.deepEqual(await linked('south','carrier',17),moved);
+    await activate('Undo');
+    assert.deepEqual(await linked('south','carrier',17),[x,y,s]);
+    await activate('Undo');
+    await linked('forward','carrier',17);
+    assert.equal(await download(),changed);
+    await activate('Redo');
+    await edit('Hold for (ticks)',90);
+    await edit('Camera delay (ticks)',15);
+    await edit('Objective after 0 ticks','Destroy the carrier');
+    const combined=changed.replace('hold forward 60','hold south 90').replace('do 30 camera','do 15 camera')
+      .replace(/do 0 say Catapults firing[^\r\n]*/,'do 0 say Destroy the carrier');
+    assert.equal(await download(),combined);
+    await page.evaluate(()=>{
+      const source=lines.join('');
+      const reject=text=>{
+        try {parse(split(text))} catch {return}
+        throw Error(`Accepted invalid orders: ${text}`);
+      };
+      for(const [from,to] of [['overlay',''],['overlay','\noverlay'],['group carrier 17','group carrier'],
+          ['group carrier 17','group carrier 260'],['marked carrier','marked'],['marked carrier','marked carrier extra'],
+          ['marked carrier','marked northTank'],['marked carrier','marked missing'],['do 45 bombard carrier',''],
+          ['do 45 bombard carrier','when\ndo 45 bombard carrier'],['bombard carrier','bombard northTank'],
+          ['bombard carrier','bombard'],['bombard carrier','bombard missing'],['bombard carrier','bombard carrier extra'],
+          ['45 bombard','-0 bombard'],['45 bombard','+2 bombard'],['45 bombard','2147483648 bombard']])
+        reject(source.replace(from,to));
+      const name=data.name;
+      try {data.name='CANYON.MIS';reject(source)} finally {data.name=name}
+    });
+    const source='overlay\r\ngroup carrier 17\r\nwhen\r\nif start\r\n  do\t000  bombard carrier  \r\nwhen\r\nif marked carrier\r\ndo 0 shake 6';
+    await page.goto('about:blank');
+    await page.setContent(template.replace('/*MISSION*/',()=>JSON.stringify({name:data.name,source,faces:[]})));
+    await edit(label,30);
+    assert.equal(await download(),source.replace('000','30'));
+    await activate('Undo');
+    assert.equal(await download(),source);
+    assert.deepEqual(errors,[]);
+    await page.close();
+    console.log(`${data.name} ${width}px: catapult links, framing, cameras, drag, validation, undo and raw export passed`);
+    return;
+  }
   if(process.argv.includes('--hold-only')) {
     assert.equal(data.name,'CANYON.MIS');
     const object=page.locator('#object'), rules=page.locator('#rules');

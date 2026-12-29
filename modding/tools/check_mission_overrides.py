@@ -29,7 +29,7 @@ def cli(mission, *args, fails=False):
     return p.stderr
 
 
-def check_blank(root):
+def check_editors(root):
     built, extracted = root / 'built', root / 'extracted'
     built.mkdir()
     extracted.mkdir()
@@ -39,19 +39,17 @@ def check_blank(root):
     for name in names:
         (extracted / (name + '.LVL')).write_bytes(world)
     (built / 'BATTLE.LVL').write_bytes(world + b'built')
-    authored = set(names) - edit_mission.BLANK_MAPS
-    assert edit_mission.BLANK_MAPS == {'BATTLE'}
-    assert set(edit_mission.CAMPAIGN) <= authored
-    for name in authored:
+    assert not edit_mission.BLANK_MAPS and 'BATTLE' in edit_mission.PROMOTED_MAPS
+    for name in names:
         (built / (name + '.MIS')).write_bytes(b'floor -123\r\n')
     cli(built, '--all')
     assert {p.stem for p in built.glob('*.html')} == set(names)
-    assert {p.stem for p in built.glob('*.MIS')} == authored
+    assert {p.stem for p in built.glob('*.MIS')} == set(names)
     for name in names:
         html = (built / (name + '.html')).read_text(encoding='utf-8')
         data = json.loads(re.search(r'^const data = (.*);$', html, re.M)[1])
         assert data['name'] == name + '.MIS'
-        assert data['source'] == ('floor -123\r\n' if name in authored else '')
+        assert data['source'] == 'floor -123\r\n'
         assert data['level'] == edit_mission.digest(world + (b'built' if name == 'BATTLE' else b''))
     unrelated = built / 'SWAMP.html'
     unrelated.write_bytes(b'<html>Handmade</html>')
@@ -59,9 +57,31 @@ def check_blank(root):
     assert unrelated.read_bytes() == b'<html>Handmade</html>'
 
     mission, editor = built / 'BATTLE.MIS', built / 'BATTLE.html'
-    level, exported = built / 'BATTLE.LVL', root / 'BATTLE-edited.MIS'
+    exported = root / 'BATTLE-edited.MIS'
     saved = root / 'mission-overrides' / 'BATTLE.json'
-    current = level.read_bytes()
+    exported.write_bytes(mission.read_bytes())
+    with edit_mission.pack_lock(built):
+        assert 'Cannot lock' in cli(mission, '--keep', editor, exported, fails=True)
+        assert 'Cannot lock' in cli(built, '--all', fails=True)
+        try:
+            with edit_mission.pack_lock(built):
+                raise AssertionError('A second builder acquired the pack lock')
+        except ValueError as exc:
+            assert 'Cannot lock' in str(exc)
+    # A matching source alone is not permission to replace a pre-upgrade MIS.
+    assert 'Existing script preserved' in cli(mission, '--keep', editor, exported, fails=True)
+    assert mission.read_bytes() == exported.read_bytes() and not saved.exists()
+
+
+def check_blank(root):
+    # A newly registered map can still be opened before its first script.
+    built = root / 'built'
+    built.mkdir()
+    mission, editor = built / 'TEST.MIS', built / 'TEST.html'
+    level, exported = built / 'TEST.LVL', root / 'TEST-edited.MIS'
+    saved = root / 'mission-overrides' / 'TEST.json'
+    current = empty_world()
+    level.write_bytes(current)
     first = b'piece solid1 0 64 0 64 -1000 -744 1 2 0 0 0\n'
     second = first.replace(b'-744', b'-700')
 
@@ -69,25 +89,23 @@ def check_blank(root):
         with edit_mission.pack_lock(built):
             edit_mission.apply_overrides(built)
 
-    exported.write_bytes(first)
-    with edit_mission.pack_lock(built):
-        assert 'Cannot lock' in cli(mission, '--keep', editor, exported, fails=True)
-        assert 'Cannot lock' in cli(built, '--all', fails=True)
+    def reject_keep():
         try:
-            rebuild()
+            edit_mission.keep(mission, editor, exported)
         except ValueError as exc:
-            assert 'Cannot lock' in str(exc)
+            assert 'your own script' in str(exc)
         else:
-            raise AssertionError('A second builder acquired the pack lock')
-        assert not mission.exists() and not saved.exists()
-    assert 'your own script' in cli(mission, '--keep', editor, exported, fails=True)
-    assert not mission.exists() and not saved.exists()
-    # A standalone export is the source on maps the builder doesn't script.
+            raise AssertionError('Accepted a pending edit for a standalone script')
+
+    edit_mission.generate(mission, editor, strict=True)
+    assert '"source":""' in editor.read_text() and not mission.exists()
+    exported.write_bytes(first)
+    reject_keep()
     mission.write_bytes(first)
-    cli(mission, '--out', editor)
+    edit_mission.generate(mission, editor)
     assert json.dumps(first.decode()) in editor.read_text()
     exported.write_bytes(second)
-    assert 'your own script' in cli(mission, '--keep', editor, exported, fails=True)
+    reject_keep()
     saved.parent.mkdir()
     saved.write_text(json.dumps(dict(base=edit_mission.digest(first), level=edit_mission.digest(current),
                                      edited=edit_mission.digest(second), text=second.decode())))
@@ -229,6 +247,49 @@ def check_hold():
         raise AssertionError(f'Accepted invalid plate conditions: {conditions}')
 
 
+def check_orders():
+    from mission import Mission, after, bombard, dead, marked, start, win
+
+    m = Mission({}, floor=None)
+    m.group('a', [1])
+    m.group('b', [2])
+    m.group('empty', [])
+    m.when(start(), then=[after(2, bombard('a'))])
+    m.when(marked('a'), dead('a'), then=[win()])
+    source = m.text()
+    assert source.startswith('overlay\ngroup a 1\n') and 'do 2 bombard a\n' in source
+
+    def validate(text, name='BATTLE'):
+        edit_mission.validate_export(source, text, 7, source_map=name)
+
+    def reject(fn, *args, **kwargs):
+        try:
+            fn(*args, **kwargs)
+        except ValueError:
+            return
+        raise AssertionError(f'Accepted invalid catapult order: {args}, {kwargs}')
+
+    validate(source.replace('do 2 bombard', 'do\t000 bombard').replace('\n', '\r\n'))
+    validate(source.replace('do 2 bombard', 'do 2147483647 bombard'))
+    for bad in ('-0', '-1', '+1', '2147483648', '1.2', '1e2', '0\u00a0'):
+        reject(validate, source.replace('do 2 bombard', f'do {bad} bombard'))
+    for bad in ('empty', 'missing', 'a b', 'a\u00a0', 'b', ''):
+        reject(validate, source.replace('bombard a', 'bombard ' + bad))
+        reject(validate, source.replace('marked a', 'marked ' + bad))
+    reject(validate, source.removeprefix('overlay\n'))
+    reject(validate, source.replace('do 2 bombard a', 'do 0 say fired'))
+    reject(validate, source.replace('do 2 bombard a', 'do 2 bombard b\ndo 2 bombard a'))
+    reject(validate, source, 'GARDEN')
+    reject(validate, source, 'RELAY')
+    for group in ('missing', 'empty'):
+        reject(m.when, start(), then=[bombard(group)])
+        reject(m.when, marked(group), then=[win()])
+    for delay in (-1, 2147483648, 1.5):
+        reject(m.when, start(), then=[after(delay, bombard('a'))])
+    m.when(marked('b'), then=[win()])
+    reject(m.text)
+
+
 def check_windows_override(root):
     import build_pack
 
@@ -335,7 +396,7 @@ def check_promotion(root, name):
     mission = root / 'built' / f'{name}.MIS'
     mission.parent.mkdir()
     level = mission.with_suffix('.LVL')
-    if name not in build_pack.PACKED_CAMPAIGN:
+    if name in edit_mission.CAMPAIGN and name not in build_pack.PACKED_CAMPAIGN:
         level = root / 'extracted' / level.name
         level.parent.mkdir()
     level.write_bytes(empty_world())
@@ -537,6 +598,8 @@ if __name__ == '__main__':
     print('Timed switches: creation, reversal, limits and invalid pairs passed')
     check_hold()
     print('Timed plates: conversions, limits, duplicate exits and invalid records passed')
+    check_orders()
+    print('Catapult orders: timing, target and prerequisite preservation passed')
     with TemporaryDirectory(dir=sys.argv[1]) as folder:
         check_windows_override(Path(folder))
     print('Existing Windows CRLF campaign override reapplied after regeneration')
@@ -548,6 +611,8 @@ if __name__ == '__main__':
         check_paths(Path(folder))
     print('Legacy shuttle replay, repeat edits and new path limits passed')
     with TemporaryDirectory(dir=sys.argv[1]) as folder:
+        check_editors(Path(folder))
+    with TemporaryDirectory(dir=sys.argv[1]) as folder, patch.object(edit_mission, 'BLANK_MAPS', {'TEST'}):
         check_blank(Path(folder))
     print('All levels, competing builders and standalone script preservation passed')
     with TemporaryDirectory(dir=sys.argv[1]) as folder:

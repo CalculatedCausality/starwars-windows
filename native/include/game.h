@@ -352,7 +352,7 @@ typedef struct {
 } FallingPart;
 typedef struct {
     u32 born;
-    s32 hidden, count, moving;
+    s32 hidden, count, moving, wreck;
     s16 scale[3];
     FallingPart part[];
 } Breakup;

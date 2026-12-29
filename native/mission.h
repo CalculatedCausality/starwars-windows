@@ -14,23 +14,24 @@ typedef struct {
     float speed,centre[3];
     int holdLeft,holdTotal;
 } MissionPiece;
-enum { WHEN_START, WHEN_ENTER, WHEN_PRESS, WHEN_DEAD, WHEN_STAND, WHEN_SEQUENCE };
+enum { WHEN_START, WHEN_ENTER, WHEN_PRESS, WHEN_DEAD, WHEN_STAND, WHEN_SEQUENCE, WHEN_MARKED };
 typedef struct {
     int type,index,met;
     float box[4];
     int second,limit,left;
 } MissionCondition;
 enum { DO_SAY, DO_CHECKPOINT, DO_MOVE, DO_FALL, DO_SHOW, DO_HIDE, DO_RUN, DO_WAKE,
-       DO_CAMERA, DO_BLAST, DO_SHAKE, DO_CHECKPOINT3, DO_DUST, DO_WIN, DO_EXIT };
+       DO_CAMERA, DO_BLAST, DO_SHAKE, DO_CHECKPOINT3, DO_DUST, DO_WIN, DO_EXIT, DO_BOMBARD };
 typedef struct {int type,delay,index;int64_t due;float v[7];char text[64];} MissionAction;
 typedef struct {int conditions,first,count,fired;MissionCondition when[CONDITIONS];} MissionRule;
-typedef struct {char name[24];int count,woken,bounded,ids[24];float box[4];} MissionGroup;
+enum { ORDER_NONE, ORDER_PENDING, ORDER_MARKED };
+typedef struct {char name[24];int count,woken,bounded,order,ids[24];float box[4];} MissionGroup;
 typedef struct {int x0,x1,y0,y1,floor;} MissionPit;
 // Steam, smoke and embers from fixed places; they never touch the game.
 typedef struct {int embers,period,size;unsigned colour;SVec at;} MissionEmitter;
 static struct {
     int on,floor,pieces,rules,actions,groups,switches,emitters,shake,cameraTime,falls,done;
-    int pits,hasFloor,checkpointZ,countdown,retry,holdLeft,cityEscort;
+    int pits,hasFloor,checkpointZ,countdown,retry,holdLeft,cityEscort,nextOrder;
     MissionPit pit[RULES];
     float camera[6],checkpoint[3];
     char objective[64];
@@ -121,6 +122,11 @@ static void missionPickup(const char *rest){
     item->x=args[2];item->y=args[3];item->z=args[4];
     item->way[0]=(SVec){item->x,item->y,item->z};
     l->spawns[l->spawnCount++]=item;
+}
+static void checkMissionRecord(const char *line){
+    const char *eol=line+strcspn(line,"\r\n");
+    CHECK(eol-line<=509 && !strpbrk(line,"\v\f") &&
+          (!*eol || !strcmp(eol,"\n") || !strcmp(eol,"\r\n")));
 }
 static int missionDuration(const char *duration){
     CHECK(*duration && strspn(duration,"0123456789")==strlen(duration));
@@ -235,11 +241,15 @@ static void missionLoad(const char *level,FILE *f){
                 c->index=missionPiece(b);c->second=missionPiece(second);c->limit=missionDuration(duration);
                 CHECK(c->index!=c->second && mission.piece[c->index].button>=0 &&
                       mission.piece[c->second].button>=0);
+            }else if(!strcmp(a,"marked")){
+                char extra;
+                CHECK(overlay && battlefield==1 && !campaignMap);
+                checkMissionRecord(line);
+                CHECK(sscanf(rest,"%23s %c",b,&extra)==1);
+                c->type=WHEN_MARKED;c->index=missionGroup(b);
             }else if(!strcmp(a,"hold")){
                 char duration[512],extra;
-                const char *eol=line+strcspn(line,"\r\n");
-                CHECK(eol-line<=509 && !strpbrk(line,"\v\f") &&
-                      (!*eol || !strcmp(eol,"\n") || !strcmp(eol,"\r\n")));
+                checkMissionRecord(line);
                 CHECK(sscanf(rest,"%23s%*[ \t]%511s %c",b,duration,&extra)==2);
                 c->type=WHEN_STAND;c->index=missionPiece(b);c->limit=missionDuration(duration);
             }else{
@@ -256,7 +266,7 @@ static void missionLoad(const char *level,FILE *f){
             static const struct {const char *name;int named,numbers;} verbs[]={
                 {"say",0,0},{"checkpoint",0,3},{"move",1,4},{"fall",1,1},{"show",1,0},{"hide",1,0},
                 {"run",1,0},{"wake",2,0},{"camera",0,7},{"blast",0,3},{"shake",0,1},
-                {"checkpoint3",0,4},{"dust",0,4},{"win",0,0},{"exit",0,0}};
+                {"checkpoint3",0,4},{"dust",0,4},{"win",0,0},{"exit",0,0},{"bombard",2,0}};
             CHECK(rule && mission.actions<ACTIONS);
             MissionAction *x=mission.action+mission.actions++;
             rule->count++;
@@ -267,13 +277,16 @@ static void missionLoad(const char *level,FILE *f){
             CHECK(end!=start && !errno && delay>=INT_MIN && delay<=INT_MAX);
             x->delay=(int)delay;
             CHECK(sscanf(end,"%23s%n",a,&used)==1);rest=end+used;
-            for(x->type=0;x->type<=DO_EXIT && strcmp(a,verbs[x->type].name);x->type++);
-            CHECK(x->type<=DO_EXIT);
+            for(x->type=0;x->type<=DO_BOMBARD && strcmp(a,verbs[x->type].name);x->type++);
+            CHECK(x->type<=DO_BOMBARD);
             x->due=-1;
+            if(x->type==DO_EXIT || x->type==DO_BOMBARD){
+                CHECK(start+strspn(start,"0123456789")==end && (*end==' ' || *end=='\t'));
+                CHECK(*rest==' ' || *rest=='\t');
+            }
             if(x->type==DO_EXIT){
                 CHECK(battlefield && !campaignMap);
-                CHECK(start+strspn(start,"0123456789")==end && (*end==' ' || *end=='\t'));
-                CHECK((*rest==' ' || *rest=='\t') && sscanf(rest,"%23s%n",b,&used)==1);
+                CHECK(sscanf(rest,"%23s%n",b,&used)==1);
                 rest+=used;
                 x->index=customLevelId(b);
                 CHECK(x->index && !strcmp(b,customLevelName(x->index)) &&
@@ -286,6 +299,12 @@ static void missionLoad(const char *level,FILE *f){
             if(verbs[x->type].named){
                 CHECK(sscanf(rest,"%23s%n",b,&used)==1);rest+=used;
                 x->index=verbs[x->type].named==2?missionGroup(b):missionPiece(b);
+            }
+            if(x->type==DO_BOMBARD){
+                CHECK(overlay && battlefield==1 && !campaignMap);
+                checkMissionRecord(line);
+                CHECK(mission.group[x->index].count && !rest[strspn(rest," \t\r\n")]);
+                mission.group[x->index].order=ORDER_PENDING;
             }
             for(int i=0;i<verbs[x->type].numbers;i++){
                 if(x->type==DO_DUST){
@@ -305,6 +324,13 @@ static void missionLoad(const char *level,FILE *f){
     }
     CHECK(!ferror(f));
     fclose(f);
+    for(int i=0;i<mission.rules;i++){
+        MissionRule *r=mission.rule+i;
+        for(int j=0;j<r->conditions;j++){
+            MissionCondition *c=r->when+j;
+            if(c->type==WHEN_MARKED)CHECK(mission.group[c->index].order==ORDER_PENDING);
+        }
+    }
     // The disc's button action marks a number in the level's mover states.
     // Give ours numbers past the real movers, in a longer copy of that list.
     u32 *states=(u32*)D_8009A9A4;
@@ -442,13 +468,17 @@ static int missionMet(MissionCondition *c,const Player *p){
         c->met=p->at.x>=c->box[0] && p->at.x<c->box[1] && p->at.y>=c->box[2] && p->at.y<c->box[3];
     else if(c->type==WHEN_PRESS)c->met=mission.piece[c->index].pressed;
     else if(c->type==WHEN_SEQUENCE)missionSequence(c);
+    else if(c->type==WHEN_MARKED)c->met=mission.group[c->index].order==ORDER_MARKED;
     else{
         const MissionGroup *g=mission.group+c->index;
         c->met=g->woken;
         for(int i=0;i<g->count && c->met;i++){
             Spawn *s=D_8009A9A0->spawns[g->ids[i]];
             Actor *a=s->actor;
-            c->met=a?a->health<=0:s->made!=0;
+            // Siege targets run a death script after the killing blow.
+            // A live actor that simply left the area cannot complete it.
+            if(g->order!=ORDER_NONE)c->met=a?(a->health<=0 && a->unk11F):s->made==2;
+            else c->met=a?a->health<=0:s->made!=0;
         }
     }
     return c->met;
@@ -504,6 +534,12 @@ static void missionDo(MissionAction *x){
         MissionGroup *g=mission.group+x->index;
         g->woken=1;
         for(int i=0;i<g->count;i++)D_8009A9A0->spawns[g->ids[i]]->flags|=1;
+        break;}
+    case DO_BOMBARD:{
+        MissionGroup *g=mission.group+x->index;
+        // Keep the order, never a pointer to a vehicle that may despawn.
+        g->order=ORDER_MARKED;
+        printf("Signal %u: catapults targeting %s\n",ticks,g->name);
         break;}
     case DO_CAMERA:memcpy(mission.camera,x->v,sizeof mission.camera);mission.cameraTime=x->v[6];break;
     case DO_BLAST:spawnImpactEffectAtCoords(0,x->v[0],x->v[1],x->v[2],1);break;

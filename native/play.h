@@ -4,6 +4,7 @@ int tryBeginPlayerShotBlock(void),tryBeginPlayerMeleeBlock(void);
 void updateDialogSelection(int time),endDialog(int speaks);
 int areDialogAnswersReady(void),claimDialogInput(int important),isDialogLineActive(void),dispatchShotFrameEvents(void);
 static unsigned font;
+static int glyphWidth[256];
 #include "status.h"
 static s32 D_800B85FC,D_800B8604,D_800B8600,D_800B8628,D_800B861C;
 static u8 D_8007AB1C[4][4];
@@ -52,6 +53,8 @@ static void startGame(HDC dc,int encounter,int battle,int exitProof){
     HFONT face=CreateFontA(-22,0,0,0,FW_BOLD,0,0,0,ANSI_CHARSET,0,0,0,0,"Arial");
     HGDIOBJ old=SelectObject(dc,face);
     CHECK(wglUseFontBitmapsA(dc,0,256,font));
+    if(!GetCharWidth32A(dc,0,255,glyphWidth))
+        for(int i=0;i<256;i++)glyphWidth[i]=10;
     SelectObject(dc,old);DeleteObject(face);
     printf("Start %s at %d %d %d angle %d encounter %d\n",D_8007A7A8->kind->name,start.x,start.y,start.z,angle,encounter);
 }
@@ -163,6 +166,14 @@ static void checkRanks(void){
 #include "saber.h"
 static void text(int x,int y,const char *s){
     glRasterPos2i(x,y);glListBase(font);glCallLists(strlen(s),GL_UNSIGNED_BYTE,s);
+}
+static void objectiveLine(int w,int y,const char *line){
+    int width=0;
+    for(const unsigned char *s=(const unsigned char *)line;*s;s++)width+=glyphWidth[*s];
+    int x=max(12,(w-width)/2);
+    glColor3f(0,0,0);text(x+2,y+2,line);
+    glColor3f(1,.86f,.45f);text(x,y,line);
+    glColor3f(1,1,1);
 }
 #include "effects.h"
 #include "breakup.h"
@@ -360,30 +371,19 @@ static void overlay(int w,int h){
     glMatrixMode(GL_PROJECTION);glLoadIdentity();glOrtho(0,w,h,0,-1,1);
     glMatrixMode(GL_MODELVIEW);glColor3f(1,1,1);
     if(D_8007A7A8->dead)text(w/2-75,h/2,"Mission failed");
-    if(mission.on && mission.objective[0]){
-        int x=max(12,w/2-(int)strlen(mission.objective)*6);
-        glColor3f(0,0,0);text(x+2,36,mission.objective);
-        glColor3f(1,.86f,.45f);text(x,34,mission.objective);
-        glColor3f(1,1,1);
-    }
+    if(mission.on && mission.objective[0])objectiveLine(w,34,mission.objective);
     if(mission.countdown || mission.retry){
         char line[64]="Time's up. Try the first switch again.";
         int tenths=(mission.countdown+2)/3;
         if(tenths)snprintf(line,sizeof line,"Press the flashing switch: %d.%d s",tenths/10,tenths%10);
-        int x=max(12,w/2-(int)strlen(line)*5),y=mission.objective[0]?62:34;
-        glColor3f(0,0,0);text(x+2,y+2,line);
-        glColor3f(1,.86f,.45f);text(x,y,line);
-        glColor3f(1,1,1);
+        objectiveLine(w,mission.objective[0]?62:34,line);
     }
     if(mission.holdLeft){
         char line[48];
         int tenths=(mission.holdLeft+2)/3;
         snprintf(line,sizeof line,"Stay on the plate: %d.%d s",tenths/10,tenths%10);
-        int x=max(12,w/2-(int)strlen(line)*5);
         int y=34+(mission.objective[0]?28:0)+(mission.countdown || mission.retry?28:0);
-        glColor3f(0,0,0);text(x+2,y+2,line);
-        glColor3f(1,.86f,.45f);text(x,y,line);
-        glColor3f(1,1,1);
+        objectiveLine(w,y,line);
     }
     Talk *t=&D_800B84F4;
     if(t->on && !t->wait && t->text>=0 && t->end>D_8009A9A0->time){

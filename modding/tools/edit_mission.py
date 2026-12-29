@@ -88,10 +88,10 @@ def level_names():
 
 # No builder owns a sidecar on these maps. Treat even an empty one as
 # the author's file. Never generate, replace or remove it during a rebuild.
-BLANK_MAPS = set(level_names()).difference(AUTHORS, {'CANYON', 'RELAY', 'GEONOSIS'})
+BLANK_MAPS = set(level_names()).difference(AUTHORS, {'BATTLE', 'CANYON', 'RELAY', 'GEONOSIS'})
 # These maps used to accept standalone exports. Only replace a script if the
 # last pack build wrote it, even if --keep has since staged another edit.
-PROMOTED_MAPS = set(AUTHORS).difference({'FEDSHIP', 'GARDEN', 'SWAMP'})
+PROMOTED_MAPS = set(AUTHORS).difference({'FEDSHIP', 'GARDEN', 'SWAMP'}) | {'BATTLE'}
 
 
 def level_path(mission):
@@ -133,6 +133,8 @@ def validate_export(original, edited, limit, *, replay=False, source_map=None):
 
     def scan(text, authored=None, authored_rules=None):
         fixed, pieces, buttons, groups = [], set(), set(), set()
+        battery = source_map == 'BATTLE' and text.startswith(('overlay\n', 'overlay\r\n'))
+        populated, ordered, required = set(), set(), set()
         bounds, shuttles, falls = {}, {}, Counter()
         rocks, crushers = set(), set()
         # The editor appends rules. Within a rule it can add conditions/actions
@@ -257,6 +259,10 @@ def validate_export(original, edited, limit, *, replay=False, source_map=None):
                     triggers[-1] = ('stand', plate)
                 elif t[1] in ('press', 'dead'):
                     check(len(t) == 3 and t[2] in (buttons if t[1] == 'press' else groups))
+                elif t[1] == 'marked':
+                    check(battery and len(t) == 3 and t[2] in populated and not re.search(r'[^\S \t]', line))
+                    required.add(t[2])
+                    fixed.append((rules, 'marked', t[2]))
                 elif t[1] == 'sequence':
                     check(len(t) == 5 and t[2] != t[3] and {t[2], t[3]} <= buttons)
                     numbers(t[4:], 1, 1)
@@ -301,6 +307,13 @@ def validate_export(original, edited, limit, *, replay=False, source_map=None):
                 membership[rules, op, 'checkpoint' if verb == 'checkpoint3' else verb] += 1
                 if verb == 'say':
                     check(len(t) > 3 and len(line.split(None, 3)[3].encode()) <= 63)
+                elif verb == 'bombard':
+                    check(battery and len(t) == 4 and t[3] in populated)
+                    check(not t[1].startswith('-') and not re.search(r'[^\S \t]', line))
+                    # The editor adjusts timing, but preserves the target
+                    # and the rule that makes it available.
+                    ordered.add(t[3])
+                    fixed.append((rules, verb, t[3]))
                 elif verb == 'dust':
                     check(not re.search(r'[^\S \t]', line))
                     numbers(t[3:6], 3)
@@ -339,7 +352,11 @@ def validate_export(original, edited, limit, *, replay=False, source_map=None):
                 if op == 'group':
                     check(len(t) >= 2)
                     groups.add(t[1])
+                    if len(t) > 2:
+                        populated.add(t[1])
                 fixed.append(line)
+        if not required <= ordered:
+            raise ValueError('Missing catapult order for a marked group')
         if (rules and not in_actions) or len(pieces) > 192 or len(buttons) > 24 or rules > 128 or actions > 256:
             raise ValueError('Incomplete rule or mission capacity exceeded')
         for name, travel in shuttles.items():
@@ -447,6 +464,7 @@ def keep(mission, editor, export):
         raise ValueError('Expected built/NAME.MIS and an exported .MIS')
     if mission.stem.upper() in BLANK_MAPS:
         raise ValueError(f'This map uses your own script. Back up your export and place a copy at {mission}.')
+    check_pack_script(mission)
     match = re.search(r'^const data = (.*);$', editor.read_text(encoding='utf-8'), re.M)
     if not match:
         raise ValueError('Expected a generated editor HTML file')

@@ -1,4 +1,4 @@
-// Input-only campaign tests. Each line is x y arrival-radius tick-budget keys.
+// Input-only routes. Each line is x y arrival-radius tick-budget keys.
 // A zero radius holds the specified inputs for the full duration.
 // C: actor, attack range, remaining health at which to stop, timeout, keys.
 // A scripted retreat can end combat while the opponent is still alive.
@@ -6,11 +6,14 @@ static FILE *route;
 static unsigned routeLine,routeUntil;
 // Observe a scripted defeat independently of movement. A C waypoint can
 // finish on a retreat or a missing spawn. Neither proves a fight was won.
-static struct {
+typedef struct {
     int id,script,label,health,done;
     unsigned first;
     uintptr_t actor;
-} defeat={.id=-1};
+} RouteDefeat;
+enum { maxDefeats=3 };
+static RouteDefeat defeats[maxDefeats];
+static int defeatCount;
 
 static int routeNumber(const char *text){
     CHECK(*text && !text[strspn(text,"0123456789")]);
@@ -19,26 +22,48 @@ static int routeNumber(const char *text){
     return (int)n;
 }
 
-static void observeDefeat(void){
-    if(defeat.id<0 || defeat.done)return;
-    Spawn *s=D_8009A9A0->spawns[defeat.id];
-    Actor *a=s->actor;
-    if(!a || a->spawn!=s || a->number!=defeat.id || a->scriptNumber!=defeat.script){
-        defeat.health=0;
+static void requireDefeat(char **args){
+    CHECK(defeatCount<maxDefeats);
+    RouteDefeat *d=&defeats[defeatCount];
+    d->id=routeNumber(args[0]);
+    d->script=routeNumber(args[1]);
+    d->label=routeNumber(args[2]);
+    for(int i=0;i<defeatCount;i++)CHECK(defeats[i].id!=d->id);
+    defeatCount++;
+}
+
+static void observeDefeat(RouteDefeat *d){
+    if(d->done)return;
+    Spawn *s=D_8009A9A0->spawns[d->id];
+    Actor *a=s?s->actor:NULL;
+    // DIE 6 detaches the spawn in the same script pass as STEP_DEAD.
+    // Its actor stays in the live list while its parts fall. Only inspect
+    // that same actor; a vacant spawn or a replacement proves nothing.
+    if(!a && d->health && s && s->made==2){
+        for(ListNode *n=actors.first;n;n=n->next){
+            Actor *corpse=(Actor*)(n+1);
+            if((uintptr_t)corpse==d->actor && corpse->state==ACTOR_DEAD){
+                a=corpse;
+                break;
+            }
+        }
+    }
+    if(!a || a->spawn!=s || a->number!=d->id || a->scriptNumber!=d->script){
+        d->health=0;
         return;
     }
-    if(defeat.actor!=(uintptr_t)a)defeat.health=0;
-    if(!defeat.health && a->health>0 && !a->unk11F){
-        defeat.actor=(uintptr_t)a;
-        defeat.first=ticks;
-        defeat.health=a->health;
+    if(d->actor!=(uintptr_t)a)d->health=0;
+    if(!d->health && a->health>0 && !a->unk11F){
+        d->actor=(uintptr_t)a;
+        d->first=ticks;
+        d->health=a->health;
     }
     // STEP_DEAD sets unk11F. Sample every tick before the script can
     // remove the actor while its victory dialogue is still playing.
-    if(defeat.health && a->health<=0 && a->unk11F && a->label==defeat.label){
+    if(d->health && a->health<=0 && a->unk11F && a->label==d->label){
         printf("Defeated actor %d script %d label %d: health %d at tick %u to %d at tick %u\n",
-               defeat.id,defeat.script,defeat.label,defeat.health,defeat.first,a->health,ticks);
-        defeat.done=1;
+               d->id,d->script,d->label,d->health,d->first,a->health,ticks);
+        d->done=1;
     }
 }
 

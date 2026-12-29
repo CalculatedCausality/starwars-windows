@@ -8,7 +8,8 @@ typedef struct {Vertex vertex;u32 tint;} ModelVertex;
 typedef struct {
     GLuint id;
     unsigned width,height,count,capacity;
-    ModelVertex *triangles;
+    ModelVertex *triangles,*cpu;
+    unsigned previous,first,prefix,cpuCapacity,mapped;
 } Material;
 static Material *materials;
 static unsigned materialCount;
@@ -117,8 +118,21 @@ static Vec transform(const Matrix *m,int x,int y,int z){
     p.z=m->t[2]+(x*m->m[0][2]+y*m->m[1][2]+z*m->m[2][2])/4096.f;
     return p;
 }
+// Reservations always cover whole faces or runs. On overflow keep the
+// completed triangles in place and append the rest in ordinary memory.
+static void finishMapped(Material *m){
+    m->prefix=m->count;
+    m->count=0;
+    m->triangles=m->cpu;
+    m->capacity=m->cpuCapacity;
+    m->mapped=0;
+}
 static void reserveVertices(Material *m,unsigned count){
     if(m->count+count<=m->capacity)return;
+    if(m->mapped){
+        finishMapped(m);
+        if(count<=m->capacity)return;
+    }
     do m->capacity=m->capacity?2*m->capacity:256;
     while(m->count+count>m->capacity);
     m->triangles=realloc(m->triangles,sizeof *m->triangles*m->capacity);
@@ -386,6 +400,7 @@ static void poses(int elapsed){
     }
 }
 static u32 modelTint(Body *b){
+    if(b->skeleton->pieces && b->skeleton->pieces->wreck)return 0xff645f76;
     u32 color=0;
     if(b==D_8007A7A8->body)color=D_8007A7A8->hero.color;
     else if(b->actor && (b->what<BODY_SHOT || b->what>=BODY_SHOTS_END))color=b->actor->color;
@@ -404,6 +419,7 @@ static int assaultBody(Body *b);
 static void drawAssault(void);
 #include "model_stream.h"
 static void drawModels(void){
+    beginModelStream();
     ModelView view=modelView();
     for(ListNode *n=bodies.first;n;n=n->next){
         Body *b=(Body*)(n+1);
@@ -438,16 +454,7 @@ static void drawModels(void){
     glPushAttrib(GL_TEXTURE_BIT|GL_CURRENT_BIT);
     glTexEnvi(GL_TEXTURE_ENV,GL_TEXTURE_ENV_MODE,GL_MODULATE);
     glEnableClientState(GL_COLOR_ARRAY);
-    if(!streamModels())for(unsigned i=0;i<materialCount;i++){
-        Material *m=materials+i;
-        if(!m->count)continue;
-        glBindTexture(GL_TEXTURE_2D,m->id);
-        glVertexPointer(3,GL_FLOAT,sizeof(ModelVertex),m->triangles);
-        glTexCoordPointer(2,GL_FLOAT,sizeof(ModelVertex),&m->triangles[0].vertex.u);
-        glColorPointer(4,GL_UNSIGNED_BYTE,sizeof(ModelVertex),&m->triangles[0].tint);
-        glDrawArrays(GL_TRIANGLES,0,m->count);
-        m->count=0;
-    }
+    streamModels();
     glDisableClientState(GL_COLOR_ARRAY);
     if(hull.count){
         glPushAttrib(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);

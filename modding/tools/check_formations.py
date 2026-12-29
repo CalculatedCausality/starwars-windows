@@ -31,9 +31,9 @@ def check(root, pictures):
         return proc.stdout
 
     raw = (root / MAP).read_bytes()
-    mission = MAP.with_suffix('.MIS')
-    if mission.exists():
-        copyfile(mission, root / mission)
+    overlay = MAP.with_suffix('.MIS').read_bytes()
+    assert overlay.startswith((b'overlay\n', b'overlay\r\n')), 'Expected marked BATTLE.MIS'
+    mission = root / MAP.with_suffix('.MIS')
     cases = ((271, 1, MAP), (512, 5, MAP.with_name('BATTLE512.LVL')),
              (1024, 6, MAP.with_name('BATTLE1024.LVL')))
     for count, _, path in cases:
@@ -44,18 +44,52 @@ def check(root, pictures):
 
     for _, battle, path in cases:
         name = path.stem
-        save.unlink(missing_ok=True)
+        level = (root / path).read_bytes()
+        level_hash = fingerprint(level)
+        combined = fingerprint(level + overlay)
+        if combined == level_hash:
+            combined ^= 0xffffffff  # missionOpen reserves the plain LVL fingerprint.
         # The standard path, mixed separators and normalised relative paths
         # must all reopen the same deployment through the saved ID.
         launch = {1: name, 5: rf'modding/built\{name}', 6: f'./modding/built/{name}'}[battle]
-        run(launch, '--test-menu')
-        good = save.read_bytes()
-        header = struct.unpack_from('<6I', good)
-        level_hash = fingerprint((root / path).read_bytes())
-        assert header == (0x504d0002, 3, 0, battle, 100, level_hash), header
-        log = run('--test-load')
-        assert 'Restored 100 ticks:' in log and f'Campaign child passed: {name} --capture' in log, log[-2000:]
-        assert save.read_bytes() == good
+        restart = f'Campaign child passed: {name} --capture'
+        for legacy in (True, False):
+            save.unlink(missing_ok=True)
+            if legacy:
+                mission.unlink(missing_ok=True)
+            menu = run(launch, '--test-menu')
+            assert ('Mission BATTLE:' in menu) == (not legacy), menu[-2000:]
+            good = save.read_bytes()
+            header = struct.unpack_from('<6I', good)
+            expected_hash = level_hash if legacy else combined
+            assert header == (0x504d0002, 3, 0, battle, 100, expected_hash), header
+
+            if legacy:
+                # The restart child need not inherit stdout. An invalid marked
+                # script must be skipped during replay but fail in the child.
+                mission.write_bytes(overlay + b'\ninvalid_command\n')
+                log = run('--test-load', expected=1)
+                replay, restored, child = log.partition('Restored 100 ticks:')
+                assert restored and 'Mission BATTLE:' not in replay, log[-2000:]
+                assert 'GetExitCodeProcess' in child and restart not in child, log[-2000:]
+                assert save.read_bytes() == good
+                mission.write_bytes(overlay)
+
+            log = run('--test-load')
+            replay, restored, child = log.partition('Restored 100 ticks:')
+            assert restored and restart in child, log[-2000:]
+            assert ('Mission BATTLE:' in replay) == (not legacy), log[-2000:]
+            assert save.read_bytes() == good
+
+        for changed in (overlay + b'\n', None):
+            if changed is None:
+                mission.unlink()
+            else:
+                mission.write_bytes(changed)
+            log = run('--test-load', expected=1)
+            assert 'mission script has changed' in log and 'Restored ' not in log, log[-2000:]
+            assert save.read_bytes() == good
+        mission.write_bytes(overlay)
 
         for missing in (root / path, root / MAP.with_suffix('.VRM')):
             held = missing.rename(missing.with_suffix('.held'))
@@ -75,7 +109,7 @@ def check(root, pictures):
                 image.save(pictures / (stem + '.png'))
 
     (root / 'route.txt').write_bytes(b'0 0 0 20 -\n')
-    (root / mission).write_bytes(b'floor -30000\n')
+    mission.write_bytes(b'floor -30000\n')
     # A second floor is invalid: opening the variant's script must fail the test.
     (root / MAP.with_name('BATTLE512.MIS')).write_bytes(b'floor -30000\nfloor -30000\n')
     for launch in ('BATTLE512', r'modding/built\BATTLE512', 'modding/built/BATTLE512'):

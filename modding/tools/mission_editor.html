@@ -48,6 +48,7 @@ input[type=color]{height:36px;padding:2px;cursor:pointer}
 #cancelCamera{color:#ffcd88}
 nav:has(#cancelCamera:not([hidden])) [data-tool]:not([data-tool=select]){display:none}
 #actions>button+button{margin-left:6px}
+.orderMap button{font-size:14px;padding-inline:6px;flex:auto}
 .row>*{flex:1}
 nav .row>*{flex:auto;white-space:nowrap}
 #status{color:#ffcd88;overflow-wrap:anywhere;position:sticky;top:0;background:#19242f;z-index:1}
@@ -181,8 +182,15 @@ const fixedEffects=[], legacyWins=new Map();
 // MIS stores BBGGRR. Both the canvas and the colour picker use RRGGBB.
 const swapRB=hex=>hex.slice(4)+hex.slice(2,4)+hex.slice(0,2);
 const authored=new Set(), authoredPaths=[], authoredRocks=[], legacyPaths=new Map(), fixedCameras=new Set();
+// Pin catapult orders to their original rules, even when edits shift line numbers.
+const authoredOrders=[], authoredGroups=new Map();
+let sourceRule=0;
 for(const line of split(data.source)) {
-  const [op,name]=tokens(line);
+  const [op,name,verb,target]=tokens(line);
+  if(op==="when") sourceRule++;
+  if(op==="group") authoredGroups.set(name,tokens(line).slice(2).map(Number).join(" "));
+  if(op==="if" && name==="marked") authoredOrders.push([sourceRule,name,verb]);
+  if(op==="do" && verb==="bombard") authoredOrders.push([sourceRule,verb,target]);
   if(op==="piece") authored.add(name);
   if(op==="shuttle") authoredPaths.push(name);
   if(op==="rock") authoredRocks.push(name);
@@ -198,6 +206,7 @@ function parse(lines,readingSource=false) {
   const pieces = new Map(), buttons = new Set(), groups = new Set(), zones = [], rules = [];
   const pits=[], returns=[], members=new Map(), shown=new Set(), plates=new Set();
   const effects=[],dust=[];
+  const orders=[], marked=new Set(), targets=new Set();
   let emitters=0,locked=0,rocks=0;
   let floor = null, actions = 0, paths = 0;
   lines.forEach((line,i) => {
@@ -247,6 +256,7 @@ function parse(lines,readingSource=false) {
       }
     }
     if (op==="group" && name) {
+      if(authoredOrders.length && groups.has(name)) fail(`Duplicate group: ${name}`);
       groups.add(name);
       members.set(name,t.slice(2).map(Number));
     }
@@ -283,6 +293,19 @@ function parse(lines,readingSource=false) {
     if (op==="if" || op==="do") {
       const rule = rules.at(-1);
       if (!rule) fail("Expected ‘when’ first.");
+      if((op==="if" && name==="marked") || (op==="do" && verb==="bombard")) {
+        checkRecord();
+        if(data.name.toUpperCase()!=="BATTLE.MIS" || !/^overlay\r?\n$/.test(lines[0]))
+          fail("Catapult orders need overlay on the first line of BATTLE.MIS.");
+        const condition=op==="if", id=condition?verb:target;
+        if(t.length!==(condition?3:4) || !members.get(id)?.length)
+          fail("Name one spawn group with at least one member.");
+        if(!condition && !/^\d+$/.test(name)) fail("Use whole numbers from 0 to 2147483647.");
+        (condition?marked:targets).add(id);
+        if(!condition) rule.orderTarget ??= id;
+        else (rule.marked ??= []).push(id);
+        orders.push([rules.length,condition?name:verb,id]);
+      }
       if (op==="if") {
         rule.conditions.push(i);
         if (rule.conditions.length>4) fail("A rule can have four conditions.");
@@ -378,6 +401,11 @@ function parse(lines,readingSource=false) {
       }
     }
   });
+  for(const id of marked) if(!targets.has(id)) throw Error(`Missing catapult order for ${id}.`);
+  if(JSON.stringify(orders)!==JSON.stringify(authoredOrders))
+    throw Error("Keep each catapult target and marked group in its original rule.");
+  for(const id of targets) if(members.get(id).join(" ")!==authoredGroups.get(id))
+    throw Error(`Keep the original spawns for ${id}.`);
   if(locked!==fixedEffects.length)
     throw Error("Keep unsupported emitter lines unchanged.");
   const routes=new Set();
@@ -604,12 +632,13 @@ if(exits.length) {
     mode("exit");
   });
 }
-function field(parent,title,i,k,choices=null) {
+function field(parent,title,i,k,choices=null,wholeTicks=false) {
   const label=node(parent,"label",title+" ");
   const el=node(label,choices?"select":"input");
   const v=tokens(lines[i])[k];
   if (choices) options(el,Array.from(choices,s=>Array.isArray(s)?s:[s,s]),v);
   else if (k===null) el.value=message(lines[i]);
+  else if (wholeTicks) {el.inputMode="numeric";el.value=v}
   else { el.type="number"; el.value=v; }
   el.onkeydown=e=>{if(e.key==="Enter") el.blur()};
   el.onchange=()=>commit(next=>{
@@ -617,6 +646,7 @@ function field(parent,title,i,k,choices=null) {
       if (!el.value.trim()) throw Error("Enter an objective.");
       next[i]=lines[i].match(/^\s*do\s+\S+\s+say/)[0]+" "+el.value+(lines[i].match(/\r?\n$/)?.[0]||"");
     } else {
+      if (wholeTicks && !/^\d+$/.test(el.value)) throw Error("Use whole numbers from 0 to 2147483647.");
       if (!el.value) throw Error(`Enter ${title}.`);
       next[i]=replaceToken(lines[i],k,el.value);
     }
@@ -693,6 +723,7 @@ function startCamera(pick) {
   $("status").textContent="";
   cameraPick=pick;
   mode("camera");
+  if(model.rules[ruleIndex]?.orderTarget) draw();
 }
 function pickCameraPoint(x,y) {
   const {eye,i,k,index}=cameraPick;
@@ -810,6 +841,8 @@ function refresh() {
   };
   options($("rules"),model.rules.map((r,n)=>{
     const parts=r.conditions.map(describe);
+    if(r.orderTarget) return [n,`${n+1}. Target ${r.orderTarget}${r.plate?` from ${r.plate.name}`:""}`];
+    if(r.marked) return [n,`${n+1}. ${r.ending!=null?`${r.destination || "Win"}: `:""}Marked: ${r.marked.join(", ")}`];
     if(r.ending!=null && r.plate) {
       const others=parts.length>1?` + ${parts.length-1}`:"";
       return [n,`${n+1}. ${r.destination || "Win"}: ${describe(r.plateLine)}${others}`];
@@ -1007,6 +1040,7 @@ function render() {
       node(actions,"p","30 ticks = 1 second. If time runs out, press the first switch again.");
     }
     if (i===rule.plateLine) plateControls(actions,i);
+    if (tokens(lines[i])[1]==="marked") node(actions,"p",`Requires ${tokens(lines[i])[2]} to be marked.`);
     if (tokens(lines[i])[1]==="dead") field(actions,"Defeated group",i,2,model.groups);
     if (tokens(lines[i])[1]==="enter") node(actions,"button","Locate trigger").onclick=()=>{choose(i);locate()};
   }
@@ -1028,6 +1062,35 @@ function render() {
         node(actions,"p","The player can start the next map fresh.");
     }
     else if (verb==="say") field(actions,`Objective after ${delay} ticks`,i,null);
+    else if (verb==="bombard") {
+      node(actions,"h2",`Catapult target: ${id}`);
+      field(actions,"Firing order delay (ticks)",i,1,null,true);
+      node(actions,"small","The delay starts when the rule fires. 30 ticks = 1 second.").style.display="block";
+      if(model.members.get(id).some(n=>data.spawns?.[n])) {
+        const highlight=()=>{
+          cameraIndex=null;
+          $("group").value=id;
+          $("group").onchange();
+        };
+        const controls=node(actions,"div");
+        controls.className="row orderMap";
+        node(controls,"button",`Locate ${id} on map`).onclick=()=>{
+          highlight();
+          $("findGroup").click();
+        };
+        if(rule.plate && id===rule.orderTarget) {
+          const frame=node(controls,"button","Frame both");
+          frame.title="Show the firing plate and its target together";
+          frame.onclick=()=>{
+            highlight();
+            // Inline edits replace the model without rebuilding this button.
+            const plate=model.rules[ruleIndex].plate;
+            const targets=model.members.get(id).map(n=>data.spawns[n]).filter(Boolean);
+            focusPoints([[plate.l,plate.b,plate.low],[plate.r,plate.h],...targets],1536);
+          };
+        }
+      } else node(actions,"p","Load the level to see the target on the map.");
+    }
     else if (verb==="camera" && rule.cameras.includes(i)) cameraControls(actions,i,rule.cameras.indexOf(i));
     else if (verb==="wake") {
       field(actions,"Activate group",i,3,model.groups);
@@ -1155,16 +1218,20 @@ function locate() {
 function sequencePieces(i) {
   return tokens(lines[i]).slice(2,4).map(id=>model.pieces.get(id));
 }
+function pieceCentre(o) {
+  const d=drag?.object?.i===o.i?drag:null;
+  return [X((o.l+o.r)/2+(d?.dx??0)),Y((o.b+o.h)/2+(d?.dy??0))];
+}
 function drawSequence(i,ends) {
   const pair=sequencePieces(i);
-  const [[x,y],[u,v]]=pair.map(o=>{
-    const d=drag?.object?.i===o.i?drag:null;
-    return [X((o.l+o.r)/2+(d?.dx??0)),Y((o.b+o.h)/2+(d?.dy??0))];
-  });
-  const length=Math.hypot(u-x,v-y);
+  const [[x,y],[u,v]]=pair.map(pieceCentre);
   ends.set(pair[0],{order:1,below:y>v});
   ends.set(pair[1],{order:2,below:v>=y});
-  if(length<48) return; // Keep the numbers even when the arrow cannot fit.
+  drawArrow(x,y,u,v);
+}
+function drawArrow(x,y,u,v) {
+  const length=Math.hypot(u-x,v-y);
+  if(length<48) return; // Keep the labels even when the arrow cannot fit.
   ctx.save();
   ctx.translate((x+u)/2,(y+v)/2);
   ctx.rotate(Math.atan2(v-y,u-x));
@@ -1269,6 +1336,13 @@ function draw() {
     if(tokens(lines[i])[1]==="sequence") drawSequence(i,ends);
   }
   const dots=positions().map(id=>[id,X(data.spawns[id][0]),Y(data.spawns[id][1])]);
+  const targets=!cameraPick && !points.length && rule?.plate && rule.orderTarget ?
+    dots.filter(([id])=>model.members.get(rule.orderTarget).includes(id)):[];
+  if(targets.length) {
+    const [x,y]=pieceCentre(rule.plate);
+    ends.set(rule.plate,{below:y>targets[0][2]});
+    for(const [,u,v] of targets) drawArrow(x,y,u,v);
+  }
   const labels=[],active=current();
   function clearLabel(left,top,len,height) {
     // Leave space for the shot, including its arrow and endpoint captions.
@@ -1338,7 +1412,7 @@ function draw() {
     if((o===active || end || o.destination) && a+width>=0 && b+height>=0 && a<=w && b<=h) {
       if(o===active && !o.effect && !o.dust) ctx.strokeRect(a-3,b-3,width+6,height+6);
       ctx.font="bold 14px system-ui";
-      const name=end?`${end.order}. ${o.name}`:o.destination?`${w<600?"Exit":o.name} → ${o.destination}`:o.name;
+      const name=end?.order?`${end.order}. ${o.name}`:end?`Plate: ${o.name}`:o.destination?`${w<600?"Exit":o.name} → ${o.destination}`:o.name;
       const len=ctx.measureText(name).width+14;
       const left=Math.min(w-len-6,Math.max(6,a+width/2-len/2));
       const below=end?.below && b+height<h-36;
@@ -1352,11 +1426,24 @@ function draw() {
   }
   $("view").textContent=`${Math.round(scale/fitScale*100)}%`;
   const highlight=$("group").value;
-  for(const [id,px,py] of dots) {
+  for(const dot of targets.length?[...targets,...dots.filter(d=>!targets.includes(d))]:dots) {
+    const [id,px,py]=dot;
     if(px<0||px>w||py<0||py>h) continue;
-    const active=!highlight || model.members.get(highlight)?.includes(id);
+    const target=targets.includes(dot);
+    const active=target || !highlight || model.members.get(highlight)?.includes(id);
     ctx.fillStyle=active?"#ffaff0":"#876681";ctx.strokeStyle="#171223";
     ctx.beginPath();ctx.arc(px,py,active?4:3,0,Math.PI*2);ctx.fill();ctx.stroke();
+    if(target) {
+      ctx.font="bold 14px system-ui";
+      const text=`${rule.orderTarget} #${id}`,len=ctx.measureText(text).width+14;
+      const left=Math.max(6,Math.min(w-len-6,px-len/2));
+      const tops=ends.get(rule.plate).below?[py-36,py+12]:[py+12,py-36];
+      const top=tops.find(y=>clearLabel(left,y,len,24));
+      if(top!=null) {
+        labels.push([left,top,len,24,text,"#ffbaf3"]);
+        continue;
+      }
+    }
     if(active && (highlight || scale>=.075 || model.floor===null)) {
       ctx.font="bold 13px monospace";
       const len=ctx.measureText(`#${id}`).width+6;
@@ -1371,10 +1458,10 @@ function draw() {
   }
   // At crowded zoom levels the selected rule must still be readable.
   ctx.font="bold 14px system-ui";
-  for(const [left,top,len,height,name] of labels) {
+  for(const [left,top,len,height,name,colour] of labels) {
     if(!name) continue;
     ctx.fillStyle="#10171e";ctx.fillRect(left,top,len,height);
-    ctx.fillStyle="white";ctx.fillText(name,left+7,top+17);
+    ctx.fillStyle=colour??"white";ctx.fillText(name,left+7,top+17);
   }
   drawCamera(points);
   $("coords").textContent=`X ${Math.round(cx)}  Y ${Math.round(cy)} · Grid ${step}`;
@@ -1451,7 +1538,10 @@ canvas.onpointerdown=e=>{
         .sort((a,b)=>Math.hypot(a.l-x,a.b-y)-Math.hypot(b.l-x,b.b-y))[0] ||
       model.returns.find(o=>hit(o) || (x>=o.l && x<=o.l+12/scale && y>=o.b && y<=o.b+16/scale)) ||
       Array.from(model.pieces.values()).find(hit) || model.zones.find(hit) || model.pits.find(hit) );
-  if(object) choose(object.i);
+  if(object) {
+    const rule=model.rules[ruleIndex];
+    choose(object.i,rule?.orderTarget && rule.plate===object?ruleIndex:undefined);
+  }
   canvas.setPointerCapture(e.pointerId);
   drag={object,cx,cy,x:e.offsetX,y:e.offsetY,dx:0,dy:0,id:e.pointerId};
 };

@@ -77,6 +77,7 @@ def battle(original, brain):
     assert all(a['script'] < verified.u32(8) for a in verified.actors)
     (out / 'BATTLE.VRJ').write_bytes(field.vrj((ext / 'GARDEN.VRJ').read_bytes()))
     (out / 'BATTLE.LVL').write_bytes(result)
+    edit_mission.write_pack_script(out / 'BATTLE.MIS', gungans.orders(verified).encode('ascii'))
     print('BATTLE', len(verified.table), 'spawns')
     for count in formations.LARGE_COUNTS:
         (out / f'BATTLE{count}.LVL').write_bytes(formations.population(result, count))
@@ -130,7 +131,7 @@ def build():
     with edit_mission.pack_lock(out):
         # Do not reset earlier levels' active edits only to stop at a player's
         # standalone script later in the same build.
-        for name in campaign_missions.AUTHORS:
+        for name in (*campaign_missions.AUTHORS, 'BATTLE'):
             edit_mission.check_pack_script(out / f'{name}.MIS')
         build_levels()
         edit_mission.apply_overrides(out)

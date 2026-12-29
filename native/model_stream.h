@@ -1,5 +1,5 @@
-// In crowded scenes copy the finished material batches to one of three
-// regions in a single 45 MiB coherent OpenGL buffer. Never
+// In crowded scenes emit directly into one of three regions in a single
+// 45 MiB coherent OpenGL buffer. Never
 // wait for the GPU or reuse a region before the last draw has completed.
 #include <stddef.h>
 enum {
@@ -70,13 +70,7 @@ static void openModelStream(void){
     if(!modelStream.mapped)closeModelStream();
     CHECK(glGetError()==GL_NO_ERROR);
 }
-static int streamModels(void){
-    unsigned total=0;
-    for(unsigned i=0;i<materialCount;i++){
-        if(materials[i].count>MODEL_VERTICES-total)return 0;
-        total+=materials[i].count;
-    }
-    if(total<65536)return 0;
+static int acquireRegion(void){
     if(!modelStream.attempted)openModelStream();
     if(!modelStream.mapped)return 0;
     unsigned s=modelStream.region;
@@ -91,27 +85,66 @@ static int streamModels(void){
         modelStream.release(modelStream.busy[s]);
         modelStream.busy[s]=NULL;
     }
-    unsigned first=s*MODEL_VERTICES;
-    ModelVertex *dest=modelStream.mapped+first;
+    return 1;
+}
+// Last frame's counts only predict space. Leave up to 32 extra triangles
+// per active material, sharing the remaining room in proportion to size.
+// New materials and any excess stay on the CPU, in original draw order.
+static void beginModelStream(void){
+    unsigned total=0,used=0;
     for(unsigned i=0;i<materialCount;i++){
-        Material *m=materials+i;
-        if(!m->count)continue;
-        memcpy(dest,m->triangles,m->count*sizeof *dest);
-        dest+=m->count;
+        unsigned n=materials[i].previous;
+        if(!n)continue;
+        if(n>MODEL_VERTICES-total)return;
+        total+=n;used++;
     }
-    glPushClientAttrib(GL_CLIENT_VERTEX_ARRAY_BIT);
-    modelStream.bind(MODEL_BUFFER,modelStream.id);
-    glVertexPointer(3,GL_FLOAT,sizeof(ModelVertex),NULL);
-    glTexCoordPointer(2,GL_FLOAT,sizeof(ModelVertex),(void *)offsetof(ModelVertex,vertex.u));
-    glColorPointer(4,GL_UNSIGNED_BYTE,sizeof(ModelVertex),(void *)offsetof(ModelVertex,tint));
+    if(total<65536 || !acquireRegion())return;
+    unsigned extra=MODEL_VERTICES-total,small=min(96u,extra/used);
+    extra-=small*used;
+    unsigned first=modelStream.region*MODEL_VERTICES;
     for(unsigned i=0;i<materialCount;i++){
         Material *m=materials+i;
-        if(!m->count)continue;
+        if(!m->previous)continue;
+        m->cpu=m->triangles;m->cpuCapacity=m->capacity;
+        m->first=first;m->mapped=1;
+        m->capacity=m->previous+small+(unsigned)((uint64_t)extra*m->previous/total);
+        m->triangles=modelStream.mapped+first;
+        first+=m->capacity;
+    }
+    CHECK(first<=(modelStream.region+1)*MODEL_VERTICES);
+}
+static void streamModels(void){
+    unsigned s=modelStream.region;
+    int streamed=0;
+    for(unsigned i=0;i<materialCount;i++){
+        Material *m=materials+i;
+        if(m->mapped)finishMapped(m);
+        m->previous=m->prefix+m->count;
+        if(!m->previous)continue;
         glBindTexture(GL_TEXTURE_2D,m->id);
-        glDrawArrays(GL_TRIANGLES,first,m->count);
-        first+=m->count;
-        m->count=0;
+        if(m->prefix && !streamed){
+            glPushClientAttrib(GL_CLIENT_VERTEX_ARRAY_BIT);
+            modelStream.bind(MODEL_BUFFER,modelStream.id);
+            glVertexPointer(3,GL_FLOAT,sizeof(ModelVertex),NULL);
+            glTexCoordPointer(2,GL_FLOAT,sizeof(ModelVertex),(void *)offsetof(ModelVertex,vertex.u));
+            glColorPointer(4,GL_UNSIGNED_BYTE,sizeof(ModelVertex),(void *)offsetof(ModelVertex,tint));
+            streamed=1;
+        }
+        if(m->prefix)glDrawArrays(GL_TRIANGLES,m->first,m->prefix);
+        if(m->count){
+            if(streamed){
+                glPushClientAttrib(GL_CLIENT_VERTEX_ARRAY_BIT);
+                modelStream.bind(MODEL_BUFFER,0);
+            }
+            glVertexPointer(3,GL_FLOAT,sizeof(ModelVertex),m->triangles);
+            glTexCoordPointer(2,GL_FLOAT,sizeof(ModelVertex),&m->triangles[0].vertex.u);
+            glColorPointer(4,GL_UNSIGNED_BYTE,sizeof(ModelVertex),&m->triangles[0].tint);
+            glDrawArrays(GL_TRIANGLES,0,m->count);
+            if(streamed)glPopClientAttrib();
+        }
+        m->prefix=m->count=0;
     }
+    if(!streamed)return;
     modelStream.bind(MODEL_BUFFER,0);
     glPopClientAttrib();
     CHECK(glGetError()==GL_NO_ERROR);
@@ -120,5 +153,4 @@ static int streamModels(void){
     if(glGetError()!=GL_NO_ERROR || !modelStream.busy[s])closeModelStream();
     modelStream.region=(s+1)%MODEL_REGIONS;
     modelStream.frames++;
-    return 1;
 }

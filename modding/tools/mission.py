@@ -5,7 +5,9 @@ included, and draws a top-down map of the layout for checking it.
 
 Rules read as `when(conditions..., then=[actions...])`. Conditions are `start()`,
 `enter(box)`, `press(piece)`, `sequence(first, second, ticks)`, `dead(group)`,
-`stand(piece)` and `hold(piece, ticks)`. Delay an action with `after(ticks, action)`.
+`stand(piece)` and `hold(piece, ticks)`. In BATTLE, `bombard(group)` directs
+the catapults and satisfies `marked(group)` from the next tick.
+Delay an action with `after(ticks, action)`.
 """
 from field import FLOOR
 from front_terrain import GROUND
@@ -15,6 +17,7 @@ start = lambda: 'start'
 enter = lambda box: 'enter ' + ' '.join(map(str, box))
 press = lambda piece: f'press {piece}'
 dead = lambda group: f'dead {group}'
+marked = lambda group: f'marked {group}'
 stand = lambda piece: f'stand {piece}'
 
 
@@ -44,6 +47,7 @@ show = lambda piece: _do('show', piece)
 hide = lambda piece: _do('hide', piece)
 run = lambda piece: _do('run', piece)
 wake = lambda group: _do('wake', group)
+bombard = lambda group: _do('bombard', group)
 blast = lambda x, y, z=0: _do('blast', x, y, FLOOR+z)
 shake = lambda ticks: _do('shake', ticks)
 win = lambda: _do('win')
@@ -194,9 +198,14 @@ class Mission:
                 first, second, ticks = rest
                 assert condition == sequence(first, second, int(ticks))
                 assert all(f'button {name}' in self.lines for name in (first, second)), condition
+            if kind == 'marked' and (len(rest) != 1 or not self.groups.get(rest[0])):
+                raise ValueError('A catapult order needs a nonempty target group')
             assert kind != 'dead' or rest[0] in self.groups, condition
-        for _, action in then:
+        for delay, action in then:
             verb, *rest = action.split()
+            if verb == 'bombard' and (len(rest) != 1 or not self.groups.get(rest[0])
+                                      or type(delay) is not int or not 0 <= delay <= 2147483647):
+                raise ValueError('Choose a target group and a nonnegative catapult delay')
             assert verb not in ('move', 'fall', 'show', 'hide', 'run') or rest[0] in self.pieces, action
             assert verb != 'wake' or rest[0] in self.groups, action
         self.rules.append((conditions, then))
@@ -204,8 +213,13 @@ class Mission:
     def text(self):
         if self._pickup_level is not None and len(self._pickup_level.table) != self._base_count:
             raise ValueError('Finish base level spawns before adding mission pickups')
-        # Older saves played the same LVL without the extra spawns.
-        out = ['overlay'] if self._pickup_count else []
+        # Older saves played the same LVL without these spawns or orders.
+        orders = {action.split()[1] for _, actions in self.rules
+                  for _, action in actions if action.startswith('bombard ')}
+        required = {c.split()[1] for conditions, _ in self.rules for c in conditions if c.startswith('marked ')}
+        if not required <= orders:
+            raise ValueError('Missing catapult order for a marked group')
+        out = ['overlay'] if self._pickup_count or orders else []
         if self.floor is not None:
             out.append(f'floor {self.floor}')
         out.extend(self.lines)

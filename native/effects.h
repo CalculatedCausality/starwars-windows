@@ -346,6 +346,65 @@ static void fxShocks(void){
         }
     }
 }
+enum { WRECK_TANK=1, WRECK_CARRIER };
+// Lift the fire and smoke from the breach, not from the actor's feet.
+// These short overlapping plumes use the age of the actual wreck, including
+// after replay. Drawing never advances the game or uses its random stream.
+static void wreckFire(Vec at,float size,int age,int wind){
+    if(age<0 || age>360)return;
+    float heat=fminf(1,(360-age)/240.f);
+    glBlendFunc(GL_SRC_ALPHA,GL_ONE_MINUS_SRC_ALPHA);
+    for(int i=6;i>=0;i--){
+        int frame=(age+8*i)%56;
+        if(frame>age)continue;
+        float t=frame/56.f;
+        Vec p=at;
+        p.x+=size*t*(t*1.5f+.26f*sinf(i+wind));
+        p.y+=size*t*(.38f*cosf(i+wind)-t*.7f);
+        p.z+=size*(.2f+t*3.4f);
+        fxGlow(p,size*(.64f+1.1f*t),0x24242b,heat*(1-t)*.94f);
+    }
+    glBlendFunc(GL_SRC_ALPHA,GL_ONE);
+    float flash=fmaxf(0,1-age/22.f);
+    if(flash)fxGlow(at,size*(3-1.2f*flash),0x64c9ff,flash);
+    for(int i=0;i<5;i++){
+        float t=((age+i*7)%17)/17.f;
+        Vec p=at;
+        p.x+=size*(.36f*sinf(2*i+wind)+t*t*.3f);
+        p.y+=size*.38f*cosf(3*i+wind);
+        p.z+=size*t*(1.1f+flash)*heat;
+        fxGlow(p,size*(.32f+.75f*(1-t)),0x0d4aff,(1-t)*heat);
+        fxGlow(p,size*(1-t)*.49f,0x6ce0ff,heat);
+    }
+}
+static void drawWreck(const Breakup *d,int ground){
+    int age=ticks-d->born;
+    if(!d->count || d->part[0].bone!=1)return;
+    const Matrix *m=&d->part[0].pose;
+    int carrier=d->wreck==WRECK_CARRIER;
+    // A scorched footprint on the flat battlefield stays after the fire dies.
+    glBlendFunc(GL_SRC_ALPHA,GL_ONE_MINUS_SRC_ALPHA);
+    glBegin(GL_TRIANGLE_FAN);
+    float rx=carrier?910:585,ry=carrier?2090:752;
+    for(int i=-1;i<=24;i++){
+        float a=i*.26179939f;
+        Vec p=transform(m,i<0?0:rx*cosf(a),(carrier?-196:0)+(i<0?0:ry*sinf(a)),0);
+        p.z=ground+3;
+        fxVertex(p,0x100d16,i<0?.94f:0);
+    }
+    glEnd();
+    glBlendFunc(GL_SRC_ALPHA,GL_ONE);
+    if(age>380)return;
+    if(carrier){
+        wreckFire(transform(m,0,1110,330),310,age,3);
+        wreckFire(transform(m,-217,565,403),266,age-7,1);
+        wreckFire(transform(m,259,270,156),255,age-12,2);
+        wreckFire(transform(m,0,-146,822),272,age-18,5);
+    }else{
+        wreckFire(transform(m,0,-193,252),185,age,2);
+        wreckFire(transform(m,36,203,197),130,age-6,1);
+    }
+}
 static void drawEffects(void){
     if(!fxPictures[0])fxLoadArt();
     float c=cosf(yaw),sn=sinf(yaw),v=sinf(pitch),h=cosf(pitch);
@@ -356,7 +415,9 @@ static void drawEffects(void){
     for(ListNode *n=bodies.first;n;n=n->next){
         Body *b=(Body*)(n+1);
         if(!b->skeleton || !(b->flags&BODY_THERE))continue;
-        if(b==p->body){
+        if(b->skeleton->pieces && b->skeleton->pieces->wreck){
+            drawWreck(b->skeleton->pieces,b->z);
+        }else if(b==p->body){
             if(IS_JEDI(p))fxSaber(b,p->bladeBone,p->bladeOut,p->who==OBI_WAN?0xff7b28:0x50ff20);
         }else{
             const char *name=b->kind->name;

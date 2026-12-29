@@ -443,13 +443,11 @@ int main(int argc,char **argv){
         else if(!strncmp(argv[i],"--rating=",9)){CHECK(!history);history=argv[i]+9;}
         else if(!strcmp(argv[i],"--test-carry"))testCarry=1;
         else if(!strcmp(argv[i],"--test-restart"))testCarry=2;
-        else if(!strcmp(argv[i],"--test-transition"))testTransition=1;
-        else if(!strcmp(argv[i],"--decline-exit"))declineExit=1;
+        else if(!strcmp(argv[i],"--test-transition")){CHECK(!testTransition);testTransition=1;}
+        else if(!strcmp(argv[i],"--decline-exit")){CHECK(!declineExit);declineExit=1;}
         else if(!strcmp(argv[i],"--require-defeat") && i+3<argc){
-            CHECK(defeat.id<0);
-            defeat.id=routeNumber(argv[++i]);
-            defeat.script=routeNumber(argv[++i]);
-            defeat.label=routeNumber(argv[++i]);
+            requireDefeat(argv+i+1);
+            i+=3;
         }
         else if((!strcmp(argv[i],"--benchmark") || !strcmp(argv[i],"--benchmark-frames") ||
                  !strcmp(argv[i],"--benchmark-visible")) && i+1<argc){
@@ -461,8 +459,8 @@ int main(int argc,char **argv){
             CHECK(*duration && *duration<=180000);
         }
         else if(!strcmp(argv[i],"--route-frame") && i+1<argc){
-            routeFrame=strtoul(argv[++i],NULL,10);
-            CHECK(routeFrame && routeFrame<=180000);
+            CHECK(!routeFrame);
+            routeFrame=tourTick(argv[++i]);
         }
         else if(!strcmp(argv[i],"--test-menu")){CHECK(!saveTest);saveTest=title=1;}
         else if(!strcmp(argv[i],"--test-load")){CHECK(!saveTest);saveTest=2;load=1;}
@@ -476,7 +474,7 @@ int main(int argc,char **argv){
             CHECK(failureTest>=5 && failureTest<=13);
         }
         else if(!strcmp(argv[i],"--original"))original=1;
-        else if(!strcmp(argv[i],"--battle"))battle=1;
+        else if(!strcmp(argv[i],"--battle")){CHECK(!battle);battle=1;}
         else if(!strcmp(argv[i],"--capture"))captureProof=1;
         else if(!strcmp(argv[i],"--tour")){CHECK(!tour);tour=1;}
         else if(!strcmp(argv[i],"--tour-clip") && i+2<argc){
@@ -521,7 +519,8 @@ int main(int argc,char **argv){
     CHECK(!testTransition || (route && !routeFrame));
     CHECK(!routeFrame || route);
     CHECK(saveTest!=3 || (routeFrame && name && !load && !title));
-    CHECK(defeat.id<0 || (route && !tour));
+    CHECK(!defeatCount || (route && !tour));
+    CHECK(!route || !battle || (!name && (tour || (routeFrame && !defeatCount))));
     CHECK(!testCarry || (captureProof && initialCarry.level));
     CHECK(!modelReel || modelsOnly);
     CHECK(!(benchmark || renderFrames) || ((name || battle) && !title && !load && !saveTest && !route &&
@@ -530,10 +529,6 @@ int main(int argc,char **argv){
     CHECK(!modelsOnly || !(name || route || load || saveTest || original || battle || scenario ||
                            walkProof || fight || initialCarry.level || exitProof || movie>=0));
     CHECK(!tour || (route && !routeFrame && !testTransition && !load && !saveTest));
-    if(tourLast || defeat.id>=0 || saveTest==3){
-        const char *safe=getenv("TPM_ROUTE_SAFE");
-        CHECK(!safe || strcmp(safe,"1"));
-    }
     if(!modelsOnly && !tour && movie<0 && !cinemaTest)saveLocation();
     if(tour)tourOpen();
     if(load){
@@ -547,12 +542,24 @@ int main(int argc,char **argv){
     if(!name)name=title?"FEDSHIP":"GARDEN";
     const char *base=name;
     for(const char *p=name;*p;p++)if(*p=='/' || *p=='\\')base=p+1;
-    if(saveTest==3)CHECK(base==name && !battle && !customLevelId(base));
+    if(saveTest==3)CHECK(base==name && !battle);
     int garden=!_stricmp(base,"GARDEN");
     // Preserve the exact deployment in menus and saves. Simulation, scripts
     // and artwork use the underlying map, including for explicit file paths.
     int deployment=customLevelId(base);
     battle=customMapId(deployment);
+    // Saves and defeat witnesses identify a named deployment. Existing
+    // custom routes can also play a pack level from its explicit path.
+    int customRoute=route && battle && !tour && (!routeFrame || saveTest==3 || defeatCount);
+    if(tourLast || defeatCount || saveTest==3 || customRoute){
+        const char *safe=getenv("TPM_ROUTE_SAFE");
+        CHECK(!safe || strcmp(safe,"1"));
+    }
+    if(customRoute){
+        CHECK(!history);
+        if(battle==1 || defeatCount || saveTest==3)
+            CHECK(base==name && !strcmp(base,customLevelName(deployment)));
+    }
     CHECK(!declineExit || (battle && testTransition));
     if(battle==1 && base!=name && builtLevelPath(name,base))name=base;
     CHECK(!(carrierTest || rollTest) || (battle==1 && carrierTest+rollTest+shieldTest==1));
@@ -568,7 +575,7 @@ int main(int argc,char **argv){
     }
     int proof=fight || walkProof || captureProof || exitProof || scenario || benchmark || renderFrames;
     if(route){
-        CHECK(!proof && (battle!=1 || routeFrame || tour || testTransition) && !load && !title);
+        CHECK(!proof && !load && !title);
         CHECK(!saveTest || saveTest==3);
         proof=1;
     }
@@ -631,6 +638,7 @@ int main(int argc,char **argv){
     int standalone=campaignMap && !original && name==path && !packedCampaignLevel(base);
     const char *missionName=standalone?base:mapName;
     FILE *script=standalone || useBuilt || battle?missionOpen(missionName,standalone):NULL;
+    if(customRoute && !routeFrame)CHECK(script);
     if(load && levelHash!=saved.levelHash){
         if(script)fclose(script);
         const char *message="The level or mission script has changed since you saved.";
@@ -714,11 +722,12 @@ int main(int argc,char **argv){
     }
     if(route && !tour){
         CHECK(campaignMap || battle);
-        CHECK(defeat.id<0 || (defeat.id<D_8009A9A0->spawnCount && defeat.script<D_8009A9A0->unk20));
+        for(int i=0;i<defeatCount;i++)
+            CHECK(defeats[i].id<D_8009A9A0->spawnCount && defeats[i].script<D_8009A9A0->unk20);
         while(D_800B6AD8!=3 && (!routeFrame || ticks<routeFrame)){
             advanceMoving();runTick(0,0,0);audioTick();
             CHECK(!D_800B7818 && !D_8007A7A8->dead && !levelFailed());
-            observeDefeat();
+            for(int i=0;i<defeatCount;i++)observeDefeat(&defeats[i]);
             if(battle){
                 SVec p=D_8007A7A8->at;
                 if(battle==1)CHECK(p.x>=-11264 && p.x<=5120 && p.y>=-16384 && p.y<=-4096 && p.z>=-24576);
@@ -733,9 +742,9 @@ int main(int argc,char **argv){
         }
         fclose(route);
         route=NULL;
-        if(defeat.id>=0 && !defeat.done){
+        for(int i=0;i<defeatCount;i++)if(!defeats[i].done){
             fprintf(stderr,"No confirmed defeat for actor %d script %d label %d by tick %u\n",
-                    defeat.id,defeat.script,defeat.label,ticks);
+                    defeats[i].id,defeats[i].script,defeats[i].label,ticks);
             return 1;
         }
         if(!routeFrame){
@@ -748,7 +757,9 @@ int main(int argc,char **argv){
         }
         CHECK(ticks==routeFrame);
         if(saveTest==3){
-            CHECK(campaignMap && saveGame(ticks,original,0));
+            CHECK((campaignMap || customRoute) && menuBattle==deployment);
+            CHECK(D_800B6AD8!=3 && !customExit && D_800B2F10->health>0);
+            CHECK(saveGame(ticks,original,menuBattle));
             traceInventory(D_8007A7A8);
             printf("Saved route at tick %u\n",ticks);
             goto done;

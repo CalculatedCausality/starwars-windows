@@ -52,9 +52,29 @@ nice -n 10 native/build/level.exe GARDEN --original
 
 Choose **Level select → Gungan battle** and select Standard (271), Large
 (512) or Massive (1,024). These are placements, including the troops waiting
-inside carriers. The three maps share terrain, artwork and a mission script.
+inside the carrier. The three maps share terrain, artwork and a mission script.
 Saving and loading keeps the selected size. The command-line names are
 `BATTLE`, `BATTLE512` and `BATTLE1024`.
+
+**Direct the catapults.** Near the shield line, stand on either gold plate
+for 1.2 seconds, then hold the other one. Each marks a different tank.
+You can leave as soon as the ring fills. Both orders unlock the plate
+between the rocks. Hold it for two seconds to mark the carrier, then fall
+back under the shields. The gold arrows track the targets and the bars
+show their remaining health. The battle ends once all three are destroyed.
+
+The four catapults take turns aiming at marked enemies. A shot takes
+1.2 seconds to reach the point they aimed at. A moving tank can dodge it.
+Face a loaded catapult up close and press E to release it early. With no
+live targets marked, the crews fire down their own lanes. The wrecks and
+loose guns are visual effects. They settle on the grass and don't block you.
+
+`nice -n 10 python3 -IB modding/tools/check_battle_orders.py` plays
+`native/routes/BATTLE.txt` on all three deployments. It checks the plate
+times, interrupted and reversed orders, shots, scripted deaths, landed
+parts and saved replays. `check_formations.py` also tests old saves, changed
+or missing scripts and restarting at the selected size. Both tests use
+private folders. Keep `TPM_ROUTE_SAFE` unset.
 
 `--battle` also selects BATTLE. `--battle --capture` checks for fire from
 both sides over 180 ticks. With Pillow installed, run `nice -n 10 python3 -IB modding/tools/check_battle.py native/build/level.exe /tmp/opencode/show/phantom`
@@ -311,8 +331,16 @@ guards' progress both with and without the hoist detour. Append any of
 `RACE MAUL BIGCITY FINAL` to test just those encounters. The Coruscant check
 also runs ahead of the Queen and replays the rescue. `check_city.py` checks
 the skyline geometry, texture selection, haze and the views down the shafts.
-For a separate campaign route check, `--route-frame N --test-route-save`
-writes `native/build/menu-test.sav` at tick N. It requires normal health.
+For a separate route check, `--route-frame N --test-route-save` writes
+`native/build/menu-test.sav` at tick N. It requires normal health and a
+bare level name. For custom maps use the uppercase deployment name.
+Add `--require-defeat SPAWN SCRIPT LABEL` once per enemy (up to three)
+to check that each living actor actually reached its scripted death.
+To play through the large battle and verify all three targets:
+
+```
+nice -n 10 native/build/level.exe BATTLE512 --route native/routes/BATTLE.txt --require-defeat 17 5 5 --require-defeat 259 15 3 --require-defeat 260 15 3
+```
 
 For a single level with fresh inventory, run
 `nice -n 10 native/build/level.exe FEDSHIP --route native/routes/FEDSHIP.txt`.
@@ -428,6 +456,15 @@ Use **+ Pit** for a lower floor and **Mark return point** for a checkpoint
 at that height. **Export MIS** writes the mission script. It leaves the
 original terrain and dialogue alone.
 
+**Catapult orders:** Open `modding/built/BATTLE.html` for all three army
+sizes. Select `north`, `south` or `forward`. Under **Mission rules**, choose
+**Frame both** to see the plate and the vehicle's starting position.
+Drag the plate or change **Stand on** to use another piece. **Hold for
+(ticks)** controls contact time. **Firing order delay (ticks)** starts
+after the hold ends. Objectives and camera shots have their own delays.
+The target group and the orders needed to unlock the forward plate stay
+with their original rules. Save `BATTLE-edited.MIS` using the steps below.
+
 **Link custom maps:** In `CANYON.html`, pick the last rule and choose
 **On victory → Offer GEONOSIS** to change where the lit pad leads.
 Both switches still have to be pressed. **Normal win** restores the offer
@@ -479,13 +516,14 @@ counts from the trigger, so change it too if you lengthen an earlier shot.
 Hand-written shots outside the editor's range are preserved as read-only
 actions. In `QUEEN.html`, the balcony rule shows the open locker for 55 ticks.
 
-**Maps with their own pack scripts:** All eleven campaign levels, CANYON,
-RELAY and GEONOSIS. Save a separate `GEONOSIS-edited.MIS`,
-then keep the edit for matching builds:
+**Keep an edit for the next build:** All eleven campaign maps and all four
+custom maps have pack scripts. Save a separate export, then use the matching
+map name in these commands. For example:
 
 ```
-python3 -IB modding/tools/edit_mission.py modding/built/GEONOSIS.MIS --keep modding/built/GEONOSIS.html modding/built/GEONOSIS-edited.MIS
+python3 -IB modding/tools/edit_mission.py modding/built/BATTLE.MIS --keep modding/built/BATTLE.html modding/built/BATTLE-edited.MIS
 nice -n 10 python3 -IB modding/tools/build_pack.py
+python3 -IB modding/tools/edit_mission.py modding/built --all
 ```
 
 Back up `modding/mission-overrides/` separately. It holds your local edits
@@ -496,8 +534,9 @@ HTML file after rebuilding to edit the current version. A second export cannot
 replace an edit still waiting for its first rebuild.
 
 If you already have a standalone mission for GUNGA, QUEEN, ESPA, RACE, MAUL,
-BIGCITY, ASSAULT or FINAL, the builder stops before overwriting it. Move your file somewhere safe,
-rebuild, then open the new editor to reapply your changes. Keep each
+BIGCITY, ASSAULT, FINAL or BATTLE, the builder stops before overwriting it.
+Move your file somewhere safe, rebuild, then open the new editor to
+reapply your changes. Keep each
 generated `.MIS.sha256` beside its `.MIS` so the builder can recognise
 its own output. Use the same Python platform when rebuilding an override:
 line endings count towards the saved fingerprint.
@@ -517,10 +556,12 @@ both the executable and pack from `f4324f6`. Restore any standalone scripts
 you had before these additions, then regenerate the editors. Earlier builds
 cannot read the new rock, dust or escort directives.
 
-**Gungan battle:** All three sizes share `BATTLE.html` and `BATTLE.MIS`.
-Keep your export separately and copy it to `modding/built/BATTLE.MIS`.
-Back up any existing script first. The pack builder leaves this file alone.
-Move it aside to undo the edit. Check it again if the level changes.
+**Rolling back Gungan battle orders:** Keep your save, matching pack and
+local edits. Move `BATTLE.MIS` and `BATTLE.MIS.sha256` out of `modding/built/`
+together. Rebuild the executable and pack from `e30962d`, restore any
+earlier standalone script, then regenerate the editors. The earlier game
+cannot run catapult orders. In the new game a pre-orders save without a
+script replays the original open battle. Restart to play the new mission.
 
 Start the level from **Level select** or by name. GUNGA, ESPA, RACE, MAUL
 and BIGCITY use the extracted level and artwork with the script.
@@ -565,6 +606,11 @@ level of that name, including a built campaign level:
 - `when(*conditions, then=actions)`: `start`, `enter`, `press`, `sequence`, `dead`, `stand`, `hold`
   lead to `say`, `checkpoint`, `checkpoint3`, `move`, `fall`, `show`, `hide`, `run`, `wake`,
   `camera`, `blast`, `dust`, `shake`, `win`, each optionally `after(ticks, ...)`.
+- In a BATTLE overlay, `bombard(group)` marks a nonempty group. A rule
+  with `marked(group)` can fire from the next tick. For example,
+  `after(30, bombard('carrier'))` writes `do 30 bombard carrier`. Use
+  `dead('carrier')` to wait for destruction. See `gungans.orders` for
+  the three targets shared by the deployments.
 - For a custom mission, put `exit_to('RELAY', 'BATTLE1024')` last in a
   conditional rule to offer the largest battle from Relay defence. Use
   `after(30, ...)` for a one-second delay. This writes `do 30 exit BATTLE1024`.
@@ -610,8 +656,8 @@ nice -n 10 python3 -IB modding/tools/check_rendering.py --visible
 
 Each command checks the Windows build receipt, prepares private levels with
 271, 512 and 1,024 placements, skips the first 60 ticks and times 300 more.
-There is no disc audio image or sound playback in these tests. Counts include
-actors outside the camera view.
+For comparison with earlier runs these tests omit the mission overlay, disc
+audio image and sound playback. Counts include actors outside the camera view.
 
 The first command measures simulation alone. The other two draw one frame per
 tick at 1280×720 with the window hidden or visible. They report simulation
@@ -631,20 +677,25 @@ use the ordinary search. `nice -n 10 python3 -IB modding/tools/check_targets.py`
 compares both search paths with the original list traversal, including
 changes during a turn and coordinates at the limits of the map.
 
-On OpenGL 4.4 or newer, crowded scenes can stream model triangles through
-three regions of one 45 MiB buffer. If the driver lacks support, the batch
-doesn't fit or the GPU is still using the next region, the renderer draws
-from the original arrays. Set `TPM_CLIENT_ARRAYS=1` in Windows to force
-that path. For a comparison in WSL, add `--client-arrays` to
+On OpenGL 4.4 or newer, crowded scenes can write triangles directly into
+three rotating regions of one 45 MiB buffer. The previous frame's material
+counts guide each reservation. Newly visible materials and overflow triangles
+draw from ordinary memory in the same order. If the driver lacks support,
+the previous batch was too large or the GPU is still using the next region,
+the renderer uses ordinary arrays for the frame. Set `TPM_CLIENT_ARRAYS=1`
+in Windows to force that path. For a comparison in WSL, add `--client-arrays` to
 `check_rendering.py`. `streamed_frames` counts the measured frames that
-used the buffer, excluding warm-up.
+used the buffer, excluding warm-up. Clear the variable to re-enable streaming.
 
 Collision queries can skip a run of flat triangles when the sweep cannot
 reach their plane. Pressure plates retain priority, and moving platforms
 and crates are still checked separately. Run `check_surface_sweep.py` and
 `check_model_stream.py` from `modding/tools/` with `nice -n 10 python3 -IB`
-to check both changes on Linux. Rebuild `4f9b2f0` to undo this pair of
-optimisations. Neither change needs a new level pack or save format.
+to check both changes on Linux. Use `check_model_batch.py` to compare
+the geometry with the original renderer. To revert direct streaming alone,
+restore `native/model_stream.h` and its test from `e30962d`, undo the
+streaming changes in `native/models.h` and `check_model_batch.py` (keep
+the wreck colour), then rebuild. The level pack and saves stay the same.
 
 When two bodies bump, either can change the list of nearby bodies. After
 both reactions the game checks whether the next body still occupies the
