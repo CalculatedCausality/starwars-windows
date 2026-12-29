@@ -5,6 +5,9 @@
 #include "lan.h"
 #include "fleet.h"
 #include "orbit.h"
+#include "capital_art.h"
+#include "systems_art.h"
+#include "boarding_art.h"
 #include "sound.h"
 #include "../hud_text.h"
 
@@ -12,16 +15,17 @@
    send the local controls. Tick zero on the wire is the launch lobby. */
 enum { SB_SOLO,SB_HOST,SB_GUEST };
 enum { SB_SETUP,SB_ADDRESS,SB_WAIT,SB_FLIGHT,SB_MENU,SB_RESULTS };
-enum { SB_TEAM,SB_MAP,SB_START,SB_CREATE,SB_CONNECT,SB_BACK };
+enum { SB_TEAM,SB_MAP,SB_MODE,SB_START,SB_CREATE,SB_CONNECT,SB_BACK };
 static const char *const spaceMaps[]={"Naboo orbit","Debris field"};
 static const char *const spaceTeams[]={"Naboo","Trade Federation"};
 static const char *const spaceCraft[]={"Naboo starfighter","Droid starfighter"};
+static const char *const spaceRules[]={"Dogfight","Flagship assault"};
 static struct {
     SpaceMatch match;
     SpaceInput orders[SPACE_SEATS];
     SpaceLan net;
     int role,page,row,seat,map,team,ready,leave,resetClock,testing;
-    int centreMouse,clicks;
+    int centreMouse,clicks,assault,focus,aftermath;
     unsigned preview;
     unsigned char held[256];
     char address[16],error[96];
@@ -29,12 +33,13 @@ static struct {
 
 static void spaceClearKeys(void){
     memset(sortie.held,0,sizeof sortie.held);
-    sortie.clicks=0;
+    sortie.clicks=sortie.focus=0;
     sortie.centreMouse=1;
     padTaps=0;padIgnore=padHeld;padQuiet();
 }
 static void spacePage(int page,int row){
     spaceClearKeys();
+    sortie.aftermath=0;
     sortie.page=page;
     sortie.row=row;
     if(page!=SB_FLIGHT && !sortie.testing && !tourLast)SetCursor(LoadCursor(NULL,IDC_ARROW));
@@ -49,7 +54,7 @@ static void spaceSetup(int row){
     spaceClose(&sortie.net);
     sortie.role=SB_SOLO;
     sortie.seat=sortie.team;
-    spaceReset(&sortie.match,sortie.map);
+    spaceNewMatch(&sortie.match,sortie.map,sortie.assault);
     spacePage(SB_SETUP,row);
     spaceStandby();
 }
@@ -61,7 +66,7 @@ static void spaceLaunch(void){
     sortie.resetClock=1;
 }
 static void spaceNewRound(void){
-    spaceReset(&sortie.match,sortie.map);
+    spaceNewMatch(&sortie.match,sortie.map,sortie.assault);
     memset(sortie.orders,0,sizeof sortie.orders);
     sortie.seat=sortie.team;
     sortie.match.humans=1u<<sortie.seat;
@@ -93,6 +98,7 @@ static void spaceTick(SpaceInput local){
     if(sortie.page==SB_MENU && sortie.role==SB_SOLO)return;
     if(sortie.page!=SB_FLIGHT)local=(SpaceInput){0};
     int previous=m->tick,health=m->ship[sortie.seat].hp;
+    int onFoot=m->ship[sortie.seat].mode==SPACE_FOOT;
     if(sortie.role==SB_GUEST){
         if(!spaceClientPoll(&sortie.net,m,local,1,sortie.error)){
             spaceSetup(SB_CONNECT);
@@ -118,9 +124,14 @@ static void spaceTick(SpaceInput local){
         }
     }
     if(sortie.page==SB_WAIT){pumpAudio();return;}
-    if(m->winner>=0 && sortie.page!=SB_RESULTS)spacePage(SB_RESULTS,0);
-    if(sortie.page==SB_FLIGHT && m->ship[sortie.seat].hp<health)
-        requestControllerVibration(m->ship[sortie.seat].hp?6:10);
+    if(m->winner>=0 && sortie.page!=SB_RESULTS){
+        spacePage(SB_RESULTS,0);
+        if(spaceWreck(m)>=0)sortie.aftermath=SPACE_BREAKUP;
+    }else if(sortie.aftermath)sortie.aftermath--;
+    const SpaceShip *player=m->ship+sortie.seat;
+    sortie.focus=player->mode==SPACE_FOOT && player->hp && (local.buttons&SPACE_MISSILE);
+    if(sortie.page==SB_FLIGHT && (player->mode==SPACE_FOOT)==onFoot && player->hp<health)
+        requestControllerVibration(player->hp?6:10);
     spaceSoundTick(m,sortie.seat);
 }
 
@@ -128,22 +139,29 @@ static void spaceTick(SpaceInput local){
 #include "display.h"
 #include "checks.h"
 
-static int spacePlay(HWND hwnd,HDC dc,int original,int test,int map,int team){
+static void spaceRelease(void){
+    spaceCapitalFree();spaceDeckFree();spaceOrbitFree();spaceFleetFree();spaceShipsFree();
+}
+static int spacePlay(HWND hwnd,HDC dc,int original,int test,int map,int team,int assault){
     char error[160]={0};
-    if(!spaceFleetLoad(error) || !spaceOrbitInit()){
-        if(!*error)strcpy(error,"Could not load the planets. Check the graphics driver.");
+    if(!spaceShipsInit())strcpy(error,"Could not build the capital ships.");
+    else if(spaceFleetLoad(error)){
+        relocate("modding/extracted/FEDSHIP");
+        if(spaceDeckInit(error) && spaceCapitalInit(error) && !spaceOrbitInit())
+            strcpy(error,"Could not load the planets. Check the graphics driver.");
+    }
+    if(*error){
         fprintf(stderr,"Space battle: %s\n",error);
         if(!test && !tourLast)MessageBoxA(hwnd,error,"Space battle",MB_ICONERROR);
-        spaceFleetFree();
+        spaceRelease();
         return 1;
     }
-    relocate("modding/extracted/FEDSHIP");
     initStatusArt();
     initAudio("FEDSHIP",!test && !tourLast);
-    sortie.team=team;sortie.map=map;sortie.testing=test;
+    sortie.team=team;sortie.map=map;sortie.assault=assault;sortie.testing=test;
     sortie.ready=1;
     printf("Space battle: %d fighters, %d pilots, %d reinforcements per side\n",
-           SPACE_SEATS,SPACE_PLAYERS,SPACE_LIVES);
+           SPACE_SEATS,SPACE_PLAYERS,assault?SPACE_RESERVES:SPACE_LIVES);
     if(tourLast){
         spaceNewRound();
         for(unsigned i=1;i<=tourLast;i++){
@@ -201,7 +219,7 @@ static int spacePlay(HWND hwnd,HDC dc,int original,int test,int map,int team){
 finished:
     sortie.ready=0;
     spaceClose(&sortie.net);
-    spaceOrbitFree();spaceFleetFree();
+    spaceRelease();
     return 0;
 }
 #endif

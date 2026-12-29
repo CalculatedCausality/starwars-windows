@@ -393,7 +393,7 @@ int main(int argc,char **argv){
     CHECK(SetCurrentDirectoryW(root) && SetCurrentDirectoryW(L"..\\.."));
     int title=argc==1,load=0,testCarry=0,testTransition=0,testResume=0,declineExit=0;
     int endCredits=0,cinemaTest=0,returnTitle=0,failureTest=0,editor=0,podrace=0;
-    int spaceMode=0,spaceMap=0,spaceTeam=0;
+    int spaceMode=0,spaceMap=0,spaceTeam=0,spaceAssault=0;
     const char *history=NULL;
     HANDLE restored=NULL;
     int movie=-1,modelsOnly=0,modelReel=0,rollTest=0,carrierTest=0;
@@ -426,6 +426,7 @@ int main(int argc,char **argv){
         }
         else if(!strcmp(argv[i],"--debris")){CHECK(!spaceMap);spaceMap=1;}
         else if(!strcmp(argv[i],"--federation")){CHECK(!spaceTeam);spaceTeam=1;}
+        else if(!strcmp(argv[i],"--assault")){CHECK(!spaceAssault);spaceAssault=1;}
         else if(!strcmp(argv[i],"--test-race-detour")){CHECK(!testRaceDetour);testRaceDetour=1;}
         else if(!strcmp(argv[i],"--play-edited")){CHECK(!playEdited);playEdited=1;}
         else if(!strcmp(argv[i],"--load"))load=1;
@@ -518,9 +519,9 @@ int main(int argc,char **argv){
         else if(!name && argv[i][0]!='-')name=argv[i];
         else {fprintf(stderr,"Unexpected argument: %s\n",argv[i]);return 2;}
     }
-    CHECK(spaceMode==1 || (!spaceMap && !spaceTeam));
+    CHECK(spaceMode==1 || (!spaceMap && !spaceTeam && !spaceAssault));
     if(spaceMode){
-        CHECK(argc==2+original+spaceMap+spaceTeam+3*!!tourLast);
+        CHECK(argc==2+original+spaceMap+spaceTeam+spaceAssault+3*!!tourLast);
         CHECK(!tour || (tourLast && spaceMode==1));
         if(!spaceReady()){
             fprintf(stderr,"Missing original space battle files\n");
@@ -683,7 +684,7 @@ int main(int argc,char **argv){
     int exitCode=0;
     if(spaceMode){
         useBuilt=0;
-        exitCode=spacePlay(hwnd,dc,original,spaceMode==2,spaceMap,spaceTeam);
+        exitCode=spacePlay(hwnd,dc,original,spaceMode==2,spaceMap,spaceTeam,spaceAssault);
         goto done;
     }
     if(podrace){

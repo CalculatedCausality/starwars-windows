@@ -250,18 +250,53 @@ and both story paths with the original speech.
 
 ## Space battle
 
-Choose **Level select → Space battle** or run `level.exe --space`. Choose
-Naboo or the Trade Federation, then **Naboo orbit** for open space or
-**Debris field** for asteroid cover. Select **Fly solo** to start.
-Each side flies 12 fighters and has 60 reinforcements. Each loss costs
-one reinforcement. You return after three seconds with two seconds of
-protection. The first side to run out loses. Both can run out together.
+Choose **Level select → Space battle** for **Flagship assault**. Pick Naboo
+or the Trade Federation, then **Naboo orbit** for open space or **Debris
+field** for asteroid cover. Select **Fly solo**, host or join. To start
+with fighters already in space, change the third row to **Dogfight**.
+The command-line equivalents are `level.exe --space --assault` and
+`level.exe --space`. Add `--federation` or `--debris` to either.
+
+### Board a flagship
+
+Naboo flies from a captured Federation battleship. The other hangar
+belongs to the droid control ship. Both have twelve pads, two exterior
+guns and a flight deck leading to three engineering rooms. This battle
+is separate from the story and never uses a campaign save.
+
+1. Press **W** to launch. Follow the gold marker to the enemy hangar.
+   Approach the open end of the bay and tap **E** when **Land** appears.
+   The fighter lines up with a free pad and turns ready for take-off.
+2. Press **E** again to get out. Follow the coloured lines to engineering.
+   Use the parked fighters and the walls inside each room for cover.
+3. Shoot a system or stand beside it and press **E** to plant a charge.
+   You have three seconds to get clear. A defender can disarm it with
+   **E**. To defend your own ship, get out on your home deck.
+4. Once all three systems are down, you have **20 seconds** to get out.
+   Find your gold pad on the deck map, tap **E** to board and press **W**
+   to launch. Click or press Esc, Enter or Space to skip the explosion.
+
+| System | What happens when you destroy it |
+| --- | --- |
+| Blue: Shields | Enemy fighters lose launch protection on their next sortie. The exterior guns take more damage. |
+| Red: Reactor | The guns fall silent. Guard replacements, hangar repairs and boost recharging stop. |
+| Gold: Missiles | Enemy fighters cannot launch more missiles. |
+
+Each side fields 12 fighters with 120 reinforcements in Flagship assault
+or 60 in Dogfight. Losing a pilot costs one reinforcement. A destroyed
+gun costs four and an engineering system costs twelve. The first side
+to run out or lose its flagship loses the battle. Simultaneous losses
+can end in a draw. You return after three seconds, waiting for a free pad
+if the hangar is full. Launch protection lasts two seconds.
 
 | Action | Mouse and keyboard | Controller |
 | --- | --- | --- |
 | Steer | Mouse or arrows | Left stick |
 | Speed up / slow down | W / S | Right / left shoulder |
-| Boost | Space | A |
+| Launch / boost | W or Space to launch, Space to boost | A |
+| Land, get out, board, plant or disarm | Tap E | Tap X |
+| Move on foot / sprint | WASD / hold Space | Left stick / hold A |
+| Aim on foot / focus | Mouse or arrows / hold right click | Right stick / hold left trigger |
 | Fire | Left click or Ctrl | Right trigger |
 | Lock on and fire a missile | Keep the target in sight and hold right click or F | Hold left trigger |
 | Show scores | Hold Tab | Hold Y |
@@ -279,11 +314,18 @@ The host can **Reopen lobby** for a rematch or **Close lobby** to disconnect
 everyone. Hosting uses TCP port 37642 on the displayed local interface.
 There is no account or password check. Host only on a trusted network.
 
-`check_space_flight.py` checks both maps, ship separation, weapons and
-respawns. `check_space_lan.py` uses Windows loopback sockets with split
-messages. `check_space_play.py --pictures DIR` exercises the Windows
-game, including a local host and guest, and keeps the hangar, HUD and
-scoreboard captures. These tests require no connection to other PCs.
+The boarding update uses protocol 2. To undo the update, rebuild
+`d586bb3` on every PC. No campaign files need changing.
+
+`check_space_flight.py` covers separation, weapons and respawns.
+`check_space_hulls.py`, `check_space_docking.py` and `check_space_deck.py`
+exercise the collision surfaces, flight paths, blasters and sabotage.
+`check_space_assault.py` plays both maps, including delayed launches and
+the return trip between every pad and system. `check_space_lan.py` checks
+eight seats and split messages on Windows loopback. `check_space_assault_lan.py`
+compares the guest's view with the host at each tick on both maps.
+`check_space_play.py --pictures DIR` keeps Windows captures from the
+menus, flight, boarding, evacuation and results. All checks run locally.
 
 ## Movies, credits and campaign rating
 
@@ -503,12 +545,15 @@ nice -n 10 python3 -IB modding/tools/record_route.py GEONOSIS native/routes/GEON
 nice -n 10 python3 -IB modding/tools/record_route.py --podrace 1 1110 native/build/lap.mp4
 nice -n 10 python3 -IB modding/tools/record_route.py --space 1 720 native/build/orbit.mp4
 nice -n 10 python3 -IB modding/tools/record_route.py --space --debris --federation 1 720 native/build/field.mp4
+nice -n 10 python3 -IB modding/tools/record_route.py --space --assault 1 2400 native/build/boarding.mp4
 ```
 
 The recorder plays from the entrance and keeps both endpoints. The standalone
 tours use automatic driving or piloting with the normal game physics.
-The MP4 contains the game's 720p view at 30 frames per second
-and the same stereo mix used during the run. It leaves your save alone.
+The MP4 contains the game's 720p view at 30 frames per second and its
+stereo mix, lowered by 2.5 dB before AAC encoding to leave headroom.
+Allow 84 frames after a flagship explodes to capture the whole sequence.
+Recording leaves your save alone.
 For the same start as a connected run, add `--entry DIR/ESPA.sav` to an
 ESPA recording, replacing `DIR` with the directory from `--entries`.
 Choose a new output name each time, on a filesystem supporting hard links.
@@ -581,6 +626,9 @@ in `native/build/`. `check_editor_play.py` checks isolated playtests and
 `check_dialogue_play.py` follows Watto's six branches and replays private
 saves in both editions. The latter needs the EU disc image for speech.
 Set `TPM_DIALOG_TRACE=1` for prompt, reply and recording IDs during play.
+`check_editor_pose.py` checks the original starting poses. Add `--sampler`
+to check animation interpolation and bounds in the shared editor and
+boarding preview code without opening a window.
 
 ### Offline mission editors
 

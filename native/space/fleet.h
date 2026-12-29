@@ -2,6 +2,7 @@
 #define NATIVE_SPACE_FLEET_H
 
 #include "battle.h"
+#include "crew.h"
 
 /* Display lists bind their own texture names. Keep both allocations alive
    together, leaving the editor's selected level untouched between calls. */
@@ -23,6 +24,7 @@ static void spaceSwapBank(SpaceBank *bank){
     *bank=old;
 }
 static void spaceFleetFree(void){
+    spaceCrewFree();
     for(int i=0;i<2;i++){
         spaceSwapBank(spaceBanks+i);
         editorModelsFree();
@@ -44,6 +46,7 @@ static int spaceFleetLoad(char error[160]){
         else{
             spaceSwapBank(spaceBanks+i);
             ok=editorModelsLoad(data,(unsigned)n,names[i],0,NULL,error);
+            if(ok)ok=spaceCrewLoad(i,data,(unsigned)n,error);
             int indices[]={spaceFighters[i],spaceCarriers[0],spaceCarriers[1]};
             for(int j=0;ok && j<(i?3:1);j++){
                 float lo[3],hi[3];
@@ -219,9 +222,13 @@ static void spaceFleetDraw(const SpaceMatch *m,int seat,SpaceVec camera){
     for(int i=0;i<SPACE_SEATS;i++){
         const SpaceShip *s=m->ship+i;
         if(s->hp<=0)continue;
-        if(i==seat && spaceLength(spaceSub(camera,s->pos))<15)continue;
+        if(s->mode!=SPACE_FOOT && i==seat && spaceLength(spaceSub(camera,s->pos))<15)continue;
         glPushMatrix();
-        spaceShipPose(s);
+        if(s->mode==SPACE_FOOT){
+            SpaceVec parked=spaceWorld(s->base,spacePad(s->pad));
+            glTranslatef(parked.x,parked.y,parked.z);
+            if(s->base)glRotatef(180,0,0,1);
+        }else spaceShipPose(s);
         spaceHull(i&1,0);
         glPopMatrix();
     }
@@ -231,6 +238,7 @@ static void spaceFleetDraw(const SpaceMatch *m,int seat,SpaceVec camera){
     glDepthMask(GL_FALSE);
     for(int i=0;i<SPACE_SEATS;i++){
         const SpaceShip *s=m->ship+i;
+        if(spaceAboard(s))continue;
         if(i==seat && s->hp && spaceLength(spaceSub(camera,s->pos))<15)continue;
         if(s->hp>0){
             glPushMatrix();

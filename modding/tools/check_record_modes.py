@@ -27,11 +27,16 @@ class RecordingModes(unittest.TestCase):
             (['--space', '--debris'], ['--space', '--debris']),
             (['--space', '--federation'], ['--space', '--federation']),
             (['--space', '--federation', '--debris'], ['--space', '--debris', '--federation']),
+            (['--space', '--assault'], ['--space', '--assault']),
+            (['--space', '--assault', '--debris'], ['--space', '--debris', '--assault']),
+            (['--space', '--federation', '--assault'], ['--space', '--federation', '--assault']),
+            (['--space', '--assault', '--federation', '--debris'],
+             ['--space', '--debris', '--federation', '--assault']),
         ]
         with patch.object(recorder.shutil, 'which', return_value='ffmpeg'), \
                 patch.object(Path, 'read_text', return_value='hash build/level.exe'), \
                 patch.object(recorder, 'sha256', return_value='hash'), \
-                patch.object(recorder, 'benchmark_env', return_value={}), \
+                patch.object(recorder, 'benchmark_env', return_value={}) as isolated, \
                 patch.object(recorder.subprocess, 'Popen') as launch:
             for args, source in cases:
                 with self.subTest(args=args):
@@ -40,20 +45,31 @@ class RecordingModes(unittest.TestCase):
                         recorder.main(args + self.clip)
                     self.assertEqual(launch.call_args.args[0], [
                         recorder.ROOT / recorder.EXE, *source, '--tour-clip', '31', '60'])
+                    self.assertIs(launch.call_args.kwargs['env'], isolated.return_value)
+                    self.assertEqual(launch.call_args.kwargs['cwd'], recorder.ROOT)
 
     def test_invalid_sources(self):
         route = ['GEONOSIS', 'native/routes/GEONOSIS.txt']
-        with patch.object(recorder.subprocess, 'Popen') as launch, redirect_stderr(StringIO()):
+        with patch.object(recorder.shutil, 'which', side_effect=AssertionError('unexpected startup')), \
+                patch.object(recorder.subprocess, 'Popen') as launch, redirect_stderr(StringIO()):
             for args in ([], ['--space', '--podrace'], ['--podrace', '--debris'],
                          ['--space', '--entry', 'save'], route + ['--space'],
-                         route + ['--federation'], route[:1]):
+                         route + ['--federation'], route[:1], ['--assault'], route + ['--assault'],
+                         ['--podrace', '--assault'], ['--debris', '--federation', '--assault'],
+                         ['--space', '--assault', '--entry', 'save'], route + ['--space', '--assault'],
+                         ['--space', '--ass'], ['--space', '--assault', '--assault']):
                 with self.subTest(args=args), self.assertRaises(SystemExit):
                     recorder.main(args + self.clip)
+            for count in range(len(self.clip)):
+                with self.subTest(count=count), self.assertRaises(SystemExit):
+                    recorder.main(['--space', '--assault'] + self.clip[:count])
             with self.assertRaises(ValueError):
                 recorder.record(None, None, 31, 60, self.output, space=True, podrace=True)
             self.output.write_bytes(b'keep')
             with self.assertRaises(ValueError):
                 recorder.record(None, None, 31, 60, self.output, space=True)
+            with self.assertRaises(ValueError):
+                recorder.record(None, None, 31, 60, self.output, space=True, assault=True)
             self.assertEqual(self.output.read_bytes(), b'keep')
             launch.assert_not_called()
 

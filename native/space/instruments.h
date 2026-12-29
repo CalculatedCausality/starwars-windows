@@ -33,7 +33,7 @@ static void spaceScope(const SpaceMatch *m,const SpaceView *v,const SpaceShip *p
     float best=1e9f;
     for(int i=1-(pilot&1);i<SPACE_SEATS;i+=2){
         const SpaceShip *s=m->ship+i;
-        if(!s->hp)continue;
+        if(!spaceFlying(s))continue;
         SpaceVec d=spaceSub(s->pos,p->pos);
         float range=spaceLength(d);
         if(range<best){nearest=i;best=range;}
@@ -86,7 +86,7 @@ static void spaceRadar(const SpaceMatch *m,const SpaceShip *p,float scale){
     glEnd();
     SpaceVec f=sfHeading(p),right=spaceRight(p->yaw);
     for(int i=0;i<SPACE_SEATS;i++){
-        if(i==sortie.seat || !m->ship[i].hp)continue;
+        if(i==sortie.seat || !spaceFlying(m->ship+i))continue;
         SpaceVec d=spaceSub(m->ship[i].pos,p->pos);
         float dx=spaceDot(d,right),dy=-spaceDot(d,f);
         float s=(r-2)/fmaxf(840,hypotf(dx,dy));
@@ -101,6 +101,7 @@ static void spaceMeter(int right,int y,const char *label,int value,unsigned colo
     hudInk(0x2a415a);glRecti(right-56,y-6,right-2,y-1);
     if(value){hudInk(color);glRecti(right-56,y-6,right-56+(54*value+99)/100,y-1);}
 }
+#include "assault_hud.h"
 static void spaceInstruments(const SpaceMatch *m,const SpaceView *v,int width,float scale){
     const SpaceShip *p=m->ship+sortie.seat;
     int right=width-12,mid=width/2;
@@ -117,6 +118,7 @@ static void spaceInstruments(const SpaceMatch *m,const SpaceView *v,int width,fl
     hudLabel(text,right,23,1,mid-44,FONT_BIG,HUD_FIRE);
     snprintf(text,sizeof text,"%d:%02d",m->tick/(SPACE_HZ*60),m->tick/SPACE_HZ%60);
     hudLabel(text,mid,20,0,56,FONT_SMALL,HUD_ICE);
+    if(m->assault)spaceDamageReport(m,width);
     if(!p->hp){
         snprintf(text,sizeof text,"Respawning in %d",(p->respawn+SPACE_HZ-1)/SPACE_HZ);
         hudLabel(text,mid,83,0,200,FONT_BIG,HUD_GOLD);
@@ -124,19 +126,26 @@ static void spaceInstruments(const SpaceMatch *m,const SpaceView *v,int width,fl
         hudLabel(text,mid,101,0,180,FONT_SMALL,HUD_ICE);
         return;
     }
+    if(p->mode!=SPACE_FLYING){
+        spaceDeckHud(m,v,p,width,scale);
+        return;
+    }
+    if(m->assault)spaceApproachHud(m,v,p,width,scale);
     spaceScope(m,v,p,width,scale);
     spaceRadar(m,p,scale);
     spaceMeter(right,193,"Hull",p->hp,p->hp>25?HUD_GREEN:HUD_FIRE);
     spaceMeter(right,207,"Boost",p->energy,p->boost?HUD_GOLD:HUD_BLUE);
-    spaceMeter(right,221,"Missile",100-100*p->missile/SPACE_RELOAD,p->missile?HUD_BLUE:HUD_GOLD);
+    spaceMeter(right,221,"Missile",spaceOperational(m,team,SPACE_MAGAZINE)?
+               100-100*p->missile/SPACE_RELOAD:0,p->missile?HUD_BLUE:HUD_GOLD);
     snprintf(text,sizeof text,"%.0f m/s",p->speed*SPACE_HZ);
     hudLabel(text,mid,225,0,72,FONT_SMALL,HUD_ICE);
     int warning=0;
     for(int i=0;i<SPACE_SHOTS;i++)
         if(m->shot[i].life && m->shot[i].target==sortie.seat)warning=1;
-    if(warning)hudLabel("Missile incoming",mid,43,0,160,FONT_SMALL,HUD_FIRE);
-    else if(spaceLength(p->pos)>SPACE_RADIUS-180 && spaceDot(p->pos,sfHeading(p))>0)
-        hudLabel("Turn back",mid,43,0,160,FONT_SMALL,HUD_GOLD);
-    else if(p->shield)hudLabel("Shields up",mid,43,0,160,FONT_SMALL,HUD_BLUE);
+    int warnY=m->assault?52:43,room=m->assault?width-242:160;
+    if(warning)hudLabel("Missile incoming",mid,warnY,0,room,FONT_SMALL,HUD_FIRE);
+    else if(spaceLength(p->pos)>spaceRadius(m)-180 && spaceDot(p->pos,sfHeading(p))>0)
+        hudLabel("Turn back",mid,warnY,0,room,FONT_SMALL,HUD_GOLD);
+    else if(p->shield)hudLabel("Shields up",mid,warnY,0,room,FONT_SMALL,HUD_BLUE);
 }
 #endif

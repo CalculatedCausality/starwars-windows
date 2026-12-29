@@ -12,6 +12,11 @@ DEFINES = "\n".join(
     if line.startswith(("#define ACTION_", "#define BUTTON_"))
 )
 
+# Compile the real axis mixer without the Win32 window procedure.
+controls = (NATIVE / "space/controls.h").read_text()
+axes = controls[controls.index("static int spacePadPrompts("):
+                controls.index("static SpaceInput spaceControlsNow(")]
+
 TEST = r"""
 #include <assert.h>
 #define WINAPI
@@ -52,6 +57,61 @@ static void frame(int dx,int dy,int actions,int buttons,int block){
     int x=0,y=0,a=0,b=0,k=0;
     gamepadInput(&x,&y,&a,&b,&k);
     assert(x==dx*4096 && y==dy*4096 && a==actions && b==buttons && k==block);
+}
+#include "space/battle.h"
+enum { VK_LEFT=37,VK_RIGHT=39,VK_LBUTTON=1,VK_RBUTTON=2,VK_CONTROL=17,VK_SPACE=32,VK_TAB=9 };
+static struct {SpaceMatch match;int seat,clicks;unsigned char held[256];} sortie;
+static float sfClamp(float x,float limit){return x>limit?limit:x<-limit?-limit:x;}
+""" + axes + r"""
+static void spaceFrameInput(int turn,int climb,int throttle,int buttons){
+    SpaceInput in=spaceControlAxes(0,0);
+    assert(in.turn==turn && in.climb==climb && in.throttle==throttle && in.buttons==buttons);
+}
+static void spacePadTest(void){
+    sortie.match.assault=1;
+    sortie.match.ship[0].mode=SPACE_FOOT;
+    g=(XINPUT_GAMEPAD){.sThumbRX=-9728,.sThumbRY=9728};
+    gamepadPoll(1,0,600);
+    spaceFrameInput(0,0,0,0);
+    assert(!spacePadPrompts());
+    g=(XINPUT_GAMEPAD){.sThumbLX=-20000,.sThumbLY=20000,.sThumbRX=21248,.sThumbRY=-21248};
+    gamepadPoll(1,0,601);
+    spaceFrameInput(50,-50,100,SPACE_LEFT);
+    assert(spacePadPrompts());
+    g.wButtons=XINPUT_GAMEPAD_DPAD_RIGHT|XINPUT_GAMEPAD_DPAD_DOWN;
+    g.sThumbRX=-32768;g.sThumbRY=32767;
+    gamepadPoll(1,0,602);
+    spaceFrameInput(-100,100,-100,SPACE_RIGHT);
+    sortie.match.ship[0].mode=SPACE_FLYING;
+    spaceFrameInput(-100,-100,0,0);
+    sortie.match.ship[0].mode=SPACE_FOOT;
+    g.wButtons|=XINPUT_GAMEPAD_X;
+    gamepadPoll(1,1,603);
+    gamepadPoll(1,0,604);
+    spaceFrameInput(0,0,0,0); // sticks and X still held after menu
+    g=(XINPUT_GAMEPAD){.wButtons=XINPUT_GAMEPAD_LEFT_SHOULDER};
+    gamepadPoll(1,0,605);
+    spaceFrameInput(0,0,-100,0);
+    g.wButtons=XINPUT_GAMEPAD_RIGHT_SHOULDER|XINPUT_GAMEPAD_X;
+    gamepadPoll(1,0,606);
+    spaceFrameInput(0,0,100,SPACE_USE);
+    spaceFrameInput(0,0,100,SPACE_USE);
+    g=(XINPUT_GAMEPAD){0};
+    gamepadPoll(1,0,607);
+    g=(XINPUT_GAMEPAD){.wButtons=XINPUT_GAMEPAD_X|XINPUT_GAMEPAD_A|XINPUT_GAMEPAD_Y,
+                       .bLeftTrigger=31,.bRightTrigger=31};
+    gamepadPoll(1,0,608);
+    assert(padPlaying && (padHeld&XINPUT_GAMEPAD_Y));
+    g=(XINPUT_GAMEPAD){0};
+    gamepadPoll(1,0,609);
+    spaceFrameInput(0,0,0,SPACE_USE|SPACE_BOOST|SPACE_MISSILE|SPACE_FIRE);
+    spaceFrameInput(0,0,0,0);
+    assert(spacePadPrompts());
+    sortie.held['A']=sortie.held['W']=1;
+    SpaceInput in=spaceControlAxes(5,-11);
+    assert(in.turn==20 && in.climb==44 && in.throttle==100 && in.buttons==SPACE_LEFT);
+    assert(!spacePadPrompts());
+    gamepadDeactivate();
 }
 int main(void){
     assert(!gamepadPoll(1,0,0)); // no library
@@ -129,6 +189,7 @@ int main(void){
     gamepadPoll(1,0,515);
     requestControllerVibration(7);
     gamepadDeactivate();
+    spacePadTest();
 }
 """
 

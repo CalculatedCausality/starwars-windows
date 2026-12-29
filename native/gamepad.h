@@ -7,6 +7,7 @@ static DWORD (WINAPI *padGet)(DWORD,XINPUT_STATE *);
 static DWORD (WINAPI *padSet)(DWORD,XINPUT_VIBRATION *);
 static int padPort=-1,padPlaying,padHeld,padIgnore,padTaps;
 static int padX,padY,padFrames,padPriority=-1;
+static int padLookX,padLookY,padSpaceActive;
 
 #ifdef _WIN32
 static void padLoad(void){
@@ -39,6 +40,7 @@ static void gamepadDeactivate(void){
     padQuiet();
     padPort=-1;
     padPlaying=padHeld=padIgnore=padTaps=padX=padY=0;
+    padLookX=padLookY=padSpaceActive=0;
 }
 
 void requestControllerVibration(int kind){
@@ -60,7 +62,13 @@ void requestControllerVibration(int kind){
 }
 
 // Bits outside wButtons for analog controls.
-enum { PAD_LT=1<<16,PAD_RT=1<<17,PAD_SIDE=1<<18,PAD_RUN=1<<19 };
+enum { PAD_LT=1<<16,PAD_RT=1<<17,PAD_SIDE=1<<18,PAD_RUN=1<<19,PAD_LOOK_Y=1<<20 };
+static int padLookAxis(int value){
+    int magnitude=value<0?-value:value;
+    if(magnitude<=9728)return 0;
+    int amount=1+(magnitude-9729)*99/(32767-9729);
+    return value<0?-amount:amount;
+}
 static int gamepadPoll(int enabled,int menu,DWORD now){
     static DWORD lastScan;
     static int missed;
@@ -96,7 +104,10 @@ static int gamepadPoll(int enabled,int menu,DWORD now){
     if(g.sThumbLY>=24576)b|=PAD_RUN;
     if(g.bLeftTrigger>30)b|=PAD_LT;
     if(g.bRightTrigger>30)b|=PAD_RT;
-    if(g.sThumbRX<-9728 || g.sThumbRX>9728)b|=PAD_SIDE;
+    padLookX=padLookAxis(g.sThumbRX);
+    padLookY=padLookAxis(g.sThumbRY);
+    if(padLookX)b|=PAD_SIDE;
+    if(padLookY)b|=PAD_LOOK_Y;
     int edge=b&~padHeld;
     padHeld=b;
     padIgnore&=b;

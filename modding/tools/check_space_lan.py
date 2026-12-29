@@ -3,6 +3,7 @@
 Build only the isolated Windows transport probe. Two processes communicate
 over 127.0.0.1; no game installation, saves or external network required.
 """
+from contextlib import contextmanager
 import os
 from pathlib import Path
 import subprocess
@@ -19,7 +20,9 @@ SOURCE = r"""
 #include <stdlib.h>
 
 /* Force fragmented headers, controls and frames on actual TCP sockets. */
+static int blocked;
 static int shortWrite(SOCKET s,const char *buf,int n,int flags){
+    if(blocked){WSASetLastError(WSAEWOULDBLOCK);return SOCKET_ERROR;}
     return send(s,buf,n>1024?1024:n==8?4:n,flags);
 }
 #define send shortWrite
@@ -34,28 +37,114 @@ static SpaceMatch game[SPACE_PLAYERS];
 
 static void codec(void){
     uint8_t buf[SL_SIZE];
-    SpaceMatch m={.humans=3,.tick=111,.winner=-1},copy={.tick=99};
+    SpaceMatch m={.humans=3,.tick=111,.winner=-1,.assault=1,.tickets={120,1}},copy={.tick=99};
     int seat=1;
     REQUIRE(slFrame(buf,&m,&seat,0));
     seat=-1;
-    buf[3]++;
+    REQUIRE(buf[3]==2);
+    buf[3]=1;
     REQUIRE(!slFrame(buf,&copy,&seat,1));
-    buf[3]--;
-    buf[SL_SIZE-1]=0x40;
+    buf[3]=SL_VERSION;
+    buf[16]=121; /* first ticket count, little endian */
+    REQUIRE(!slFrame(buf,&copy,&seat,1));
+    buf[16]=120;
+    buf[SL_SIZE-1]=0x7f;
     REQUIRE(!slFrame(buf,&copy,&seat,1));
     buf[SL_SIZE-1]=0;
     buf[34]=0xc0; buf[35]=0x7f; /* NaN in first position */
     REQUIRE(!slFrame(buf,&copy,&seat,1));
     REQUIRE(copy.tick==99 && seat==-1);
+    seat=1;
+    m.assault=0;
+    REQUIRE(!slFrame(buf,&m,&seat,0));
+    m.tickets[0]=60;
+    REQUIRE(slFrame(buf,&m,&seat,0));
     SpaceInput in;
     slHeader(buf,SL_INPUT);
     buf[4]=201;
     REQUIRE(!slControls(buf,&in));
-    buf[4]=0; buf[7]=8;
+    buf[4]=0; buf[7]=0x80;
     REQUIRE(!slControls(buf,&in));
     REQUIRE(!spaceJoin(net,"255.255.255.255",1,reason));
     REQUIRE(!spaceJoin(net,"localhost",1,reason));
     REQUIRE(!spaceJoin(net,"127.0.0.1",2,reason));
+}
+/* Drive both ends before admitting the seven other clients, so a single
+   host poll can drain a press and its release without a scheduling race. */
+static void taps(SpaceMatch *m,SpaceInput *in){
+    SpaceLan *client=&net[1];
+    SpaceMatch *remote=&game[1];
+    REQUIRE(spaceJoin(client,"127.0.0.1",0,reason));
+    DWORD start=GetTickCount();
+    while(client->seat<0){
+        REQUIRE(GetTickCount()-start<3000);
+        REQUIRE(spaceServerPoll(net,m,in,1,reason));
+        REQUIRE(spaceClientPoll(client,remote,(SpaceInput){0},0,reason));
+    }
+    REQUIRE(client->seat==0);
+    const int actions=SPACE_FIRE|SPACE_USE;
+    SpaceInput press={1,0,0,actions|SPACE_BOOST},release={2,0,0,0};
+    SlPeer *p=&client->peers[0];
+    REQUIRE(spaceClientPoll(client,remote,(SpaceInput){0},1,reason));
+    REQUIRE(p->sent==4 && p->size==SL_SMALL);
+    blocked=1;
+    REQUIRE(spaceClientPoll(client,remote,press,1,reason));
+    blocked=0;
+    REQUIRE(spaceClientPoll(client,remote,release,1,reason));
+    REQUIRE(spaceClientPoll(client,remote,release,1,reason));
+    REQUIRE(spaceClientPoll(client,remote,release,0,reason));
+    REQUIRE(!p->size);
+    while(in[0].turn!=2){
+        REQUIRE(GetTickCount()-start<3000);
+        REQUIRE(spaceServerPoll(net,m,in,1,reason));
+    }
+    REQUIRE(in[0].buttons==actions);
+    REQUIRE(spaceServerPoll(net,m,in,0,reason) && in[0].buttons==actions);
+    m->tick++;
+    REQUIRE(spaceServerPoll(net,m,in,1,reason) && !in[0].buttons);
+    REQUIRE(spaceServerPoll(net,m,in,0,reason) && !in[0].buttons);
+
+    /* Held samples survive a step, but a repeated hold and release between
+       steps must leave the next tick neutral. */
+    REQUIRE(spaceClientPoll(client,remote,press,1,reason));
+    REQUIRE(spaceClientPoll(client,remote,press,0,reason));
+    while(in[0].turn!=1){
+        REQUIRE(GetTickCount()-start<3000);
+        REQUIRE(spaceServerPoll(net,m,in,0,reason));
+    }
+    REQUIRE(in[0].buttons==press.buttons);
+    m->tick++;
+    REQUIRE(spaceServerPoll(net,m,in,1,reason) && in[0].buttons==press.buttons);
+    REQUIRE(spaceClientPoll(client,remote,press,1,reason));
+    REQUIRE(spaceClientPoll(client,remote,release,1,reason));
+    REQUIRE(spaceClientPoll(client,remote,release,0,reason));
+    while(in[0].turn!=2){
+        REQUIRE(GetTickCount()-start<3000);
+        REQUIRE(spaceServerPoll(net,m,in,0,reason));
+    }
+    REQUIRE(!in[0].buttons);
+
+    /* New arrivals on the post-step poll belong to the upcoming tick. */
+    m->tick++;
+    press.buttons=SPACE_USE;
+    release.turn=3;
+    REQUIRE(spaceClientPoll(client,remote,press,1,reason));
+    REQUIRE(spaceClientPoll(client,remote,release,1,reason));
+    REQUIRE(spaceClientPoll(client,remote,release,0,reason));
+    while(in[0].turn!=3){
+        REQUIRE(GetTickCount()-start<3000);
+        REQUIRE(spaceServerPoll(net,m,in,1,reason));
+    }
+    REQUIRE(spaceServerPoll(net,m,in,0,reason) && in[0].buttons==SPACE_USE);
+    m->tick++;
+    REQUIRE(spaceServerPoll(net,m,in,1,reason) && !in[0].buttons);
+    spaceClose(client);
+    while(m->humans!=2){
+        REQUIRE(GetTickCount()-start<3000);
+        REQUIRE(spaceServerPoll(net,m,in,0,reason));
+    }
+    REQUIRE(!in[0].turn && !in[0].buttons);
+    m->tick=0;
 }
 static void server(void){
     codec();
@@ -64,10 +153,17 @@ static void server(void){
     SpaceInput in[SPACE_SEATS]={{0}};
     in[1].turn=27;
     SpaceMatch *m=game;
-    m->map=1; m->winner=-1; m->tickets[0]=60; m->tickets[1]=1;
+    m->map=1; m->winner=-1; m->assault=1; m->tickets[0]=120; m->tickets[1]=1;
+    m->ship[4]=(SpaceShip){.pos={-2400.5f,0,0},.mode=SPACE_LANDING,.base=1,.pad=11,.phase=73};
+    m->ship[6]=(SpaceShip){.mode=SPACE_FOOT,.use=1,.hull=64,.plants=2,.pilot=27,.beam={1,2,3}};
+    m->breach[1]=319;
+    m->system[1][SPACE_REACTOR]=(SpaceSystem){42,7,53,6,0,-1};
+    m->guard[0][3]=(SpaceGuard){81,4,0,13,{5,6,7}};
+    m->guard[1][1].respawn=117;
     m->ship[23].pos.y=-32.5f;
     m->shot[127]=(SpaceShot){{1,2,3},{-4,5,6},17,23,2};
     REQUIRE(spaceServerPoll(net,m,in,1,reason) && m->humans==2);
+    taps(m,in);
     puts("ready"); fflush(stdout);
     DWORD start=GetTickCount();
     while(GetTickCount()-start<12000){
@@ -110,6 +206,18 @@ static void clients(void){
             if(id<0)continue;
             REQUIRE((id&1)==(j&1) && !(seats&(1u<<id)));
             seats|=1u<<id;
+            const SpaceShip *landing=&m->ship[4],*foot=&m->ship[6];
+            const SpaceSystem *reactor=&m->system[1][SPACE_REACTOR];
+            const SpaceGuard *guard=&m->guard[0][3];
+            REQUIRE(m->assault && m->tickets[0]==120 && m->breach[1]==319);
+            REQUIRE(landing->mode==SPACE_LANDING && landing->base==1 && landing->pad==11 &&
+                    landing->phase==73 && landing->pos.x==-2400.5f);
+            REQUIRE(foot->mode==SPACE_FOOT && foot->use && foot->hull==64 &&
+                    foot->plants==2 && foot->pilot==27 && foot->beam.z==3);
+            REQUIRE(reactor->hp==42 && reactor->hit==7 && reactor->charge==53 &&
+                    reactor->owner==6 && reactor->target==-1);
+            REQUIRE(guard->hp==81 && guard->hit==4 && guard->cooldown==13 &&
+                    guard->beam.y==6 && m->guard[1][1].respawn==117);
             REQUIRE(m->map==1 && m->ship[23].pos.y==-32.5f &&
                     m->shot[127].vel.x==-4 && m->shot[127].target==2);
             if(m->winner==0){
@@ -143,18 +251,25 @@ int main(int argc,char **argv){
 """
 
 
-def main():
+@contextmanager
+def lan_probe(source):
     compiler = ROOT / "toolchain/bin/i686-w64-mingw32-clang.exe"
+    (ROOT / "logs").mkdir(exist_ok=True)
     with TemporaryDirectory(prefix="space-lan-", dir=ROOT / "logs") as tmp:
         folder = Path(tmp)
-        win = subprocess.check_output(["wslpath", "-w", tmp], text=True).strip()
+        win = tmp if os.name == 'nt' else subprocess.check_output(["wslpath", "-w", tmp], text=True).strip()
         env = dict(os.environ, TEMP=win, TMP=win,
                    WSLENV="TEMP:TMP:" + os.environ.get("WSLENV", ""))
-        (folder / "probe.c").write_text(SOURCE, encoding="ascii")
+        (folder / "probe.c").write_text(source, encoding="ascii")
         exe = str(folder / "probe.exe")
         subprocess.run([str(compiler), "-std=gnu11", "-O2", "-Wall", "-Wextra",
                         "-Werror", "-I../../native/space", "probe.c", "-lws2_32",
                         "-o", "probe.exe"], cwd=folder, env=env, check=True, timeout=90)
+        yield exe, folder, env
+
+
+def main():
+    with lan_probe(SOURCE) as (exe, folder, env):
         with subprocess.Popen([exe, "host"], cwd=folder, env=env,
                               stdout=subprocess.PIPE, text=True) as host:
             if host.stdout.readline().strip() != "ready":
@@ -163,7 +278,8 @@ def main():
             if host.wait(timeout=15):
                 raise RuntimeError(f"Host failed: {host.returncode}")
         print("Windows TCP loopback passed: 7 guests, full lobby, fragmented I/O,"
-              " controls, snapshots, validation, timeout and seat release")
+              " fire/use taps, holds, releases, boarding snapshots, ticket limits,"
+              " version rejection, timeout and seat release")
 
 
 if __name__ == "__main__":

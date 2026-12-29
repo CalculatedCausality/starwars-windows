@@ -3,7 +3,7 @@
 Run from the repository root in WSL. Ticks start at 1 and include both ends.
 Example: python3 -IB modding/tools/record_route.py GEONOSIS native/routes/GEONOSIS.txt 3407 4507 native/build/pens.mp4
 For a connected campaign use --entry FILE from check_story.py --entries.
-Standalone: (--podrace | --space [--debris] [--federation]) FIRST LAST OUTPUT.mp4
+Standalone: (--podrace | --space [--debris] [--federation] [--assault]) FIRST LAST OUTPUT.mp4
 """
 import argparse
 import os
@@ -36,8 +36,16 @@ def split_frames(stream, video, audio, count):
         raise ValueError('Unexpected data after the last frame')
 
 
+def mux_clip(encode, video, audio, clip):
+    # AAC reconstruction can overshoot full-scale waveOut peaks. Leave both
+    # channels the same headroom without changing timing or dynamics.
+    subprocess.run([*encode, '-i', video, '-f', 's16le', '-ar', '44100', '-ac', '2',
+                    '-i', audio, '-c:v', 'copy', '-af', 'volume=-2.5dB',
+                    '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', clip], check=True)
+
+
 def record(level, route, first, last, output, *, entry_save=None, podrace=False,
-           space=False, debris=False, federation=False):
+           space=False, debris=False, federation=False, assault=False):
     """For standalone tours pass None for both level and route and select one mode."""
     if not 1 <= first <= last <= 180000:
         raise ValueError('Expected 1 <= first <= last <= 180000')
@@ -45,8 +53,8 @@ def record(level, route, first, last, output, *, entry_save=None, podrace=False,
         raise ValueError('Choose a new .mp4 file')
     if podrace and space:
         raise ValueError('Choose either --podrace or --space')
-    if (debris or federation) and not space:
-        raise ValueError('--debris and --federation require --space')
+    if (debris or federation or assault) and not space:
+        raise ValueError('--debris, --federation and --assault require --space')
     if podrace or space:
         if level is not None or route is not None or entry_save is not None:
             raise ValueError('Standalone tours cannot take a level, route or --entry')
@@ -55,6 +63,8 @@ def record(level, route, first, last, output, *, entry_save=None, podrace=False,
             source.append('--debris')
         if federation:
             source.append('--federation')
+        if assault:
+            source.append('--assault')
     else:
         if level not in LEVELS:
             raise ValueError(f'Expected a known level, --podrace or --space; got {level}')
@@ -92,9 +102,7 @@ def record(level, route, first, last, output, *, entry_save=None, podrace=False,
                 raise subprocess.CalledProcessError(game.returncode, command)
         if writer.returncode:
             raise subprocess.CalledProcessError(writer.returncode, encoder)
-        subprocess.run([*encode, '-i', video, '-f', 's16le', '-ar', '44100', '-ac', '2',
-                        '-i', audio, '-c:v', 'copy', '-c:a', 'aac', '-b:a', '192k',
-                        '-movflags', '+faststart', clip], check=True)
+        mux_clip(encode, video, audio, clip)
         # Publish a complete file only. A second recorder racing for the same
         # name must leave the first recording untouched.
         os.link(clip, output)
@@ -102,22 +110,27 @@ def record(level, route, first, last, output, *, entry_save=None, podrace=False,
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument('level', nargs='?', choices=LEVELS)
     parser.add_argument('route', nargs='?', type=Path, help='route file inside the project')
     mode = parser.add_mutually_exclusive_group()
-    mode.add_argument('--podrace', action='store_true')
-    mode.add_argument('--space', action='store_true')
-    parser.add_argument('--debris', action='store_true', help='space only')
-    parser.add_argument('--federation', action='store_true', help='space only')
+    mode.add_argument('--podrace', action='count', default=0)
+    mode.add_argument('--space', action='count', default=0)
+    parser.add_argument('--debris', action='count', default=0, help='space only')
+    parser.add_argument('--federation', action='count', default=0, help='space only')
+    parser.add_argument('--assault', action='count', default=0, help='enable capital boarding in space')
     parser.add_argument('first', type=int)
     parser.add_argument('last', type=int)
     parser.add_argument('output', type=Path)
     parser.add_argument('--entry', type=Path, help='matching transition test save from check_story.py')
     args = parser.parse_args(argv)
+    for flag in ('podrace', 'space', 'debris', 'federation', 'assault'):
+        if getattr(args, flag) > 1:
+            parser.error(f'--{flag} may only be specified once')
     try:
         record(args.level, args.route, args.first, args.last, args.output, entry_save=args.entry,
-               podrace=args.podrace, space=args.space, debris=args.debris, federation=args.federation)
+               podrace=args.podrace, space=args.space, debris=args.debris, federation=args.federation,
+               assault=args.assault)
     except (ValueError, OSError, RuntimeError, subprocess.CalledProcessError) as exc:
         parser.exit(1, f'Recording failed: {exc}\n')
 

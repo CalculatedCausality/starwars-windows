@@ -242,7 +242,8 @@ static void spaceOrbitDraw(const SpaceMatch *m,SpaceVec camera){
     glPopMatrix();
     glEnable(GL_DEPTH_TEST);glDepthMask(GL_TRUE);glDepthFunc(GL_LEQUAL);
     if(m->map==1)glCallList(orbitLists+ORBIT_FIELD);
-    for(int team=0;team<2;team++){
+    /* Keep the small background fleet outside the playable volume. */
+    if(!m->assault)for(int team=0;team<2;team++){
         float side=team?1:-1;
         for(int i=0;i<3;i++){
             float scale=i==0?560:i==1?274:190;

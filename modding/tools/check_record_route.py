@@ -2,6 +2,7 @@
 from array import array
 from io import BytesIO
 import json
+from math import sin, tau
 from pathlib import Path
 from struct import pack, pack_into
 import subprocess
@@ -13,7 +14,7 @@ from unittest.mock import patch
 from PIL import Image, ImageChops, ImageStat
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from record_route import ROOT, EXE, RGB_BYTES, PCM_BYTES, benchmark_env, record, split_frames
+from record_route import ROOT, EXE, RGB_BYTES, PCM_BYTES, benchmark_env, mux_clip, record, split_frames
 from check_story import CAMPAIGN, entry, fingerprint
 
 ROUTE = Path('native/routes/GEONOSIS.txt')
@@ -88,6 +89,41 @@ class Recording(unittest.TestCase):
                             entry(save, index, check_level=True)
                     else:
                         self.assertEqual(entry(save, index, check_level=True), header[52:])
+
+    def test_aac_headroom(self):
+        # Different saturated tones exercise both channels at the PCM rails.
+        source = array('h', (round(32767 * max(-1, min(1, 4 * sin(tau * f * t / 44100))))
+                             for t in range(44100) for f in (440, 659)))
+        encode = ['ffmpeg', '-nostdin', '-v', 'error', '-n']
+
+        def decode(path):
+            # Integer decoding would silently clamp the peaks under test.
+            return array('f', subprocess.check_output([
+                *encode, '-i', path, '-map', '0:a', '-f', 'f32le', '-']))
+
+        with TemporaryDirectory() as tmp:
+            video, audio, old, clip = (Path(tmp) / name for name in
+                                       ('video.mp4', 'mix.pcm', 'old.mp4', 'clip.mp4'))
+            audio.write_bytes(source.tobytes())
+            subprocess.run([*encode, '-f', 'lavfi', '-i', 'color=s=16x16:r=30:d=1',
+                            '-c:v', 'libx264', '-threads', '1', video], check=True)
+            subprocess.run([*encode, '-i', video, '-f', 's16le', '-ar', '44100', '-ac', '2',
+                            '-i', audio, '-c:v', 'copy', '-c:a', 'aac', '-b:a', '192k',
+                            '-movflags', '+faststart', old], check=True)
+            mux_clip(encode, video, audio, clip)
+            before, after = decode(old), decode(clip)
+        self.assertEqual(len(before), len(after))
+        self.assertGreaterEqual(len(after), len(source))
+        peaks = max(map(abs, before)), max(map(abs, after))
+        self.assertGreater(peaks[0], 1)
+        self.assertLess(peaks[1], 1)
+        for channel in (0, 1):
+            original = source[channel::2]
+            mix = after[channel:len(source):2]  # ignore AAC padding
+            error = sum((a-32768*b)**2 for a, b in zip(original, mix)) / sum(x*x for x in original)
+            self.assertLess(error, .1)
+            print(f'Channel {channel}: error energy {error:.2%} of original mix')
+        print(f'Decoded AAC peak: {peaks[0]:.4f} -> {peaks[1]:.4f}')
 
     def test_clip(self):
         with TemporaryDirectory() as tmp:

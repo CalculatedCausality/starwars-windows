@@ -1,6 +1,7 @@
 #ifndef NATIVE_SPACE_FLIGHT_H
 #define NATIVE_SPACE_FLIGHT_H
 #include "battle.h"
+#include "capital.h"
 
 static float sfClamp(float x,float limit){
     return fmaxf(-limit,fminf(limit,x));
@@ -29,7 +30,7 @@ static float sfContact(SpaceVec start,SpaceVec dir,float range,SpaceVec centre,f
     return range+1;
 }
 static float sfCover(const SpaceMatch *m,SpaceVec start,SpaceVec dir,float range,float margin){
-    float first=range+1;
+    float first=m->assault?spaceHullRay(start,dir,range,1):range+1;
     if(m->map)for(int i=0;i<SPACE_ROCKS;i++){
         const SpaceRock *r=&spaceRocks[i];
         first=fminf(first,sfContact(start,dir,range,r->centre,r->radius+margin));
@@ -37,7 +38,25 @@ static float sfCover(const SpaceMatch *m,SpaceVec start,SpaceVec dir,float range
     return first;
 }
 
+static void sfDamage(SpaceMatch *m,int seat,int owner,int damage){
+    SpaceShip *s=&m->ship[seat];
+    if(!s->hp || s->shield)return;
+    s->hit=7;
+    s->hp-=damage;
+    if(s->hp>0)return;
+    s->hp=0;
+    s->respawn=SPACE_RESPAWN;
+    s->deaths++;
+    s->boost=s->lock=0;
+    s->target=-1;
+    if((unsigned)owner<SPACE_SEATS && ((owner^seat)&1))m->ship[owner].kills++;
+    if(m->tickets[seat&1])m->tickets[seat&1]--;
+}
+
+#include "boarding.h"
+
 static void sfSpawn(SpaceMatch *m,int seat){
+    if(m->assault){sbSpawn(m,seat);return;}
     SpaceShip *s=&m->ship[seat];
     int wing=seat/2,side=(seat&1)?-1:1;
     int row=(wing+1)/2;
@@ -69,19 +88,17 @@ static void spaceReset(SpaceMatch *m,int map){
     m->tickets[0]=m->tickets[1]=SPACE_LIVES;
     for(int i=0;i<SPACE_SEATS;i++)sfSpawn(m,i);
 }
-static void sfDamage(SpaceMatch *m,int seat,int owner,int damage){
-    SpaceShip *s=&m->ship[seat];
-    if(!s->hp || s->shield)return;
-    s->hit=7;
-    s->hp-=damage;
-    if(s->hp>0)return;
-    s->hp=0;
-    s->respawn=SPACE_RESPAWN;
-    s->deaths++;
-    s->boost=s->lock=0;
-    s->target=-1;
-    if(owner>=0)m->ship[owner].kills++;
-    if(m->tickets[seat&1])m->tickets[seat&1]--;
+static inline void spaceNewMatch(SpaceMatch *m,int map,int assault){
+    spaceReset(m,map);
+    if(!assault)return;
+    m->assault=1;
+    for(int team=0;team<2;team++){
+        m->tickets[team]=SPACE_RESERVES;
+        for(int j=0;j<SPACE_SYSTEMS;j++)
+            m->system[team][j]=(SpaceSystem){.hp=100,.owner=-1,.target=-1};
+        for(int j=0;j<SPACE_GUARDS;j++)m->guard[team][j].hp=100;
+    }
+    for(int i=0;i<SPACE_SEATS;i++)sbSpawn(m,i);
 }
 
 /* Reflect the nose into open space, including at a grazing impact. */
@@ -96,10 +113,13 @@ static void sfMove(SpaceMatch *m,int seat,SpaceInput in){
     if(s->hit)s->hit--;
     if(s->laser)s->laser--;
     if(s->missile)s->missile--;
+    if(m->assault && sbControl(m,seat,in))return;
+    SpaceVec from=s->pos;
     float turn=sfClamp(in.turn*.01f,1),throttle=sfClamp(in.throttle*.01f,1);
     s->boost=(in.buttons&SPACE_BOOST) && s->energy>=2;
     if(s->boost)s->energy-=2;
-    else if(s->energy<100 && !(m->tick%2) && !(in.buttons&SPACE_BOOST))s->energy++;
+    else if(s->energy<100 && !(m->tick%2) && !(in.buttons&SPACE_BOOST)
+            && spaceOperational(m,seat&1,SPACE_REACTOR))s->energy++;
     float rate=.046f-.0035f*(s->speed-4);
     s->yaw+=turn*rate;
     if(s->yaw>3.14159265f)s->yaw-=6.28318531f;
@@ -109,10 +129,16 @@ static void sfMove(SpaceMatch *m,int seat,SpaceInput in){
     float speed=s->boost?9:4.3f+throttle*1.7f;
     s->speed+=(speed-s->speed)*.12f;
     s->pos=spaceAdd(s->pos,spaceScale(sfHeading(s),s->speed));
-    if(spaceLength(s->pos)>SPACE_RADIUS){
+    if(spaceLength(s->pos)>spaceRadius(m)){
         SpaceVec n=sfUnit(s->pos);
-        s->pos=spaceScale(n,SPACE_RADIUS-1);
+        s->pos=spaceScale(n,spaceRadius(m)-1);
         sfBounce(s,spaceScale(n,-1));
+    }
+    SpaceVec normal;
+    if(m->assault && spaceHullMove(from,&s->pos,&normal)){
+        sfBounce(s,normal);
+        s->speed=2;
+        sfDamage(m,seat,-1,30);
     }
     if(m->map)for(int i=0;i<SPACE_ROCKS;i++){
         const SpaceRock *r=&spaceRocks[i];
@@ -131,12 +157,14 @@ static void sfMove(SpaceMatch *m,int seat,SpaceInput in){
    Constrain the correction without charging another impact for the move. */
 static void sfSlide(const SpaceMatch *m,SpaceShip *s,SpaceVec shift){
     SpaceVec p=spaceAdd(s->pos,shift);
-    if(spaceLength(p)>SPACE_RADIUS)p=spaceScale(sfUnit(p),SPACE_RADIUS-1);
+    if(spaceLength(p)>spaceRadius(m))p=spaceScale(sfUnit(p),spaceRadius(m)-1);
     if(m->map)for(int i=0;i<SPACE_ROCKS;i++){
         const SpaceRock *r=&spaceRocks[i];
         SpaceVec v=spaceSub(p,r->centre);
         if(spaceLength(v)<r->radius+7)p=spaceAdd(r->centre,spaceScale(sfUnit(v),r->radius+8));
     }
+    SpaceVec normal;
+    if(m->assault)spaceHullMove(s->pos,&p,&normal);
     s->pos=p;
 }
 
@@ -144,13 +172,13 @@ static void sfSlide(const SpaceMatch *m,SpaceShip *s,SpaceVec shift){
    Pure radial separation would pin two nose-to-nose pilots together. */
 static void sfSeparate(SpaceMatch *m){
     SpaceVec velocity[SPACE_SEATS];
-    for(int i=0;i<SPACE_SEATS;i++)if(m->ship[i].hp)
+    for(int i=0;i<SPACE_SEATS;i++)if(spaceFlying(m->ship+i))
         velocity[i]=spaceScale(sfHeading(m->ship+i),m->ship[i].speed);
     for(int pass=0;pass<8;pass++){
         int moved=0;
         for(int i=0;i<SPACE_SEATS;i++)for(int j=i+1;j<SPACE_SEATS;j++){
             SpaceShip *a=m->ship+i,*b=m->ship+j;
-            if(!a->hp || !b->hp)continue;
+            if(!spaceFlying(a) || !spaceFlying(b))continue;
             SpaceVec d=spaceSub(b->pos,a->pos);
             float dd=spaceDot(d,d);
             if(dd>160*160)continue;
@@ -183,15 +211,18 @@ static void sfSeparate(SpaceMatch *m){
 static SpaceVec sfLead(SpaceVec v,const SpaceShip *target){
     return spaceAdd(v,spaceScale(sfHeading(target),target->speed*spaceLength(v)/38));
 }
+#include "raiders.h"
+
 static SpaceInput spaceBot(const SpaceMatch *m,int seat){
     const SpaceShip *s=&m->ship[seat];
     SpaceInput in={0};
     if(!s->hp)return in;
+    if(m->assault && sbBot(m,seat,&in))return in;
     SpaceVec f=sfHeading(s),goal=spaceScale(s->pos,-1);
     float best=1e9f,range=1e9f;
     for(int i=1-(seat&1);i<SPACE_SEATS;i+=2){
         const SpaceShip *t=&m->ship[i];
-        if(!t->hp)continue;
+        if(!spaceFlying(t))continue;
         SpaceVec v=spaceSub(t->pos,s->pos);
         float d=spaceLength(v);
         float cost=d-420*spaceDot(f,sfUnit(v))+(t->shield?260:0)-(s->target==i?160:0);
@@ -213,7 +244,7 @@ static SpaceInput spaceBot(const SpaceMatch *m,int seat){
         in.buttons|=SPACE_BOOST;
         if(extend)goal=f;
     }
-    if(spaceLength(s->pos)>SPACE_RADIUS-210)goal=spaceScale(s->pos,-1);
+    if(spaceLength(s->pos)>(m->assault?1560:SPACE_RADIUS-210))goal=spaceScale(s->pos,-1);
     if(sfCover(m,s->pos,f,135,15)<=135){
         goal=spaceAdd(f,spaceScale(spaceRight(s->yaw),seat%3?1:-1));
         in.throttle=-100;
@@ -242,7 +273,7 @@ static void sfWeapons(SpaceMatch *m,int seat,SpaceInput in){
     float best=.945f,assist=.992f;
     for(int i=1-(seat&1);i<SPACE_SEATS;i+=2){
         SpaceShip *t=&m->ship[i];
-        if(!t->hp || t->shield)continue;
+        if(!spaceFlying(t) || t->shield)continue;
         SpaceVec v=spaceSub(t->pos,s->pos);
         float d=spaceLength(v);
         if(d>1050)continue;
@@ -253,6 +284,20 @@ static void sfWeapons(SpaceMatch *m,int seat,SpaceInput in){
         if(alignment>assist){assist=alignment;laser=lead;}
         if(aim>=.945f && i==s->target)aim+=.025f;
         if(aim>best){best=aim;target=i;}
+    }
+    if(m->assault){
+        int enemy=1-(seat&1);
+        for(int j=SPACE_PORT;j<SPACE_SYSTEMS;j++)if(m->system[enemy][j].hp){
+            SpaceVec gun=spaceSub(spaceWorld(enemy,spacePart(j)),s->pos);
+            float d=spaceLength(gun);
+            SpaceVec dir=sfUnit(gun);
+            float dot=spaceDot(f,dir);
+            if(d<915 && dot>assist && sfCover(m,s->pos,dir,d,0)>d){
+                assist=dot;
+                laser=dir;
+            }
+        }
+        if(!spaceOperational(m,seat&1,SPACE_MAGAZINE))in.buttons&=~SPACE_MISSILE;
     }
     if(target!=s->target || !(in.buttons&SPACE_MISSILE) || s->missile)s->lock=0;
     s->target=target;
@@ -268,7 +313,7 @@ static void sfWeapons(SpaceMatch *m,int seat,SpaceInput in){
 static void sfAdvanceShot(SpaceMatch *m,SpaceShot *q){
     if(q->target>=0){
         SpaceShip *t=&m->ship[q->target];
-        if(!t->hp){q->life=0;return;}
+        if(!spaceFlying(t)){q->life=0;return;}
         SpaceVec want=sfUnit(spaceSub(t->pos,q->pos));
         q->vel=spaceScale(sfUnit(spaceAdd(q->vel,spaceScale(want,5))),17);
     }
@@ -278,9 +323,21 @@ static void sfAdvanceShot(SpaceMatch *m,SpaceShot *q){
     int victim=-1;
     for(int i=1-(q->owner&1);i<SPACE_SEATS;i+=2){
         SpaceShip *s=&m->ship[i];
-        if(!s->hp || s->shield)continue;
+        if(!spaceFlying(s) || s->shield)continue;
         float d=sfContact(q->pos,dir,range,s->pos,q->target<0?12:16);
         if(d<first){first=d;victim=i;}
+    }
+    if(m->assault && q->owner<SPACE_SEATS){
+        int team=1-(q->owner&1),part=-1;
+        for(int j=SPACE_PORT;j<SPACE_SYSTEMS;j++)if(m->system[team][j].hp){
+            float d=sfContact(q->pos,dir,range,spaceWorld(team,spacePart(j)),15);
+            if(d<first){first=d;part=j;}
+        }
+        if(part>=0){
+            sbHitSystem(m,team,part,q->owner,spaceOperational(m,team,SPACE_SCREEN)?10:25);
+            q->life=0;
+            return;
+        }
     }
     if(first<=range){
         if(victim>=0)sfDamage(m,victim,q->owner,q->target<0?14:48);
@@ -303,8 +360,9 @@ static void spaceStep(SpaceMatch *m,const SpaceInput inputs[SPACE_SEATS]){
         else if(s->respawn && !--s->respawn)sfSpawn(m,i);
     }
     sfSeparate(m);
-    for(int i=0;i<SPACE_SEATS;i++)if(m->ship[i].hp)sfWeapons(m,i,orders[i]);
+    for(int i=0;i<SPACE_SEATS;i++)if(spaceFlying(m->ship+i))sfWeapons(m,i,orders[i]);
     for(int i=0;i<SPACE_SHOTS;i++)if(m->shot[i].life)sfAdvanceShot(m,&m->shot[i]);
+    if(m->assault)sbSystems(m);
     if(!m->tickets[0] || !m->tickets[1])
         m->winner=m->tickets[0]?0:m->tickets[1]?1:2;
 }

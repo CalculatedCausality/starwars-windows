@@ -22,7 +22,7 @@ static int podRaceReady(void){
     return originalFilesReady(files);
 }
 static int spaceReady(void){
-    const char *files[]={"QUEEN.LVL","QUEEN.VRM","FEDSHIP.LVL","FEDSHIP.VRM","FRONT.VRM",NULL};
+    const char *files[]={"QUEEN.LVL","QUEEN.VRM","FEDSHIP.LVL","FEDSHIP.VRM","FEDSHIP.VRJ","FRONT.VRM",NULL};
     return originalFilesReady(files);
 }
 static int customLevelReady(int id){

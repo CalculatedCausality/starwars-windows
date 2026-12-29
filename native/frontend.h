@@ -207,7 +207,7 @@ static void menuChoose(HWND hwnd){
             }
             if(menuRow==spaceRow){
                 if(!spaceReady()){menuNotice="Space battle files missing.";menuDirty=1;return;}
-                menuLaunch(hwnd,"",menuOriginal," --space");return;
+                menuLaunch(hwnd,"",menuOriginal," --space --assault");return;
             }
             if(menuRow==podRow){
                 if(!podRaceReady()){menuNotice="Mos Espa Arena files missing.";menuDirty=1;return;}

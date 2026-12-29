@@ -5,6 +5,9 @@
    this pilot; the network can deliver the same simulation tick repeatedly. */
 static struct {
     SpaceShip previous[SPACE_SEATS];
+    SpaceSystem system[2][SPACE_SYSTEMS];
+    int guard[2][SPACE_GUARDS],breach[2],foot;
+    float stride;
     int tick,result,warning,hit,lock,wing;
     s16 engine[2];
     double rate[2];
@@ -39,25 +42,105 @@ static void spaceSoundReset(void){
     if(music->clip.data && music->clip.loop<0)music->clip.loop=0;
 }
 
+static void spaceAt(const SpaceShip *p,SpaceVec at,int tone,float gain,float range,float pitch){
+    SpaceVec delta=spaceSub(at,p->pos);
+    float d=spaceLength(delta);
+    spaceCue(tone,gain/(1+d*d/(range*range)),
+             .92f*spaceDot(delta,spaceRight(p->yaw))/(d+3),pitch);
+}
+
+static void spaceDeckEvents(const SpaceMatch *m,int seat,int elapsed){
+    const SpaceShip *p=m->ship+seat;
+    int known=spaceAudio.tick>=0;
+    for(int team=0;team<2;team++){
+        int aboard=spaceAboard(p) && p->base==team;
+        int timer=m->breach[team],before=spaceAudio.breach[team];
+        int pulse=timer<=5*SPACE_HZ?SPACE_HZ/2:SPACE_HZ;
+        if(timer>0 && (!before || (timer-1)/pulse!=(before-1)/pulse))
+            spaceAt(p,spaceWorld(team,spacePart(SPACE_REACTOR)),103,.17f,550,
+                    timer<=5*SPACE_HZ?1.12f:.85f);
+        if(before && !timer && m->winner>=0)
+            spaceAt(p,spaceWorld(team,spacePart(SPACE_REACTOR)),85,.36f,1600,.62f);
+        spaceAudio.breach[team]=timer;
+        for(int j=0;j<SPACE_SYSTEMS;j++){
+            const SpaceSystem *s=&m->system[team][j];
+            SpaceSystem *old=&spaceAudio.system[team][j];
+            SpaceVec at=spaceWorld(team,spacePart(j));
+            if(known && old->hp>s->hp){
+                if(!s->hp)spaceAt(p,at,84,.29f,420,.82f);
+                else spaceAt(p,at,223,.13f,j<SPACE_PORT?50:240,.92f);
+            }
+            /* Cross countdown boundaries even when the LAN skips a tick. */
+            if(aboard && s->charge>0 && (!old->charge ||
+               (s->charge-1)/SPACE_HZ!=(old->charge-1)/SPACE_HZ))
+                spaceAt(p,at,111,.15f,65,1.5f-.6f*s->charge/SPACE_CHARGE);
+            if(known && j>=SPACE_PORT && s->cooldown>0 && s->cooldown>old->cooldown-elapsed)
+                spaceAt(p,at,team?235:218,spaceAboard(p)?.026f:.12f,380,.69f);
+            *old=*s;
+        }
+        for(int j=0;j<SPACE_GUARDS;j++){
+            const SpaceGuard *g=&m->guard[team][j];
+            if(known && aboard && g->hp && g->cooldown>0 &&
+               g->cooldown>spaceAudio.guard[team][j]-elapsed){
+                spaceAt(p,spaceWorld(team,spaceWatch(j,m->tick)),team?235:218,.12f,48,1.19f);
+                spaceAt(p,g->beam,223,.075f,10,1.35f);
+            }
+            spaceAudio.guard[team][j]=g->cooldown;
+        }
+    }
+    if(p->hp && p->mode==SPACE_FOOT && p->speed>0){
+        /* Two contacts per 23-tick walk cycle at full speed. Use the bank's
+           impact at low gain, alternating the weight of each foot. */
+        float step=.46f*11.5f;
+        spaceAudio.stride+=p->speed*elapsed;
+        if(spaceAudio.stride>=step){
+            spaceAudio.stride=fmodf(spaceAudio.stride,step);
+            float side=(spaceAudio.foot++&1)?.11f:-.11f;
+            spaceCue(223,.043f,side,.74f+side);
+        }
+    }else spaceAudio.stride=0;
+}
+
 static void spaceEvents(const SpaceMatch *m,int seat){
     const SpaceShip *p=&m->ship[seat],*last=&spaceAudio.previous[seat];
     int elapsed=spaceAudio.tick<0?1:m->tick-spaceAudio.tick;
     int nearest=-1;
     float best=650,side=0;
     SpaceVec right=spaceRight(p->yaw);
+    float exterior=m->assault && spaceAboard(p)?.2f:1.f;
+    if(m->assault)spaceDeckEvents(m,seat,elapsed);
     for(int i=0;i<SPACE_SEATS;i++){
         const SpaceShip *s=&m->ship[i],*old=&spaceAudio.previous[i];
         SpaceVec delta=spaceSub(s->pos,p->pos);
         float d=spaceLength(delta),pan=.92f*spaceDot(delta,right)/(d+16);
         if(spaceAudio.tick>=0 && (s->deaths>old->deaths || (!s->hp && old->hp))){
             /* 84 is the level's 0x8116 explosion; 85 is 0x8117. */
-            spaceCue(d<480?84:85,i==seat?.30f:.18f/(1+d*d/360000.f),
+            if(m->assault && old->mode==SPACE_FOOT)
+                spaceAt(p,s->pos,223,.18f,35,.71f);
+            else spaceCue(d<480?84:85,i==seat?.30f:exterior*.18f/(1+d*d/360000.f),
                      pan,d<480?1.f:.74f);
         }
         if(!s->hp)continue;
+        if(m->assault){
+            if(spaceAudio.tick<0)continue;
+            if(s->mode!=old->mode){
+                float power=i==seat?.18f:.09f*exterior;
+                if(s->mode==SPACE_LAUNCHING)spaceAt(p,s->pos,224,power,150,.72f);
+                if(s->mode==SPACE_LANDING)spaceAt(p,s->pos,109,power,150,.66f);
+                if(old->mode==SPACE_LANDING && spaceAboard(s))
+                    spaceAt(p,s->pos,223,power,90,.62f);
+            }
+            if(s->mode==SPACE_FOOT && s->laser>0 &&
+               (old->mode!=SPACE_FOOT || s->laser>old->laser-elapsed)){
+                if(i==seat)spaceCue(i&1?235:218,.16f,.1f,1.32f);
+                else spaceAt(p,s->pos,i&1?235:218,.10f,38,1.24f);
+                spaceAt(p,s->beam,223,.068f,12,1.42f);
+            }
+            if(s->mode!=SPACE_FLYING)continue;
+        }
         /* Compare to the cooldown expected after skipped snapshots. */
         if(s->missile>0 && s->missile>old->missile-elapsed)
-            spaceCue(224,i==seat?.20f:.09f/(1+d*d/160000.f),pan,.89f);
+            spaceCue(224,i==seat?.20f:exterior*.09f/(1+d*d/160000.f),pan,.89f);
         if(s->laser<=0 || s->laser<=old->laser-elapsed)continue;
         if(i==seat){
             float wing=(spaceAudio.wing++&1)?.21f:-.21f;
@@ -67,11 +150,12 @@ static void spaceEvents(const SpaceMatch *m,int seat){
         }
     }
     if(nearest>=0)
-        spaceCue(nearest&1?235:218,.078f/(1+best*best/95000.f),side,
+        spaceCue(nearest&1?235:218,exterior*.078f/(1+best*best/95000.f),side,
                  (nearest&1?.81f:1.f)+.015f*(nearest%5));
     if(p->hp){
-        if(!last->hp)spaceCue(109,.14f,0,.84f);
-        if(p->hp<last->hp && m->tick>=spaceAudio.hit){
+        if(!last->hp && (!m->assault || spaceAudio.tick>=0))spaceCue(109,.14f,0,.84f);
+        if((p->mode==SPACE_FOOT)==(last->mode==SPACE_FOOT) &&
+           p->hp<last->hp && m->tick>=spaceAudio.hit){
             spaceCue(223,.20f,0,1.12f);
             spaceAudio.hit=m->tick+5;
         }
@@ -110,12 +194,18 @@ static void spaceSoundTick(const SpaceMatch *m,int seat){
     }
     float speed=fminf(1,p->speed/9.f); /* metres per simulation tick */
     float blend=p->boost?1.f:.75f*speed;
+    if(m->assault && p->mode==SPACE_LAUNCHING)
+        blend=speed=1.f-.65f*p->phase/SPACE_LAUNCH_TICKS;
+    if(m->assault && p->mode==SPACE_LANDING)
+        blend=speed=.72f*p->phase/SPACE_LAND_TICKS;
     for(int k=0;k<2;k++){
         int i=spaceAudio.engine[k];
         if(i<FX_BUS)continue;
         float target=k?.15f*blend:.24f*(1-blend);
+        if(m->assault && p->mode==SPACE_PARKED)target*=.32f;
         if(!p->hp || spaceAudio.result)target=0;
-        spaceAudio.gain[k]+=.17f*(target-spaceAudio.gain[k]);
+        if(m->assault && p->mode==SPACE_FOOT)spaceAudio.gain[k]=0;
+        else spaceAudio.gain[k]+=.17f*(target-spaceAudio.gain[k]);
         spaceAudio.left[i]=spaceAudio.right[i]=spaceAudio.gain[k];
         double rate=spaceAudio.rate[k]*(.76+.58*speed+(p->boost?.22:0));
         voices[i].step+=.18*(rate-voices[i].step);

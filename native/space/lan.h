@@ -4,18 +4,20 @@
 #include <ws2tcpip.h>
 #include "wire.h"
 
-enum { SPACE_PORT=37642, SL_GUESTS=SPACE_PLAYERS-1, SL_TIMEOUT=8000 };
+enum { SL_PORT=37642, SL_GUESTS=SPACE_PLAYERS-1, SL_TIMEOUT=8000 };
+enum { SL_TAPS=SPACE_FIRE|SPACE_USE };
 typedef struct {
     SOCKET socket;
     int seat,received,sent,size;
     DWORD lastRead,queued;
     SpaceInput input;
+    uint8_t taps;
     uint8_t rx[SL_SIZE],tx[SL_SIZE];
 } SlPeer;
 typedef struct {
     int seat;
     char address[16];
-    int started,connecting;
+    int started,connecting,sampledTick;
     SOCKET listener;
     uint32_t local,mask;
     SlPeer peers[SL_GUESTS];
@@ -116,7 +118,7 @@ static int slStart(SpaceLan *net,const char *ip,int team,int loopback,char error
     }
     if(!slInterface(net,s,dest))return slFail(net,error,"No matching local IPv4 network");
     addr.sin_addr.s_addr=htonl(net->local);
-    addr.sin_port=ip?0:htons(SPACE_PORT);
+    addr.sin_port=ip?0:htons(SL_PORT);
     BOOL exclusive=TRUE;
     if(!inet_ntop(AF_INET,&addr.sin_addr,net->address,sizeof net->address) ||
        (!ip && setsockopt(s,SOL_SOCKET,SO_EXCLUSIVEADDRUSE,(char *)&exclusive,sizeof exclusive)) ||
@@ -128,7 +130,7 @@ static int slStart(SpaceLan *net,const char *ip,int team,int loopback,char error
         return 1;
     }
     addr.sin_addr.s_addr=htonl(dest);
-    addr.sin_port=htons(SPACE_PORT);
+    addr.sin_port=htons(SL_PORT);
     if(connect(s,(struct sockaddr *)&addr,sizeof addr)){
         if(WSAGetLastError()!=WSAEWOULDBLOCK)return slFail(net,error,"Cannot connect to host");
         net->connecting=1;
@@ -148,8 +150,7 @@ static int spaceJoin(SpaceLan *net,const char *ip,int team,char error[96]){
     return slStart(net,ip?ip:"",team,0,error);
 }
 
-/* One record in flight in each direction. Never append to a partial
-   write: skip samples while busy and resume with the newest state. */
+/* One record in flight in each direction. Never modify a partial write. */
 static int slFlush(SlPeer *p){
     if(!p->size)return 1;
     if(GetTickCount()-p->queued>=SL_TIMEOUT)return 0;
@@ -190,12 +191,20 @@ static int slAccept(SpaceLan *net){
     }
     return 1;
 }
+/* Keep only rising edges. A repeated held sample followed by a release
+   must not cause another action after the original press was consumed. */
+static void slSample(SlPeer *p,SpaceInput input){
+    p->taps|=input.buttons&~p->input.buttons&SL_TAPS;
+    p->input=input;
+}
 static int slGuest(SlPeer *p,uint32_t taken){
     for(int i=0;i<32;i++){
         int r=slReceive(p,SL_SMALL);
         if(r<=0)return r==0;
         if(p->seat>=0){
-            if(!slControls(p->rx,&p->input))return 0;
+            SpaceInput input;
+            if(!slControls(p->rx,&input))return 0;
+            slSample(p,input);
         }else{
             uint8_t *v=p->rx;
             if(!slKind(v,SL_HELLO) || v[4]>1 || v[5] || v[6] || v[7])return 0;
@@ -221,12 +230,18 @@ static int spaceServerPoll(SpaceLan *net,SpaceMatch *m,SpaceInput in[SPACE_SEATS
     for(int i=0;i<SL_GUESTS;i++){
         SlPeer *p=&net->peers[i];
         if(p->socket==INVALID_SOCKET)continue;
+        /* Retire the previous tick before reading any post-step arrivals.
+           Polling twice in a waiting lobby consumes nothing. */
+        if(net->sampledTick!=m->tick)p->taps=0;
         if(!slGuest(p,taken) || !slFlush(p)){slDrop(p);continue;}
         if(p->seat<0)continue;
         taken|=1u<<p->seat;
         m->humans|=1u<<p->seat;
         in[p->seat]=p->input;
+        if(m->winner>=0)p->taps=0;
+        in[p->seat].buttons|=p->taps;
     }
+    net->sampledTick=m->tick;
     if(sendFrame)for(int i=0;i<SL_GUESTS;i++){
         SlPeer *p=&net->peers[i];
         if(p->seat<0 || p->size)continue;
@@ -262,12 +277,16 @@ static int spaceClientPoll(SpaceLan *net,SpaceMatch *m,SpaceInput input,int send
         if(!r)break;
         if(!slFrame(p->rx,m,&net->seat,1))return slFail(net,error,"Invalid or incompatible host");
     }
-    if(sendInput && net->seat>=0 && !p->size){
+    if(sendInput && net->seat>=0){
+        slSample(p,input);
+        if(m->winner>=0)p->taps=0;
+        if(p->size)return 1;
         slHeader(p->tx,SL_INPUT);
         p->tx[4]=100+input.turn;
         p->tx[5]=100+input.climb;
         p->tx[6]=100+input.throttle;
-        p->tx[7]=input.buttons;
+        p->tx[7]=input.buttons|p->taps;
+        p->taps=0; /* The queued record now owns these edges until flushed. */
         slQueue(p,SL_SMALL);
         if(!slFlush(p))return slFail(net,error,"Lost connection to host");
     }
