@@ -35,6 +35,26 @@ static int squadLabel(Script *s,int i,const char *name){
 static float squadDistance(SVec a,SVec b){
     return hypotf(a.x-b.x,a.y-b.y);
 }
+// Search in live list order, player first. Squared XY is exact in double
+// even across the full signed-short map. Leave a whole map unit of slack
+// (float spacing here is at most 1/128) and let hypotf decide close calls.
+static SVec squadGoal(SVec from,SVec goal,const SVec *targets,int count){
+    float best=squadDistance(from,goal);
+    double limit=(best+1.0)*(best+1.0);
+    for(int j=0;j<count;j++){
+        SVec at=targets[j];
+        int x=from.x-at.x,y=from.y-at.y;
+        if(abs(x)>=best || abs(y)>=best)continue;
+        if((double)x*x+(double)y*y>limit)continue;
+        float d=squadDistance(from,at);
+        if(d<best){
+            best=d;
+            goal=at;
+            limit=(best+1.0)*(best+1.0);
+        }
+    }
+    return goal;
+}
 static int squadNear(SVec a,SVec b,int reach){
     return abs(a.z-b.z)<448 && squadDistance(a,b)<reach;
 }
@@ -125,13 +145,7 @@ static void squadThink(Player *p){
         SVec goal=p->at;
         if(battlefield){
             // The spearmen are also valid opponents in the open battle.
-            float best=squadDistance(a->at,goal);
-            for(int j=0;j<targetCount;j++){
-                SVec at=targets[j];
-                if(abs(a->at.x-at.x)>=best || abs(a->at.y-at.y)>=best)continue;
-                float d=squadDistance(a->at,at);
-                if(d<best){best=d;goal=at;}
-            }
+            goal=squadGoal(a->at,goal,targets,targetCount);
         }
         if(!p->dead && squadNear(a->at,goal,reach) && !findSphereSweepHitFace(&a->at,&goal,128,0,3,2,1)){
             m->visible=1;m->seen=now;m->contact=goal;

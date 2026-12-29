@@ -128,11 +128,23 @@ void lifecycle(int path) {
     search(path,2,-1,NULL);
     removeListItem(&actors,fresh);
     search(path,3,-1,NULL);
+    setBattlePass(1);
     for(int i=0;i<4097;i++) {
         Actor *p=prependListItem(&actors);
         *p=(Actor){.what=2,.body=bodies+i%N,.health=1,.state=ACTOR_ACTS};
+        if((i>=1022 && i<=1025) || (i>=2044 && i<=2048)){
+            search(path,2,-1,p->body);
+#ifdef __SSE2__
+            assert(packedTeams()==(i<2048?2:0));
+#endif
+            p->at=(SVec){1,1,1};
+            refreshBattleTarget(p);
+            search(path,2,-1,bodies+(i-1)%N);
+            p->at=(SVec){0};
+        }
         if(i>=4094)search(path,2,-1,p->body);
     }
+    setBattlePass(0);
     assert(actorTargets(2,-1,&count)==actors.nodes && count==4097);
     search(path,2,-1,bodies);
     removeListItem(&actors,actors.first+1);

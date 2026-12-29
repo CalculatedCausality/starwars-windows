@@ -1,9 +1,9 @@
-// In crowded scenes emit directly into one of three regions in a single
-// 45 MiB coherent OpenGL buffer. Never
-// wait for the GPU or reuse a region before the last draw has completed.
+// A full field can exceed a million vertices. Emit directly into one of
+// three regions in a 90 MiB coherent OpenGL buffer. Never wait for the GPU
+// or reuse a region before the last draw has completed.
 #include <stddef.h>
 enum {
-    MODEL_BUFFER=0x8892, MODEL_VERTICES=655360, MODEL_REGIONS=3,
+    MODEL_BUFFER=0x8892, MODEL_VERTICES=1310720, MODEL_REGIONS=3,
     MODEL_WRITE=2, MODEL_PERSISTENT=64, MODEL_COHERENT=128,
     MODEL_COMMANDS_COMPLETE=0x9117, MODEL_SIGNALED=0x911A,
     MODEL_TIMEOUT=0x911B, MODEL_SATISFIED=0x911C

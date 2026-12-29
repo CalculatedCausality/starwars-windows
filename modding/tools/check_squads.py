@@ -201,7 +201,40 @@ static void run(int size,int mode,int spread,int rounds){
     free(squad);free(oldSquad);free(rifle);free(wheel);
     squad=oldSquad=NULL;squadCount=oldCount=squadPacked=oldPacked=0;
 }
+static void compareGoals(SVec from,SVec player,SVec *targets,int n){
+    SVec goal=player;
+    float best=squadDistance(from,goal);
+    for(int j=0;j<n;j++){
+        SVec at=targets[j];
+        if(abs(from.x-at.x)>=best || abs(from.y-at.y)>=best)continue;
+        float d=squadDistance(from,at);
+        if(d<best){best=d;goal=at;}
+    }
+    SVec actual=squadGoal(from,player,targets,n);
+    assert(actual.x==goal.x && actual.y==goal.y && actual.z==goal.z);
+}
+static void goalEdges(void){
+    SVec zero={0},lo={-32768,-32768},hi={32767,32767};
+    // Z identifies the winner even when opponents share XY.
+    SVec ranks[]={{3,4,1},{-4,3,2},{4,-3,3},{3,4,4},{0,0,5}};
+    for(int n=0;n<=5;n++){
+        compareGoals(zero,(SVec){5,0,6},ranks,n);
+        compareGoals(zero,hi,ranks,n);
+        compareGoals(zero,zero,ranks,n);
+    }
+    // Include distances that round to the same float and sums beyond 32 bits.
+    for(int x=1;x<=65535;x++){
+        int a=x-32768;
+        SVec near[]={{a,-32767,1},{a,-32768,2},{a-1,-32767,3},{a-1,-32768,4}};
+        compareGoals(lo,hi,near,2);
+        compareGoals(lo,(SVec){a,-32767},near,4);
+        SVec far[]={{a,32767,1},{32767,a,2},{a-1,32767,3}};
+        compareGoals(lo,hi,far,3);
+        compareGoals(hi,lo,far,3);
+    }
+}
 int main(void){
+    goalEdges();
     int radii[]={1400,1600,2200,2400};
     for(int i=0;i<4;i++){
         int r=radii[i];

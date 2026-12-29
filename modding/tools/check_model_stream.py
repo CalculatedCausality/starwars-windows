@@ -52,7 +52,7 @@ POINTER(glTexCoordPointer,2,GL_FLOAT,12)
 POINTER(glColorPointer,4,GL_UNSIGNED_BYTE,20)
 #include "model_stream.h"
 
-enum {A=9,B=65529};
+enum {A=9,B=65529,OVER=3*(MODEL_VERTICES/3+1)};
 static ModelVertex gpu[3*MODEL_VERTICES],expected[3*MODEL_VERTICES];
 static Material batch[3]={{.id=8},{.id=99},{.id=17}};
 static unsigned sizes[3],seen[3],seed,gpuDraws;
@@ -146,7 +146,7 @@ static void frame(unsigned region,unsigned count,int success){
 int main(void){
     materials=batch;materialCount=3;
     render(0,A,0,B,0,2);
-    frame(0,65535-A,0);frame(0,MODEL_VERTICES-A+2,0);
+    frame(0,65535-A,0);frame(0,OVER-A,0);
     assert(!modelStream.attempted);
     assert(!setenv("TPM_CLIENT_ARRAYS","1",1));
     frame(0,B,0);assert(!live);assert(!unsetenv("TPM_CLIENT_ARRAYS"));
@@ -177,9 +177,10 @@ int main(void){
     render(2,A,0,B,0,2);
     render(2,A,0,B,2,0);
     status=MODEL_SIGNALED;
-    render(0,A,0,MODEL_VERTICES+2,2,1);
+    render(0,A,0,OVER,2,1);
     render(1,A,0,B,0,2);
     render(1,A,0,B,2,0);
+    frame(2,1003707-A,1); // observed peak on the 2,048 field
     closeModelStream();
     for(unsigned i=0;i<3;i++)free(batch[i].triangles);
 }

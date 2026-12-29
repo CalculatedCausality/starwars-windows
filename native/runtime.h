@@ -209,8 +209,9 @@ ListNode **actorTargets(s32 what,s32 alt,s32 *count){
 #include <emmintrin.h>
 // Same order as actorTargets. Store |p|^2 and two pairs of signed shorts
 // so |a-p|^2 = |a|^2 + |p|^2 - 2 a.p works even for a 65535 difference.
+enum { BATTLE_TARGET_CAPACITY=2048 };
 typedef struct {
-    int xy[1024],z[1024],norm[1024];
+    int xy[BATTLE_TARGET_CAPACITY],z[BATTLE_TARGET_CAPACITY],norm[BATTLE_TARGET_CAPACITY];
     ListNode **nodes;
     int pending;
 } BattleSide;
@@ -243,7 +244,8 @@ void refreshBattleTarget(Actor *a){
 
 int nearestBattleTarget(Actor *a,int what,ListNode **nodes,int count,Actor **winner,int *distance){
 #ifdef __SSE2__
-    if(!battleTargetPass || nodes==actors.nodes || what<1 || what>2 || count<32 || count>1024)return 0;
+    if(!battleTargetPass || nodes==actors.nodes || what<1 || what>2 ||
+       count<32 || count>BATTLE_TARGET_CAPACITY)return 0;
     int k=what-1;
     BattleSide *s=packed+k;
     if(!(packedSides&(1u<<k))){
