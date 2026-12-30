@@ -183,19 +183,23 @@ static void spaceApproachHud(const SpaceMatch *m,const SpaceView *v,const SpaceS
     int team=sortie.seat&1,bay=sbApproach(p);
     SpaceCaption other={0};
     for(int side=0;side<2;side++){
+        if(sortie.story && side!=(m->breach[1]?0:1))continue;
         int base=team^side;
         SpaceVec gate=spaceWorld(base,scV(0,-2,19));
+        if(sortie.story && side)gate=spaceWorld(base,controlCore);
         SpaceVec delta=spaceSub(gate,p->pos);
         float distance=spaceLength(delta),x,y;
         unsigned ink=side?HUD_GOLD:HUD_BLUE;
         if(spaceProject(v,gate,width,&x,&y) && y>62 && y<177){
-            float r=fminf(22,fmaxf(7,5400/(distance+1)));
-            spaceBrackets(x,y,r,scale,ink);
-            char title[32];
-            snprintf(title,sizeof title,"%s  %.0f m",side?"Enemy":"Home",distance);
-            other=spaceGateCaption(width,x,y,r,lock,other);
-            hudLabel(title,other.x,other.y,0,SPACE_GATE_TEXT,FONT_SMALL,ink);
-        }else if(side && bay<0){
+            if(!sortie.story || !m->system[1][SPACE_SCREEN].hp){
+                float r=fminf(22,fmaxf(7,5400/(distance+1)));
+                spaceBrackets(x,y,r,scale,ink);
+                char title[32];
+                snprintf(title,sizeof title,"%s  %.0f m",side?(sortie.story?"Reactor":"Enemy"):"Home",distance);
+                other=spaceGateCaption(width,x,y,r,lock,other);
+                hudLabel(title,other.x,other.y,0,SPACE_GATE_TEXT,FONT_SMALL,ink);
+            }
+        }else if(sortie.story || (side && bay<0)){
             /* The gold pointer locates the enemy bay even behind the pilot. */
             float dx=spaceDot(delta,v->right),dy=-spaceDot(delta,v->up);
             float a=atan2f(dy,dx);
@@ -209,11 +213,12 @@ static void spaceApproachHud(const SpaceMatch *m,const SpaceView *v,const SpaceS
             if(!m->system[base][part].hp)continue;
             SpaceVec gun=spaceWorld(base,spacePart(part)),d=spaceSub(gun,p->pos);
             float range=spaceLength(d);
-            if(range<915 && spaceProject(v,gun,width,&x,&y) &&
+            if((sortie.story || range<915) && spaceProject(v,gun,width,&x,&y) &&
                sfCover(m,p->pos,sfUnit(d),range,0)>range)
-                spaceBrackets(x,y,fminf(13,4+900/(range+1)),scale,HUD_FIRE);
+                spaceBrackets(x,y,fminf(13,4+900/(range+1)),scale,range<915?HUD_FIRE:HUD_GOLD);
         }
     }
+    if(sortie.story)return;
     if(bay>=0){
         const char *msg=sbLand(m,p)<0?"Hangar full":
                         (p->held&SPACE_USE_HELD)?(spacePadPrompts()?"Tap X again":"Tap E again"):

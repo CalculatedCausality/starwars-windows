@@ -2,6 +2,7 @@
 #define NATIVE_SPACE_PLAY_H
 
 #include "flight.h"
+#include "control_ship.h"
 #include "lan.h"
 #include "fleet.h"
 #include "orbit.h"
@@ -25,7 +26,7 @@ static struct {
     SpaceInput orders[SPACE_SEATS];
     SpaceLan net;
     int role,page,row,seat,map,team,ready,leave,resetClock,testing;
-    int centreMouse,clicks,assault,focus,aftermath,shownHealth;
+    int centreMouse,clicks,assault,focus,aftermath,shownHealth,story;
     unsigned preview;
     unsigned char held[256];
     char address[16],error[96];
@@ -71,6 +72,7 @@ static void spaceNewRound(void){
     memset(sortie.orders,0,sizeof sortie.orders);
     sortie.seat=sortie.team;
     sortie.match.humans=1u<<sortie.seat;
+    if(sortie.story)controlStart(&sortie.match);
     if(sortie.role==SB_HOST){
         spacePage(SB_WAIT,0);
         spaceStandby();
@@ -125,7 +127,8 @@ static void spaceTick(SpaceInput local){
             spaceSetup(SB_CREATE);
             return;
         }
-        if(sortie.page!=SB_WAIT)spaceStep(m,sortie.orders);
+        if(sortie.story)controlStep(m,local);
+        else if(sortie.page!=SB_WAIT)spaceStep(m,sortie.orders);
         if(sortie.role==SB_HOST &&
            !spaceServerPoll(&sortie.net,m,sortie.orders,1,sortie.error)){
             spaceSetup(SB_CREATE);
@@ -149,11 +152,12 @@ static void spaceTick(SpaceInput local){
 #include "controls.h"
 #include "display.h"
 #include "checks.h"
+#include "control_checks.h"
 
 static void spaceRelease(void){
     spaceCapitalFree();spaceDeckFree();spaceOrbitFree();spaceFleetFree();spaceShipsFree();
 }
-static int spacePlay(HWND hwnd,HDC dc,int original,int test,int map,int team,int assault){
+static int spacePlay(HWND hwnd,HDC dc,int original,int test,int map,int team,int assault,int story){
     char error[160]={0};
     if(!spaceShipsInit())strcpy(error,"Could not build the capital ships.");
     else if(spaceFleetLoad(error)){
@@ -173,8 +177,10 @@ static int spacePlay(HWND hwnd,HDC dc,int original,int test,int map,int team,int
     fclose(art);
     initAudio("FEDSHIP",!test && !tourLast);
     sortie.team=team;sortie.map=map;sortie.assault=assault;sortie.testing=test;
+    sortie.story=story;
     sortie.ready=1;
-    printf("Space battle: %d fighters, %d pilots, %d reinforcements per side\n",
+    if(story)printf("Control ship: Naboo orbit\n");
+    else printf("Space battle: %d fighters, %d pilots, %d reinforcements per side\n",
            SPACE_SEATS,SPACE_PLAYERS,assault?SPACE_RESERVES:SPACE_LIVES);
     if(tourLast){
         spaceNewRound();
@@ -189,8 +195,10 @@ static int spacePlay(HWND hwnd,HDC dc,int original,int test,int map,int team,int
         }
         CHECK(!fclose(tourOut));
     }else{
-        spaceSetup(SB_START);
-        if(test){
+        if(story)spaceNewRound();
+        else spaceSetup(SB_START);
+        if(story && test)controlChecks(hwnd,dc);
+        else if(test){
             spaceChecks(hwnd,dc);
             transitionTest=1;
             CHECK(!launchGame("",original," --title --test-cinema"));
@@ -209,6 +217,7 @@ static int spacePlay(HWND hwnd,HDC dc,int original,int test,int map,int team,int
                 int key=gamepadPoll(GetForegroundWindow()==hwnd,sortie.page!=SB_FLIGHT,now);
                 if(key)spaceKey(key,1);
                 if(sortie.leave){
+                    if(story)break;
                     if(!launchGame("",original," --title"))break;
                     sortie.leave=0;
                     strcpy(sortie.error,"Windows could not open the main menu.");

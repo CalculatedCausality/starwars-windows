@@ -128,13 +128,20 @@ static void spaceInstruments(const SpaceMatch *m,const SpaceView *v,int width,fl
         glDisable(GL_BLEND);
     }
     int team=sortie.seat&1;
-    snprintf(text,sizeof text,"%s  %d",spaceTeams[team],m->tickets[team]);
-    hudLabel(text,12,23,-1,mid-44,FONT_BIG,HUD_BLUE);
-    snprintf(text,sizeof text,"%d  %s",m->tickets[1-team],spaceTeams[1-team]);
-    hudLabel(text,right,23,1,mid-44,FONT_BIG,HUD_FIRE);
-    snprintf(text,sizeof text,"%d:%02d",m->tick/(SPACE_HZ*60),m->tick/SPACE_HZ%60);
-    hudLabel(text,mid,20,0,56,FONT_SMALL,HUD_ICE);
-    if(m->assault)spaceDamageReport(m,width);
+    if(sortie.story){
+        if(m->breach[1]){
+            snprintf(text,sizeof text,"Detonation  %d s",(m->breach[1]+SPACE_HZ-1)/SPACE_HZ);
+            hudLabel(text,mid,23,0,190,FONT_BIG,HUD_FIRE);
+        }
+    }else{
+        snprintf(text,sizeof text,"%s  %d",spaceTeams[team],m->tickets[team]);
+        hudLabel(text,12,23,-1,mid-44,FONT_BIG,HUD_BLUE);
+        snprintf(text,sizeof text,"%d  %s",m->tickets[1-team],spaceTeams[1-team]);
+        hudLabel(text,right,23,1,mid-44,FONT_BIG,HUD_FIRE);
+        snprintf(text,sizeof text,"%d:%02d",m->tick/(SPACE_HZ*60),m->tick/SPACE_HZ%60);
+        hudLabel(text,mid,20,0,56,FONT_SMALL,HUD_ICE);
+        if(m->assault)spaceDamageReport(m,width);
+    }
     if(!p->hp){
         if(m->assault && p->respawn==1 && sbFreePad(m,team,0,0)<0)
             strcpy(text,"Waiting for a free pad");
@@ -149,10 +156,10 @@ static void spaceInstruments(const SpaceMatch *m,const SpaceView *v,int width,fl
         return;
     }
     spaceScope(m,v,p,width,scale);
-    spaceRadar(m,p,scale);
+    if(!sortie.story)spaceRadar(m,p,scale);
     spaceMeter(right,193,"Hull",p->hp,p->hp>25?HUD_GREEN:HUD_FIRE);
     spaceMeter(right,207,"Boost",p->energy,p->boost?HUD_GOLD:HUD_BLUE);
-    spaceMeter(right,221,"Missile",spaceOperational(m,team,SPACE_MAGAZINE)?
+    if(!sortie.story)spaceMeter(right,221,"Missile",spaceOperational(m,team,SPACE_MAGAZINE)?
                100-100*p->missile/SPACE_RELOAD:0,p->missile?HUD_BLUE:HUD_GOLD);
     snprintf(text,sizeof text,"%.0f m/s",p->speed*SPACE_HZ);
     hudLabel(text,mid,225,0,72,FONT_SMALL,HUD_ICE);

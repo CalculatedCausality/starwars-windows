@@ -48,7 +48,8 @@ static void titleBackdrop(u32 *pixels,const u16 art[240][320],int title){
 static void drawOptions(void){
     int title=titleScreen && menuPage==ROOT_MENU;
     if(!title){
-        const char *heading=playEdited?"Playtest Paused":menuPage==LEVELS?"Campaign Levels":menuPage==BONUS_GAMES?"Bonus Games":
+        const char *heading=menuPage==STORY_MENU?storyPages[storyPage].title:
+            playEdited?"Playtest Paused":menuPage==LEVELS?"Campaign Levels":menuPage==BONUS_GAMES?"Bonus Games":
             menuPage==ARMIES?"Gungan Battle":menuPage==DEFENCE_MAPS?"Tower defence":menuPage==MOVIES?"Movies":
             menuPage==LOADING?"Restoring Game":menuPage==LOSS_MENU?"Mission Failed":"Paused";
         int y=listPage()?139:menuPage==LOADING?319:192;
@@ -60,6 +61,19 @@ static void drawOptions(void){
             saved.count?100*ticks/saved.count:0);
         frontLine(progress,MENU_MID,385,2,2,388,FONT_SMALL,HUD_ICE);
         return;
+    }
+    if(menuPage==STORY_MENU){
+        static const char *const lines[][4]={
+            [JOIN_PLAINS]={"The Gungans draw the droid army","away from Theed.",
+                           "Run past both inner catapults,","then charge between the rocks."},
+            [FLY_ORBIT]={"The droid army is still fighting.","Take a Naboo starfighter.",
+                         "Silence both guns. Fire into","the hangar and fly clear."},
+            [PLAINS_WON]={"The tanks and carrier are down.","The way to Theed is clear."}
+        };
+        int page=storyPage==FLY_ORBIT || storyPage==PLAINS_WON?storyPage:JOIN_PLAINS;
+        for(int i=0;i<4;i++)if(lines[page][i])
+            frontLine(lines[page][i],MENU_MID,266+31*i+(i>1?18:0),2.4f,2.4f,404,
+                      FONT_SMALL,i<2?HUD_ICE:0xf7f4e9);
     }
     if(menuPage==LOSS_MENU){
         const char *level=currentLevelName();
@@ -90,7 +104,8 @@ static void drawOptions(void){
             frontLine(copyright[i],MENU_MID,635+i*22,1.75f,1.75f,560,FONT_SMALL,0xbcb6a9);
         }
     }else{
-        const char *hint=menuNotice?menuNotice:menuPage==ARMIES?"Counts include reinforcements":
+        const char *hint=menuNotice?menuNotice:menuPage==STORY_MENU?"Click or use arrows and Enter":
+            menuPage==ARMIES?"Counts include reinforcements":
             listPage() || menuPage==DEFENCE_MAPS?"Esc to go back":
             menuPage==LOSS_MENU?"Click or use arrows and Enter":"I for inventory     Esc to resume";
         frontLine(hint,MENU_MID,680,2,2,558,FONT_SMALL,menuNotice?HUD_GOLD:0xcac4b4);

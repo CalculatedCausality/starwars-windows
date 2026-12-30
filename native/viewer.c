@@ -399,34 +399,6 @@ static void shipConsoles(void){
         }
     }
 }
-/* Keep the campaign's own world, input recording, audio and GL context
-   intact while the gunnery room runs. Never enter from replay playback. */
-static int visitHangar(HWND hwnd,int test){
-    HANDLE child;
-    if(!defenceReady(0) || launchProcess("",0,test?" --test-hangar":" --hangar --return-ship",
-                                         NULL,NULL,NULL,&child)){
-        if(!test)MessageBoxA(hwnd,"Check the extracted hangar files.","Hangar guns",MB_ICONERROR);
-        return 0;
-    }
-    if(device)waveOutPause(device);
-    resetMouse();gamepadDeactivate();
-    if(!test)ShowWindow(hwnd,SW_HIDE);
-    int quit=0;
-    while(MsgWaitForMultipleObjects(1,&child,FALSE,INFINITE,QS_ALLINPUT)==WAIT_OBJECT_0+1){
-        MSG msg;
-        while(PeekMessageA(&msg,NULL,0,0,PM_REMOVE)){
-            if(msg.message==WM_QUIT || msg.message==WM_CLOSE)quit=1;
-            else if(msg.message==WM_PAINT)DispatchMessageA(&msg);
-        }
-    }
-    DWORD code;
-    int success=GetExitCodeProcess(child,&code) && code==0;
-    CloseHandle(child);
-    if(!test && !quit){ShowWindow(hwnd,SW_SHOW);SetForegroundWindow(hwnd);}
-    if(device)waveOutRestart(device);
-    if(quit)PostQuitMessage(0);
-    return success;
-}
 // Derive the pictures from the same pieces the player operates. A restored
 // save or a route that skipped rendering needs no separate animation clock.
 static void shipInstruments(void){
@@ -483,6 +455,7 @@ static void drawFrame(int w,int h,int battle,int shieldTest,const CameraView *in
     cameraEnd(view);
 }
 #include "weapon_checks.h"
+#include "story_battles.h"
 
 DWORD editorPlayStart(const char *base,int original,HANDLE *process){
     return launchProcess(base,original," --play-edited",NULL,NULL,NULL,process);
@@ -508,7 +481,7 @@ int main(int argc,char **argv){
     CHECK(SetCurrentDirectoryW(root) && SetCurrentDirectoryW(L"..\\.."));
     int title=argc==1,load=0,testCarry=0,testTransition=0,testResume=0,declineExit=0;
     int endCredits=0,cinemaTest=0,returnTitle=0,failureTest=0,editor=0,podrace=0;
-    int spaceMode=0,spaceMap=0,spaceTeam=0,spaceAssault=0;
+    int spaceMode=0,spaceMap=0,spaceTeam=0,spaceAssault=0,controlShip=0,testPlains=0;
     int defence=0,defenceMap=TD_HANGAR,returnShip=0;
     const char *history=NULL;
     HANDLE restored=NULL;
@@ -541,6 +514,18 @@ int main(int argc,char **argv){
             CHECK(!spaceMode);
             spaceMode=!strcmp(argv[i],"--test-space")?2:1;
         }
+        else if(!strcmp(argv[i],"--control-ship") || !strcmp(argv[i],"--test-control-ship")){
+            CHECK(argc==2);
+            controlShip=1;
+            spaceMode=!strcmp(argv[i],"--test-control-ship")?2:1;
+        }
+        else if(!strcmp(argv[i],"--plains") || !strcmp(argv[i],"--test-plains")){
+            CHECK(!name);
+            storyPlains=1;
+            name="BATTLE";
+            testPlains=!strcmp(argv[i],"--test-plains");
+        }
+        else if(!strcmp(argv[i],"--test-story-detour")){CHECK(!testStoryBattle);testStoryBattle=1;}
         else if(!strcmp(argv[i],"--defence") || !strcmp(argv[i],"--test-defence") ||
                 !strcmp(argv[i],"--catwalks") || !strcmp(argv[i],"--test-catwalks") ||
                 !strcmp(argv[i],"--hangar") || !strcmp(argv[i],"--test-hangar")){
@@ -655,6 +640,18 @@ int main(int argc,char **argv){
         else if(!name && argv[i][0]!='-')name=argv[i];
         else {fprintf(stderr,"Unexpected argument: %s\n",argv[i]);return 2;}
     }
+    CHECK(!testStoryBattle || (testTransition && name && !original &&
+          (!strcmp(name,campaignLevels[coruscantLevel]) || !strcmp(name,campaignLevels[campaignCount-1]))));
+    if(storyPlains){
+        if(testPlains){
+            CHECK(argc==2);
+            route=fopen("native/routes/PLAINS.txt","r");CHECK(route);
+            requireDefeat((char *[]){"17","5","5"});
+            requireDefeat((char *[]){"259","15","3"});
+            requireDefeat((char *[]){"260","15","3"});
+        }else CHECK(argc==2+2*!!route+2*!!routeFrame+4*defeatCount);
+        if(!customLevelReady(1)){fputs("Missing Gungan battlefield files\n",stderr);return 1;}
+    }
     CHECK(!returnShip || (defenceMap==TD_GUNS && defence==1 && !original && !tour));
     if(defence){
         CHECK(argc==2+original+returnShip+3*!!tourLast && (!tour || (tourLast && defence==1)));
@@ -740,7 +737,7 @@ int main(int argc,char **argv){
     CHECK(!modelsOnly || !(name || route || load || saveTest || original || battle || scenario ||
                            walkProof || fight || initialCarry.level || exitProof || movie>=0));
     CHECK(!tour || spaceMode || podrace || defence || (route && !routeFrame && !testTransition && !load && !saveTest));
-    if(!spaceMode && !podrace && !defence && !playEdited && !modelsOnly && !tour && movie<0 && !cinemaTest && !weaponTest)saveLocation();
+    if(!spaceMode && !podrace && !defence && !storyPlains && !playEdited && !modelsOnly && !tour && movie<0 && !cinemaTest && !weaponTest)saveLocation();
     if(tour)tourOpen();
     if(load){
         if(!readSave(1)){
@@ -835,7 +832,7 @@ int main(int argc,char **argv){
     }
     if(spaceMode){
         useBuilt=0;
-        exitCode=spacePlay(hwnd,dc,original,spaceMode==2,spaceMap,spaceTeam,spaceAssault);
+        exitCode=spacePlay(hwnd,dc,original,spaceMode==2,spaceMap,spaceTeam,spaceAssault || controlShip,controlShip);
         goto done;
     }
     if(podrace){
@@ -872,9 +869,9 @@ int main(int argc,char **argv){
     const char *missionName=playEdited?(battle?customLevelName(battle):base):standalone?base:mapName;
     // Choose the script variant before comparing the replay fingerprint.
     int missionMode=MISSION_FULL;
-    FILE *script=playEdited?editedScript:
-                 standalone || useBuilt || battle?missionOpen(missionName,standalone,&missionMode):NULL;
-    if(customRoute && !routeFrame)CHECK(script);
+    FILE *script=storyPlains?NULL:playEdited?editedScript:
+                  standalone || useBuilt || battle?missionOpen(missionName,standalone,&missionMode):NULL;
+    if(customRoute && !storyPlains && !routeFrame)CHECK(script);
     if(load && levelHash!=saved.levelHash){
         if(script)fclose(script);
         const char *message="The level or mission script has changed since you saved.";
@@ -893,6 +890,7 @@ int main(int argc,char **argv){
     spiderInstall(D_8009A9A0,original);
     initCrates(D_8009A9A0);
     initMoving();
+    if(storyPlains)plainsStart();
     if(script)missionLoad(missionName,script,missionMode);
     if(freightSlot)shipConsoles();
     if(battle==1)cameraDistance=950;
@@ -910,7 +908,7 @@ int main(int argc,char **argv){
     if(scenario==DOOR)cameraDistance=380;
     initAudio(battle?"GARDEN":base,(!proof && !saveTest && !cinemaTest) || scenario==AUDIO);
     CHECK(!tourLast || (discImage && !device));
-    recording=!playEdited && (campaignMap || battle) && (!proof || saveTest==3) && (name==path || base==name);
+    recording=!storyPlains && !playEdited && (campaignMap || battle) && (!proof || saveTest==3) && (name==path || base==name);
     srand(1);
     breakTrace=getenv("TPM_BREAK_TRACE")!=NULL;
     if(shieldTest)CHECK(useBuilt && (battle==1 || !_stricmp(base,"FEDSHIP")) && !scenario && !fight && !exitProof);
@@ -964,12 +962,14 @@ int main(int argc,char **argv){
     }
     if(route && !tour){
         CHECK(campaignMap || battle);
+        if(testPlains)checkPlainsPause(hwnd,dc);
         routeWindow=hwnd;
         for(int i=0;i<defeatCount;i++)
             CHECK(defeats[i].id<D_8009A9A0->spawnCount && defeats[i].script<D_8009A9A0->unk20);
         while(D_800B6AD8!=3 && (!routeFrame || ticks<routeFrame)){
             advanceMoving();runTick(0,0,0);audioTick();
             CHECK(!D_800B7818 && !D_8007A7A8->dead && !levelFailed());
+            if(testPlains)checkPlainsFrame(hwnd,dc);
             if(gunKey && gunKey->activated){
                 printf("Hangar gun console at tick %u\n",ticks);
                 if(saveTest==3)CHECK(visitHangar(hwnd,1));
@@ -1008,6 +1008,7 @@ int main(int argc,char **argv){
         }
         if(!routeFrame){
             printf("Route won %s at tick %u health %d\n",base,ticks,D_800B2F10->health);
+            if(testPlains)checkPlainsResult(hwnd,dc);
             if(testTransition && battle){
                 transitionTest=declineExit?2:1;
                 CHECK(progressionAfterTick(hwnd,original));
@@ -1322,5 +1323,5 @@ done:
 cleanupWindow:
     freeUnits();
     wglMakeCurrent(NULL,NULL);wglDeleteContext(rc);ReleaseDC(hwnd,dc);DestroyWindow(hwnd);
-    return exitCode;
+    return plainsRetry?PLAINS_RETRY:exitCode;
 }

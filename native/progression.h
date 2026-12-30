@@ -3,6 +3,13 @@
 
 #include "levels.h"
 static int menuBattle,customExit;
+// These two short battles run outside the campaign save. The winning
+// level stays open until the player returns, so its inventory and time
+// remain the only ones passed to the next mission or the credits.
+enum { coruscantLevel=8, PLAINS_RETRY=42 };
+static int storyPlains,testStoryBattle;
+static int offerStoryBattle(HWND hwnd,int plains);
+static void plainsResult(HWND hwnd,int won);
 /* The race uses the unmodified arena, including when entered via Expanded.
    It has no save ID: a story detour carries the next level's entry through. */
 enum { arenaLevel=6, afterArena=arenaLevel+1 };
@@ -171,6 +178,10 @@ static void offerCustomLevel(HWND hwnd,int next){
 
 /* After runTick in interactive play: true means leave via viewer cleanup. */
 static int progressionAfterTick(HWND hwnd,int original){
+    if(storyPlains){
+        if(levelFailed() || D_800B6AD8==3)plainsResult(hwnd,D_800B6AD8==3);
+        return 0;
+    }
     if(playEdited){
         if(!levelFailed() && D_800B6AD8!=3)return 0;
         MessageBoxA(hwnd,levelFailed()?"Mission failed.":"Level complete.","Playtest",MB_OK|MB_ICONINFORMATION);
@@ -197,6 +208,9 @@ static int progressionAfterTick(HWND hwnd,int original){
     if(menuBattle==3){
         MessageBoxA(hwnd,"Relay defence complete!","Clone Wars",MB_OK|MB_ICONINFORMATION);
         return 1;
+    }
+    if(campaignMap && !original && !restoring && (D_800B6AD4==coruscantLevel || D_800B6AD4==campaignCount-1)){
+        if(!offerStoryBattle(hwnd,D_800B6AD4==coruscantLevel))return 1;
     }
     if(campaignMap && D_800B6AD4==campaignCount-1){
         if(!transitionTest){

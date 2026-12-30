@@ -56,10 +56,12 @@ static void spaceChoose(void){
     case SB_MENU:
         if(!row)spaceResume();
         else if(row==1 && sortie.role==SB_SOLO)spaceNewRound();
+        else if(sortie.story)sortie.leave=1;
         else spaceSetup(SB_START);
         break;
     case SB_RESULTS:
         if(!row && sortie.role!=SB_GUEST)spaceNewRound();
+        else if(sortie.story)sortie.leave=1;
         else spaceSetup(SB_START);
         break;
     }

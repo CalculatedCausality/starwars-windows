@@ -69,6 +69,23 @@ static SpaceView spaceLastView(int base,int width){
     SpaceVec right=sfUnit(scCross(forward,scV(0,0,1)));
     return (SpaceView){eye,right,scCross(right,forward),forward,fminf(width*.76f,308)};
 }
+static void controlReactor(const SpaceMatch *m){
+    const SpaceSystem *s=&m->system[1][SPACE_REACTOR];
+    GLfloat view[16];
+    glGetFloatv(GL_MODELVIEW_MATRIX,view);
+    spaceHullState();
+    glDisable(GL_ALPHA_TEST);sysSolid();
+    glPushMatrix();
+    glTranslatef(controlCore.x,controlCore.y,0);
+    glScalef(7,7,7);
+    SpaceVec metal=s->hp?scV(.84f,.91f,1):scV(.36f,.32f,.33f);
+    SpaceVec light=s->hp?scV(1,.13f,.04f):spaceScale(spaceFirelight,.24f);
+    sysPlant(SPACE_REACTOR,s,m->tick,metal,light);
+    glTranslatef(0,0,controlCore.z/7);
+    sysDamage(s,m->tick,0,scV(view[0],view[4],view[8]),scV(view[1],view[5],view[9]));
+    glPopMatrix();
+    glPopAttrib();
+}
 static void spaceFlagships(const SpaceMatch *m,SpaceVec eye,int wreck){
     for(int team=0;team<2;team++){
         if(wreck>=0 && wreck!=team)continue;
@@ -78,6 +95,7 @@ static void spaceFlagships(const SpaceMatch *m,SpaceVec eye,int wreck){
         if(!team)glRotatef(180,0,0,1);
         if(wreck>=0)spaceBreakup(team,local,SPACE_BREAKUP-sortie.aftermath);
         else{
+            if(sortie.story && team)controlReactor(m);
             spaceCapitalDraw(m,team,local);
             spaceDeckDraw(team);
             spaceSystemsDraw(m,team,local);
@@ -294,7 +312,17 @@ static void spaceMenu(int width){
         hudLabel(sortie.role==SB_HOST?sortie.net.address:sortie.address,mid,60,0,188,FONT_SMALL,HUD_ICE);
     spaceOption(width,0,"Resume");
     if(sortie.role==SB_SOLO)spaceOption(width,1,"Restart battle");
-    spaceOption(width,spaceRows()-1,sortie.role==SB_HOST?"End LAN battle":"Leave battle");
+    spaceOption(width,spaceRows()-1,sortie.story?"Continue story":
+                sortie.role==SB_HOST?"End LAN battle":"Leave battle");
+    if(sortie.story){
+        hudLabel(sortie.match.breach[1]?"Fly clear of the control ship.":
+                 "Silence both guns. Fire into the hangar and turn away.",
+                 mid,190,0,300,FONT_SMALL,HUD_BLUE);
+        hudLabel(spacePadPrompts()?"Left stick  Steer     RT  Fire     A  Boost":
+                 "Mouse or arrows  Steer     Ctrl  Fire     Space  Boost",
+                 mid,211,0,300,FONT_SMALL,HUD_ICE);
+        return;
+    }
     if(sortie.role==SB_HOST)
         hudLabel("Ending the battle disconnects all pilots.",mid,154,0,300,FONT_SMALL,HUD_FIRE);
     hudLabel(sortie.match.assault?"Destroy three systems or exhaust enemy reserves.":
@@ -319,8 +347,13 @@ static void spaceDraw(int w,int h){
     hudBegin(width);
     if(hangar)spaceBriefing(width);
     else if(sortie.page==SB_MENU)spaceMenu(width);
-    else if(sortie.page==SB_RESULTS || sortie.held[VK_TAB] ||
-            (padPlaying && (padHeld&XINPUT_GAMEPAD_Y)))spaceScoreboard(m,width);
+    else if(sortie.story && sortie.page==SB_RESULTS){
+        spaceShade(width,.60f);
+        hudLabel(m->winner?"Defeat":"Droid control ship destroyed",width/2,85,0,295,FONT_BIG,HUD_GOLD);
+        spaceOption(width,0,"Fly again");
+        spaceOption(width,1,"Continue story");
+    }else if(!sortie.story && (sortie.page==SB_RESULTS || sortie.held[VK_TAB] ||
+            (padPlaying && (padHeld&XINPUT_GAMEPAD_Y))))spaceScoreboard(m,width);
     else spaceInstruments(m,&view,width,h/240.f);
     hudEnd();
     CHECK(glGetError()==GL_NO_ERROR);

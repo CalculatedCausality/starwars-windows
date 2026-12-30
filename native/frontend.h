@@ -1,6 +1,6 @@
 // A paused game and the title share one menu. Keep a fixed aspect ratio so
 // the disc artwork, text and mouse hit targets use the same coordinates.
-enum { PLAYING, ROOT_MENU, LEVELS, BONUS_GAMES, ARMIES, LOADING, MOVIES, CREDITS, LOSS_MENU, RATING, INVENTORY_MENU, SHIP_LOG, DEFENCE_MAPS };
+enum { PLAYING, ROOT_MENU, LEVELS, BONUS_GAMES, ARMIES, LOADING, MOVIES, CREDITS, LOSS_MENU, RATING, INVENTORY_MENU, SHIP_LOG, DEFENCE_MAPS, STORY_MENU };
 enum { MENU_W=1280,MENU_HEIGHT=720, MENU_MID=MENU_W/2, MENU_HALF=198 };
 static int menuPage,menuRow,menuEnabled,titleScreen,menuOriginal,saveSuccess;
 static int menuDirty,hasSave;
@@ -37,6 +37,19 @@ static int bonusRow(void){return titleScreen?titleBonusRow:pauseBonusRow;}
 static int listPage(void){return menuPage==LEVELS || menuPage==BONUS_GAMES || menuPage==MOVIES;}
 static const char *playtestOptions[]={"Resume","Inventory","End playtest"};
 static const char *lossOptions[]={"Load game","Restart level","Main menu"};
+// Offer and pause screens share the game's painting and controls. No
+// instructions interrupt combat and neither detour can open the save slot.
+enum { JOIN_PLAINS, FLY_ORBIT, PLAINS_PAUSE, PLAINS_WON, PLAINS_LOST };
+static const struct {
+    const char *title,*first,*second;
+} storyPages[]={
+    [JOIN_PLAINS]={"Battle of Naboo","Join the Gungans","Go to Theed"},
+    [FLY_ORBIT]={"Naboo Orbit","Attack the control ship","Watch the ending"},
+    [PLAINS_PAUSE]={"Battle of Naboo","Resume","Continue story"},
+    [PLAINS_WON]={"Gungan victory","Continue story","Play again"},
+    [PLAINS_LOST]={"Mission failed","Try again","Continue story"}
+};
+static int storyPage,storyDecision,plainsRetry;
 static WCHAR failureReason[64];
 // The original title menu plays the behind-the-scenes reel. Also let the
 // player revisit individual campaign clips in story order.
@@ -48,6 +61,7 @@ static const struct {int id,level;const char *name;} movieRows[]={
 _Static_assert(sizeof movieRows/sizeof *movieRows==MOVIE_COUNT+1,"movie menu");
 static int menuRows(void){
     if(menuPage==LOADING)return 0;
+    if(menuPage==STORY_MENU)return 2;
     if(playEdited)return sizeof playtestOptions/sizeof *playtestOptions;
     if(menuPage==LOSS_MENU)return sizeof lossOptions/sizeof *lossOptions;
     if(menuPage==LEVELS)return campaignCount+1;
@@ -58,6 +72,7 @@ static int menuRows(void){
     return titleScreen?sizeof titleOptions/sizeof *titleOptions:sizeof pauseOptions/sizeof *pauseOptions;
 }
 static int rowTop(void){
+    if(menuPage==STORY_MENU)return 422;
     if(listPage())return 182;
     if(menuPage==LOSS_MENU || playEdited)return 320;
     if(menuPage==ARMIES || menuPage==DEFENCE_MAPS)return 280;
@@ -82,6 +97,7 @@ static float slideOffset(DWORD now){
     return (menuSlide>0?1:-1)*(18-2*(int)(elapsed/20))*rowStep()/18.f;
 }
 static const char *menuText(int i){
+    if(menuPage==STORY_MENU)return i?storyPages[storyPage].second:storyPages[storyPage].first;
     if(playEdited)return playtestOptions[i];
     if(menuPage==LOSS_MENU)return lossOptions[i];
     if(menuPage==MOVIES)return movieRows[i].name?movieRows[i].name:levelNames[movieRows[i].level];
@@ -95,6 +111,15 @@ static void menuShow(int page){
     menuPage=page;selectRow(0,0);
     resetMouse();
     if(page==ROOT_MENU && !playEdited)hasSave=readSave(0);
+}
+static void storyMenu(HWND hwnd,int page){
+    if(device)waveOutPause(device);
+    if(GetCapture()==hwnd)ReleaseCapture();
+    storyPage=page;storyDecision=0;
+    menuShow(STORY_MENU);
+}
+static void plainsResult(HWND hwnd,int won){
+    storyMenu(hwnd,won?PLAINS_WON:PLAINS_LOST);
 }
 static void openFailure(HWND hwnd){
     if(device)waveOutPause(device);
@@ -207,7 +232,14 @@ static void chooseRestart(void){
     menuDirty=1;
 }
 static void menuChoose(HWND hwnd){
-    if(menuPage==ROOT_MENU && !titleScreen && menuRow==inventoryRow())openInventory(0);
+    if(menuPage==STORY_MENU){
+        if(!storyPlains)storyDecision=menuRow? -1:1;
+        else if(storyPage==PLAINS_PAUSE && !menuRow)resumeGame();
+        else{
+            plainsRetry=storyPage==PLAINS_WON?menuRow:storyPage==PLAINS_LOST && !menuRow;
+            PostQuitMessage(0);
+        }
+    }else if(menuPage==ROOT_MENU && !titleScreen && menuRow==inventoryRow())openInventory(0);
     else if(playEdited){
         if(!menuRow)resumeGame();
         else PostQuitMessage(0);
@@ -326,7 +358,11 @@ static int menuInput(HWND hwnd,UINT msg,WPARAM key,LPARAM l){
     }
     if(msg==WM_KEYDOWN && key==VK_ESCAPE){
         if(l&(1L<<30))return 1;
-        if(!menuPage){
+        if(menuPage==STORY_MENU){
+            menuRow=storyPage!=PLAINS_PAUSE && storyPage!=PLAINS_WON;
+            menuChoose(hwnd);
+        }else if(!menuPage && storyPlains)storyMenu(hwnd,PLAINS_PAUSE);
+        else if(!menuPage){
             if(device)waveOutPause(device);
             menuShow(ROOT_MENU);
         }else if(menuPage==ROOT_MENU && !titleScreen)resumeGame();

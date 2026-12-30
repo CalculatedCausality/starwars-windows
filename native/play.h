@@ -229,6 +229,7 @@ static void objectiveLine(int w,int y,const char *line){
 #include "breakup.h"
 #include "domes.h"
 #include "launchers.h"
+#include "plains.h"
 static void trackShots(void){
     for(Shot *s=D_800B6DDC;s;s=s->next){
         if(s->kind==SHOT_BALL && s->body->side==1)balls=1;
@@ -378,7 +379,11 @@ static void runTick(int keys,int walk,int fight){
     carrierTick();
     updateCratePhysics();
     D_800B7790=&bolts;updateShotFlight();
-    if(battlefield==1){domeTick();launcherTick(use);}
+    if(battlefield==1){
+        domeTick();
+        if(storyPlains)plainsTick(p);
+        launcherTick(use);
+    }
     trackShots();
     poses(D_800B7780);
     processBodyContacts();
