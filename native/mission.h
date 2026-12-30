@@ -12,7 +12,7 @@ typedef struct {
     int top,side,hidden,restores,crushes,button,pressed,held,activated,rock;
     int time,length,period,pause,phase,running,delay,falls;
     float speed,centre[3];
-    int holdLeft,holdTotal;
+    int holdLeft,holdTotal,lock;
 } MissionPiece;
 enum { WHEN_START, WHEN_ENTER, WHEN_PRESS, WHEN_DEAD, WHEN_STAND, WHEN_SEQUENCE, WHEN_MARKED };
 typedef struct {
@@ -29,6 +29,7 @@ typedef struct {char name[24];int count,woken,bounded,order,ids[24];float box[4]
 typedef struct {int x0,x1,y0,y1,floor;} MissionPit;
 // Steam, smoke and embers from fixed places; they never touch the game.
 typedef struct {int embers,period,size;unsigned colour;SVec at;} MissionEmitter;
+typedef struct {int flag,taken;SVec at;} MissionItem;
 static struct {
     int on,floor,pieces,rules,actions,groups,switches,emitters,shake,cameraTime,falls,done;
     int pits,hasFloor,checkpointZ,countdown,retry,holdLeft,cityEscort,nextOrder;
@@ -40,6 +41,8 @@ static struct {
     MissionAction action[ACTIONS];
     MissionGroup group[GROUPS];
     MissionEmitter emitter[EMITTERS];
+    int items;
+    MissionItem item[ITEM_COUNT];
     int pickups;
     Spawn pickup[PICKUPS],**spawns;
     u32 *states;
@@ -90,9 +93,8 @@ static FILE *missionOpen(const char *level,int standalone){
 }
 // Only extend the relocated pointer list. Leave the original pickup, its
 // location and any actors it unlocks untouched. Actor.number is a signed short.
-static void missionPickup(const char *rest){
-    int args[5];
-    for(int i=0;i<5;i++){
+static void missionShorts(const char *rest,int *args,int count){
+    for(int i=0;i<count;i++){
         CHECK(*rest==' ' || *rest=='\t');
         char *end;
         long n=strtol(rest,&end,10);
@@ -101,6 +103,10 @@ static void missionPickup(const char *rest){
         rest=end;
     }
     CHECK(!rest[strspn(rest," \t\r\n")]);
+}
+static void missionPickup(const char *rest){
+    int args[5];
+    missionShorts(rest,args,5);
     Level *l=D_8009A9A0;
     int id=args[0],source=args[1],base=l->spawnCount-mission.pickups;
     CHECK(mission.pickups<PICKUPS && id==l->spawnCount && source>=0 && source<base);
@@ -190,8 +196,23 @@ static void missionLoad(const char *level,FILE *f){
         }else if(!strcmp(word,"button")){
             CHECK(sscanf(rest,"%23s",a)==1 && mission.switches<SWITCHES);
             MissionPiece *p=mission.piece+missionPiece(a);
-            CHECK(!p->rock);
+            CHECK(!p->rock && p->button<0);
             p->button=mission.switches++;
+        }else if(!strcmp(word,"item")){
+            int v[4];
+            checkMissionRecord(line);
+            CHECK(!rule && mission.items<ITEM_COUNT);
+            missionShorts(rest,v,4);
+            CHECK(itemName(v[0]));
+            for(int i=0;i<mission.items;i++)CHECK(mission.item[i].flag!=v[0]);
+            mission.item[mission.items++]=(MissionItem){v[0],0,{v[1],v[2],v[3]}};
+        }else if(!strcmp(word,"lock")){
+            checkMissionRecord(line);
+            CHECK(!rule && sscanf(rest,"%23s%n",a,&used)==1);
+            MissionPiece *p=mission.piece+missionPiece(a);
+            CHECK(p->button>=0 && !p->lock);
+            missionShorts(rest+used,&p->lock,1);
+            CHECK(itemName(p->lock));
         }else if(!strcmp(word,"shuttle")){
             MissionPiece *p;float s[3];int period,pause,on;
             CHECK(sscanf(rest,"%23s %f %f %f %d %d %d",a,s,s+1,s+2,&period,&pause,&on)==7 && period>0);
@@ -604,6 +625,21 @@ static int missionBelowFloor(SVec at){
     }
     return mission.hasFloor && at.z<mission.floor-220;
 }
+/* A placed item is available once. A script can subsequently spend it or
+   switch characters. The item must stay gone in both cases. */
+static void missionCollect(Player *p){
+    if(p->mode!=PLAYER_PLAYS || p->dead)return;
+    for(int i=0;i<mission.items;i++){
+        MissionItem *item=mission.item+i;
+        if(item->taken || carryingItem(item->flag))continue;
+        int x=p->at.x-item->at.x,y=p->at.y-item->at.y;
+        if(abs(x)>144 || abs(y)>144 || x*x+y*y>144*144 || abs(p->at.z-item->at.z)>80)continue;
+        if(findSphereSweepHitFace(&p->at,&item->at,96,0,3,2,0))continue;
+        item->taken=1;
+        D_800B7D0C[item->flag>>3]|=1u<<(item->flag&7);
+        missionItemNotice(item->flag,1);
+    }
+}
 static void missionTick(Player *p){
     if(!mission.on)return;
     missionAir(p);
@@ -620,9 +656,14 @@ static void missionTick(Player *p){
         int signal=q->button>=0 && mission.states[mission.first+q->button];
         q->activated=signal && !q->held;
         q->held=signal;
-        if(signal){
-            q->pressed=1;mission.states[mission.first+q->button]=0;
+        if(signal)mission.states[mission.first+q->button]=0;
+        // Consume a denied press, including its repeated animation frames.
+        // Obtaining the key later must not operate the button remotely.
+        if(q->activated && q->lock && !carryingItem(q->lock)){
+            q->activated=0;
+            missionItemNotice(q->lock,0);
         }
+        if(q->activated)q->pressed=1;
         if(q->length){
             // Windows min() evaluates its smaller argument twice.
             q->time++;
@@ -644,6 +685,7 @@ static void missionTick(Player *p){
             else{q->speed+=7;q->at[2]-=q->speed;if(q->at[2]<-2200)q->hidden=1;}
         }
     }
+    if(mission.items)missionCollect(p);
     for(int i=0;i<mission.rules;i++){
         MissionRule *r=mission.rule+i;
         if(r->fired)continue;

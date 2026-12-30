@@ -5,7 +5,7 @@ static const u8 *statusCredits;
 static unsigned statusCreditBytes;
 static unsigned statusCount;
 static struct StatusSprite {
-    GLuint texture;
+    GLuint texture,mask;
     u8 tint[3];
     int opaque,blend;
 } *statusSprites;
@@ -39,8 +39,10 @@ static void initStatusArt(void){
 }
 
 static void freeStatusArt(void){
-    for(unsigned i=0;i<statusCount;i++)
+    for(unsigned i=0;i<statusCount;i++){
         if(statusSprites[i].texture) glDeleteTextures(1,&statusSprites[i].texture);
+        if(statusSprites[i].mask) glDeleteTextures(1,&statusSprites[i].mask);
+    }
     free(statusSprites);statusSprites=NULL;statusCount=0;
     free(statusFile);statusFile=NULL;
     statusCredits=NULL;statusCreditBytes=0;
@@ -64,7 +66,7 @@ static void tintStatusArt(struct StatusSprite *sprite,const u8 *g,const u8 *colo
     unsigned w=statusExtent(g[7]),h=statusExtent(g[6]);
     u8 *pixels=calloc(w*h,4);
     CHECK(pixels);
-    sprite->opaque=sprite->blend=0;
+    int opaque=0,blend=0;
     for(unsigned y=0;y<g[6];y++) for(unsigned x=0;x<g[7];x++){
         unsigned u=g[5]+x,v=g[4]+y;
         unsigned index=(page[v*128+u/2]>>(4*(u&1)))&15;
@@ -76,11 +78,15 @@ static void tintStatusArt(struct StatusSprite *sprite,const u8 *g,const u8 *colo
             unsigned component=(((c>>(5*k))&31)*color[k])>>7;
             out[k]=component>31?255:component*255/31;
         }
-        if(c&0x8000){out[3]=128;sprite->blend=1;}
-        else {out[3]=255;sprite->opaque=1;}
+        if(!sprite)out[3]=out[0]; // grayscale FRONT letters as coverage
+        else if(c&0x8000){out[3]=128;blend=1;}
+        else {out[3]=255;opaque=1;}
     }
-    glTexImage2D(GL_TEXTURE_2D,0,GL_RGBA8,w,h,0,GL_RGBA,GL_UNSIGNED_BYTE,pixels);
-    memcpy(sprite->tint,color,3);
+    glTexImage2D(GL_TEXTURE_2D,0,sprite?GL_RGBA8:GL_ALPHA,w,h,0,GL_RGBA,GL_UNSIGNED_BYTE,pixels);
+    if(sprite){
+        sprite->opaque=opaque;sprite->blend=blend;
+        memcpy(sprite->tint,color,3);
+    }
     free(pixels);
 }
 
@@ -95,15 +101,10 @@ static void statusQuad(s32 x,s32 y,s32 wider,const u8 *g){
     glEnd();
 }
 
-void drawOverlaySprite(s32 x,s32 y,s32 wider,s32 piece,u8 *color){
-    unsigned index=piece&0xfff;
+static const u8 *bindStatusArt(unsigned index,const u8 *color){
     CHECK(index<statusCount);
     const u8 *g=statusFile+4+index*8;
     struct StatusSprite *sprite=statusSprites+index;
-    glPushAttrib(GL_ENABLE_BIT|GL_COLOR_BUFFER_BIT|GL_TEXTURE_BIT|GL_CURRENT_BIT);
-    glDisable(GL_DEPTH_TEST);glDisable(GL_CULL_FACE);glDisable(GL_FOG);
-    glEnable(GL_TEXTURE_2D);glEnable(GL_ALPHA_TEST);
-    glTexEnvi(GL_TEXTURE_ENV,GL_TEXTURE_ENV_MODE,GL_REPLACE);
     if(!sprite->texture){
         glGenTextures(1,&sprite->texture);
         glBindTexture(GL_TEXTURE_2D,sprite->texture);
@@ -114,6 +115,17 @@ void drawOverlaySprite(s32 x,s32 y,s32 wider,s32 piece,u8 *color){
         glBindTexture(GL_TEXTURE_2D,sprite->texture);
         if(memcmp(sprite->tint,color,3)) tintStatusArt(sprite,g,color);
     }
+    return g;
+}
+
+void drawOverlaySprite(s32 x,s32 y,s32 wider,s32 piece,u8 *color){
+    glPushAttrib(GL_ENABLE_BIT|GL_COLOR_BUFFER_BIT|GL_TEXTURE_BIT|GL_CURRENT_BIT);
+    glDisable(GL_DEPTH_TEST);glDisable(GL_CULL_FACE);glDisable(GL_FOG);
+    glEnable(GL_TEXTURE_2D);glEnable(GL_ALPHA_TEST);
+    glTexEnvi(GL_TEXTURE_ENV,GL_TEXTURE_ENV_MODE,GL_REPLACE);
+    unsigned index=piece&0xfff;
+    const u8 *g=bindStatusArt(index,color);
+    struct StatusSprite *sprite=statusSprites+index;
     // Only palette entries with bit 15 set participate in semi-transparency.
     int half=piece&0x4000,solid=!half && (piece&0x8000);
     if(solid || sprite->opaque){

@@ -120,6 +120,8 @@ static int gamepadPoll(int enabled,int menu,DWORD now){
         if(edge&XINPUT_GAMEPAD_A)return VK_RETURN;
         if(edge&XINPUT_GAMEPAD_DPAD_UP)return VK_UP;
         if(edge&XINPUT_GAMEPAD_DPAD_DOWN)return VK_DOWN;
+        if(edge&XINPUT_GAMEPAD_DPAD_LEFT)return VK_LEFT;
+        if(edge&XINPUT_GAMEPAD_DPAD_RIGHT)return VK_RIGHT;
         return 0;
     }
     padPlaying=1;

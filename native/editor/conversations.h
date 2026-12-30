@@ -16,7 +16,7 @@ typedef struct {
     EdStep *steps;
     HWND win;
     int dpi,count,index,script,nsteps,slot,follow,home,values[10],filling;
-    int playing,recording;
+    int playing,recording,lockedRow;
     unsigned serial;
     void (*ready)(HWND);
 } EdConversation;
@@ -113,7 +113,7 @@ static void edTalkButtons(EdConversation *u){
     EnableWindow(GetDlgItem(w,ET_ASSIGN),edit);
     EnableWindow(GetDlgItem(w,ET_RESET),dirty);
     EnableWindow(GetDlgItem(w,ET_FIND),!dirty);
-    EnableWindow(GetDlgItem(w,ET_QUESTIONS),!dirty);
+    edLockList(GetDlgItem(w,ET_QUESTIONS),dirty,&u->lockedRow);
     EnableWindow(GetDlgItem(w,ET_FOLLOW),!dirty && u->follow>=0);
     EnableWindow(GetDlgItem(w,IDOK),dirty);
     SetDlgItemTextA(w,IDCANCEL,dirty?"Cancel":"Close");

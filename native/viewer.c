@@ -859,6 +859,12 @@ int main(int argc,char **argv){
             CHECK(D_800B6AD8!=3 && !customExit && D_800B2F10->health>0);
             CHECK(saveGame(ticks,original,menuBattle));
             traceInventory(D_8007A7A8);
+            if(traceItems){
+                openInventory(0);
+                inventorySelect(inventory.count-1);
+                cinemaCapture="native/build/inventory.bmp";
+                drawMenu(hwnd,dc);
+            }
             printf("Saved route at tick %u\n",ticks);
             goto done;
         }
@@ -993,6 +999,7 @@ int main(int argc,char **argv){
             if(failureTest && !loadWait[0])checkFailureMenu(hwnd,failureTest);
             if(saveTest==1){
                 if(!ticks){
+                    checkTitleInput(hwnd,dc);
                     SendMessageA(hwnd,WM_KEYDOWN,VK_DOWN,0);
                     SendMessageA(hwnd,WM_KEYDOWN,VK_RETURN,0);
                     CHECK(menuPage==LEVELS);
@@ -1003,6 +1010,7 @@ int main(int argc,char **argv){
                     SendMessageA(hwnd,WM_KEYDOWN,VK_RETURN,0);
                     CHECK(!menuPage);
                 }else{
+                    checkInventoryInput(hwnd,dc);
                     SendMessageA(hwnd,WM_KEYDOWN,VK_DOWN,0);
                     SendMessageA(hwnd,WM_KEYDOWN,VK_RETURN,0);
                     CHECK(readSave(0) && saveSuccess);
@@ -1164,6 +1172,7 @@ done:
     free(inputs);
     closeAudio();
     freeStatusArt();
+    if(menuTexture)glDeleteTextures(1,&menuTexture);
     if(stepTexture)glDeleteTextures(1,&stepTexture);
     terrainFadeFinish();
     worldFree(&terrainDraw);

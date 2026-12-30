@@ -1,9 +1,11 @@
 // A paused game and the title share one menu. Keep a fixed aspect ratio so
 // the disc artwork, text and mouse hit targets use the same coordinates.
-enum { PLAYING, ROOT_MENU, LEVELS, ARMIES, LOADING, MOVIES, CREDITS, LOSS_MENU, RATING };
-enum { MENU_W=1280,MENU_HEIGHT=720 };
+enum { PLAYING, ROOT_MENU, LEVELS, ARMIES, LOADING, MOVIES, CREDITS, LOSS_MENU, RATING, INVENTORY_MENU };
+enum { MENU_W=1280,MENU_HEIGHT=720, MENU_MID=MENU_W/2, MENU_HALF=198 };
 static int menuPage,menuRow,menuEnabled,titleScreen,menuOriginal,saveSuccess;
 static int menuDirty,hasSave;
+static int menuSlide;
+static DWORD slideStart;
 static int openGallery,openEditor;
 static int openMovie=-1;
 static const char *menuNotice;
@@ -19,34 +21,11 @@ static const char *currentLevelName(void){
     }
     return levelNames[campaignCount+menuBattle-1];
 }
-static const char *titleOptions[]={"New game","Level select","Load game","Movies","Credits","Quit"};
-static const char *pauseOptions[]={"Resume","Save game","Load game","Restart level","Level select","Quit"};
-static const char *playtestOptions[]={"Resume","End playtest"};
+static const char *titleOptions[]={"New Game","Level Select","Load Game","Movies","Credits","Quit"};
+static const char *pauseOptions[]={"Resume","Save Game","Load Game","Restart Level","Level Select","Inventory","Quit"};
+static const char *playtestOptions[]={"Resume","Inventory","End playtest"};
 static const char *lossOptions[]={"Load game","Restart level","Main menu"};
 static WCHAR failureReason[64];
-// The EU menu's string pointers refer to Latin-1 data. Resolve only the
-// requested label, keeping file offsets and CPU addresses out of the UI.
-static int discLabel(unsigned index,WCHAR text[64]){
-    text[0]=0;
-    FILE *f=fopen("disc/SLES_020.34","rb");
-    if(!f)return 0;
-    u32 address;
-    int n=0;
-    if(index<=TEXT_LOAD_GAME && !fseek(f,0x68844+index*4,SEEK_SET) &&
-       fread(&address,sizeof address,1,f)==1 && address>=0x8000f800 &&
-       !fseek(f,address-0x8000f800,SEEK_SET)){
-        for(;n<64;n++){
-            int c=fgetc(f);
-            if(c==0)break;
-            if(c<32){n=0;break;}
-            text[n]=(WCHAR)c;
-        }
-    }
-    fclose(f);
-    if(n==64)n=0;
-    text[n]=0;
-    return n;
-}
 // The original title menu plays the behind-the-scenes reel. Also let the
 // player revisit individual campaign clips in story order.
 static const struct {int id,level;const char *name;} movieRows[]={
@@ -56,6 +35,7 @@ static const struct {int id,level;const char *name;} movieRows[]={
 };
 _Static_assert(sizeof movieRows/sizeof *movieRows==MOVIE_COUNT+1,"movie menu");
 static int menuRows(void){
+    if(menuPage==LOADING)return 0;
     if(playEdited)return sizeof playtestOptions/sizeof *playtestOptions;
     if(menuPage==LOSS_MENU)return sizeof lossOptions/sizeof *lossOptions;
     if(menuPage==LEVELS)return levelRows;
@@ -64,10 +44,30 @@ static int menuRows(void){
     return titleScreen?sizeof titleOptions/sizeof *titleOptions:sizeof pauseOptions/sizeof *pauseOptions;
 }
 static int rowTop(void){
-    if(menuPage==LOSS_MENU)return 310;
-    return menuPage==LEVELS?89:menuPage==MOVIES?127:menuPage==ARMIES || titleScreen?252:195;
+    if(menuPage==LEVELS)return 132;
+    if(menuPage==MOVIES)return 182;
+    if(menuPage==LOSS_MENU || playEdited)return 320;
+    if(menuPage==ARMIES)return 280;
+    return titleScreen?252:242;
 }
-static int rowStep(void){return menuPage==LEVELS?28:menuPage==MOVIES?40:56;}
+static int rowStep(void){
+    if(menuPage==LEVELS)return 26;
+    if(menuPage==MOVIES)return 36;
+    return titleScreen?60:56;
+}
+static void selectRow(int row,int slide){
+    int distance=menuRow-row;
+    menuSlide=slide && abs(distance)==1?distance*18:0;
+    slideStart=GetTickCount();
+    menuRow=row;menuDirty=1;menuNotice=NULL;
+}
+static float slideOffset(DWORD now){
+    // As in menu1.c, cross one row by two of the original 18 units per update.
+    if(!menuSlide)return 0;
+    DWORD elapsed=now-slideStart;
+    if(elapsed>=180){menuSlide=0;return 0;}
+    return (menuSlide>0?1:-1)*(18-2*(int)(elapsed/20))*rowStep()/18.f;
+}
 static const char *menuText(int i){
     if(playEdited)return playtestOptions[i];
     if(menuPage==LOSS_MENU)return lossOptions[i];
@@ -77,7 +77,7 @@ static const char *menuText(int i){
     return titleScreen?titleOptions[i]:pauseOptions[i];
 }
 static void menuShow(int page){
-    menuPage=page;menuRow=0;menuDirty=1;menuNotice=NULL;
+    menuPage=page;selectRow(0,0);
     resetMouse();
     if(page==ROOT_MENU && !playEdited)hasSave=readSave(0);
 }
@@ -122,6 +122,7 @@ static void resumeGame(void){
     }else if(device)waveOutRestart(device);
     menuShow(PLAYING);
 }
+#include "inventory.h"
 // Capture the actual launch request without replacing the menu test process.
 static int armyTestLaunches;
 static void menuLaunch(HWND hwnd,const char *level,int original,const char *option){
@@ -181,7 +182,8 @@ static void chooseRestart(void){
     menuDirty=1;
 }
 static void menuChoose(HWND hwnd){
-    if(playEdited){
+    if(menuPage==ROOT_MENU && !titleScreen && menuRow==inventoryRow())openInventory(0);
+    else if(playEdited){
         if(!menuRow)resumeGame();
         else PostQuitMessage(0);
     }else if(menuPage==LOSS_MENU){
@@ -247,11 +249,35 @@ static RECT menuBounds(HWND hwnd){
     int x=(r.right-w)/2,y=(r.bottom-h)/2;
     return (RECT){x,y,x+w,y+h};
 }
+static int menuPoint(HWND hwnd,LPARAM l,int *x,int *y){
+    RECT r=menuBounds(hwnd);
+    if(r.right<=r.left || r.bottom<=r.top)return 0;
+    *x=((short)LOWORD(l)-r.left)*MENU_W/(r.right-r.left);
+    *y=((short)HIWORD(l)-r.top)*MENU_HEIGHT/(r.bottom-r.top);
+    return *x>=0 && *x<MENU_W && *y>=0 && *y<MENU_HEIGHT;
+}
 static int menuInput(HWND hwnd,UINT msg,WPARAM key,LPARAM l){
     if(!menuEnabled)return 0;
     if(loadWait[0] || openMovie>=0 || openEditor)return msg==WM_KEYDOWN || msg==WM_LBUTTONDOWN || msg==WM_RBUTTONDOWN;
     if(menuPage==CREDITS)return creditsInput(msg,key,l);
     if(menuPage==RATING)return ratingInput(msg,key,l);
+    if(menuPage==INVENTORY_MENU){
+        int x,y;
+        if(msg==WM_KEYDOWN){
+            if(key==VK_ESCAPE || key=='I' || key==VK_RETURN){
+                if(!(l&(1L<<30)))closeInventory();
+            }else inventoryMove(key);
+        }else if(msg==WM_RBUTTONDOWN)closeInventory();
+        else if(msg==WM_MOUSEWHEEL)inventoryMove((short)HIWORD(key)>0?VK_UP:VK_DOWN);
+        else if(msg==WM_MOUSEMOVE || msg==WM_LBUTTONDOWN){
+            if(menuPoint(hwnd,l,&x,&y))inventoryMouse(x,y,msg==WM_LBUTTONDOWN);
+        }else return 0;
+        return 1;
+    }
+    if(msg==WM_KEYDOWN && key=='I' && !titleScreen && (!menuPage || menuPage==ROOT_MENU)){
+        if(!(l&(1L<<30)))openInventory(!menuPage);
+        return 1;
+    }
     if(msg==WM_KEYDOWN && key==VK_ESCAPE){
         if(l&(1L<<30))return 1;
         if(!menuPage){
@@ -267,78 +293,38 @@ static int menuInput(HWND hwnd,UINT msg,WPARAM key,LPARAM l){
     if(menuPage==LOADING)return msg==WM_KEYDOWN || msg==WM_LBUTTONDOWN || msg==WM_RBUTTONDOWN;
     if(msg==WM_KEYDOWN){
         int n=menuRows();
-        if(key==VK_UP || key=='W')menuRow=(menuRow+n-1)%n;
-        else if(key==VK_DOWN || key=='S')menuRow=(menuRow+1)%n;
-        else if(key==VK_HOME)menuRow=0;
-        else if(key==VK_END)menuRow=n-1;
+        if(key==VK_UP || key=='W')selectRow((menuRow+n-1)%n,1);
+        else if(key==VK_DOWN || key=='S')selectRow((menuRow+1)%n,1);
+        else if(key==VK_HOME)selectRow(0,0);
+        else if(key==VK_END)selectRow(n-1,0);
         else if(key==VK_RETURN && !(l&(1L<<30))){movieHeld[VK_RETURN]=1;menuChoose(hwnd);return 1;}
-        menuDirty=1;menuNotice=NULL;return 1;
+        return 1;
     }
     if(msg==WM_MOUSEMOVE || msg==WM_LBUTTONDOWN){
-        RECT r=menuBounds(hwnd);
-        if(r.right<=r.left || r.bottom<=r.top)return 1;
-        int x=((short)LOWORD(l)-r.left)*MENU_W/(r.right-r.left);
-        int y=((short)HIWORD(l)-r.top)*MENU_HEIGHT/(r.bottom-r.top)-rowTop();
-        if(x>=825 && x<1260 && y>=0 && y<rowStep()*menuRows()){
+        int x,y;
+        if(!menuPoint(hwnd,l,&x,&y))return 1;
+        y-=rowTop();
+        if(x>=MENU_MID-MENU_HALF && x<MENU_MID+MENU_HALF && y>=0 && y<rowStep()*menuRows()){
             int row=y/rowStep();
-            if(row!=menuRow){menuRow=row;menuDirty=1;menuNotice=NULL;}
+            if(row!=menuRow)selectRow(row,0);
             if(msg==WM_LBUTTONDOWN)menuChoose(hwnd);
         }
         return 1;
     }
     return msg==WM_RBUTTONDOWN;
 }
-static void drawOptions(HDC dc,u32 *pixels,const u16 art[240][320]){
-    for(int y=0;y<MENU_HEIGHT;y++)for(int x=0;x<MENU_W;x++){
-        int a=x<825?min(256, min(825-x,min(y,719-y))*3):0;
-        unsigned c=x<825?art[y/3][x*320/825]:0;
-        unsigned red=(c&31)*8,green=((c>>5)&31)*8,blue=((c>>10)&31)*8;
-        pixels[y*MENU_W+x]=RGB((a*blue+(256-a)*24)/256,(a*green+(256-a)*12)/256,
-            (a*red+(256-a)*4)/256);
-    }
-    SetBkMode(dc,TRANSPARENT);
-    HFONT heading=CreateFontA(-47,0,0,0,FW_BOLD,0,0,0,ANSI_CHARSET,0,0,ANTIALIASED_QUALITY,0,"Georgia");
-    HFONT item=CreateFontA(menuPage==LEVELS?-25:-29,0,0,0,FW_NORMAL,0,0,0,ANSI_CHARSET,0,0,ANTIALIASED_QUALITY,0,"Segoe UI");
-    HFONT hint=CreateFontA(-22,0,0,0,FW_NORMAL,0,0,0,ANSI_CHARSET,0,0,ANTIALIASED_QUALITY,0,"Segoe UI");
-    HGDIOBJ prev=SelectObject(dc,heading);
-    const char *label=playEdited?"Playtest paused":menuPage==LOADING?"Restoring game":menuPage==LEVELS?"Level select":menuPage==MOVIES?"Movies":
-        menuPage==ARMIES?"Gungan battle":menuPage==LOSS_MENU?"Mission failed":titleScreen?"Main menu":"Paused";
-    SetTextColor(dc,RGB(170,226,250));
-    TextOutA(dc,850,rowTop()-(menuPage==LOSS_MENU?131:74),label,strlen(label));
-    if(menuPage==LOSS_MENU){
-        SelectObject(dc,hint);
-        SetTextColor(dc,RGB(218,230,240));
-        if(failureReason[0])TextOutW(dc,855,rowTop()-65,failureReason,lstrlenW(failureReason));
-        else{
-            const char *level=currentLevelName();
-            if(level)TextOutA(dc,855,rowTop()-65,level,strlen(level));
-        }
-    }
-    SelectObject(dc,item);
-    TEXTMETRICA metrics;
-    CHECK(GetTextMetricsA(dc,&metrics));
-    for(int i=0;menuPage!=LOADING && i<menuRows();i++){
-        int y=rowTop()+i*rowStep()+(rowStep()-metrics.tmHeight)/2;
-        const char *s=menuText(i);
-        if(i==menuRow){
-            SetTextColor(dc,RGB(255,220,108));TextOutA(dc,827,y,">",1);
-        }else SetTextColor(dc,RGB(218,230,240));
-        if(!hasSave && ((menuPage==ROOT_MENU && i==2) || (menuPage==LOSS_MENU && i==0)))
-            SetTextColor(dc,RGB(136,150,166));
-        TextOutA(dc,860,y,s,strlen(s));
-    }
-    SelectObject(dc,hint);
-    char progress[60];
-    snprintf(progress,sizeof progress,"Loading %s  %u%%",menuBattle?customLevelName(menuBattle):campaignLevels[D_800B6AD4],
-        saved.count?100*ticks/saved.count:0);
-    const char *hintText=menuPage==LOADING?progress:menuNotice?menuNotice:
-        menuPage==ARMIES?"Counts include reinforcements":menuPage==LEVELS || menuPage==MOVIES?"Esc to go back":
-        titleScreen || menuPage==LOSS_MENU?"Click or use arrows and Enter":"Esc to resume";
-    SetTextColor(dc,RGB(155,204,228));TextOutA(dc,850,670,hintText,strlen(hintText));
-    SelectObject(dc,prev);
-    DeleteObject(heading);DeleteObject(item);DeleteObject(hint);
-}
+#include "title_art.h"
 static void menuImage(void){
+    // The scrolling credits and rating include their own text. For ordinary
+    // menus only the background lives in this texture, so hovering, sliding
+    // and updating the load percentage never resample the whole illustration.
+    static int previous=-1;
+    int title=menuPage==ROOT_MENU && titleScreen;
+    int backdrop=menuPage==CREDITS || menuPage==RATING?-1:title?ROOT_MENU:
+                 menuPage==LEVELS || menuPage==MOVIES?menuPage:LOADING;
+    menuDirty=0;
+    if(backdrop>=0 && previous==backdrop)return;
+    previous=backdrop;
     BITMAPINFO bi={0};
     bi.bmiHeader.biSize=sizeof(BITMAPINFOHEADER);
     bi.bmiHeader.biWidth=MENU_W;bi.bmiHeader.biHeight=-MENU_HEIGHT;
@@ -356,7 +342,7 @@ static void menuImage(void){
     }
     if(menuPage==CREDITS)drawCredits(dc,pixels,art);
     else if(menuPage==RATING)drawRating(dc,pixels,art);
-    else drawOptions(dc,pixels,art);
+    else titleBackdrop(pixels,art,title);
     GdiFlush();
     glBindTexture(GL_TEXTURE_2D,menuTexture);
     glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_LINEAR);
@@ -364,29 +350,30 @@ static void menuImage(void){
     glTexImage2D(GL_TEXTURE_2D,0,GL_RGB,MENU_W,MENU_HEIGHT,0,GL_BGRA_EXT,GL_UNSIGNED_BYTE,pixels);
     SelectObject(dc,old);
     DeleteObject(image);DeleteDC(dc);
-    menuDirty=0;
 }
 static void drawMenu(HWND hwnd,HDC dc){
-    RECT r=menuBounds(hwnd);
-    glPushAttrib(GL_ALL_ATTRIB_BITS);
-    glViewport(r.left,r.top,r.right-r.left,r.bottom-r.top);
+    RECT r=menuBounds(hwnd),client;
+    GetClientRect(hwnd,&client);
+    hudBegin(MENU_W);
+    glViewport(r.left,client.bottom-r.bottom,r.right-r.left,r.bottom-r.top);
     glClearColor(0,0,0,1);glClear(GL_COLOR_BUFFER_BIT);
-    glDisable(GL_DEPTH_TEST);glDisable(GL_ALPHA_TEST);glDisable(GL_BLEND);glEnable(GL_TEXTURE_2D);
-    glMatrixMode(GL_PROJECTION);glPushMatrix();glLoadIdentity();
-    glMatrixMode(GL_MODELVIEW);glPushMatrix();glLoadIdentity();
-    if(menuDirty || restoring)menuImage();
-    glBindTexture(GL_TEXTURE_2D,menuTexture);glColor3f(1,1,1);
-    glBegin(GL_QUADS);
-    glTexCoord2i(0,0);glVertex2i(-1,1);glTexCoord2i(0,1);glVertex2i(-1,-1);
-    glTexCoord2i(1,1);glVertex2i(1,-1);glTexCoord2i(1,0);glVertex2i(1,1);
-    glEnd();
-    glPopMatrix();glMatrixMode(GL_PROJECTION);glPopMatrix();glPopAttrib();
-    if(cinemaCapture){
-        RECT client;GetClientRect(hwnd,&client);
-        captureTo(cinemaCapture,client.right,client.bottom);cinemaCapture=NULL;
+    glScalef(1,240.f/MENU_HEIGHT,1);
+    if(menuPage==INVENTORY_MENU)drawInventory();
+    else{
+        if(menuDirty)menuImage();
+        glEnable(GL_TEXTURE_2D);
+        glBindTexture(GL_TEXTURE_2D,menuTexture);glColor3f(1,1,1);
+        glBegin(GL_QUADS);
+        glTexCoord2i(0,0);glVertex2i(0,0);glTexCoord2i(0,1);glVertex2i(0,MENU_HEIGHT);
+        glTexCoord2i(1,1);glVertex2i(MENU_W,MENU_HEIGHT);glTexCoord2i(1,0);glVertex2i(MENU_W,0);
+        glEnd();
+        if(menuPage!=CREDITS && menuPage!=RATING)drawOptions();
     }
-    if(saveTest==1){
-        RECT client;GetClientRect(hwnd,&client);capture(client.right,client.bottom);
+    hudEnd();
+    if(cinemaCapture){
+        captureTo(cinemaCapture,client.right,client.bottom);cinemaCapture=NULL;
+    }else if(saveTest==1){
+        capture(client.right,client.bottom);
         CopyFileA("native/build/level.bmp",menuPage==LEVELS?"native/build/select.bmp":menuPage==ARMIES?"native/build/army.bmp":
             titleScreen?"native/build/title.bmp":"native/build/pause.bmp",FALSE);
     }
@@ -412,7 +399,7 @@ static void checkArmyMenu(HWND hwnd,HDC dc){
     SendMessageA(hwnd,WM_KEYDOWN,VK_ESCAPE,0);
     CHECK(menuPage==LEVELS && menuRow==campaignCount);
     RECT r=menuBounds(hwnd);
-    int x=r.left+900*(r.right-r.left)/MENU_W;
+    int x=r.left+MENU_MID*(r.right-r.left)/MENU_W;
     int y=r.top+(rowTop()+rowStep()*campaignCount+12)*(r.bottom-r.top)/MENU_HEIGHT;
     SendMessageA(hwnd,WM_LBUTTONDOWN,0,MAKELPARAM(x,y));
     CHECK(menuPage==ARMIES && !menuRow);

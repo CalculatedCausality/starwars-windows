@@ -6,6 +6,7 @@ int areDialogAnswersReady(void),claimDialogInput(int important),isDialogLineActi
 static unsigned font;
 static int glyphWidth[256];
 #include "status.h"
+#include "item_data.h"
 static s32 D_800B85FC,D_800B8604,D_800B8600,D_800B8628,D_800B861C;
 static u8 D_8007AB1C[4][4];
 static s16 D_8007AB04[12];
@@ -29,6 +30,7 @@ static void startGame(HDC dc,int encounter,int battle,int exitProof){
     loadTables();
     initStatusArt();
     FILE *art=fopen("disc/SLES_020.34","rb");CHECK(art);
+    loadItemArt(art);
     loadBarColours(art);
     table(art,0x7ab30-0xf800,D_8007AB04,sizeof D_8007AB04);
     table(art,0x82740-0xf800,heights,sizeof heights);
@@ -75,6 +77,7 @@ static void startGame(HDC dc,int encounter,int battle,int exitProof){
 #include "route.h"
 #include "squad.h"
 #include "walkers.h"
+static void missionItemNotice(int flag,int taken);
 #include "mission.h"
 #include "escort.h"
 #include "tanks.h"
@@ -181,9 +184,17 @@ static void checkRanks(void){
 static void text(int x,int y,const char *s){
     glRasterPos2i(x,y);glListBase(font);glCallLists(strlen(s),GL_UNSIGNED_BYTE,s);
 }
-static int discLabel(unsigned index,WCHAR text[64]);
-#include "notices.h"
 #include "captions.h"
+#include "hud_text.h"
+#include "notices.h"
+static void missionItemNotice(int flag,int taken){
+    snprintf(notices.message,sizeof notices.message,"%s %s",
+             taken?"Picked up":"Requires",itemName(flag));
+    notices.lastItem=0;
+    notices.messageLeft=90;
+    if(taken)playNonPositionalSound(0x8136,0);
+    if(traceItems)printf("Item %u %d %s\n",ticks+1,flag,taken?"collected":"required");
+}
 static void objectiveLine(int w,int y,const char *line){
     int width=0;
     for(const unsigned char *s=(const unsigned char *)line;*s;s++)width+=glyphWidth[*s];
@@ -375,6 +386,7 @@ static void runTick(int keys,int walk,int fight){
     if(traceDialogue)printf("Fade %u mode %d dir %d light %d hold %d pos %d %d %d\n",
         ticks+1,p->mode,D_8008897C,D_80088A0C,D_80088A10,p->at.x,p->at.y,p->at.z);
     if(traceDialogue)dialogueTrace(ticks+1);
+    if(traceItems)traceItemChanges(ticks+1);
     if(encounterTrace.last)interactionTrace(ticks+1,p);
     if(++ticks==1 || ticks==31 || (fight && (ticks%60==0 || ticks==150))){
         Actor *a=target?target->actor:NULL;
@@ -420,6 +432,35 @@ static void drawHoldPlates(void){
         }
     }
 }
+/* Expanded editor placements use the same disc pictures as the inventory.
+   Keep them in world space so a wall or a closed door occludes the item. */
+static void drawMissionItems(void){
+    if(!mission.items)return;
+    glPushAttrib(GL_ENABLE_BIT|GL_TEXTURE_BIT|GL_CURRENT_BIT|GL_COLOR_BUFFER_BIT);
+    glEnable(GL_TEXTURE_2D);glEnable(GL_ALPHA_TEST);glAlphaFunc(GL_GREATER,0);
+    glTexEnvi(GL_TEXTURE_ENV,GL_TEXTURE_ENV_MODE,GL_REPLACE);
+    glDisable(GL_BLEND);
+    captionTables();
+    GLfloat view[16];
+    glGetFloatv(GL_MODELVIEW_MATRIX,view);
+    for(int i=0;i<mission.items;i++){
+        const MissionItem *item=mission.item+i;
+        if(item->taken || carryingItem(item->flag))continue;
+        unsigned id=itemArt[item->flag-ITEM_FIRST_FLAG].picture;
+        if(id>=statusCount)continue;
+        const u8 *g=bindStatusArt(id,captionColors[20]);
+        glPushMatrix();
+        glLoadIdentity();
+        float p[3],z=item->at.z+96+10*sinf(ticks*.12f);
+        for(int j=0;j<3;j++)
+            p[j]=view[j]*item->at.x+view[j+4]*item->at.y+view[j+8]*z+view[j+12];
+        glTranslatef(p[0],p[1],p[2]);
+        glScalef(5,-5,1);
+        statusQuad(-g[7]/2,-g[6]/2,0,g);
+        glPopMatrix();
+    }
+    glPopAttrib();
+}
 static void overlay(int w,int h){
     glPushAttrib(GL_ENABLE_BIT|GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT|
                  GL_CURRENT_BIT|GL_LIST_BIT|GL_TRANSFORM_BIT|GL_LIGHTING_BIT);
@@ -430,6 +471,7 @@ static void overlay(int w,int h){
     drawEffects();
     stepsDraw();
     drawHoldPlates();
+    drawMissionItems();
     if(battlefield==1){drawLaunchers();drawDomes();}
     glDisable(GL_BLEND);
     glDisable(GL_DEPTH_TEST);

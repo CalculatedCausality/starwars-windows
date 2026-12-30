@@ -4,6 +4,98 @@ static void cinemaKey(HWND hwnd,int key){
     SendMessageA(hwnd,WM_KEYDOWN,key,0);
     SendMessageA(hwnd,WM_KEYUP,key,0);
 }
+static void menuTestClick(HWND hwnd,int x,int y){
+    RECT r=menuBounds(hwnd);
+    int px=r.left+x*(r.right-r.left)/MENU_W,py=r.top+y*(r.bottom-r.top)/MENU_HEIGHT;
+    SendMessageA(hwnd,WM_LBUTTONDOWN,0,MAKELPARAM(px,py));
+    SendMessageA(hwnd,WM_LBUTTONUP,0,MAKELPARAM(px,py));
+}
+static void checkTitleInput(HWND hwnd,HDC dc){
+    CHECK(titleScreen && menuPage==ROOT_MENU && !menuRow && !IsWindowVisible(hwnd));
+    cinemaKey(hwnd,VK_UP);
+    CHECK(menuRow==5 && !menuSlide);
+    cinemaKey(hwnd,VK_DOWN);
+    CHECK(!menuRow && !menuSlide);
+    cinemaKey(hwnd,VK_DOWN);
+    CHECK(menuRow==1 && slideOffset(slideStart)==-60 && slideOffset(slideStart+80)>-60 &&
+          slideOffset(slideStart+160)<0 && !slideOffset(slideStart+180));
+    cinemaKey(hwnd,VK_UP);
+    CHECK(!menuRow && slideOffset(slideStart)==60);
+    RECT old;
+    CHECK(GetWindowRect(hwnd,&old));
+    UINT flags=SWP_NOMOVE|SWP_NOZORDER|SWP_NOACTIVATE;
+    CHECK(SetWindowPos(hwnd,NULL,0,0,816,660,flags));
+    menuTestClick(hwnd,950,345);
+    CHECK(!menuRow && titleScreen && menuPage==ROOT_MENU);
+    if(!hasSave){
+        menuTestClick(hwnd,640,402);
+        CHECK(menuRow==2 && menuNotice && !loadWait[0]);
+        cinemaCapture="native/build/no-save.bmp";drawMenu(hwnd,dc);
+    }
+    menuTestClick(hwnd,640,341);
+    CHECK(menuPage==LEVELS && !menuRow);
+    menuTestClick(hwnd,640,rowTop()+rowStep()*backRow+rowStep()/2);
+    CHECK(menuPage==ROOT_MENU && !menuRow);
+    CHECK(SetWindowPos(hwnd,NULL,0,0,old.right-old.left,old.bottom-old.top,flags));
+    puts("Title slide, wrap, resized mouse targets and Back passed");
+}
+
+// Only in the hidden --test-menu fixture. Leave the save and character
+// inventories byte-identical to the actual 100 ticks that will be saved.
+static void checkInventoryInput(HWND hwnd,HDC dc){
+    CHECK(!IsWindowVisible(hwnd) && !titleScreen && menuPage==ROOT_MENU && !playEdited);
+    NativeStatus players[4];
+    memcpy(players,D_800B8630,sizeof players);
+    u8 flags[itemBytes];
+    memcpy(flags,D_800B7D0C+itemOffset,itemBytes);
+    int who=D_800B8894;
+    memset(D_800B7D0C+itemOffset,0,itemBytes);
+    for(int flag=ITEM_FIRST_FLAG;flag<=ITEM_LAST_FLAG;flag++)
+        D_800B7D0C[flag>>3]|=1<<(flag&7);
+    for(int i=0;i<inventoryRow();i++)cinemaKey(hwnd,VK_DOWN);
+    cinemaKey(hwnd,VK_RETURN);
+    CHECK(menuPage==INVENTORY_MENU && inventory.count==34 && !inventory.selected);
+    for(int i=0;i<ITEM_COUNT;i++)CHECK(inventory.flags[i]==ITEM_FIRST_FLAG+i);
+    cinemaKey(hwnd,VK_LEFT);
+    CHECK(inventory.selected==3);
+    cinemaKey(hwnd,VK_RIGHT);
+    CHECK(!inventory.selected);
+    menuTestClick(hwnd,BAG_X+BAG_SCALE*(BAG_LEFT+2*BAG_DX+12),BAG_SCALE*(BAG_TOP+BAG_DY+12));
+    CHECK(inventory.selected==6 && inventory.flags[6]==57);
+    cinemaCapture="native/build/inventory-full.bmp";drawMenu(hwnd,dc);
+    cinemaKey(hwnd,VK_END);
+    CHECK(inventory.selected==33 && inventory.first==20);
+    cinemaKey(hwnd,VK_RIGHT);
+    CHECK(inventory.selected==32);
+    for(int i=0;i<8;i++)cinemaKey(hwnd,VK_UP);
+    CHECK(!inventory.selected && !inventory.first);
+    for(int i=0;i<8;i++)cinemaKey(hwnd,VK_DOWN);
+    CHECK(inventory.selected==32 && inventory.first==20);
+    menuTestClick(hwnd,300,624);
+    CHECK(menuPage==ROOT_MENU && menuRow==inventoryRow());
+    cinemaKey(hwnd,VK_ESCAPE);
+    CHECK(!menuPage);
+    switchPlayerInventory((who+1)%4);
+    memset(D_800B7D0C+itemOffset,0,itemBytes);
+    cinemaKey(hwnd,'I');
+    CHECK(menuPage==INVENTORY_MENU && !inventory.count);
+    cinemaCapture="native/build/inventory-empty.bmp";drawMenu(hwnd,dc);
+    cinemaKey(hwnd,VK_ESCAPE);
+    CHECK(!menuPage);
+    switchPlayerInventory(who);
+    CHECK(carryingItem(51) && carryingItem(84));
+    memcpy(D_800B8630,players,sizeof players);
+    memcpy(D_800B7D0C+itemOffset,flags,itemBytes);
+    playEdited=1;
+    cinemaKey(hwnd,VK_ESCAPE);cinemaKey(hwnd,VK_DOWN);cinemaKey(hwnd,VK_RETURN);
+    CHECK(menuPage==INVENTORY_MENU && !inventory.direct);
+    cinemaKey(hwnd,VK_ESCAPE);
+    CHECK(menuPage==ROOT_MENU && menuRow==1 && !strcmp(menuText(2),"End playtest"));
+    playEdited=0;
+    menuShow(ROOT_MENU);
+    CHECK(ticks==100 && D_800B2F10==D_800B8630+who);
+    puts("Inventory: 34 slots, grid, paging, mouse, character switch, empty and playtest passed");
+}
 static void checkFreshTitle(HWND hwnd,HDC dc){
     CHECK(!IsWindowVisible(hwnd) && !ticks && !savePath[0] && !device && !restoring);
     CHECK(titleScreen && menuPage==ROOT_MENU && !menuRow && D_800B2F10->health==100);
@@ -60,7 +152,7 @@ static void checkCinema(HWND hwnd,HDC dc,int ending){
         seen|=1u<<id;
         if(!i){
             RECT r=menuBounds(hwnd);
-            int x=r.left+900*(r.right-r.left)/MENU_W;
+            int x=r.left+MENU_MID*(r.right-r.left)/MENU_W;
             int y=r.top+(rowTop()+12)*(r.bottom-r.top)/MENU_HEIGHT;
             SendMessageA(hwnd,WM_LBUTTONDOWN,0,MAKELPARAM(x,y));
             cinemaCapture="native/build/reel.bmp";

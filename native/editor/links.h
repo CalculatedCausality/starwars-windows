@@ -96,6 +96,19 @@ static void edLinkButtons(HWND h,const edLinkDialog *a){
                     a->kind==ED_DEATH && a->slot==edShort(edSpawn(&a->doc->now,a->actor)+96)?
                     "&Add link":"&Change link");
 }
+/* Windows otherwise paints the disabled selection grey on blue. Keep the
+   same row for Reset, even when the list is filtered or scrolled. */
+static void edLockList(HWND list,int lock,int *row){
+    if(lock && IsWindowEnabled(list)){
+        *row=(int)SendMessageA(list,LB_GETCURSEL,0,0);
+        SendMessageA(list,LB_SETCURSEL,-1,0);
+        EnableWindow(list,FALSE);
+    }else if(!lock && !IsWindowEnabled(list)){
+        EnableWindow(list,TRUE);
+        SendMessageA(list,LB_SETCURSEL,*row,0);
+    }
+}
+
 static int edListRow(HWND list,const char *text,int value){
     int row=(int)SendMessageA(list,LB_ADDSTRING,0,(LPARAM)text);
     if(row<0 || SendMessageA(list,LB_SETITEMDATA,row,value)==LB_ERR)return -1;

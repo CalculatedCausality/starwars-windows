@@ -15,7 +15,7 @@ typedef struct {
     EdDoc *doc;
     HWND win;
     HFONT font;
-    int dpi,actor,home,script,users,count,step,filling;
+    int dpi,actor,home,script,users,count,step,filling,lockedRow;
     EdStep *rows;
     unsigned serial;
     void (*ready)(HWND);
@@ -60,7 +60,7 @@ static void edScriptDirty(EdScriptUI *u,int dirty){
     HWND w=u->win;
     EnableWindow(GetDlgItem(w,ES_SCRIPT),!dirty);
     EnableWindow(GetDlgItem(w,ES_FILTER),!dirty);
-    EnableWindow(GetDlgItem(w,ES_STEPS),!dirty);
+    edLockList(GetDlgItem(w,ES_STEPS),dirty,&u->lockedRow);
     EnableWindow(GetDlgItem(w,ES_RESET),dirty);
     EnableWindow(GetDlgItem(w,IDOK),dirty);
     SetDlgItemTextA(w,IDCANCEL,dirty?"Cancel":"Close");
@@ -115,6 +115,7 @@ static void edScriptItemSelect(EdScriptUI *u,const EdStep *s,int arg,int edit){
 
 static void edScriptSelect(EdScriptUI *u){
     HWND w=u->win,list=GetDlgItem(w,ES_STEPS);
+    edLockList(list,0,&u->lockedRow);
     int row=(int)SendMessageA(list,LB_GETCURSEL,0,0);
     int i=(int)SendMessageA(list,LB_GETITEMDATA,row,0);
     EdStep *s=i>=0 && i<u->count ? u->rows+i : NULL;

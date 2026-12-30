@@ -18,6 +18,7 @@ source = r'''
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>
+#include "items.h"
 #define _stricmp strcasecmp
 #define CHECK(test) do {if(!(test)){fprintf(stderr,"Rejected: %s\n",#test);exit(1);}} while(0)
 #define min(a,b) ((a)<(b)?(a):(b))
@@ -49,6 +50,14 @@ static unsigned ticks;
 static FILE *route;
 static int D_800B6AD8,battlefield,campaignMap;
 static Player *D_8007A7A8;
+static u8 D_800B7D0C[1250];
+static int wall,acquired,denied;
+static int carryingItem(int flag){return (D_800B7D0C[flag>>3]>>(flag&7))&1;}
+static void missionItemNotice(int flag,int took){
+    CHECK(flag==79);
+    if(took)acquired++;else denied++;
+}
+#define findSphereSweepHitFace(...) wall
 static struct {int health;} status,*D_800B2F10=&status;
 void requestPlayerCharacterChange(int who,SVec *at,int around){
     D_8007A7A8->at=*at;
@@ -71,7 +80,7 @@ source += levels[levels.index('static const char *const customLevels'):levels.in
 source += 'static int menuBattle,customExit;\n'
 source += progression[progression.index('static int levelFailed'):progression.index('static void openFailure')]
 source += header[header.index('enum { EMITTERS'):header.index('static FILE *missionOpen')]
-source += header[header.index('static void missionPickup'):header.index('static void missionQuad')]
+source += header[header.index('static void missionShorts'):header.index('static void missionQuad')]
 source += header[header.index('static void missionSequence'):header.index('void spawnSparkBurst')]
 source += '#define missionAir(p) ((void)0)\n'
 source += header[header.index('static int missionBelowFloor'):header.index('static int missionKeeps')]
@@ -89,6 +98,32 @@ int main(int argc,char **argv){
     int siege=argc==2 && !strcmp(argv[1],"siege");
     if(siege){battlefield=1;guard.flags=1;}
     missionLoad(city?"BIGCITY":"test",stdin);
+    if(argc==2 && !strcmp(argv[1],"lock")){
+        MissionPiece *button=mission.piece+missionPiece("A");
+        u32 *signal=mission.states+mission.first+button->button;
+        D_800B7D0C[78>>3]=1<<(78&7); // The blue key cannot open a red lock.
+        *signal=1;missionTick(&player);
+        CHECK(!*signal && denied==1 && !acquired && !button->pressed && !button->activated);
+        player.at.x=500;player.at.z=81;
+        *signal=1;ticks++;missionTick(&player);
+        player.at.z=0;wall=1;
+        *signal=1;ticks++;missionTick(&player);
+        CHECK(!carryingItem(79) && !acquired);
+        wall=0;
+        *signal=1;ticks++;missionTick(&player);
+        CHECK(denied==1 && acquired==1 && carryingItem(79) && carryingItem(78));
+        *signal=1;ticks++;missionTick(&player);
+        CHECK(!button->activated && !button->pressed && !mission.rule->fired);
+        ticks++;missionTick(&player);
+        CHECK(!mission.rule->fired);
+        *signal=1;ticks++;missionTick(&player);
+        CHECK(button->activated && button->pressed && mission.rule->fired && D_800B6AD8==3);
+        D_800B7D0C[79>>3]&=~(1<<(79&7));
+        ticks++;missionTick(&player);
+        CHECK(!carryingItem(79) && carryingItem(78) && acquired==1);
+        free(mission.states);
+        return 0;
+    }
     if(siege){
         MissionGroup *target=mission.group;
         CHECK(target->order==ORDER_PENDING && target->count==1 && target->woken);
@@ -292,8 +327,16 @@ def check(binary, rules, *steps, reject=False):
 
 with TemporaryDirectory(dir='/tmp/opencode') as directory:
     binary = Path(directory) / 'sequence'
-    subprocess.run(['cc', '-std=c11', '-Werror', '-x', 'c', '-', '-lm', '-o', binary],
-                   input=source, text=True, check=True, env=dict(os.environ, TMPDIR=directory))
+    subprocess.run(['cc', '-std=c11', '-Werror', '-I', native, '-x', 'c', '-', '-lm', '-o', binary],
+                    input=source, text=True, check=True, env=dict(os.environ, TMPDIR=directory))
+    subprocess.run([binary, 'lock'], text=True, check=True, input=(
+        pieces + 'item 79 500 0 0\nlock A 79\nwhen\nif press A\ndo 0 win\n'))
+    for invalid in ('item 50 1 2 3', 'item 85 1 2 3', 'item 79 1 32768 3', 'item 79 1 2 3 extra',
+                    'item 79 1 2 3\nitem 79 1 2 3', 'lock A 80\nlock A 79', 'lock X 79',
+                    'lock A 85', 'lock A 78 79', 'when\nlock A 80'):
+        result = subprocess.run([binary], input=pieces + invalid, text=True, capture_output=True)
+        assert result.returncode == 1, (invalid, result.returncode)
+    print('Inventory: wrong key, height, wall, held press, fresh press and one-time collection passed')
     slab = 'piece slab 0 256 0 256 0 100 1 2 0 0 0\n'
     rock = slab + 'rock slab\n'
     trigger = 'when\nif stand slab\ndo 3 dust '

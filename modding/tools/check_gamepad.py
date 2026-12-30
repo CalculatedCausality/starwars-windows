@@ -28,7 +28,7 @@ typedef struct {
 } XINPUT_GAMEPAD;
 typedef struct {DWORD packet; XINPUT_GAMEPAD Gamepad;} XINPUT_STATE;
 typedef struct {unsigned short left,right;} XINPUT_VIBRATION;
-enum { VK_ESCAPE=27,VK_RETURN=13,VK_UP=38,VK_DOWN=40 };
+enum { VK_ESCAPE=27,VK_RETURN=13,VK_UP=38,VK_DOWN=40,VK_LEFT=37,VK_RIGHT=39 };
 enum {
     XINPUT_GAMEPAD_DPAD_UP=1,XINPUT_GAMEPAD_DPAD_DOWN=2,
     XINPUT_GAMEPAD_DPAD_LEFT=4,XINPUT_GAMEPAD_DPAD_RIGHT=8,
@@ -59,7 +59,7 @@ static void frame(int dx,int dy,int actions,int buttons,int block){
     assert(x==dx*4096 && y==dy*4096 && a==actions && b==buttons && k==block);
 }
 #include "space/flight.h"
-enum { VK_LEFT=37,VK_RIGHT=39,VK_LBUTTON=1,VK_RBUTTON=2,VK_CONTROL=17,VK_SPACE=32,VK_TAB=9 };
+enum { VK_LBUTTON=1,VK_RBUTTON=2,VK_CONTROL=17,VK_SPACE=32,VK_TAB=9 };
 static struct {SpaceMatch match;int seat,clicks;unsigned char held[256];} sortie;
 """ + axes + r"""
 static void spaceFrameInput(int turn,int climb,int throttle,int buttons){
@@ -179,6 +179,10 @@ int main(void){
     assert(!gamepadPoll(1,1,505));
     g.wButtons=2;
     assert(gamepadPoll(1,1,506)==VK_DOWN && !gamepadPoll(1,1,507));
+    g.wButtons=XINPUT_GAMEPAD_DPAD_LEFT;
+    assert(gamepadPoll(1,1,507)==VK_LEFT && !gamepadPoll(1,1,507));
+    g.wButtons=XINPUT_GAMEPAD_DPAD_RIGHT;
+    assert(gamepadPoll(1,1,507)==VK_RIGHT);
     g.wButtons=4096;
     assert(gamepadPoll(1,1,508)==VK_RETURN);
     gamepadPoll(1,0,509);

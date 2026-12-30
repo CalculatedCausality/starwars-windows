@@ -177,13 +177,15 @@ static int edCheckConversation(HWND h,EdDialogCheck *c){
         if(!edCheckChoose(h,ET_LINES,1) || !IsWindowEnabled(GetDlgItem(h,ET_ASSIGN)))return 0;
         SendDlgItemMessageA(h,ET_ASSIGN,BM_CLICK,0,0);
         if(!edTalkDirty(u) || u->values[1]!=1 || u->values[2]!=0 ||
-           u->values[3]!=2 || IsWindowEnabled(GetDlgItem(h,ET_QUESTIONS)))return 0;
+           u->values[3]!=2 || IsWindowEnabled(GetDlgItem(h,ET_QUESTIONS)) ||
+           edTalkSelected(h,ET_QUESTIONS)!=-1)return 0;
         if(disc && (!edCheckPreview(u,ET_DRAFT_PLAY,1) || u->follow<0 ||
                     u->talks[u->follow].text!=68))return 0;
         if(disc && pass && c->apply)SendDlgItemMessageA(h,ET_DRAFT_PLAY,BM_CLICK,0,0);
         if(!pass){
             SendDlgItemMessageA(h,ET_RESET,BM_CLICK,0,0);
-            if(edTalkDirty(u) || u->values[1]!=0 || u->values[2]!=1)return 0;
+            if(edTalkDirty(u) || u->values[1]!=0 || u->values[2]!=1 ||
+               edTalkSelected(h,ET_QUESTIONS)!=u->index)return 0;
         }
     }
     return c->doc->now.serial==u->serial;
@@ -195,16 +197,26 @@ static int edCheckEdit(HWND h,EdDialogCheck *c){
         if(!edStepRead(v->lvl,v->size,c->script,c->step,&s) || !itemName(s.args[0]))return 0;
         HWND box=GetDlgItem(h,ES_ITEM);
         SetDlgItemTextA(h,ES_FILTER,itemName(s.args[0]));
-        if(!edCheckChoose(h,ES_STEPS,c->step) || !IsWindowVisible(box) ||
-           IsWindowVisible(GetDlgItem(h,ES_ARG)) || !IsWindowEnabled(box) ||
-           SendMessageA(box,CB_GETCOUNT,0,0)!=ITEM_COUNT)return 0;
+        // The ready message can run before DialogBox shows its window.
+        // Check the child styles in this hidden fixture, as for Platforms.
+        if(!edCheckChoose(h,ES_STEPS,c->step) || !(GetWindowLongA(box,GWL_STYLE)&WS_VISIBLE) ||
+           (GetWindowLongA(GetDlgItem(h,ES_ARG),GWL_STYLE)&WS_VISIBLE) || !IsWindowEnabled(box) ||
+           SendMessageA(box,CB_GETCOUNT,0,0)!=ITEM_COUNT){
+            fprintf(stderr,"Missing inventory selector for script %d step %d flag %d\n",
+                    c->script,c->step,s.args[0]);
+            return 0;
+        }
         for(int pass=0;pass<2;pass++){
             int at=c->value-ITEM_FIRST_FLAG;
             if(SendMessageA(box,CB_GETCURSEL,0,0)!=s.args[0]-ITEM_FIRST_FLAG ||
                SendMessageA(box,CB_SETCURSEL,at,0)!=at)return 0;
             SendMessageA(h,WM_COMMAND,MAKEWPARAM(ES_ITEM,CBN_SELCHANGE),(LPARAM)box);
-            if(!IsWindowEnabled(GetDlgItem(h,IDOK)) || IsWindowEnabled(GetDlgItem(h,ES_FILTER)))return 0;
-            if(!pass)SendDlgItemMessageA(h,ES_RESET,BM_CLICK,0,0);
+            if(!IsWindowEnabled(GetDlgItem(h,IDOK)) || IsWindowEnabled(GetDlgItem(h,ES_FILTER)) ||
+               SendDlgItemMessageA(h,ES_STEPS,LB_GETCURSEL,0,0)!=LB_ERR)return 0;
+            if(!pass){
+                SendDlgItemMessageA(h,ES_RESET,BM_CLICK,0,0);
+                if(SendDlgItemMessageA(h,ES_STEPS,LB_GETCURSEL,0,0)==LB_ERR)return 0;
+            }
         }
     }else if(c->which==ED_CHECK_SCRIPT){
         if(!edCheckChoose(h,ES_STEPS,c->step))return 0;

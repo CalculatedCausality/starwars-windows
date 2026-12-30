@@ -1,7 +1,7 @@
 #ifndef NATIVE_HUD_TEXT_H
 #define NATIVE_HUD_TEXT_H
 
-/* Both stand-alone modes use FRONT's glyphs in 240-line display units. */
+/* FRONT glyphs in 240-line display units. */
 enum { HUD_ICE=0xdae6f0, HUD_GOLD=0xffdc6c, HUD_BLUE=0x9bcce4,
        HUD_FIRE=0xff6742, HUD_GREEN=0x79ffac };
 
@@ -9,20 +9,22 @@ static void hudInk(unsigned rgb){
     glColor3ub(rgb>>16,(rgb>>8)&255,rgb&255);
 }
 
-/* Modulate one bright impression per glyph for the shadow and selection. */
-static void hudLetter(unsigned id,const u8 *g,int x,int y,unsigned ink){
-    struct StatusSprite *sprite=statusSprites+id;
+/* Menu text can be scaled by a fractional amount on both axes. Keep a
+   filtered alpha mask for it, leaving the original HUD texels untouched. */
+static void hudLetter(unsigned id,const u8 *g,int x,int y,unsigned ink,int filtered){
     static const u8 white[3]={255,255,255};
-    if(!sprite->texture){
-        glGenTextures(1,&sprite->texture);
-        glBindTexture(GL_TEXTURE_2D,sprite->texture);
-        glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_NEAREST);
-        glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_NEAREST);
-        tintStatusArt(sprite,g,white);
-    }else{
-        glBindTexture(GL_TEXTURE_2D,sprite->texture);
-        if(memcmp(sprite->tint,white,3))tintStatusArt(sprite,g,white);
-    }
+    if(filtered){
+        GLuint *mask=&statusSprites[id].mask;
+        if(!*mask){
+            glGenTextures(1,mask);
+            glBindTexture(GL_TEXTURE_2D,*mask);
+            glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_LINEAR);
+            glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_LINEAR);
+            glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_S,GL_CLAMP);
+            glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_T,GL_CLAMP);
+            tintStatusArt(NULL,g,captionColors[20]);
+        }else glBindTexture(GL_TEXTURE_2D,*mask);
+    }else bindStatusArt(id,white);
     glColor3ub(0,0,0);
     statusQuad(x+1,y+1,0,g);
     hudInk(ink);
@@ -30,28 +32,40 @@ static void hudLetter(unsigned id,const u8 *g,int x,int y,unsigned ink){
 }
 
 /* Anchor -1: left, 0: centre, 1: right. Fit the actual glyph widths. */
-static void hudLabel(const char *text,int x,int y,int anchor,int room,int face,unsigned ink){
+static int hudTextWidth(const char *text,int face){
     int width=0;
     for(const char *s=text;*s;s++){
         unsigned id=face+captionMap[(u8)*s];
         width+=*s==' ' || id>=statusCount?4:statusFile[4+8*id+7]+1;
     }
+    return width;
+}
+static void hudDrawLabel(const char *text,int x,int y,int anchor,int room,int face,unsigned ink,int filtered){
+    int width=hudTextWidth(text,face);
     if(!width)return;
     glPushMatrix();
     glTranslatef(x,y,0);
     if(width>room)glScalef((float)room/width,1,1);
     glEnable(GL_TEXTURE_2D);glEnable(GL_ALPHA_TEST);
     glAlphaFunc(GL_GREATER,0);
+    if(filtered){
+        glEnable(GL_BLEND);
+        glBlendFunc(GL_SRC_ALPHA,GL_ONE_MINUS_SRC_ALPHA);
+    }
     int at=-(anchor+1)*width/2;
     for(const char *s=text;*s;s++){
         unsigned id=face+captionMap[(u8)*s];
         if(*s==' ' || id>=statusCount){at+=4;continue;}
         const u8 *g=statusFile+4+8*id;
-        hudLetter(id,g,at,g[0]-g[6],ink);
+        hudLetter(id,g,at,g[0]-g[6],ink,filtered);
         at+=g[7]+1;
     }
+    if(filtered)glDisable(GL_BLEND);
     glDisable(GL_ALPHA_TEST);glDisable(GL_TEXTURE_2D);
     glPopMatrix();
+}
+static void hudLabel(const char *text,int x,int y,int anchor,int room,int face,unsigned ink){
+    hudDrawLabel(text,x,y,anchor,room,face,ink,0);
 }
 
 static void hudBlip(float x,float y,float size,unsigned ink){

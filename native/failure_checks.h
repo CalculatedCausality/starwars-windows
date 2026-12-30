@@ -41,7 +41,7 @@ static void checkFailureMenu(HWND hwnd,int why){
     }else{
         transitionTest=1;
         RECT r=menuBounds(hwnd);
-        int x=r.left+900*(r.right-r.left)/MENU_W;
+        int x=r.left+MENU_MID*(r.right-r.left)/MENU_W;
         int y=r.top+(rowTop()+2*rowStep()+12)*(r.bottom-r.top)/MENU_HEIGHT;
         SendMessageA(hwnd,WM_LBUTTONDOWN,0,MAKELPARAM(x,y));
         CHECK(menuRow==2 && !menuNotice && !loadWait[0]);

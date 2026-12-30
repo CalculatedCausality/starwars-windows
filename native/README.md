@@ -11,7 +11,23 @@ or `native/build/level.exe` for Expanded. The game locates the repository
 from the executable. Click a menu item or use arrows and Enter. Level select
 includes all eleven campaign levels, four custom missions, Podrace, Space
 battle, the model viewer and the 3D map editor.
-Esc pauses or goes back.
+Esc pauses or goes back. The widescreen menu uses the EU title painting,
+logo, bitmap lettering and blue selection bar. The bar slides between
+neighbouring choices and jumps when the selection wraps.
+
+### Keycards and quest items
+
+Press **I** during play or choose **Inventory** from the pause menu. On
+a controller press **Start**, select **Inventory** and press **A**. Use
+the arrows, D-pad or mouse to inspect the pictures and descriptions.
+Move past the fourth row to see more. Press **Esc** or **B** to go back.
+The same controls work during an editor playtest.
+
+You see what the current character carries. Use **E** at a console or
+talk to the person who wants the item. The level script decides whether
+you keep it. For example, the white Coruscant key is spent when the
+console opens the door. The white Theed key is a separate item.
+Health, shields and ammunition still go straight to their usual meters.
 
 Use only trusted,
 unmodified EU files: `disc/SLES_020.34` for game data tables and the
@@ -221,9 +237,14 @@ Level transitions launch another process with per-character health, ammo,
 items and campaign flags. Version 2 saves include the level's starting state.
 `FEDSHIP --test-audio` checks for non-silent music, dialogue and effects
 and buffers returned by Windows. Other encounter checks mix silently.
-`--test-menu` exercises title, level selection, pause and saving in
+`--test-menu` exercises title, resized click targets, level selection,
+pause, inventory paging, character changes and saving in
 `native/build/menu-test.sav`. Follow with `--test-load` to verify restoration.
 Use `BATTLE --test-menu` then `--test-load` for the custom battle.
+`nice -n 10 python3 -IB modding/tools/check_items.py` checks the Coruscant
+ticket, denied console, white key, red lift key and replay in a private
+copy. Add `--pictures DIR` for the inventory at the white key save.
+`TPM_ITEM_TRACE=1` prints the active character and item flags on changes.
 
 After death or a failed objective, choose **Load game**, **Restart level**
 or **Main menu**. Restart keeps the inventory you brought into the level
@@ -617,6 +638,22 @@ inspect either end. For an editable signal, choose **New target** and
 **Change link**. Keep the original signals on a bubble if you want both
 doors and its deck to stay in sequence.
 
+**Keycards and quest items.** In Expanded, choose **Items**, select an
+item and optionally a mission button, then choose **Place on floor** and
+click the surface in the 3D view. Esc cancels. Undo removes both parts of
+the edit. Move the item from the object list, or edit the declarations in
+**Mission rules**. Choose **Lock only** if a script or another placement
+already gives the item. Walk over a placed item to collect it once. If
+you tried the button without the item, press it again after collection.
+These locks keep the item so you can use it on another button.
+
+In either edition, select an actor, open **Script** and search for
+`Inventory` or an item name. A **Give**, **Take** or **Check** step changes
+or tests ownership. A pickup or missing-key message changes only the text
+shown in the game. Match the flag numbers when two items look alike.
+Before rolling back to `c65065d`, back up `modding/edited/` and keep
+copies with `item` or `lock` declarations for the newer build.
+
 **Platforms and collapses.** Select a stationary Expanded mission piece
 and open **Platforms**. Choose a button and set the travel along each
 axis. It can move once or shuttle back and forth. For a breakaway floor,
@@ -825,6 +862,11 @@ level of that name, including a built campaign level:
   crown. The visible triangles also define the walls and the walking surface.
 - `console(name, x, y)`: a switch the player uses with the use key. Set
   `half_depth=32` for a shallow wall control, or leave it at 64.
+- `item(flag, x, y, z)` places one collectible at absolute floor coordinates.
+  `lock(button, flag)` requires the item at an existing mission button.
+  Use flags 51–84, one placement per flag and one lock per button. For
+  example, `item 79 -1040 150 -24576` and `lock south 79` before the first
+  `when` in CANYON require the red Theed key at the south button.
 - `shuttle(piece, x, y, z, period, pause)`: a lift, ferry or crusher.
 - `smoke(x, y, z, period, size, colour)` and `embers(x, y, z, period, colour)`:
   local effects in ticks, with colour in `0xBBGGRR`. `dressing.Kit` builds
