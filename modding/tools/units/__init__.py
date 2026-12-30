@@ -33,7 +33,11 @@ def units():
 def native(rig, atlas):
     # Fixed-size records. Parts are in parent-first order. Last sample is
     # always retained, even when it coincides with the first on a loop.
-    out = bytearray(pack('<4sII32s', b'U3D1', len(rig.parts), len(rig.clips), rig.name.encode()))
+    # The record layout is unchanged. U3D2 carries a larger RGB atlas for
+    # the transport; keep existing packs and the five smaller units intact.
+    assert atlas.mode == 'RGB'
+    magic = {(256, 256): b'U3D1', (1024, 1024): b'U3D2'}[atlas.size]
+    out = bytearray(pack('<4sII32s', magic, len(rig.parts), len(rig.clips), rig.name.encode()))
     out.extend(atlas.tobytes())
     for part in rig.parts:
         out.extend(pack('<iI24s', part.parent, len(part.vertices), part.name.encode()))

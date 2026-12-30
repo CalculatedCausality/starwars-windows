@@ -3,14 +3,15 @@ from math import cos, sin, tau
 
 from .paint import Paint, RUST
 from .rig import Rig, add, ease, hinge, mul, rot, rotate, step
+from .transport_paint import TransportPaint
 
 SIDES = ((-1, 'L'), (1, 'R'))
 LEGS = ((-1, 'Rear'), (1, 'Front'))
 
 
-def hub(mesh, at, width, radius):
+def hub(mesh, at, width, radius, band='dark'):
     x, y, z = at
-    mesh.cylinder((x-width/2, y, z), (x+width/2, y, z), radius, 'dark', 6, 'hub')
+    mesh.cylinder((x-width/2, y, z), (x+width/2, y, z), radius, band, 6, 'hub')
 
 
 def battery(rig, parent, width, reach, radius):
@@ -38,37 +39,38 @@ def fire(p, base, q, width, reach, t, mode):
 def transport(rig):
     hull = rig.part('Hull')
     # One long slab-sided hull over a recessed chassis, chamfered along the roof.
-    hull.loft([(-.64, 4.34, 13.6), (1.46, 5.9, 15.4)], 'dark', caps=('dark', 'dark'))
+    hull.loft([(-.64, 4.34, 13.6), (1.46, 5.9, 15.4)],
+              ('bow', 'sill', 'bow', 'sill'), caps=('belly', 'dark'))
     hull.loft([(1.27, 5.9, 15.6), (2.5, 6.9, 17.3), (6.5, 6.9, 16.9, -.15), (8.5, 4.3, 14.3, -.75)],
-              ['dark', ('plate', 'plate', 'vent', 'plate'), ('light', 'light', 'dark', 'light')],
-              caps=('dark', 'plate'))
+              [('bow', 'skirt', 'bow', 'skirt'), ('bow', 'sill', 'vent', 'sill'),
+               ('light', 'eaves', 'light', 'eaves')], caps=('dark', 'roof'))
     for s, _ in SIDES:
-        for y, d, tile in ((-5.3, 4.6, 'plate'), (.1, 4.9, 'door'), (5.4, 4.4, 'plate')):
+        for y, d, tile in ((-5.3, 4.6, 'aft'), (.1, 4.9, 'door'), (5.4, 4.4, 'fore')):
             hull.box((s*3.52, y, 4.35), (.2, d, 3.5), ('dark', tile, 'dark', tile))
     hull.box((0, -2.9, 8.68), (2.7, 5.2, .36), 'deck')
     hull.box((0, 8.75, 4.2), (4.4, .5, 3.1), 'vent')
     for forward, end in LEGS:
-        hull.box((0, 5.17*forward, -.35), (5.86, 3.28, 1.16), 'rail')
+        hull.box((0, 5.17*forward, -.35), (5.86, 3.28, 1.16), 'rail', caps=('axle', 'dark'))
         for s, flank in SIDES:
             name = end+'.'+flank
-            hub(hull, (2.62*s, 5.17*forward, 0), 2.06, 1.42)
+            hub(hull, (2.62*s, 5.17*forward, 0), 2.06, 1.42, 'drum')
             thigh = rig.part('Thigh.'+name, 'Hull')
             thigh.loft([(-6.03, .99, 1.47), (-1.65, 1.31, 2.48), (-.25, 1.41, 2.68)],
-                       [('dark', 'strut', 'iron', 'strut'), 'plate'], caps=False)
+                       [('brace', 'thigh', 'piston', 'thigh'), 'socket'], caps=False)
             lower = rig.part('Shin.'+name, 'Thigh.'+name)
-            hub(lower, (0, 0, 0), 1.63, 1.18)
+            hub(lower, (0, 0, 0), 1.63, 1.18, 'drum')
             lower.loft([(-5.81, 1.21, 1.28), (-4.89, 1.28, 1.47), (-.41, 1.04, 1.63)],
-                       ['rail', ('strut', 'plate', 'rail', 'plate')], caps=False)
-            lower.box((s*.565, -.18, -3.13), (.26, .42, 3.66), 'iron', caps=False)
+                       ['socket', ('greave', 'shin', 'piston', 'shin')], caps=False)
+            lower.box((s*.565, -.18, -3.13), (.26, .42, 3.66), 'rod', caps=False)
             foot = rig.part('Foot.'+name, 'Shin.'+name)
-            hub(foot, (0, 0, .07), 1.6, .82)
+            hub(foot, (0, 0, .07), 1.6, .82, 'drum')
             foot.loft([(-1.32, 3.66, 3.66), (-.84, 3.65, 3.65), (-.33, 2.87, 2.87),
-                       (.066, 2.24, 2.24)], ['tread', 'dark', 'iron'], 6, ('boot', 'iron'))
+                       (.066, 2.24, 2.24)], ['tread', 'ankle', 'collar'], 6, ('boot', 'dark'))
     neck = rig.part('Neck', 'Hull')
     neck.cylinder((0, -.78, 0), (0, 4.58, 0), 1.3, 'neck', 6)
     head = rig.part('Head', 'Neck')
     head.loft([(-1.45, 3.0, 4.2, 1.25), (-.7, 4.2, 5.5, 1.55), (.75, 4.0, 5.2, 1.3), (1.6, 3.0, 3.8, .85)],
-              ['dark', ('port', 'plate', 'dark', 'plate'), ('plate', 'light', 'dark', 'light')],
+              [('jaw', 'rail', 'dark', 'rail'), ('port', 'cab', 'dark', 'cab'), ('light', 'light', 'dark', 'light')],
               caps=('iron', 'light'))
     head.box((0, 4.05, -1.3), (2.3, 1.1, .75), 'dark')
     for s, _ in SIDES:
@@ -181,4 +183,4 @@ def walker(small):
     for name, frames, distance in [('Idle', 135, 0), ('Walk', 51 if small else 174, 4.062 if small else 8.24),
                                    ('Fire', 64, 0), ('Scan', 160, 0), ('Kneel', 91, 0)]:
         rig.clip(name, frames, distance, lambda p, t: animator(p, t, name), name != 'Kneel')
-    return rig, Paint(RUST).machinery()
+    return rig, Paint(RUST).machinery() if small else TransportPaint()

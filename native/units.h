@@ -21,7 +21,7 @@ typedef struct {
 static Unit units[UNIT_COUNT];
 static const float unitScale=111.f;
 _Static_assert(sizeof(PartInfo)==32 && sizeof(ClipInfo)==28 && sizeof(UnitVertex)==32 &&
-               sizeof(UnitKey)==28,"U3D1 file layout");
+               sizeof(UnitKey)==28,"U3D1/U3D2 file layout");
 
 static void unitPath(char *path,int i){
     snprintf(path,MAX_PATH,"modding/built/%s.unit",unitNames[i]);
@@ -34,6 +34,22 @@ static int unitsReady(int count){
     }
     return 1;
 }
+static void unitMipmaps(unsigned char *rgb,int size){
+    glPushClientAttrib(GL_CLIENT_PIXEL_STORE_BIT);
+    glPixelStorei(GL_UNPACK_ALIGNMENT,1);
+    for(int level=1;size>1;level++,size/=2){
+        // Average 2x2 blocks in place, writing behind the unread pixels.
+        unsigned char *dst=rgb;
+        int row=size*3;
+        for(int y=0;y<size;y+=2)for(int x=0;x<size;x+=2){
+            const unsigned char *p=rgb+y*row+x*3;
+            for(int c=0;c<3;c++)
+                *dst++=(p[c]+p[c+3]+p[row+c]+p[row+c+3]+2)/4;
+        }
+        glTexImage2D(GL_TEXTURE_2D,level,GL_RGB,size/2,size/2,0,GL_RGB,GL_UNSIGNED_BYTE,rgb);
+    }
+    glPopClientAttrib();
+}
 static void loadUnits(int count){
     for(int i=0;i<count;i++){
         Unit *u=units+i;
@@ -41,17 +57,27 @@ static void loadUnits(int count){
         char path[MAX_PATH];unitPath(path,i);
         FILE *f=fopen(path,"rb");
         unsigned header[3];
-        CHECK(f && fread(header,sizeof header,1,f)==1 && !memcmp(header,"U3D1",4));
+        CHECK(f && fread(header,sizeof header,1,f)==1);
+        int mipmapped=!memcmp(header,"U3D2",4);
+        CHECK(mipmapped || !memcmp(header,"U3D1",4));
         CHECK(header[1] && header[1]<=256 && header[2]==U_CLIPS);
         u->count=header[1];
         CHECK(fread(u->name,sizeof u->name,1,f)==1 && !u->name[31]);
-        unsigned char *rgb=malloc(256*256*3);
-        CHECK(rgb && fread(rgb,256*256*3,1,f)==1);
+        int size=mipmapped?1024:256;
+        size_t bytes=size*size*3;
+        unsigned char *rgb=malloc(bytes);
+        CHECK(rgb && fread(rgb,bytes,1,f)==1);
+        GLint previous=0;
+        if(mipmapped)glGetIntegerv(GL_TEXTURE_BINDING_2D,&previous);
         glGenTextures(1,&u->texture);
         glBindTexture(GL_TEXTURE_2D,u->texture);
-        glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,mipmapped?GL_LINEAR_MIPMAP_LINEAR:GL_LINEAR);
         glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_LINEAR);
-        glTexImage2D(GL_TEXTURE_2D,0,GL_RGB,256,256,0,GL_RGB,GL_UNSIGNED_BYTE,rgb);
+        glTexImage2D(GL_TEXTURE_2D,0,GL_RGB,size,size,0,GL_RGB,GL_UNSIGNED_BYTE,rgb);
+        if(mipmapped){
+            unitMipmaps(rgb,size);
+            glBindTexture(GL_TEXTURE_2D,previous);
+        }
         free(rgb);
         u->parts=calloc(u->count,sizeof *u->parts);
         u->pose=calloc(u->count,sizeof *u->pose);

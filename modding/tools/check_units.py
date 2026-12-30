@@ -8,6 +8,7 @@ import sys
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import units
 from units.rig import add, cross, dot, length, mul, rotate, sub, unit
+from units.transport_paint import PAD, PANELS
 
 
 def check(condition, where):
@@ -15,7 +16,33 @@ def check(condition, where):
         raise ValueError(where)
 
 
-def geometry(rig):
+def transport_panels(atlas):
+    """Map each occupied 64px block to one padded region of the texture."""
+    blocks = {}
+    for name, (x, y, cols, rows) in PANELS.items():
+        for i in range(x, x+cols):
+            for j in range(y, y+rows):
+                check(0 <= i < 16 and 0 <= j < 16 and (i, j) not in blocks, name+' overlap/bounds')
+                blocks[i, j] = name
+        left, top, right, bottom = x*64, y*64, (x+cols)*64, (y+rows)*64
+        for i in (left, right-1):
+            for j in (top, bottom-1):
+                inner = (i+PAD if i == left else i-PAD, j+PAD if j == top else j-PAD)
+                check(atlas.getpixel((i, j)) == atlas.getpixel(inner), name+' unpadded corner')
+        if name in ('thigh', 'shin', 'greave', 'belly', 'hub'):
+            tile = atlas.crop((left+PAD, top+PAD, right-PAD, bottom-PAD))
+            check(min(tile.size) >= 100 and tile.getcolors(32) is None, name+' detail lost')
+    return blocks
+
+
+def geometry(rig, atlas):
+    large = rig.name == 'AT-AT'
+    size = 1024 if large else 256
+    check(atlas.mode == 'RGB' and atlas.size == (size, size), rig.name+' atlas')
+    blocks = transport_panels(atlas) if large else None
+    expected = {'Hull': {'belly', 'axle', 'fore', 'aft', 'door'},
+                'Thigh': {'thigh', 'brace'}, 'Shin': {'shin', 'greave', 'rod', 'hub', 'drum'},
+                'Foot': {'hub', 'ankle', 'tread', 'collar'}}
     points = {}
     for i, part in enumerate(rig.parts):
         check(part.name not in points and (-1 == part.parent if not i else 0 <= part.parent < i),
@@ -23,6 +50,7 @@ def geometry(rig):
         vertices = part.vertices
         check(vertices and len(vertices) % 3 == 0, part.name)
         points[part.name] = set()
+        panels = set()
         for j in range(0, len(vertices), 3):
             tri = vertices[j:j+3]
             where = f'{part.name} triangle {j//3}'
@@ -30,13 +58,27 @@ def geometry(rig):
             normal = cross(sub(b[:3], a[:3]), sub(c[:3], a[:3]))
             check(length(normal) > 1e-9, where+' collapsed')
             u, v = sub(b[6:], a[6:]), sub(c[6:], a[6:])
-            check(abs(u[0]*v[1]-u[1]*v[0]) > 1e-9 and
-                  len({(int(p[6]*8), int(p[7]*8)) for p in tri}) == 1, where+' UV')
+            check(abs(u[0]*v[1]-u[1]*v[0]) > 1e-9, where+' collapsed UV')
+            tiles = set()
             for p in tri:
                 check(len(p) == 8 and all(map(isfinite, p)) and
-                      all(.5 <= x*256 <= 255.5 for x in p[6:]) and
+                      all(.5 <= x*size <= size-.5 for x in p[6:]) and
                       dist(unit(normal), p[3:6]) < 1e-5, where+' normal/UV/position')
+                if large:
+                    s, t = p[6]*size, p[7]*size
+                    name = blocks.get((int(s)//64, int(t)//64))
+                    check(name is not None, where+' unused block')
+                    x, y, cols, rows = PANELS[name]
+                    check(PAD+.5 <= s-64*x <= 64*cols-PAD-.5 and
+                          PAD+.5 <= t-64*y <= 64*rows-PAD-.5, where+' UV in padding')
+                    tiles.add(name)
+                else:
+                    tiles.add((int(p[6]*8), int(p[7]*8)))
                 points[part.name].add(p[:3])
+            check(len(tiles) == 1, where+' crosses texture regions')
+            panels.update(tiles)
+        if large:
+            check(expected.get(part.name.split('.')[0], set()) <= panels, part.name+' missing artwork')
     return points
 
 
@@ -223,14 +265,16 @@ def main():
     seen = []
     for model, rig, atlas in units.units():
         seen.append(model)
-        files = [(args.built/f'{model}.unit', units.native(rig, atlas))]
+        raw = units.native(rig, atlas)
+        check(raw[:4] == (b'U3D2' if model == 'atat' else b'U3D1'), model+' format')
+        files = [(args.built/f'{model}.unit', raw)]
         if args.export:
             files.append((args.export/f'{model}.glb', units.glb(rig, atlas)))
         for path, expected in files:
             if not path.is_file() or path.read_bytes() != expected:
                 faults.append(f'{path}: missing or bytes differ')
         print(model, len(rig.parts), 'parts,', sum(len(p.vertices)//3 for p in rig.parts), 'triangles')
-        points = geometry(rig)
+        points = geometry(rig, atlas)
         if 'Helmet' in points:
             helmet_shape(rig, atlas)
         modes = ['Idle', 'Walk', 'Fire']+(['Scan', 'Kneel'] if model in ('atat', 'atst') else ['Run', 'Fall'])

@@ -656,6 +656,14 @@ Enter changes the animation, Space pauses, S shows the side and C follows the
 helmet on 1–3. Drag to turn, scroll to zoom and press Home to reset the view.
 `level.exe --models --capture` saves stills under `native/build/`.
 
+For an existing install, rebuild the executable first, then run
+`python3 -IB modding/tools/build_units.py` to refresh the six models.
+The AT-AT now uses a 1024 × 1024 texture (`U3D2`). The current game also
+reads the older 256 × 256 models (`U3D1`). Run
+`python3 -IB modding/tools/check_units.py` to check the files, texture
+coordinates and animations. To roll back, rebuild both the models and
+the executable from `7c393db`. Saves and missions stay the same.
+
 ## Custom missions
 
 In **Canyon assault** (`CANYON`), use E on the north and south switches to
