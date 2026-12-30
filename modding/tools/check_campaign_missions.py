@@ -335,8 +335,10 @@ def verify_tram(log, *, connected):
     opened, after = use.split('Route 10 tick ')
     assert 'Actor 201 ' not in before + after and 'button 74 ' in opened
     assert 'Actor 201 -14432 -11232 -8896 ' in opened
-    assert 'ammo 0 0 0 0 0 0 0 0 0 200 ' in before
-    assert 'ammo 0 0 0 0 0 0 5 0 0 200 ' in after
+    # The tram supplies five rounds in slot 7. Check the return to the tram
+    # before any later pickups, including the unchanged slot 8 scatter ammo.
+    assert 'Weapon 0 ammo 0 0 0 0 0 0 0 12 0 200 0 0' in before.splitlines()
+    assert 'Weapon 7 ammo 0 0 0 0 0 0 5 12 0 200 0 0' in after.split('Route 11 tick ', 1)[0].splitlines()
     assert 'Ground 2280 at -13143 -11519 -8973 flags 10080000 distance 0 ' in before
     assert 'Ground 2600 at -13083 -11522 -8979 flags 10080000 distance 0 ' in after
     if connected:
