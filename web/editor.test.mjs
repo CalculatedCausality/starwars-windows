@@ -1,4 +1,5 @@
 // node web/editor.test.mjs [playwright-core module] [snapshot folder] [base URL]
+// TPM_FALLBACK=1 exercises page-side WebGL without transferable canvases.
 // Use a fresh, disposable browser profile. All map saves stay in its IndexedDB.
 import assert from "node:assert/strict";
 import {spawn} from "node:child_process";
@@ -11,10 +12,20 @@ const args = process.argv.slice(2);
 let url = /^https?:\/\//.test(args.at(-1)) ? args.pop() : null;
 const {chromium} = await import(args[0] || "playwright-core");
 const out = args[1];
+const fallback = process.env.TPM_FALLBACK==="1";
 if (out) await mkdir(out,{recursive:true});
 let server, browser, page;
 async function snapshot(name) {
     if (out && page) await page.screenshot({path:join(out,`editor-${name}.png`)});
+}
+
+async function checkRenderer(worker,view) {
+    const {backend,remote}=await worker.evaluate(()=>({
+        backend:self.tpmGPU.info.backend,remote:!!self.tpmGPU.remote
+    }));
+    console.log(view,backend,remote?"page":"worker");
+    assert.equal(remote,fallback);
+    assert.match(backend,fallback?/^WebGL [12]$/:/^WebGPU$/);
 }
 
 // Wait for native input processing and a rendered frame, including after pause.
@@ -40,10 +51,17 @@ try {
             once(server,"exit").then(([code])=>{throw Error(`Local server exited (${code})`);})
         ]);
     }
-    browser=await chromium.launch({args:["--enable-unsafe-webgpu","--use-angle=vulkan",
+    browser=await chromium.launch({args:fallback?
+        ["--disable-features=WebGPU","--use-angle=swiftshader","--enable-unsafe-swiftshader"]:
+        ["--enable-unsafe-webgpu","--use-angle=vulkan",
         "--enable-features=Vulkan","--disable-vulkan-surface","--use-vulkan=swiftshader",
         "--enable-unsafe-swiftshader"]});
     page=await browser.newPage({viewport:{width:1280,height:720}});
+    if (fallback) await page.addInitScript(()=>{
+        Object.defineProperty(navigator,"gpu",{value:undefined});
+        Object.defineProperty(window,"OffscreenCanvas",{value:undefined});
+        Object.defineProperty(HTMLCanvasElement.prototype,"transferControlToOffscreen",{value:undefined});
+    });
     const errors=[];
     page.on("pageerror",e=>errors.push(e.message));
     page.on("response",r=>{if(r.status()>=400) errors.push(`${r.status()} ${r.url()}`);});
@@ -70,10 +88,13 @@ try {
     const title=await starting;
     await ready();
     await frame(title);
+    await checkRenderer(title,"Title");
     await page.mouse.click(640,384); // Bonus Games
     await frame(title);
     title.on("console",m=>{if(m.type()==="error") console.error("Title worker:",m.text());});
-    await page.mouse.click(640,580); // Map editor
+    const opening=page.waitForEvent("worker");
+    await page.mouse.click(640,572); // Map editor
+    const editor=await opening;
     await ed("undo").waitFor();
     await page.waitForFunction(()=>{
         const c=document.querySelector(".ed-view canvas");
@@ -83,6 +104,18 @@ try {
         return filled>pixels.length/640;
     });
     console.log(await ed("status").innerText(),await ed("title").innerText());
+    const levels=()=>ed("level").locator("option").allTextContents();
+    const expanded=await levels();
+    assert.equal(expanded.length,17);
+    assert.deepEqual(expanded.slice(11),["Gungan battle","Canyon assault","Relay defence",
+        "BATTLE512","BATTLE1024","BATTLE2048"]);
+    await ed("edition").selectOption({label:"Base"});
+    const base=await levels();
+    assert.equal(base.length,11);
+    assert.deepEqual(base,expanded.slice(0,11));
+    await ed("edition").selectOption({label:"Expanded"});
+    assert.deepEqual(await levels(),expanded);
+    console.log("Base",base.length,"Expanded",expanded.length,expanded.slice(11));
     await snapshot("map");
     const sceneReady=()=>page.waitForFunction(()=>{
         const scene=document.querySelector(".ed-scene");
@@ -97,6 +130,7 @@ try {
     });
     await ed("mode").click();
     await sceneReady();
+    await checkRenderer(editor,"3D editor");
     await snapshot("3d");
     await ed("mode").click();
     const x=ed("fields").getByLabel("X",{exact:true});
@@ -133,6 +167,7 @@ try {
     await ready();
     if (!await worker.evaluate(()=>!!self.gameFrame)) await page.keyboard.press("Space");
     const first=await frame(worker,true);
+    await checkRenderer(worker,"Playtest");
     console.log("Playtest",first);
     await snapshot("play");
     assert.equal(first.x,edited);
