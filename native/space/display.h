@@ -231,7 +231,11 @@ static void spaceBriefing(int width){
         else hudLabel("12 a side. Destroy 60 enemy fighters to win.",mid,193,0,300,FONT_SMALL,HUD_BLUE);
     }else if(sortie.page==SB_ADDRESS){
         hudLabel("Join on LAN",20,28,-1,155,FONT_BIG,HUD_BLUE);
+#ifdef __EMSCRIPTEN__
+        hudLabel("Enter the 8-digit room number",20,63,-1,145,FONT_SMALL,HUD_ICE);
+#else
         hudLabel("Enter the host's address",20,63,-1,145,FONT_SMALL,HUD_ICE);
+#endif
         snprintf(text,sizeof text,"%s%s",sortie.address,sortie.preview%30<19?"|":"");
         hudLabel(text,20,89,-1,145,FONT_BIG,HUD_GOLD);
         spaceOption(width,0,"Connect");
@@ -240,7 +244,11 @@ static void spaceBriefing(int width){
     }else{
         int host=sortie.role==SB_HOST;
         hudLabel(host?"Host on LAN":"Join on LAN",20,28,-1,155,FONT_BIG,HUD_BLUE);
+#ifdef __EMSCRIPTEN__
+        hudLabel(host?"Share this room number":"Room number",20,51,-1,150,FONT_SMALL,HUD_ICE);
+#else
         hudLabel(host?"Share this address":"Host address",20,51,-1,150,FONT_SMALL,HUD_ICE);
+#endif
         hudLabel(host?sortie.net.address:sortie.address,20,73,-1,145,FONT_BIG,HUD_GOLD);
         if(sortie.net.seat<0)hudLabel("Connecting...",20,103,-1,145,FONT_BIG,HUD_BLUE);
         else{

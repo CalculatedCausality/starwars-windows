@@ -1,7 +1,12 @@
 #ifndef NATIVE_SPACE_LAN_H
 #define NATIVE_SPACE_LAN_H
+#ifdef __EMSCRIPTEN__
+typedef int SOCKET; /* Worker-local channel number, zero for the relay. */
+#define INVALID_SOCKET (-1)
+#else
 #include <winsock2.h>
 #include <ws2tcpip.h>
+#endif
 #include "wire.h"
 
 enum { SL_PORT=37642, SL_GUESTS=SPACE_PLAYERS-1, SL_TIMEOUT=8000 };
@@ -23,6 +28,9 @@ typedef struct {
     SlPeer peers[SL_GUESTS];
 } SpaceLan;
 
+#ifdef __EMSCRIPTEN__
+#include "../../web/lan.h"
+#else
 static void slDrop(SlPeer *p){
     if(p->socket!=INVALID_SOCKET)closesocket(p->socket);
     p->socket=INVALID_SOCKET;
@@ -191,6 +199,7 @@ static int slAccept(SpaceLan *net){
     }
     return 1;
 }
+#endif
 /* Keep only rising edges. A repeated held sample followed by a release
    must not cause another action after the original press was consumed. */
 static void slSample(SlPeer *p,SpaceInput input){
@@ -264,6 +273,7 @@ static int spaceClientPoll(SpaceLan *net,SpaceMatch *m,SpaceInput input,int send
     if(!net->started || p->socket==INVALID_SOCKET || net->listener!=INVALID_SOCKET)
         return slFail(net,error,"Offline");
     if(GetTickCount()-p->lastRead>=SL_TIMEOUT)return slFail(net,error,"Host timed out");
+#ifndef __EMSCRIPTEN__
     if(net->connecting){
         fd_set out,bad;
         FD_ZERO(&out); FD_SET(p->socket,&out);
@@ -274,6 +284,7 @@ static int spaceClientPoll(SpaceLan *net,SpaceMatch *m,SpaceInput input,int send
         if(!ready)return 1;
         net->connecting=0;
     }
+#endif
     if(!slFlush(p))return slFail(net,error,"Lost connection to host");
     for(int i=0;i<8;i++){
         int r=slReceive(p,SL_SIZE);
@@ -298,4 +309,7 @@ static int spaceClientPoll(SpaceLan *net,SpaceMatch *m,SpaceInput input,int send
     }
     return 1;
 }
+#ifdef __EMSCRIPTEN__
+#undef INVALID_SOCKET
+#endif
 #endif

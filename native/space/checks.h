@@ -1,5 +1,6 @@
 #ifndef NATIVE_SPACE_CHECKS_H
 #define NATIVE_SPACE_CHECKS_H
+#ifndef __EMSCRIPTEN__
 
 /* Exercise the viewer's actual window procedure without moving the desktop
    pointer. The test host always binds to 127.0.0.1, never an adapter. */
@@ -438,4 +439,5 @@ static void spaceChecks(HWND hwnd,HDC dc){
     if(discImage)CHECK(audible[FX_BUS] && audible[MUSIC_BUS] && !startsAudio[SPEECH_BUS]);
     puts("Space controls, both teams, respawns, scores and exit passed");
 }
+#endif
 #endif
