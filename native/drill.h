@@ -107,6 +107,17 @@ static int drillAlive(const DrillUnit *u){
     const Actor *a=u->post.actor;
     return a && a->health>0 && !a->stateBefore && a->body;
 }
+static int saberActorCount(void){
+    return D_8009A9A0->spawnCount+(drill?drill->count:0);
+}
+static Actor *saberActor(int id){
+    int base=D_8009A9A0->spawnCount;
+    if(id<0)return NULL;
+    if(id<base)return D_8009A9A0->spawns[id]->actor;
+    if(!drill || id-base>=drill->count)return NULL;
+    const DrillUnit *u=drill->units+(id-base);
+    return drillAlive(u)?u->post.actor:NULL;
+}
 static void drillThink(Player *p){
     if(!drill->count)return;
     memset(drill->head,-1,sizeof drill->head);

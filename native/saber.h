@@ -9,10 +9,16 @@ static struct {
     unsigned raised;
 } saber;
 
+// Performance Test keeps its actors outside the immutable mission tables.
+// Resolve both kinds of target in spawn order, including the original shooter.
+static int saberActorCount(void);
+static Actor *saberActor(int id);
+static unsigned saberStrikes,saberHits,saberDeflections;
+
 static void saberFace(Player *p){
-    int best=390*390,turn=0;
-    for(int i=0;i<D_8009A9A0->spawnCount;i++){
-        Actor *a=D_8009A9A0->spawns[i]->actor;
+    int best=390*390,turn=0,count=saberActorCount();
+    for(int i=0;i<count;i++){
+        Actor *a=saberActor(i);
         if(!a || a->what!=2 || a->health<=0 || !a->body ||
            !(a->body->flags&BODY_THERE) || abs(a->at.z-p->at.z)>160)continue;
         int x=a->at.x-p->at.x,y=a->at.y-p->at.y;
@@ -77,6 +83,7 @@ int saberNext(int link){
     int n=saber.step;
     if(link && chain[move][n]==p->strike)n=(n+1)%6;
     saber.step=(n+1)%6;
+    saberStrikes++;
     return chain[move][n];
 }
 
@@ -86,9 +93,10 @@ void saberReturn(void *shot,void *blade){
     Shot *s=shot;
     int id=s->body->unk80;
     if(blade!=D_8007A7A8->body || !saber.guard)return;
+    saberDeflections++;
     if(scenario==GUARD)printf("Block tick %u age %u shooter %d\n",ticks,ticks-saber.raised,id);
-    if(ticks-saber.raised>=6 || id<0 || id>=D_8009A9A0->spawnCount)return;
-    Actor *a=D_8009A9A0->spawns[id]->actor;
+    if(ticks-saber.raised>=6)return;
+    Actor *a=saberActor(id);
     if(!a || !a->body || a->health<=0 || a->what!=2)return;
     int dx=a->at.x-s->at.x,dy=a->at.y-s->at.y,dz=a->at.z+a->body->height/2-s->at.z;
     if(!dx && !dy)return;
@@ -103,6 +111,7 @@ int saberDamage(void *victim,void *source,int damage){
     if(!by || damage<=0)return damage;
     int blade=by==D_8007A7A8->body && by->partWhat==TOUCH_BLOW_2;
     if(blade){
+        if(a->what==2)saberHits++;
         spawnImpactEffectAtCoords(0,a->at.x,a->at.y,a->at.z+a->body->height/2,1);
         if(!saber.stop)playNonPositionalSound(D_8007A738[3]+ticks%3,0);
         saber.stop=2;

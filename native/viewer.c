@@ -330,7 +330,12 @@ static LRESULT CALLBACK proc(HWND hwnd,UINT msg,WPARAM w,LPARAM l){
         break;
     case WM_KILLFOCUS:case WM_CANCELMODE:resetMouse();break;
     case WM_LBUTTONDOWN:
-        if(following){mouse.left=1;mouse.clicks++;SetCapture(hwnd);}
+        if(following){
+            // A new attack after releasing Block cancels the short tap buffer.
+            // Otherwise a quick counterattack is consumed as another guard.
+            if(!mouse.right)mouse.guard=0;
+            mouse.left=1;mouse.clicks++;SetCapture(hwnd);
+        }
         return 0;
     case WM_RBUTTONDOWN:
         if(following){mouse.right=1;mouse.guard=6;SetCapture(hwnd);}
@@ -1215,6 +1220,12 @@ int main(int argc,char **argv){
             if(!proof && !saveTest && saber.stop){saber.stop--;pending-=1.f/30;continue;}
             advanceMoving();
             if(scenario==MOUSE || scenario==GUARD){
+                if(scenario==MOUSE && frames==14){
+                    // Block and release between ticks, immediately followed by
+                    // the third left-click. All three strikes must play.
+                    SendMessageA(hwnd,WM_RBUTTONDOWN,MK_RBUTTON,0);
+                    SendMessageA(hwnd,WM_RBUTTONUP,0,0);
+                }
                 if(frames==1 || frames==7 || frames==14){
                     CHECK(SendMessageA(hwnd,WM_MOUSEACTIVATE,(WPARAM)hwnd,MAKELPARAM(HTCLIENT,WM_LBUTTONDOWN))==MA_ACTIVATE);
                     SendMessageA(hwnd,WM_LBUTTONDOWN,MK_LBUTTON,0);
@@ -1261,6 +1272,9 @@ int main(int argc,char **argv){
               actors.count,D_800B6AD4,deployment,mouse.left,mouse.right,startsAudio[SPEECH_BUS],drill?drill->count:0,
               D_8007A7A8->mode==PLAYER_PLAYS && D_8007774C!=INPUT_TALK && !D_800B84F4.on,
               drill?drill->shots:NULL,D_80086814,audible);
+            EM_ASM({
+                Object.assign(self.gameFrame,{strikes:$0,bladeHits:$1,deflections:$2,blade:$3,heading:$4});
+            },saberStrikes,saberHits,saberDeflections,D_8007A7A8->bladeOut,D_8007A7A8->around);
 #endif
             if(renderFrames){
                 if(renderBenchmarkSwap(dc,w,h,renderFrames))break;

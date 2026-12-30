@@ -1,3 +1,26 @@
+// Probe aim on a copy without moving the real player or any actors.
+static void checkDrillSaber(void){
+    int id=D_8009A9A0->spawnCount;
+    Actor *a=drill->units[0].post.actor;
+    CHECK(a && saberActor(id)==a && !saberActor(-1) && !saberActor(saberActorCount()));
+    Player probe=*D_8007A7A8;
+    probe.at=a->at;
+    probe.at.x+=20;probe.at.y-=60;probe.around=0;
+    saberFace(&probe);
+    CHECK(probe.around==36);
+    Body bolt={.unk80=id};
+    Shot shot={.body=&bolt,.at=probe.at};
+    int guard=saber.guard,stop=saber.stop;
+    unsigned raised=saber.raised,deflections=saberDeflections;
+    saber.guard=1;saber.raised=ticks-6;
+    saberReturn(&shot,probe.body);
+    CHECK(!shot.speed.x && !shot.speed.y);
+    saber.raised=ticks;
+    saberReturn(&shot,probe.body);
+    CHECK(shot.speed.x<0 && shot.speed.y>0 && saber.stop==1);
+    saber.guard=guard;saber.raised=raised;saber.stop=stop;saberDeflections=deflections;
+    puts("Test droid: saber facing and timed bolt return passed");
+}
 // Exercise actual menu hit targets on the running level. No camera or
 // character relocation, no save access and no control of another window.
 static void drillCheckRanks(int placed){
@@ -46,6 +69,7 @@ static void checkDrill(HWND hwnd,HDC dc){
     CHECK(drillSizes[drillBatch]==8);
     clickMenuRow(hwnd,DR_ADD);
     CHECK(drill && drill->count>0 && drill->count<=8);
+    checkDrillSaber();
     for(int i=0;i<drill->count;i++){
         Spawn *s=&drill->units[i].post;
         Player *p=D_8007A7A8;
@@ -96,6 +120,7 @@ static void checkDrill(HWND hwnd,HDC dc){
     clickMenuRow(hwnd,pauseDrillRow);
     clickMenuRow(hwnd,DR_CLEAR);
     CHECK(!drill->count && D_8009A9A0->spawnCount==spawns && !recording);
+    CHECK(saberActorCount()==spawns && !saberActor(spawns));
     for(ListNode *n=actors.first;n;n=n->next)CHECK(((Actor*)(n+1))->script!=&nativeDrillScript);
     for(Shot *s=D_800B6DDC;s;s=s->next)CHECK(s->body->unk80<spawns);
     clickMenuRow(hwnd,DR_BACK);
