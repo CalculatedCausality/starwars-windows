@@ -87,13 +87,25 @@ static int acquireRegion(void){
     }
     return 1;
 }
+// Treat all loaded tables as one sequence for reservation, fallback and
+// fencing. Campaign materials retain their original order and addresses.
+static Material *streamMaterial(unsigned i){
+    if(i<materialCount)return materials+i;
+    i-=materialCount;
+    for(unsigned j=0;j<DR_BANKS;j++){
+        if(i<drillBanks[j].count)return drillBanks[j].table+i;
+        i-=drillBanks[j].count;
+    }
+    return NULL;
+}
 // Last frame's counts only predict space. Leave up to 32 extra triangles
 // per active material, sharing the remaining room in proportion to size.
 // New materials and any excess stay on the CPU, in original draw order.
 static void beginModelStream(void){
     unsigned total=0,used=0;
-    for(unsigned i=0;i<materialCount;i++){
-        unsigned n=materials[i].previous;
+    Material *m;
+    for(unsigned i=0;(m=streamMaterial(i));i++){
+        unsigned n=m->previous;
         if(!n)continue;
         if(n>MODEL_VERTICES-total)return;
         total+=n;used++;
@@ -102,8 +114,7 @@ static void beginModelStream(void){
     unsigned extra=MODEL_VERTICES-total,small=min(96u,extra/used);
     extra-=small*used;
     unsigned first=modelStream.region*MODEL_VERTICES;
-    for(unsigned i=0;i<materialCount;i++){
-        Material *m=materials+i;
+    for(unsigned i=0;(m=streamMaterial(i));i++){
         if(!m->previous)continue;
         m->cpu=m->triangles;m->cpuCapacity=m->capacity;
         m->first=first;m->mapped=1;
@@ -116,8 +127,8 @@ static void beginModelStream(void){
 static void streamModels(void){
     unsigned s=modelStream.region;
     int streamed=0;
-    for(unsigned i=0;i<materialCount;i++){
-        Material *m=materials+i;
+    Material *m;
+    for(unsigned i=0;(m=streamMaterial(i));i++){
         if(m->mapped)finishMapped(m);
         m->previous=m->prefix+m->count;
         if(!m->previous)continue;

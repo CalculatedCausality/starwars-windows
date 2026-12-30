@@ -74,8 +74,7 @@ static void fxSaber(Body *b,int bone,int out,u32 color){
     ModelPart *part=model->parts+index;
     int count=part->pointCount;
     if(!count)return;
-    const s16 *xy=(const s16*)(D_8009A9A0->modelPoints+part->points);
-    span((const u8*)xy-file,count*6);
+    const s16 *xy=modelCoordinates(modelBank(model),part);
     const s16 *z=xy+2*count;
     int lo=z[0],hi=z[0],width=0;
     for(int i=0;i<count;i++){

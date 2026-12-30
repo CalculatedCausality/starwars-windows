@@ -13,6 +13,17 @@ typedef struct {
 } Material;
 static Material *materials;
 static unsigned materialCount;
+// Keep independent point, face and texture indices. Cached ModelRuns hold
+// direct material pointers, so a live table must never be grown or moved.
+typedef struct {
+    void *data;
+    unsigned bytes;
+    Material *table;
+    unsigned count;
+    const u32 *points,*faces;
+} ModelBank;
+enum { DR_ASSAULT_BANK,DR_FEDSHIP_BANK,DR_BANKS };
+static ModelBank drillBanks[DR_BANKS];
 static Material hull;
 
 // Fine armour detail in model space. Keep the original paint, markings
@@ -58,8 +69,8 @@ static void freeMaterialData(Material *table,unsigned count){
 
 // Publish only a complete set. Reflective parts address materials with
 // a 16-bit byte offset; a tiny descriptor can expand to a 256x256 texture.
-static int readMaterialData(const u8 *data,unsigned size){
-    if(materials || !data || size<8)return 0;
+static int decodeMaterials(const u8 *data,unsigned size,Material **out,unsigned *outCount){
+    if(*out || !data || size<8)return 0;
     unsigned bytes=word(data);
     if(!bytes || bytes>65536 || bytes>size-8 || bytes%8)return 0;
     unsigned count=bytes/8,pos=4+bytes;
@@ -117,14 +128,18 @@ static int readMaterialData(const u8 *data,unsigned size){
         if(glGetError()!=GL_NO_ERROR)goto fail;
     }
     free(rgba);
-    materials=table;
-    materialCount=count;
+    *out=table;
+    *outCount=count;
     return 1;
 fail:
     free(rgba);
     freeMaterialData(table,count);
     return 0;
 }
+static int readMaterialData(const u8 *data,unsigned size){
+    return decodeMaterials(data,size,&materials,&materialCount);
+}
+#include "drill_models.h"
 
 static void initModelAngles(void){
     for(int i=0;i<1024;i++){
@@ -159,6 +174,27 @@ static Vec transform(const Matrix *m,int x,int y,int z){
     p.z=m->t[2]+(x*m->m[0][2]+y*m->m[1][2]+z*m->m[2][2])/4096.f;
     return p;
 }
+static ModelBank *drillBankFor(const Model *model){
+    for(unsigned i=0;i<DR_BANKS;i++){
+        ModelBank *b=drillBanks+i;
+        if((uintptr_t)model-(uintptr_t)b->data<b->bytes)return b;
+    }
+    return NULL;
+}
+static ModelBank modelBank(const Model *model){
+    ModelBank *b=drillBankFor(model);
+    return b?*b:(ModelBank){file,length,materials,materialCount,
+                             D_8009A9A0->modelPoints,D_8009A9A0->modelFaces};
+}
+static void modelSpan(ModelBank bank,const void *p,unsigned size){
+    uintptr_t offset=(uintptr_t)p-(uintptr_t)bank.data;
+    CHECK(offset<=bank.bytes && size<=bank.bytes-offset);
+}
+static const s16 *modelCoordinates(ModelBank bank,const ModelPart *part){
+    const s16 *xy=(const s16*)(bank.points+part->points);
+    modelSpan(bank,xy,part->pointCount*6);
+    return xy;
+}
 // Reservations always cover whole faces or runs. On overflow keep the
 // completed triangles in place and append the rest in ordinary memory.
 static void finishMapped(Material *m){
@@ -181,12 +217,12 @@ static void reserveVertices(Material *m,unsigned count){
 }
 // draw.c draw_shiny: interleaved coordinates and signed 5-bit normals.
 // Compute the reflection in local space, retaining UVs across continuations.
-static void shinyPart(ModelPart *part,Matrix *matrix,Vec *point,u8 uv[][2],u32 tint){
+static void shinyPart(ModelBank bank,ModelPart *part,Matrix *matrix,Vec *point,u8 uv[][2],u32 tint){
     unsigned tex=(u16)part->center.pad/8;
-    CHECK(tex<materialCount);
-    Material *m=materials+tex;
-    const u32 *at=D_8009A9A0->modelPoints+part->points;
-    span((const u8*)at-file,part->pointCount*8);
+    CHECK(tex<bank.count);
+    Material *m=bank.table+tex;
+    const u32 *at=bank.points+part->points;
+    modelSpan(bank,at,part->pointCount*8);
     for(int i=0;i<part->pointCount;i++,at+=2){
         int j=(part->at&127)+i;
         Vec p=transform(matrix,(s16)at[0],(s16)(at[0]>>16),(s16)at[1]);
@@ -205,8 +241,8 @@ static void shinyPart(ModelPart *part,Matrix *matrix,Vec *point,u8 uv[][2],u32 t
             uv[j][1-k]=(u8)min(255.f,max(0.f,value));
         }
     }
-    const u32 *faces=D_8009A9A0->modelFaces+part->firstFace;
-    span((const u8*)faces-file,part->faces*4);
+    const u32 *faces=bank.faces+part->firstFace;
+    modelSpan(bank,faces,part->faces*4);
     for(int i=0;i<part->faces;i++){
         reserveVertices(m,6);
         static const int order[]={0,1,2,2,1,3};
@@ -338,6 +374,7 @@ static void addPart(Model *model,int index,Matrix *matrix,u32 tint,int armour,Pa
         return;
     }
     // A continuation may refer to points from the preceding part.
+    ModelBank bank=modelBank(model);
     Vec point[256]={0};
     Vec local[256];
     u8 mirrorUV[256][2]={0};
@@ -347,12 +384,11 @@ static void addPart(Model *model,int index,Matrix *matrix,u32 tint,int armour,Pa
         int base=part->at&127,n=part->pointCount;
         CHECK(base+n<=256);
         if(part->center.pad){
-            shinyPart(part,matrix,point,mirrorUV,tint);
+            shinyPart(bank,part,matrix,point,mirrorUV,tint);
             if(part->at>=0)break;
             continue;
         }
-        const s16 *xy=(s16*)(D_8009A9A0->modelPoints+part->points);
-        span((u8*)xy-file,n*6);
+        const s16 *xy=modelCoordinates(bank,part);
         if(batch){
             batch->xy=xy;
             batch->runs=malloc(part->faces*sizeof *batch->runs);
@@ -367,13 +403,13 @@ static void addPart(Model *model,int index,Matrix *matrix,u32 tint,int armour,Pa
             if(armour)local[base+i]=(Vec){xy[2*i],xy[2*i+1],xy[2*n+i]};
             point[base+i]=transform(matrix,xy[2*i],xy[2*i+1],xy[2*n+i]);
         }
-        const u32 *face=D_8009A9A0->modelFaces+part->firstFace;
+        const u32 *face=bank.faces+part->firstFace;
         for(int j=0;j<part->faces;j++){
-            span((u8*)face-file,12);
+            modelSpan(bank,face,12);
             unsigned what=face[0],tex=(what>>16)&1023,quad=what>>31;
-            CHECK(tex<materialCount);
-            if(quad) span((u8*)face-file,16);
-            Material *m=materials+tex;
+            CHECK(tex<bank.count);
+            if(quad)modelSpan(bank,face,16);
+            Material *m=bank.table+tex;
             reserveVertices(m,6);
             const u8 *ids=(const u8*)(face+1);
             static const int order[]={0,1,2,2,1,3};
@@ -471,8 +507,10 @@ static void drawModels(void){
         Body *b=(Body*)(n+1);
         Skeleton *s=b->skeleton;
         if(!s || !(b->flags&BODY_THERE))continue;
-        if(battlefield>=2 && troopSlot(b)>=0)continue;
-        if(battlefield==4 && (walkerBody(b) || assaultBody(b)))continue;
+        if(battlefield>=2 && !drillBankFor(&b->kind->model)){
+            if(troopSlot(b)>=0)continue;
+            if(battlefield==4 && (walkerBody(b) || assaultBody(b)))continue;
+        }
         Player *p=D_8007A7A8;
         int swimming=b==p->body && !b->actor && p->hero.lit;
         u32 tint=modelTint(b,swimming);

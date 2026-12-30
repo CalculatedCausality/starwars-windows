@@ -5,10 +5,9 @@ static int breakTrace;
 // The tank skirt and carrier hull are much longer than they are tall.
 // Keep the live pose, roll it slightly and drop it onto its lowest vertex.
 // A quarter turn onto local Y would leave both vehicles balancing on end.
-static int wreckFloor(const ModelPart *shape,const Matrix *m,int floor){
-    const s16 *xy=(const s16*)(D_8009A9A0->modelPoints+shape->points);
+static int wreckFloor(const Model *model,const ModelPart *shape,const Matrix *m,int floor){
+    const s16 *xy=modelCoordinates(modelBank(model),shape);
     int n=shape->pointCount;
-    span((const u8*)xy-file,n*6);
     int low=INT_MAX;
     for(int i=0;i<n;i++){
         int z=xy[2*i]*m->m[0][2]+xy[2*i+1]*m->m[1][2]+xy[2*n+i]*m->m[2][2];
@@ -55,7 +54,7 @@ static void dropArmour(FallingPart *p,Body *b){
     p->speed.z-=40;
     m->t[2]+=lroundf(before.z-after.z)+(p->speed.z>>4);
     if(p->speed.z>0)return;
-    p->floor=wreckFloor(shape,m,b->z);
+    p->floor=wreckFloor(model,shape,m,b->z);
     if(m->t[2]<=p->floor){
         // Rest the whole barrel on the grass, not just its muzzle. Preserve
         // its heading and the position of its centre as the other end drops.
@@ -67,7 +66,7 @@ static void dropArmour(FallingPart *p,Body *b){
             Vec local=transform(m,c.x,c.y,c.z);
             m->t[0]=lroundf(at.x-local.x);
             m->t[1]=lroundf(at.y-local.y);
-            p->floor=wreckFloor(shape,m,b->z);
+            p->floor=wreckFloor(model,shape,m,b->z);
         }
         m->t[2]=p->floor;
         p->flat=1;
@@ -204,7 +203,7 @@ static void advanceBreakup(Skeleton *s){
         for(int i=0;i<d->count;i++){
             const FallingPart *p=d->part+i;
             const ModelPart *shape=model->parts+model->bones[p->bone].part;
-            const s16 *xy=(const s16*)(D_8009A9A0->modelPoints+shape->points);
+            const s16 *xy=modelCoordinates(modelBank(model),shape);
             float low=INFINITY;
             for(int j=0;j<shape->pointCount;j++){
                 Vec v=transform(&p->pose,xy[2*j],xy[2*j+1],xy[2*shape->pointCount+j]);
