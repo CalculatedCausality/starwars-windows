@@ -134,8 +134,7 @@ static void tdUnits(const TdMatch *m,int close){
     for(int i=0;i<TD_CAP;i++){
         const TdEnemy *e=m->enemy+i;
         if(!e->hp)continue;
-        int attack=e->attack>54?e->attack-54:e->guard;
-        tdModel(e->kind,e->x,e->y,e->yaw,!e->stun,attack,m->tick+3*i,close?1:1.21f);
+        tdModel(e->kind,e->x,e->y,e->yaw,!e->stun,tdEnemyAttack(e),m->tick+3*i,close?1:1.21f);
         if(e->kind==TD_MAUL)tdCircle(e->x,e->y,1.18f,HUD_FIRE,1);
     }
 }
@@ -150,13 +149,47 @@ static void tdBolt(SpaceView view,SpaceVec from,SpaceVec to,SpaceVec colour){
     spaceBeam(to,from,side,spaceWhite,.93f);
     spaceGlow(from,view.right,view.up,.46f,colour,.8f);
 }
+/* The original shot renderer uses hundredths of a metre. A single
+   short, fading tail follows each bullet from its current position. */
+static SpaceVec tdMainEye(const TdMatch *m){
+    return td.mounted?tdEye(m):scV(0,-27,43);
+}
+static Vec tdEffectEye(SpaceVec p){
+    return (Vec){p.x*TD_UNITS,p.y*TD_UNITS,p.z*TD_UNITS};
+}
+static void tdRounds(const TdMatch *m,SpaceView v){
+    eye=tdEffectEye(v.eye);
+    fxRight=(Vec){v.right.x,v.right.y,v.right.z};
+    fxUp=(Vec){v.up.x,v.up.y,v.up.z};
+    fxForward=(Vec){v.forward.x,v.forward.y,v.forward.z};
+    glPushMatrix();
+    glScalef(1.f/TD_UNITS,1.f/TD_UNITS,1.f/TD_UNITS);
+    for(int i=0;i<TD_ROUNDS;i++){
+        const TdRound *r=m->round+i;
+        if(!r->power || !r->age)continue;
+        SpaceVec pos=spaceScale(r->at,TD_UNITS);
+        if(r->type==TD_ION){
+            spaceGlow(pos,v.right,v.up,36,spacePlumes[0],1);
+            spaceGlow(pos,v.right,v.up,14,spaceWhite,1);
+            continue;
+        }
+        Shot shot={.kind=TD_SHOT,.age=r->age,.time=r->age,
+                   .at={lroundf(pos.x),lroundf(pos.y),lroundf(pos.z)}};
+        shot.matrix.m[1][0]=lroundf(r->dir.x*4096);
+        shot.matrix.m[1][1]=lroundf(r->dir.y*4096);
+        shot.matrix.m[1][2]=lroundf(r->dir.z*4096);
+        fxShot(&shot);
+    }
+    fxParticles();
+    glPopMatrix();
+}
 static void tdEffects(const TdMatch *m,SpaceView v){
     glEnable(GL_BLEND);glBlendFunc(GL_SRC_ALPHA,GL_ONE);glDepthMask(GL_FALSE);
+    tdRounds(m,v);
     for(int i=0;i<TD_CELLS;i++){
         const TdPost *p=m->post+i;
-        if(p->attack>9 && !tdJedi(p->type))
-            tdBolt(v,tdAbove(tdX(i),tdY(i),1.37f),tdAbove(p->tx,p->ty,1.1f),
-                   p->type==TD_ION?scV(.36f,.65f,1):scV(.18f,1,.38f));
+        if(p->attack>9 && (p->type==TD_MARKSMAN || p->type==TD_CAPTAIN))
+            tdBolt(v,tdAbove(tdX(i),tdY(i),1.37f),tdAbove(p->tx,p->ty,1.1f),scV(.18f,1,.38f));
         if(p->jam)spaceGlow(tdAbove(tdX(i),tdY(i),1.4f),v.right,v.up,.8f,spaceFirelight,.55f);
     }
     for(int i=0;i<TD_CAP;i++){
@@ -174,14 +207,6 @@ static void tdEffects(const TdMatch *m,SpaceView v){
                                                   spaceScale(v.up,1.25f*sinf(t)))));
             }
             glEnd();
-        }
-    }
-    if(m->fire){
-        for(int side=-1;side<=1;side+=2){
-            SpaceVec from=tdAbove(tdGunX(m,m->gun),tdGunY(m),1.65f);
-            if(td.mounted)from=spaceAdd(v.eye,spaceAdd(spaceScale(v.forward,1.85f),
-                           spaceAdd(spaceScale(v.right,side*.39f),spaceScale(v.up,-.43f))));
-            tdBolt(v,from,scV(m->tx,m->ty,m->tz),spacePlumes[0]);
         }
     }
     for(int i=0;i<32;i++){
@@ -214,7 +239,7 @@ static void tdRoom(const TdMatch *m,const TdEnemy *watch){
     int close=td.mounted || watch;
     float pitch=watch?-.46f:td.mounted?m->pitch:-asinf(tdSlope);
     float yaw=watch?.42f:td.mounted?m->yaw:0;
-    SpaceView v={td.mounted?tdAbove(tdGunX(m,m->gun),tdGunY(m)-1.5f,3.5f):scV(0,-27,43),
+    SpaceView v={tdMainEye(m),
                  spaceRight(yaw),spaceUp(yaw,pitch),spaceForward(yaw,pitch),td.focus?310:195};
     if(watch){
         if(watch->x< -15){
@@ -240,13 +265,17 @@ static void tdRoom(const TdMatch *m,const TdEnemy *watch){
     else tdHangarDraw(m->tick,close);
     if(!close)tdGrid(m);
     tdUnits(m,close);
+    tdDrawDebris(m,close);
+    // On the flat planning map a pixel has the same width in every lane.
+    if(!close)fxOrthoPixel=TD_UNITS/tdScale();
     tdEffects(m,v);
+    fxOrthoPixel=0;
     if(td.mounted){
         /* The weapon sits in front of the camera. Use the same mesh as
            both gun positions, with an independent close clipping plane. */
         glClear(GL_DEPTH_BUFFER_BIT);
         glLoadIdentity();glRotatef(-90,1,0,0);
-        glTranslatef(0,.52f,-1.67f);
+        glTranslatef(tdGunOffset.x,tdGunOffset.y,tdGunOffset.z);
         tdCastDraw(TD_TRIPOD,0,m->fire?8+m->fire:0,0);
     }
 }

@@ -9,11 +9,13 @@ static Vec fxOffset(Vec p,Vec d,float n){
 }
 static Vec fxPoint(SVec p){return (Vec){p.x,p.y,p.z};}
 static Vec fxRight,fxUp,fxForward;
+static float fxOrthoPixel;
 static int fxDepth(Vec p){
     Vec d=fxOffset(p,eye,-1);
     return (int)(sqrtf(d.x*d.x+d.y*d.y+d.z*d.z)/8);
 }
 static float fxPixel(Vec p){
+    if(fxOrthoPixel)return fxOrthoPixel;
     Vec d=fxOffset(p,eye,-1);
     return max(4.f,d.x*fxForward.x+d.y*fxForward.y+d.z*fxForward.z)/192.f;
 }
@@ -215,6 +217,7 @@ static void fxDome(const Shot *s,Vec p){
     glEnd();
     glEnable(GL_DEPTH_TEST);
 }
+#include "plumes.h"
 #include "missile.h"
 static void fxShot(const Shot *s){
     Matrix m=s->matrix;
@@ -437,7 +440,7 @@ static void drawEffects(void){
         }
     }
     for(Shot *s=D_800B6DDC;s;s=s->next)if(!(s->flags&SHOT_GONE))fxShot(s);
-    drawMissileSmoke();
+    drawSmoke();
     fxParticles();
     fxShocks();
     for(int i=0;i<haloCapacity;i++){

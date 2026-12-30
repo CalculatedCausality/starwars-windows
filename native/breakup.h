@@ -73,6 +73,32 @@ static void dropArmour(FallingPart *p,Body *b){
     }
 }
 
+/* The campaign and defence games launch the same posed parts. Only the
+   source of the pose and the floor beneath it differ. */
+static void breakFlash(SVec *at,u32 *seed){
+    spawnOrQueueExplosion(at,64,0x640,0,fxNoise(seed)&1);
+    // Keep the sparks near the impact so the falling limbs stay visible.
+    spawnSparkBurst(6,at,18,3,0x100,1,1,0x80ffd0,0x40ffd0,0x600);
+}
+static void breakImpulse(FallingPart *p,u32 *seed){
+    p->speed.x=fxNoise(seed)&127;
+    p->speed.y=fxNoise(seed)&127;
+    p->speed.z=384+(fxNoise(seed)&63);
+    if(p->speed.z&1)p->speed.x=-p->speed.x;
+    if(p->speed.z&2)p->speed.y=-p->speed.y;
+    p->spin.x=((int)(fxNoise(seed)&31)-16)*16;
+    p->spin.y=((int)(fxNoise(seed)&31)-16)*16;
+    p->spin.z=((int)(fxNoise(seed)&31)-16)*16;
+    p->yaw=fxNoise(seed)&4095;
+}
+static void launchPiece(FallingPart *p,const ModelPart *shape,int ground,int scale){
+    p->pose.t[0]+=p->speed.x>>4;
+    p->pose.t[1]+=p->speed.y>>4;
+    p->pose.t[2]+=p->speed.z>>4;
+    // After the quarter turn, local Y points up. Rest the low edge of
+    // the part on the launch floor, not its pivot halfway below it.
+    p->floor=ground+((shape->unk10[1]-shape->center.y)*scale>>12);
+}
 void toggleSkeletonBreakup(Skeleton *s){
     Body *b=s->body;
     clearBodyShocks(b);
@@ -102,9 +128,7 @@ void toggleSkeletonBreakup(Skeleton *s){
     u32 seed=ticks*731u+(u16)at.x+((u32)(u16)at.y<<16);
     int sound=-1;
     if(model->flags&1){
-        spawnOrQueueExplosion(&at,64,0x640,0,fxNoise(&seed)&1);
-        // Keep the sparks near the impact so the falling limbs stay visible.
-        spawnSparkBurst(6,&at,18,3,0x100,1,1,0x80ffd0,0x40ffd0,0x600);
+        breakFlash(&at,&seed);
         // effectVoice copies the fixed position. Keep the range and volume
         // local to this sound so later script calls retain their settings.
         sound=effectVoice((SoundDef){0x8116,0,255,0x822,0x1400},NULL,&at.x);
@@ -116,26 +140,13 @@ void toggleSkeletonBreakup(Skeleton *s){
         FallingPart *p=d->part+d->count++;
         p->bone=i;
         p->pose=s->bones[i];
-        p->speed.x=fxNoise(&seed)&127;
-        p->speed.y=fxNoise(&seed)&127;
-        p->speed.z=384+(fxNoise(&seed)&63);
-        if(p->speed.z&1)p->speed.x=-p->speed.x;
-        if(p->speed.z&2)p->speed.y=-p->speed.y;
-        p->spin.x=((int)(fxNoise(&seed)&31)-16)*16;
-        p->spin.y=((int)(fxNoise(&seed)&31)-16)*16;
-        p->spin.z=((int)(fxNoise(&seed)&31)-16)*16;
-        p->yaw=fxNoise(&seed)&4095;
+        breakImpulse(p,&seed);
         ModelPart *shape=model->parts+part;
         if(d->wreck){
             launchArmour(p,shape,b);
             continue;
         }
-        p->pose.t[0]+=p->speed.x>>4;
-        p->pose.t[1]+=p->speed.y>>4;
-        p->pose.t[2]+=p->speed.z>>4;
-        // After the quarter turn, local Y points up. Rest the low edge of
-        // the part on the launch floor, not its pivot halfway below it.
-        p->floor=b->z+b->offsetZ+((shape->unk10[1]-shape->center.y)*b->scaleZ>>12);
+        launchPiece(p,shape,b->z+b->offsetZ,b->scaleZ);
     }
     if(breakTrace)printf("Break %u actor %d %.36s parts %d sound %04x pose %08x\n",ticks,
         b->process==&enemies && b->actor?b->actor->number:-1,b->kind->name,d->count,
@@ -144,6 +155,40 @@ void toggleSkeletonBreakup(Skeleton *s){
 
 static int slowPiece(int v){
     return v>5?v-5:v<-5?v+5:0;
+}
+static int fallPiece(FallingPart *p,s16 scale[3]){
+    Matrix *m=&p->pose;
+    SVec *v=&p->speed;
+    v->x=slowPiece(v->x);
+    v->y=slowPiece(v->y);
+    int x=m->t[0]+(v->x>>4),y=m->t[1]+(v->y>>4),z=m->t[2];
+    if(!p->flat || v->z || z!=p->floor){
+        v->z-=40;
+        z+=v->z>>4;
+        if(z<=p->floor && v->z<0){
+            v->z=-v->z>>1;
+            if(v->z<40)v->z=0;
+            z=p->floor+(v->z?(p->floor-z)>>1:0);
+            if(!p->flat){
+                p->flat=1;
+                p->spin.y=(p->yaw&63)*8;
+            }
+        }
+    }
+    if(p->flat){
+        p->yaw=(p->yaw+p->spin.y)&4095;
+        p->spin.y=max(0,p->spin.y-8);
+        SVec turn={1024,p->yaw,0};
+        buildEulerRotationMatrix(m,&turn);
+        scaleMatrixAxes(m,scale);
+    }else{
+        Matrix turn;
+        buildEulerRotationMatrix(&turn,&p->spin);
+        composeBoneTransforms(m,&turn,m);
+    }
+    m->t[0]=x;m->t[1]=y;m->t[2]=z;
+    // At the top of a bounce vertical speed can be zero for a tick.
+    return !p->flat || z!=p->floor || v->x || v->y || v->z || p->spin.y;
 }
 static void advanceBreakup(Skeleton *s){
     Breakup *d=s->pieces;
@@ -158,39 +203,8 @@ static void advanceBreakup(Skeleton *s){
             else d->moving=1;
             continue;
         }
-        Matrix *m=&p->pose;
-        SVec *v=&p->speed;
-        v->x=slowPiece(v->x);
-        v->y=slowPiece(v->y);
-        int x=m->t[0]+(v->x>>4),y=m->t[1]+(v->y>>4),z=m->t[2];
-        if(!p->flat || v->z || z!=p->floor){
-            v->z-=40;
-            z+=v->z>>4;
-            if(z<=p->floor && v->z<0){
-                v->z=-v->z>>1;
-                if(v->z<40)v->z=0;
-                z=p->floor+(v->z?(p->floor-z)>>1:0);
-                if(!p->flat){
-                    p->flat=1;
-                    p->spin.y=(p->yaw&63)*8;
-                }
-            }
-        }
-        if(p->flat){
-            flat++;
-            p->yaw=(p->yaw+p->spin.y)&4095;
-            p->spin.y=max(0,p->spin.y-8);
-            SVec turn={1024,p->yaw,0};
-            buildEulerRotationMatrix(m,&turn);
-            scaleMatrixAxes(m,d->scale);
-        }else{
-            Matrix turn;
-            buildEulerRotationMatrix(&turn,&p->spin);
-            composeBoneTransforms(m,&turn,m);
-        }
-        m->t[0]=x;m->t[1]=y;m->t[2]=z;
-        // At the top of a bounce vertical speed can be zero for a tick.
-        if(!p->flat || z!=p->floor || v->x || v->y || v->z || p->spin.y)d->moving=1;
+        if(fallPiece(p,d->scale))d->moving=1;
+        if(p->flat)flat++;
     }
     if(breakTrace && (ticks-d->born==8 || ticks-d->born==30 || !d->moving))
         printf("Break %u from %u flat %d/%d moving %d pose %08x\n",ticks,d->born,flat,d->count,

@@ -99,6 +99,11 @@ static void combat(void) {
         int power = tdKit[type].power;
         tdDefend(&m, at);
         CHECK(m.post[at].attack && m.post[at].wait == tdKit[type].cooldown - 1);
+        if(type == TD_GUN || type == TD_ION) {
+            CHECK(roller->shield == 22 && roller->hp == 100 && m.round[at].power == power);
+            for (int j = 0; j < 5; ++j) tdFlight(&m);
+            CHECK(!m.round[at].power);
+        }
         if (type == TD_KNIGHT || type == TD_MASTER) {
             CHECK(boss->hp == 100 - power && !boss->guard);
             CHECK(roller->hp == 100 - (type == TD_MASTER ? power / 2 : 0));
@@ -131,6 +136,8 @@ static void combat(void) {
     m.enemy[1] = enemy(TD_RIFLE, at - 1 + TD_W);
     m.alive = 2;
     tdDefend(&m, at);
+    CHECK(m.enemy[1].hp == 100 && !m.enemy[1].slow);
+    for (int i = 0; i < 5; ++i) tdFlight(&m);
     CHECK(m.enemy[1].hp == 93 && m.enemy[1].slow);
     tdAdvance(&m, m.enemy);
     CHECK(m.post[at].jam && m.enemy[0].attack);
@@ -145,7 +152,16 @@ static void mounted(void) {
         tdAim(&m, gun);
         CHECK(m.gun == gun && tdSight(&m) == -1);
         tdStep(&m, 1);
-        CHECK(m.fire && isfinite(m.tz));
+        TdRound *pair = m.round + TD_CELLS;
+        CHECK(m.fire && m.wait >= 4 && m.wait <= 9 && m.volley == 1);
+        CHECK(pair[0].power + pair[1].power == 27 && pair[0].at.x != pair[1].at.x);
+        CHECK(spaceLength(spaceSub(pair[0].dir, pair[1].dir)) == 0);
+        SpaceVec launch = pair[0].at;
+        tdStep(&m, 0);
+        float d = spaceLength(spaceSub(launch, pair[0].at));
+        CHECK(fabsf(d - 2560.f * pair[0].age / (4096 * TD_UNITS)) < .00001f);
+        while (m.wait > 1) tdStep(&m, 1);
+        CHECK(m.volley == 1);
         int lane = gun ? 8 : 4;
         m.enemy[0] = enemy(TD_RIFLE, cell(lane, 5));
         m.enemy[1] = enemy(TD_RIFLE, cell(lane, 4));
@@ -153,29 +169,27 @@ static void mounted(void) {
         m.yaw = 0;
         m.pitch = -.14f;
         CHECK(tdSight(&m) == 1);
-        for (int i = 0; i < 4; ++i) tdStep(&m, 1);
-        CHECK(m.enemy[1].hp == 100);
         tdStep(&m, 1);
+        CHECK(m.volley == 2 && m.enemy[1].hp == 100 && !m.sparkIndex);
+        CHECK(pair[0].age && pair[1].age && !pair[2].age && !pair[3].age);
+        tdAim(&m, !gun);
+        for (int i = 0; i < 10; ++i) tdStep(&m, 0);
+        CHECK(m.enemy[1].hp == 100 && !m.sparkIndex && pair[2].at.y > -8);
+        for (int i = 0; i < 22; ++i) tdStep(&m, 0);
         CHECK(m.enemy[0].hp == 100 && m.enemy[1].hp == 73);
+        CHECK(m.sparkIndex == 2 && !pair[2].power && !pair[3].power);
+        tdReset(&m, TD_GUNS);
+        CHECK(tdStart(&m));
+        m.enemy[0] = enemy(TD_RIFLE, cell(4, 4));
+        m.alive = 1;
+        m.yaw = 0;
+        tdStep(&m, 1);
+        CHECK(tdSight(&m) == 0);
+        m.enemy[0].x += 3;
+        m.enemy[0].next++;
+        for (int i = 0; i < 70; ++i) tdStep(&m, 0);
+        CHECK(m.enemy[0].hp == 100 && !m.sparkIndex && !pair[0].power && !pair[1].power);
     }
-}
-
-/* Track one visible target at a time with bounded stick movement. */
-static float slew(float angle, float goal) {
-    return angle + fminf(.05f, fmaxf(-.05f, goal - angle));
-}
-
-static int track(TdMatch *m) {
-    for (int i = 0; i < TD_CAP; ++i) {
-        TdEnemy *e = &m->enemy[i];
-        if (!e->hp) continue;
-        float x = e->x - tdGunX(m, m->gun), y = e->y - tdGunY(m) + 1.5f;
-        float z = tdZ(m, e->y) - tdZ(m, tdGunY(m)) - 2.4f;
-        m->yaw = slew(m->yaw, atan2f(x, y));
-        m->pitch = slew(m->pitch, atan2f(z, hypotf(x, y)));
-        return tdSight(m) >= 0;
-    }
-    return 0;
 }
 
 static void shaft(void) {
@@ -236,7 +250,9 @@ static void shaft(void) {
         m.pitch = atan2f(-5.4f, 25.5f);
         CHECK(tdSight(&m) == 0);
         tdStep(&m, 1);
-        CHECK(m.enemy[0].hp == 73 && m.tz == 1.1f);
+        CHECK(m.enemy[0].hp == 100 && !m.sparkIndex);
+        for (int i = 0; i < 30; ++i) tdStep(&m, 0);
+        CHECK(m.enemy[0].hp == 73 && m.sparkIndex == 2);
     }
 }
 
@@ -280,7 +296,7 @@ static void campaign(int mode) {
         int useGun = mode == TD_GUNS || (isShaft && wave > 5);
         for (int frame = 0; m.phase == TD_WAVE; ++frame) {
             CHECK(frame < 3000);
-            tdStep(&m, useGun && track(&m));
+            tdStep(&m, useGun && tdTrack(&m));
             fired |= m.fire;
             int alive = 0, activeBosses = 0;
             for (int i = 0; i < TD_CAP; ++i) {
@@ -330,6 +346,12 @@ static void limits(void) {
 }
 
 int main(void) {
+    /* Standalone fixture: EU shot 22, barrel markers relative to the sight. */
+    tdTripod.speed = 2560;
+    tdTripod.life = 9216;
+    tdTripod.radius = 30;
+    tdTripod.barrel[0] = (SpaceVec){-.3668f, 1.2886f, -.6219f};
+    tdTripod.barrel[1] = (SpaceVec){.3843f, 1.2973f, -.6306f};
     building();
     combat();
     mounted();

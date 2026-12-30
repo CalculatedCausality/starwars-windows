@@ -3,9 +3,13 @@ import os
 from pathlib import Path
 import re
 import subprocess
+import sys
 from tempfile import TemporaryDirectory
 
 native = Path(__file__).resolve().parents[2] / 'native'
+sys.path.insert(0, str(native.parent / 'web'))
+import records
+
 level = (native / 'src/level.c').read_text()
 actor = (native / 'src/actor4.c').read_text()
 particles = (native / 'particles.h').read_text()
@@ -17,26 +21,38 @@ def function(text, start):
     return text[begin:text.index('\n}', begin) + 2] + '\n'
 
 
-# Use the recovered dispatcher as the inventory, and the native renderer
-# up to the point where it would allocate particles or explosions.
+# Use the recovered dispatcher as the inventory. Run the actual ported
+# particle lists up to the boundary between simulation and rendering.
 original = function(level, 'void spawnTriggeredEffect(SVec* at, u32 what) {')
 effects = re.findall(r'\bcase\s+(\d+):', original)
 source = r'''
 #include <assert.h>
 #include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
 typedef int16_t s16;
+typedef uint16_t u16;
 typedef int32_t s32;
+typedef uint32_t u32;
+typedef struct {s16 x,y,z;u16 size;s32 picture;u32 color;} Billboard;
+#define SIZE(type,n) _Static_assert(sizeof(void*)!=4 || sizeof(type)==n,#type)
+#define AT(type,field,n) _Static_assert(__builtin_offsetof(type,field)==n,#field)
+#define CHECK assert
+static void table(FILE *f,long at,void *p,size_t n){
+    assert(fseek(f,at,SEEK_SET)==0 && fread(p,1,n,f)==n);
+}
 typedef struct {s16 x,y,z,pad;} SVec;
 typedef struct {s16 x,y,z,state,what,radius;} Trigger;
 typedef struct {uint8_t triggers[4];} Spawn;
 typedef struct {Spawn *spawn;} Actor;
 static struct {s32 triggerCount; Trigger *triggers;} level,*D_8009A9A0=&level;
 static SVec viewer,*D_8007A08C=&viewer;
-static int calls, sparks, flashes, explosions, audio;
+static int calls, sparks, flashes, explosions, audio, preset, D_800B6AD4, scene;
 static Trigger *expected;
 static int effect;
 static void record(SVec *at,int what){
-    assert(at==(SVec*)expected && what==effect);
+    assert(scene || (at==(SVec*)expected && what==effect));
     calls++;
 }
 #define spawnSparkBurst(n,at,...) (assert((at)==(SVec*)expected),sparks++)
@@ -47,7 +63,14 @@ static void fxTriggeredExplosionAudio(SVec *at){
     audio++;
 }
 '''
+source += ''.join(line + '\n' for line in (native / 'include/game.h').read_text().splitlines()
+                  if line.startswith('#define RND_'))
+source += function((native / 'footsteps.h').read_text(), 'static u32 stepMix(')
+generated = subprocess.check_output(['bash', native / 'build.sh', '--particles'], text=True)
+source += (native / 'plumes.h').read_text().replace('#include "build/particles.inc"', generated)
+source += '\n#define fxSource(at,id,follow) (preset=(id),fxSource(at,preset,follow))\n'
 source += function(particles, 'void spawnTriggeredEffect(SVec *at,int what){')
+source += function(particles, 'void spawnImpactEffectAtCoords(int n,int x,int y,int z,int what){')
 source += '#define spawnTriggeredEffect(at,id) (record(at,id),spawnTriggeredEffect(at,id))\n'
 adapted = subprocess.check_output(['bash', native / 'recovered.sh', '--level-effects'], text=True)
 source += function(adapted, '#define NEAR_TRIGGER')
@@ -56,18 +79,148 @@ source += function((native / 'play.h').read_text(), 'static void cameraEffectTri
 source += next(line for line in target.splitlines() if line.startswith('#define BY_VALUE(')) + '\n'
 source += function(actor, '#define TRIGGER_OFF')
 source += 'static const int ids[]={' + ','.join(effects) + '};\n'
+# Observe the real texture batches, including repeated draws at one tick.
+missile = (native / 'missile.h').read_text()
+source += r'''
+typedef struct {float x,y,z;} Vec;
+enum {SMOKE_FRAMES=16,FX_SMOKE=7};
+static unsigned ticks,smokeSize=64,smokeColors[2];
+static Billboard drawn[PARTICLES_MOST+1];
+static int quads,textureFrame,binds;
+#define min(a,b) ((a)<(b)?(a):(b))
+#define glEnable(...)
+#define glDisable(...)
+#define glBlendFunc(...)
+#define glBegin(...)
+#define glEnd()
+#define glBindTexture(target,id) (binds++,textureFrame=(id)-FX_SMOKE)
+static int fxPictures[FX_SMOKE+SMOKE_FRAMES];
+static void smokeQuad(Vec p,int size,u32 color){
+    assert(quads<=PARTICLES_MOST && textureFrame>=0 && textureFrame<SMOKE_FRAMES);
+    drawn[quads++]=(Billboard){p.x,p.y,p.z,size,textureFrame,color};
+}
+'''
+source += missile[missile.index('typedef struct {'):missile.index('static void emitMissileSmoke')]
+source += function(missile, 'static void drawSmoke(void){')
 source += r'''
 static void tick(Trigger *t,int what){
     expected=t;
     effect=what;
     calls=sparks=flashes=explosions=audio=0;
+    preset=-1;
     updateEffectTriggers();
+    emitAndUpdateParticles();
     assert(calls==(t!=0));
     assert(audio==(t && what==20));
-    if(!t)assert(!sparks && !flashes && !explosions);
+    if(!t)assert(!sparks && !flashes && !explosions && preset==-1);
 }
 
-int main(void){
+static void checkDraw(void){
+    Billboard first[PARTICLES_MOST+1];
+    Vec trail={10,20,30};
+    ticks=112;
+    MissileSmoke *batch=missileSmoke+(ticks-1)%SMOKE_FRAMES;
+    *batch=(MissileSmoke){.points=&trail,.born=ticks-1,.count=1};
+    u32 seed=D_8005B678;
+    for(int pass=0;pass<2;pass++){
+        quads=binds=0;
+        drawSmoke();
+        assert(binds==16 && quads==fxCount+1 && seed==D_8005B678);
+        size_t bytes=quads*sizeof *first;
+        if(!pass)memcpy(first,drawn,bytes);
+        else assert(!memcmp(first,drawn,bytes));
+    }
+    *batch=(MissileSmoke){0};
+}
+static void vents(FILE *art,int replay){
+    Trigger vents[2]={{-1907,8077,-22004,1,-32762,3072},{-896,8089,-22016,1,-32762,3072}};
+    Spawn spawn={{1,2}};
+    Actor a={&spawn};
+    D_800B6AD4=0;
+    fxSourcesLoad(art);
+    level.triggers=vents;level.triggerCount=2;
+    shotCamera.view=(Viewer){-1221,5818,-21376,0};
+    scene=1;calls=0;
+    cameraEffectTriggers();emitAndUpdateParticles();
+    assert(!calls && !fxCount);
+    setActorTriggerEnabled(&a,1,0);
+    setActorTriggerEnabled(&a,1,1<<16);
+    for(int tick=1;tick<=112;tick++){
+        cameraEffectTriggers();emitAndUpdateParticles();
+        assert(calls==2 && !vents[0].state && !vents[1].state);
+        if(tick<=60)assert(fxCount==2*(tick/2));
+        if(tick==2)for(int i=0;i<2;i++){
+            const Billboard *b=fxCloud+i;
+            assert(b->x>=vents[i].x && b->x<=vents[i].x+3 && b->z==vents[i].z);
+            assert(b->picture==15 && b->color==0x2f3f2f && b->size==32*255);
+        }
+    }
+    static Billboard original[PARTICLES_MOST];
+    static int count;
+    if(replay){
+        assert(count==fxCount && !memcmp(original,fxCloud,count*sizeof *original));
+        checkDraw();
+    }else{
+        count=fxCount;
+        memcpy(original,fxCloud,count*sizeof *original);
+    }
+    for(int i=0;i<2;i++){
+        const ParticleSource *s=D_800B4F08+i;
+        assert(s->on && s->kind==fxKinds && s->source==(FxPlace*)(vents+i));
+        int rising=0,count=0;
+        for(Particle *p=s->first;p;p=p->next){
+            assert(p->vz>=7 && p->vz<=10 && p->aging==4);
+            rising+=p->z>vents[i].z+300;count++;
+        }
+        assert(rising && count>=31 && count<=34);
+    }
+    setActorTriggerEnabled(&a,0,0);
+    cameraEffectTriggers();emitAndUpdateParticles();
+    assert(vents[0].state && !vents[1].state && fxCount>50);
+    shotCamera.view.y=0;
+    for(int i=0;i<72;i++){cameraEffectTriggers();emitAndUpdateParticles();}
+    assert(vents[1].state && !fxCount && !D_800B4EF8);
+    shotCamera.view.y=5818;
+    cameraEffectTriggers();emitAndUpdateParticles();
+    assert(calls==3 && !vents[1].state && !fxCount);
+    emitAndUpdateParticles();assert(fxCount==1);
+
+    // The same coordinates on another level use the regular steam preset.
+    D_800B6AD4=1;
+    fxSourcesLoad(art);
+    vents[1].state=1;
+    cameraEffectTriggers();emitAndUpdateParticles();
+    assert(fxCount==1 && D_800B4F08[0].kind==fxKinds+1 && fxPool[255].aging==3);
+    SVec bone={1,2,3,99};
+    spawnTriggeredEffect(&bone,6);
+    assert(bone.pad==99 && D_800B4F08[1].source==&D_800B4F08[1].own);
+    emitAndUpdateParticles();assert(!D_800B4F08[1].on);
+
+    // Exhausted sources leave a trigger armed. Reuse must not resize
+    // earlier puffs, and the fixed pool survives repeated saturation.
+    fxSourcesLoad(art);
+    vents[1].state=1;
+    for(int i=0;i<16;i++)spawnImpactEffectAtCoords(0,i,0,0,14);
+    cameraEffectTriggers();assert(vents[1].state);
+    emitAndUpdateParticles();assert(fxCount==128);
+    cameraEffectTriggers();assert(!vents[1].state);
+    emitAndUpdateParticles();assert(fxCount==129 && fxCloud[1].size<=51*128);
+    for(int j=0;j<30;j++){
+        for(int i=0;i<16;i++)spawnImpactEffectAtCoords(0,i,0,0,15);
+        emitAndUpdateParticles();assert(fxCount<=256);
+    }
+    shotCamera.view.y=0;
+    cameraEffectTriggers();
+    for(int j=0;j<100;j++)emitAndUpdateParticles();
+    assert(!fxCount && !D_800B4EF8);
+}
+
+int main(int argc,char **argv){
+    assert(argc==3);
+    for(unsigned i=0;i<sizeof fxPictures/sizeof *fxPictures;i++)fxPictures[i]=i;
+    srand(42);int next=rand();srand(42);
+    FILE *art=fopen(argv[1],"rb");assert(art);
+    fxSourcesLoad(art);
     // Active guards catch iteration or link writes past either endpoint.
     Trigger storage[5];
     for(int i=0;i<5;i++)storage[i]=(Trigger){10,-10,30,1,7,5};
@@ -95,7 +248,10 @@ int main(void){
         assert(sparks==(id==0 || id==24 || id==7 || id==13 || id==14 ||
                         id==15 || id==19 || id==20 || id==34));
         assert(explosions==(id==15 || id==20));
-        assert(flashes==(!sparks || id==13 || id==14 || id==19));
+        assert(flashes==(id==32 || id==33));
+        static const int source[35]={[5]=10,[6]=1,[11]=8,[12]=9,[13]=13,[14]=15,
+            [19]=17,[20]=16,[21]=9,[22]=12,[23]=13,[25]=16,[29]=7};
+        assert(preset==(source[id]?source[id]:-1));
         if(id==6 || id==11 || id==23 || id==25){
             assert(!t->state);
             for(int n=0;n<50;n++)tick(0,0);
@@ -107,7 +263,7 @@ int main(void){
             assert(t->state==1);
             viewer.x-=6;
             tick(t,id);
-            assert(!t->state && flashes==1);
+            assert(!t->state && preset==source[id] && !flashes);
             t->what=(s16)(id|0x8000);
             tick(0,0);
         }
@@ -163,13 +319,23 @@ int main(void){
     t[0].what=-1;
     tick(t+2,7);
     assert(t[1].what==-1 && storage[0].what==7 && storage[4].what==7);
+    vents(art,0);
+    fclose(art);
+    art=fopen(argv[2],"rb");assert(art);
+    vents(art,1);
+    fclose(art);
+    assert(rand()==next);
 }
 '''
 
 with TemporaryDirectory() as directory:
     binary = Path(directory) / 'triggers'
-    subprocess.run(['cc', '-std=c11', '-Wall', '-Werror', '-fsanitize=undefined',
+    subprocess.run(['cc', '-std=c11', '-Wall', '-Werror', '-fno-strict-aliasing', '-fsanitize=undefined',
                     '-fno-sanitize-recover=all', '-x', 'c', '-', '-o', binary],
                    input=source, text=True, check=True, env=dict(os.environ, TMPDIR=directory))
-    subprocess.run([binary], check=True, cwd=directory)
-print(f'{len(effects)} source effects, proximity states, boundaries and actor links passed')
+    disc = native.parent / 'disc/SLES_020.34'
+    browser = Path(directory) / 'EU.DAT'
+    browser.write_bytes(records.tables(disc.read_bytes()))
+    records.check(browser)
+    subprocess.run([binary, disc, browser], check=True, cwd=directory)
+print(f'{len(effects)} effects, camera, actor links, both vents, steam, limits, EU browser data, redraw and RNG passed')

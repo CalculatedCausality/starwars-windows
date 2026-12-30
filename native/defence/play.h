@@ -2,6 +2,7 @@
 #define NATIVE_DEFENCE_PLAY_H
 #include "sim.h"
 #include "cast.h"
+#include "debris.h"
 #include "hangar.h"
 #include "shaft.h"
 
@@ -30,6 +31,7 @@ static void tdPause(int pause){
 }
 static void tdNew(int mode){
     tdReset(&td.match,mode);
+    tdClearDebris();
     td.selected=TD_GUN;td.cell=-1;
     td.mounted=td.notice=0;td.message=NULL;
     tdPause(0);
@@ -221,13 +223,25 @@ static void tdTick(int fire){
     unsigned previous=m->sparkIndex;
     int core=m->core,phase=m->phase;
     tdStep(m,fire);
+    ticks=m->tick;
+    tdDropPieces();
     if(m->mode==TD_SHAFT){
-        D_8009A9A0->time+=136+((m->tick%15)*8%15>=7);
+        D_8009A9A0->time+=tdDelta(m);
         animateTerrain();
     }
     float width=m->mode==TD_SHAFT?34:23;
     if(td.notice && !--td.notice)td.message=NULL;
-    if(m->fire==4)spaceCue(218,.17f,m->gun?.25f:-.25f,.85f);
+    /* FEDSHIP.PCV is loaded in both rooms. Use its mappings of the
+       tripod (0x8111) and breakup (0x8116), even in FINAL's scenery. */
+    if(m->fire==4)spaceCue(234,.17f,m->gun?.25f:-.25f,1);
+    // The optional close-up is rendered last. Its camera must not affect
+    // the next tick's spark velocities, including ticks with no redraw.
+    if(m->destroyedCount)eye=tdEffectEye(tdMainEye(m));
+    for(int i=0;i<m->destroyedCount;i++){
+        int index=m->destroyed[i];
+        tdBreakDroid(m,index);
+        spaceCue(84,.12f,m->enemy[index].x/width,1);
+    }
     for(int i=0;i<TD_CELLS;i++){
         TdPost *p=m->post+i;
         if(p->attack==12)spaceCue(tdJedi(p->type)?224:218,.082f,tdX(i)/width,tdJedi(p->type)?1.5f:1.14f);
@@ -253,6 +267,11 @@ static void tdTick(int fire){
 
 static int tdPlay(HWND hwnd,HDC dc,int original,int mode,int campaign,int test){
     char error[160]={0};
+    loadTables();
+    tdTripod.speed=D_80079354[TD_SHOT].speed;
+    tdTripod.life=D_80079354[TD_SHOT].lives;
+    tdTripod.radius=D_80079354[TD_SHOT].radius;
+    CHECK(tdTripod.speed>0 && tdTripod.life>0 && tdTripod.life<=TD_PAIRS*4*136);
     if(tdCastLoad(error)){
         if(mode==TD_SHAFT)tdShaftLoad();
         else{

@@ -230,24 +230,7 @@ static int edPreparePreview(BodyKind *kind,unsigned *remaining){
     return 1;
 }
 
-static int edBakePreview(EdPreview *p,BodyKind *kind,ModelBone *posed){
-    Model *m=&kind->model;
-    Matrix root,bones[32];
-    SVec turns[32]={0};
-    AnimState idle={0};
-    Model preview=*m;
-    if(posed)preview.bones=posed;
-    for(unsigned i=0;i<materialCount;i++)materials[i].count=0;
-    Skeleton s={.model=(uintptr_t)&preview,.anim=&idle,.bones=bones,.unkC=turns};
-    s16 scale[]={kind->scale,kind->scale,kind->scale};
-    buildEulerRotationMatrix(&root,turns);
-    scaleMatrixAxes(&root,scale);
-    updateSkeletonPose(&s,&root);
-    for(int j=0;j<m->boneCount;j++){
-        int part=m->bones[j].part;
-        if(part>=0)addPart(m,part,bones+j,0xffffffff,0,NULL);
-    }
-    p->dx=kind->x;p->dy=kind->y;p->dz=kind->z;
+static int edBakeMesh(EdPreview *p){
     p->list=glGenLists(1);
     if(glGetError()!=GL_NO_ERROR || !p->list)return 0;
     for(int a=0;a<3;a++){p->low[a]=INFINITY;p->high[a]=-INFINITY;}
@@ -272,6 +255,34 @@ static int edBakePreview(EdPreview *p,BodyKind *kind,ModelBone *posed){
     }
     glEndList();
     return glGetError()==GL_NO_ERROR;
+}
+
+/* Return the exact transforms used to draw the mesh for callers that
+   attach a blade, launch a shot or detach individual parts. */
+static int edBakePose(EdPreview *p,BodyKind *kind,ModelBone *posed,Matrix bones[32]){
+    Model *m=&kind->model;
+    Matrix root;
+    SVec turns[32]={0};
+    AnimState idle={0};
+    Model preview=*m;
+    if(posed)preview.bones=posed;
+    for(unsigned i=0;i<materialCount;i++)materials[i].count=0;
+    Skeleton s={.model=(uintptr_t)&preview,.anim=&idle,.bones=bones,.unkC=turns};
+    s16 scale[]={kind->scale,kind->scale,kind->scale};
+    buildEulerRotationMatrix(&root,turns);
+    scaleMatrixAxes(&root,scale);
+    updateSkeletonPose(&s,&root);
+    for(int j=0;j<m->boneCount;j++){
+        int part=m->bones[j].part;
+        if(part>=0)addPart(m,part,bones+j,0xffffffff,0,NULL);
+    }
+    p->dx=kind->x;p->dy=kind->y;p->dz=kind->z;
+    return edBakeMesh(p);
+}
+
+static int edBakePreview(EdPreview *p,BodyKind *kind,ModelBone *posed){
+    Matrix bones[32];
+    return edBakePose(p,kind,posed,bones);
 }
 
 static int edCompilePreview(EdPreview *p,BodyKind *kind,unsigned *remaining){

@@ -5,11 +5,9 @@ set -euo pipefail
 cd "$(dirname "$0")"
 # Share the exact platform substitutions with the portable simulations.
 # Widen each product before summing, for both trigger entry and rearming.
-# SOURCE_GOES_WITH clears the place's flags (effects.c). Only a proximity
-# dispatch owns a Trigger; actor cues give the same routine a bone position.
+# Only a successfully allocated particle source disarms its own trigger.
 level_effects(){
     sed -e '482,500s/ \* / * 1LL * /g' \
-        -e '503a\            if (what == 6 || what == 11 || what == 23 || what == 25) t->state = 0;' \
         -e '527i\extern int movementRandom(void), movementReady(Body*), movementBone(Body*,int,SVec*), movementDrop(SVec*,u32,SVec*);' \
         -e '523,926s/rand()/movementRandom()/g' \
         -e '596,597c\        if (movementDrop(at,color,&v)==-1) {' \

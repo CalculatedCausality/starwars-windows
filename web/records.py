@@ -20,6 +20,7 @@ TABLES = (
     (0x683BC, 0x68410), (0x68DB8, 0x68EB8),  # captions
     (0x684A8, 0x684B3), (0x685A8, 0x68630),  # movies and item art
     (0x68844, 0x68BC4),  # menu and inventory string pointers
+    (0x691E0, 0x69290), (0x69398, 0x695A8), (0x69600, 0x69810),  # level/impact sources
     (0x692D0, 0x692D2), (0x692D8, 0x692E0),  # missile smoke
     (0x69818, 0x69998), (0x69A44, 0x69A4E), (0x69AAC, 0x69AB4),  # particles
     (0x69B28, 0x6A8A8),  # ambient light, projectiles, meshes and curves
@@ -27,7 +28,7 @@ TABLES = (
     (0x6A9F4, 0x6AF24),  # stances, blades, weapons and hits
     (0x6AF24, 0x6B244),  # player settings, inventory and state dispatch IDs
     (0x6B330, 0x6B474),  # HUD, steps and crates
-    (0x6B478, 0x6B868),  # player animation table
+    (0x6B478, 0x6B868), (0x6B868, 0x6BC68),  # player animations and particle sines
     (0x6DF84, 0x6DF9C), (0x6DFF8, 0x6E18C),  # reverb presets
     (0x72C80, 0x72D00), (0x72F00, 0x73040),  # light curves and waves
 )
@@ -45,9 +46,6 @@ def tables(source):
             raise ValueError("Bad EU string offset")
         end = source.index(0, pos, pos + 160) + 1
         data[pos:end] = source[pos:end]
-    for i in range(8):
-        pos = 0x6B868 + i * 128
-        data[pos:pos + 2] = source[pos:pos + 2]
     return data
 
 
@@ -115,7 +113,7 @@ def check(path):
 
 
 RECORDS = {
-    "EU.DAT": "f50a5ad993634c4956630aa74441a08c7c9210f5b866384561a9996d9b6bcfdb",
+    "EU.DAT": "f8d14c7f0d90ab5c76d64d185da5e25f16340ba07de340ee035bec3e1dd13121",
     "FILE.000": "9750a866d1a5794c97076d258066f8cdce6d8a0a1363a937983f456a49370b78",
     "FILE.001": "0ae006d4ab8a48b3f87d4ce546890ce59eada6e8d4c9c91fbcf9c42f1276b997",
     "FILE.002": "7197db299035ae262025c43523439894489a854740531dccb1f218ef2274670f",

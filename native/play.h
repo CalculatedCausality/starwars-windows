@@ -33,6 +33,7 @@ static Spawn *target;
 static int teleports,balls,opposing;
 static void noticeStart(int level);
 static void stepsLoad(FILE *exe);
+static void fxSourcesLoad(FILE *art);
 static void loadBarColours(FILE *art){
     table(art,0x7ab48-0xf800,D_8007AB1C,sizeof D_8007AB1C);
 }
@@ -56,6 +57,7 @@ static void startGame(HDC dc,int encounter,int battle,int exitProof){
     }
     table(art,0x82740-0xf800,heights,sizeof heights);
     stepsLoad(art);
+    fxSourcesLoad(art);
     CHECK(hazeLoad(art));
     fclose(art);
     noticeStart(campaignMap?D_800B6AD4:-1);
@@ -423,6 +425,7 @@ static void runTick(int keys,int walk,int fight){
         terrainFadeRefresh();
     }
     cameraEffectTriggers();
+    emitAndUpdateParticles();
     stepsTick();
     if(p->blocked && p->action==updatePlayerShotBlock)parries++;
     D_800B84F8=D_800B84F4.on;

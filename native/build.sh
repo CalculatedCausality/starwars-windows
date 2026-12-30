@@ -19,6 +19,38 @@ if [[ ${1:-} == --status ]]; then
     status_code
     exit
 fi
+# Keep effects.c's source lifetime, emission, drift and animation. Replace
+# the packet writer with a snapshot for redraws. A reused source must not
+# resize the fading particles from its previous effect. Coordinates can be
+# negative, so use multiplication for the fixed-point conversion.
+particle_code(){
+    sed -n '
+        420,469p;471,473p;479p
+        479a\
+static Particle fxPool[PARTICLES_MOST], *fxFree;\
+static Billboard fxCloud[PARTICLES_MOST];\
+static int fxCount;
+        511a\    fxCount=0;
+        511,516p
+        528a\            Billboard *b=fxCloud+fxCount++;
+        528,546p
+        546a\            b->picture=life>>4; b->color=stepMix(p->to,p->from,life<<4);
+        556,578p;582,583p
+        589,591p;593,675p;681,716p
+    ' src/effects.c | sed \
+        -e 's/\bPlace\b/FxPlace/g;s/^extern /static /;s/^void /static void /' \
+        -e 's/^FxPlace\* startParticleSource/static FxPlace* fxStartSource/' \
+        -e 's/ << 8/ * 256/g' \
+        -e 's/p = allocateGameMemory(sizeof(Particle));/p = fxFree; if(p)fxFree=p->next;/' \
+        -e 's/freeGameMemory(p);/p->next=fxFree; fxFree=p;/' \
+        -e 's/size = b->size \* src->kind->size;/size = b->size * p->unkC;/' \
+        -e 's/p->unkC = kind->size + RANDOM(kind->randomSize);/p->unkC = kind->size;/'
+    echo '#undef RANDOM'
+}
+if [[ ${1:-} == --particles ]]; then
+    particle_code
+    exit
+fi
 mkdir -p build
 # Invalidate the previous receipt even if compilation fails before linking.
 if [[ ${1:-} != --includes ]]; then
@@ -48,6 +80,7 @@ EOF
     sed -n '11,27p;33,43p' src/sound.c | sed 's/D_8009A9A4\[/((u32*)D_8009A9A4)[/g;s/(what\[0\] \& 0xFFFFFF)/what[0]/;s/ADDR24(what\[0\])/(u32*)what[0]/'
 } >build/moving.inc
 status_code >build/status.inc
+particle_code >build/particles.inc
 # Animation timing, key interpolation and bone composition. Keep the full
 # native model pointer, and avoid deriving keys from inactive null tracks.
 {

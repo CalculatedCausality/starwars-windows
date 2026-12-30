@@ -8,7 +8,6 @@ static FxMesh fxStake,fxMissile;
 enum {FX_SMOKE=7,SMOKE_FRAMES=16};
 static GLuint fxPictures[FX_SMOKE+SMOKE_FRAMES];
 static u32 smokeColors[2];
-static s16 smokeSine[8];
 static u16 smokeSize;
 static int fxCurve[9];
 
@@ -41,7 +40,6 @@ static void fxLoadArt(void){
     long smoke=0x78a90-0xf800;
     table(f,smoke+0x40,&smokeSize,sizeof smokeSize);
     table(f,smoke+0x48,smokeColors,sizeof smokeColors);
-    for(int i=0;i<8;i++)table(f,0x7b068-0xf800+128*i,&smokeSine[i],sizeof(s16));
     table(f,0x7a084-0xf800,fxCurve,sizeof fxCurve);
     unsigned size;
     u8 *page=readFile(useBuilt?"TPAGE1":"modding/extracted/TPAGE1","BTP",&size);

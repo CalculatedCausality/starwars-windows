@@ -55,38 +55,50 @@ static void emitMissileSmoke(const Shot *s){
     for(int i=0;i<3;i++)batch->points[batch->count++]=fxOffset(last,delta,i/3.f);
     phase+=3;
 }
-static u32 stepMix(u32 a,u32 b,int part);
-static void drawMissileSmoke(void){
+static void smokeQuad(Vec p,int size,u32 color){
+    int depth=fxDepth(p)-16;
+    if(depth<=16 || depth>=1024)return;
+    float half=(size*(lookupFixedCosine(512)>>1)>>12)/192.f;
+    for(int k=0;k<4;k++){
+        int u=k==1 || k==2,v=k>=2;
+        glTexCoord2f(u,v);
+        fxVertex(fxOffset(fxOffset(p,fxRight,u?-half:half),fxUp,v?half:-half),color,1);
+    }
+}
+// Both use picture group 7. Batch by animation frame so a room full of
+// particles needs at most sixteen texture binds, even during a firefight.
+static void drawSmoke(void){
+    int first[SMOKE_FRAMES]={0},next[PARTICLES_MOST];
+    for(int i=0;i<fxCount;i++){
+        int frame=fxCloud[i].picture;
+        next[i]=first[frame];first[frame]=i+1;
+    }
     int drawing=0;
-    for(int i=0;i<SMOKE_FRAMES;i++){
-        const MissileSmoke *batch=missileSmoke+i;
-        unsigned age=ticks-batch->born-1;
-        if(!batch->count || age>=SMOKE_FRAMES)continue;
+    for(unsigned age=0;age<SMOKE_FRAMES;age++){
+        int frame=SMOKE_FRAMES-1-age;
+        const MissileSmoke *batch=missileSmoke+(ticks-age-1)%SMOKE_FRAMES;
+        unsigned count=ticks-batch->born-1==age?batch->count:0;
+        if(!count && !first[frame])continue;
         if(!drawing){
-            // Three puffs start at the same point. Limit the light they
-            // add to the remaining headroom in each colour channel.
             glBlendFunc(GL_ONE_MINUS_DST_COLOR,GL_ONE);
             glEnable(GL_TEXTURE_2D);
             drawing=1;
         }
         int life=255-16*age,sway=63-(life>>2);
         int size=min(0xfffe,(life<128?life+32:287-life)*smokeSize);
-        float half=(size*(lookupFixedCosine(512)>>1)>>12)/192.f;
         u32 color=stepMix(smokeColors[1],smokeColors[0],life<<4);
-        glBindTexture(GL_TEXTURE_2D,fxPictures[FX_SMOKE+(life>>4)]);
+        glBindTexture(GL_TEXTURE_2D,fxPictures[FX_SMOKE+frame]);
         glBegin(GL_QUADS);
-        for(unsigned j=0;j<batch->count;j++){
+        for(int j=first[frame];j;j=next[j-1]){
+            const Billboard *b=fxCloud+j-1;
+            smokeQuad((Vec){b->x,b->y,b->z},b->size,b->color);
+        }
+        for(unsigned j=0;j<count;j++){
             Vec p=batch->points[j];
             unsigned a=batch->phase+j;
-            p.x+=sway*smokeSine[a&7]>>10;
-            p.y+=sway*smokeSine[(a+2)&7]>>10;
-            int depth=fxDepth(p)-16;
-            if(depth<=16 || depth>=1024)continue;
-            for(int k=0;k<4;k++){
-                int u=k==1 || k==2,v=k>=2;
-                glTexCoord2f(u,v);
-                fxVertex(fxOffset(fxOffset(p,fxRight,u?-half:half),fxUp,v?half:-half),color,1);
-            }
+            p.x+=sway*D_8007B03C[(a&7)*64]>>10;
+            p.y+=sway*D_8007B03C[((a+2)&7)*64]>>10;
+            smokeQuad(p,size,color);
         }
         glEnd();
     }

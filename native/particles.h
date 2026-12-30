@@ -78,11 +78,11 @@ void spawnImpactEffectAtCoords(int n,int x,int y,int z,int what){
     switch(what){
     case 0:spawnSparkBurst(2,&at,32,3,255,1,1,0x8fcfcf,0xef8f8f,2000);break;
     case 1:spawnSparkBurst(1,&at,32,3,192,1,1,0x0060ff,0xc08000,2000);break;
-    case 5:fxFlash(&at,56,0,12,0xb0b0b0,1);break;
+    case 5:fxSource(&at,14,0);break;
     case 8:spawnOrQueueExplosion(&at,128,2800,0,1);break;
     case 11:spawnOrQueueExplosion(&at,192,3200,0,0);break;
     case 13:spawnOrQueueExplosion(&at,12,5000,0,0);break;
-    case 14:case 15:fxFlash(&at,72,0,16,0x9fafff,1);break;
+    case 14:case 15:fxSource(&at,what-9,0);break;
     }
 }
 int spawnImpactEffectAtPoint(int n,SVec *v,int what){
@@ -94,21 +94,33 @@ void spawnTriggeredEffect(SVec *at,int what){
     if(!at)return;
     switch(what){
     case 0:case 24:spawnSparkBurst(1,at,32,3,192,1,1,0xc08080,0xc08020,2000);break;
-    case 5:case 6:case 11:case 12:case 21:case 22:case 23:case 25:case 29:
-        fxFlash(at,64,0,18,0xb0b0b0,1);break;
+    case 5:fxSource(at,10,0);break;
+    case 6:{
+        // level.c selects the gas preset for these two FEDSHIP vents.
+        int gas=D_800B6AD4==0 && ((at->x==-1907 && at->y==8077 && at->z==-22004) ||
+                                  (at->x==-896 && at->y==8089 && at->z==-22016));
+        fxSource(at,gas?0:1,1);break;
+    }
+    case 11:fxSource(at,8,1);break;
+    case 12:case 21:fxSource(at,9,0);break;
     case 13:case 14:
-        fxFlash(at,48,0,9,0xff7f3f,0);
+        fxSource(at,what==13?13:15,0);
         spawnSparkBurst(1,at,32,3,192,1,1,0xff7f3f,0x007f00,2000);break;
     case 15:
         spawnOrQueueExplosion(at,1600,440,15,1);
         spawnSparkBurst(6,at,32,0,32,1,1,0x7fffff,0xff007f,1400);break;
     case 7:case 19:case 34:
-        if(what==19)fxFlash(at,64,0,10,0xffffff,0);
+        if(what==19)fxSource(at,17,0);
         spawnSparkBurst(1,at,32,1,192,1,1,0xffffff,0xffffff,2000);break;
     case 20:
+        fxSource(at,16,0);
         spawnSparkBurst(4,at,32,1,192,1,1,0x3f7f7f,0xffffff,1500);
         spawnOrQueueExplosion(at,384,2048,15,ticks&1);
         fxTriggeredExplosionAudio(at);break;
+    case 22:fxSource(at,12,0);break;
+    case 23:fxSource(at,13,1);break;
+    case 25:fxSource(at,16,1);break;
+    case 29:fxSource(at,7,0);break;
     case 32:case 33:fxFlash(at,what==32?5:8,0,8,what==32?0x7f7f7f:0xffffff,0);break;
     }
 }

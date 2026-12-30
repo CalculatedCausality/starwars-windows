@@ -50,20 +50,6 @@ static void tdPlanWave(HWND hwnd){
     tdPress(hwnd,VK_SPACE);
     CHECK(m->phase==TD_WAVE);
 }
-/* The offline gunner has no damage or time overrides. Turn to the first
-   visible target and only fire when the same sight as the HUD goes red. */
-static int tdTrack(TdMatch *m){
-    for(int i=0;i<TD_CAP;i++){
-        const TdEnemy *e=m->enemy+i;
-        if(!e->hp)continue;
-        float x=e->x-tdGunX(m,m->gun),y=e->y-tdGunY(m)+1.5f;
-        m->yaw+=sfClamp(atan2f(x,y)-m->yaw,.044f);
-        float z=tdZ(m,e->y)-tdZ(m,tdGunY(m))-2.4f;
-        m->pitch+=sfClamp(atan2f(z,hypotf(x,y))-m->pitch,.034f);
-        return tdSight(m)>=0;
-    }
-    return 0;
-}
 static void tdCheckMenu(HWND hwnd,HDC dc){
     menuEnabled=titleScreen=1;
     menuShow(BONUS_GAMES);
@@ -108,6 +94,8 @@ static void tdCheckFinal(void){
 }
 static void tdChecks(HWND hwnd,HDC dc){
     TdMatch *m=&td.match;
+    CHECK(tdTripod.speed==2560 && tdTripod.life==9216 && tdTripod.radius==30);
+    CHECK(D_80079354[TD_SHOT].sound==0x8111);
     if(m->mode==TD_GUNS){
         tdCapture(hwnd,dc,"guns");
         tdClick(hwnd,1100,362);CHECK(m->gun==1);
@@ -115,12 +103,47 @@ static void tdChecks(HWND hwnd,HDC dc){
         tdPress(hwnd,VK_TAB);CHECK(!m->gun);
         tdClick(hwnd,640,360);CHECK(td.fire);
         tdTick(td.fire);td.fire=0;
-        CHECK(m->fire==4);
+        const TdRound *pair=m->round+TD_CELLS;
+        CHECK(m->fire==4 && pair[0].power==14 && pair[1].power==13);
+        CHECK(fabsf(tdTripod.barrel[0].x-tdTripod.barrel[1].x)>.1f);
+        for(int j=0;j<2;j++){
+            SpaceVec b=tdTripod.barrel[j];
+            printf("Barrel %d: %.4f %.4f %.4f\n",26+j,b.x,b.y,b.z);
+        }
+        int flight=0,launch=0,fall=0,rest=0,roller=0;
         for(int i=0;i<12000 && m->wave<6;i++){
             if(i==85)tdCapture(hwnd,dc,"sight");
             tdTick(i>100 && tdTrack(m));
             CHECK(m->phase!=TD_LOST);
+            if(!flight && m->volley>=3 && !m->kills){
+                const TdRound *p=pair+2*((m->volley-1)%TD_PAIRS);
+                if(p->age>=540 && p->power && p[1].power){
+                    CHECK(p[1].age==p->age && p->age<680);
+                    tdCapture(hwnd,dc,"rounds");flight=1;
+                }
+            }
+            if(tdNextWreck){
+                const TdWreck *w=tdWreck+(tdNextWreck-1)%TD_WRECKS;
+                if(w->kind==TD_ROLLER){CHECK(w->count==21 || !w->count);roller|=w->count==21;}
+                w=tdWreck;
+                if(!launch){
+                    CHECK(w->born==ticks && w->count==19 && w->moving);
+                    printf("Break at tick %u: %d parts\n",ticks,w->count);
+                    tdCapture(hwnd,dc,"break");launch=1;
+                }
+                if(!fall && ticks-w->born==8){
+                    CHECK(w->moving);
+                    for(int j=0;j<w->count;j++)CHECK(!w->part[j].flat);
+                    tdCapture(hwnd,dc,"air");fall=1;
+                }
+                if(!rest && ticks-w->born==90){
+                    CHECK(!w->moving && w->count==19);
+                    for(int j=0;j<w->count;j++)CHECK(w->part[j].flat && w->part[j].pose.t[2]==w->part[j].floor);
+                    tdCapture(hwnd,dc,"rest");rest=1;
+                }
+            }
         }
+        CHECK(flight && launch && fall && rest && roller);
         CHECK(m->wave==6 && m->kills>30 && td.mounted);
         tdPress(hwnd,'E');CHECK(td.paused);
         tdPress(hwnd,VK_DOWN);tdPress(hwnd,VK_DOWN);tdPress(hwnd,VK_RETURN);

@@ -22,6 +22,15 @@ static const TdActor tdActors[TD_CAST]={
 typedef struct {EdPreview mesh; Matrix grip;} TdPose;
 static TdPose tdPoses[TD_CAST][TD_POSES];
 static SpaceBank tdCastBank;
+enum { TD_BONES=22 };
+typedef struct {
+    Matrix pose[TD_POSES][TD_BONES];
+    GLuint list[TD_BONES];
+    ModelPart shape[TD_BONES];
+    s16 scale[3];
+} TdDroid;
+static TdDroid tdDroid[2]; /* baron and destroyr */
+static const SpaceVec tdGunOffset={0,.52f,-1.67f};
 
 static void tdCastFree(void){
     for(int i=0;i<TD_CAST;i++)for(int j=0;j<TD_POSES;j++){
@@ -29,25 +38,56 @@ static void tdCastFree(void){
         if(list)glDeleteLists(list,1);
     }
     memset(tdPoses,0,sizeof tdPoses);
+    for(int i=0;i<2;i++)for(int j=0;j<TD_BONES;j++)
+        if(tdDroid[i].list[j])glDeleteLists(tdDroid[i].list[j],1);
+    memset(tdDroid,0,sizeof tdDroid);
     spaceSwapBank(&tdCastBank);
     editorModelsFree();
     spaceSwapBank(&tdCastBank);
 }
 
-/* Match edBakePreview's root and hierarchy. Keep the hilt transform, so
-   the luminous geometry follows the hand but never determines foot height. */
-static Matrix tdGrip(const BodyKind *k,ModelBone *pose,int grip){
-    Model model=k->model;
-    model.bones=pose;
-    Matrix root,bones[32];
-    SVec turns[32]={0};
-    AnimState still={0};
-    Skeleton s={.model=(uintptr_t)&model,.anim=&still,.bones=bones,.unkC=turns};
-    s16 scale[]={k->scale,k->scale,k->scale};
-    buildEulerRotationMatrix(&root,turns);
-    scaleMatrixAxes(&root,scale);
-    updateSkeletonPose(&s,&root);
-    return bones[grip];
+/* Keep one textured mesh per visible bone in local coordinates. The
+   ASSAULT file is released after loading, so copy its bounds too. */
+static int tdBakePieces(TdDroid *d,BodyKind *kind){
+    Model *model=&kind->model;
+    if(!(model->flags&1) || model->boneCount>TD_BONES)return 0;
+    for(int k=0;k<3;k++)d->scale[k]=kind->scale;
+    Matrix identity={.m={{4096,0,0},{0,4096,0},{0,0,4096}}};
+    for(int j=1;j<model->boneCount;j++){
+        int part=model->bones[j].part;
+        if(part<0)continue;
+        d->shape[j]=model->parts[part];
+        for(unsigned k=0;k<materialCount;k++)materials[k].count=0;
+        addPart(model,part,&identity,0xffffffff,0,NULL);
+        EdPreview mesh={0};
+        int ok=edBakeMesh(&mesh);
+        d->list[j]=mesh.list;
+        if(!ok)return 0;
+    }
+    return 1;
+}
+
+static int tdModelId(int kind){
+    return kind==TD_RUNNER || kind==TD_HEAVY?TD_RIFLE:kind;
+}
+static float tdModelScale(int kind){
+    int id=tdModelId(kind);
+    const EdPreview *idle=&tdPoses[id][0].mesh;
+    float height=kind==TD_HEAVY?2.22f:kind==TD_RUNNER?1.74f:tdActors[id].height;
+    return height/(idle->high[2]-idle->low[2]);
+}
+static int tdBarrels(const Model *model,const Matrix *bones,const EdPreview *p){
+    int found=0;
+    for(int j=0;j<model->boneCount;j++){
+        int side=model->bones[j].kind-26,part=model->bones[j].part;
+        if((unsigned)side>=2 || part<0)continue;
+        SVec c=model->parts[part].center;
+        Vec v=transform(bones+j,c.x,c.y,c.z);
+        SpaceVec at={v.x+p->dx,v.y+p->dy,v.z+p->dz-p->low[2]};
+        tdTripod.barrel[side]=spaceAdd(tdGunOffset,spaceScale(at,tdModelScale(TD_TRIPOD)));
+        found|=1<<side;
+    }
+    return found==3;
 }
 
 static int tdBakeActor(int id){
@@ -63,6 +103,8 @@ static int tdBakeActor(int id){
     ModelBone base[32],pose[32];
     memcpy(base,kind.model.bones,a->bones*sizeof *base);
     kind.model.bones=base;
+    TdDroid *droid=id==TD_RIFLE || id==TD_ROLLER?tdDroid+(id==TD_ROLLER):NULL;
+    if(droid && !tdBakePieces(droid,&kind))return 0;
     /* edBakePreview draws every part. Remove the other selectable weapons
        and the flat blade cards, preserving the original pistols and hilts. */
     int grip=-1;
@@ -89,8 +131,11 @@ static int tdBakeActor(int id){
             if(firing)pose[5].place.y-=TD_SWING-step;
         }
         TdPose *p=&tdPoses[id][i];
-        if(grip>=0)p->grip=tdGrip(&kind,pose,grip);
-        if(!edBakePreview(&p->mesh,&kind,pose) || !(p->mesh.high[2]>p->mesh.low[2]))return 0;
+        Matrix bones[32];
+        if(!edBakePose(&p->mesh,&kind,pose,bones) || !(p->mesh.high[2]>p->mesh.low[2]))return 0;
+        if(grip>=0)p->grip=bones[grip];
+        if(droid)memcpy(droid->pose[i],bones,a->bones*sizeof *bones);
+        if(id==TD_TRIPOD && !i && !tdBarrels(&kind.model,bones,&p->mesh))return 0;
     }
     return 1;
 }
@@ -115,8 +160,6 @@ static int tdCastLoad(char error[160]){
         Material *oldMaterials=materials;
         Level *oldLevel=D_8009A9A0;
         Vec oldEye=eye;
-        SinCos oldAngles[1024];
-        memcpy(oldAngles,D_800828E4,sizeof oldAngles);
         file=data;length=(unsigned)n;D_8009A9A0=(Level*)file;
         D_8009A9A0->modelPoints=(u32*)(file+word(file));
         D_8009A9A0->modelFaces=(u32*)(file+word(file+4));
@@ -135,7 +178,6 @@ static int tdCastLoad(char error[160]){
             free(materials[i].triangles);
             materials[i].triangles=NULL;
         }
-        memcpy(D_800828E4,oldAngles,sizeof oldAngles);
         eye=oldEye;
         materials=oldMaterials;materialCount=oldCount;
         file=oldFile;length=oldLength;D_8009A9A0=oldLevel;
@@ -174,20 +216,24 @@ static void tdBlade(const Matrix *m,int id,int sign){
     }
 }
 
-static void tdCastDraw(int kind,int walk,int attack,unsigned tick){
-    if((unsigned)kind>=TD_CAST)return;
-    int id=kind==TD_RUNNER || kind==TD_HEAVY?TD_RIFLE:kind;
-    int frame=walk && id!=TD_TRIPOD?1+tick%TD_STRIDE:0;
-    if(attack>0 && attack<=TD_SWING)frame=TD_POSES-attack;
-    const TdPose *pose=&tdPoses[id][frame];
-    const EdPreview *p=&pose->mesh,*idle=&tdPoses[id][0].mesh;
-    if(!p->list)return;
-    float height=kind==TD_HEAVY?2.22f:kind==TD_RUNNER?1.74f:tdActors[id].height;
-    float scale=height/(idle->high[2]-idle->low[2]);
+static int tdFrame(int walk,int attack,unsigned tick){
+    if(attack>0 && attack<=TD_SWING)return TD_POSES-attack;
+    return walk?1+tick%TD_STRIDE:0;
+}
+static void tdCastState(int kind){
     spaceHullState();
     glEnable(GL_DEPTH_TEST);glDepthMask(GL_TRUE);
     if(kind==TD_RUNNER)glColor3f(1,.48f,.24f);
     if(kind==TD_HEAVY)glColor3f(.42f,.72f,1);
+}
+static void tdCastDraw(int kind,int walk,int attack,unsigned tick){
+    if((unsigned)kind>=TD_CAST)return;
+    int id=tdModelId(kind);
+    const TdPose *pose=&tdPoses[id][tdFrame(walk && id!=TD_TRIPOD,attack,tick)];
+    const EdPreview *p=&pose->mesh;
+    if(!p->list)return;
+    float scale=tdModelScale(kind);
+    tdCastState(kind);
     glPushMatrix();
     glScalef(scale,scale,scale);
     glTranslatef(p->dx,p->dy,p->dz-p->low[2]);

@@ -4,6 +4,7 @@
 #include <math.h>
 #include <stdint.h>
 #include <string.h>
+#include "../space/battle.h"
 
 /* The two doors and generator share a distance field. All positions are
    metres, in the same axes as the boarding deck. One step is 1/30 second. */
@@ -36,14 +37,28 @@ typedef struct {
     int life,kill,parry;
     float x,y;
 } TdSpark;
+/* Shot 22 lasts 2.25 seconds. Even at the shortest four-tick interval,
+   18 pairs cover the mounted gun. Each automatic post has its own slot. */
+enum { TD_SHOT=22, TD_UNITS=100, TD_PAIRS=18, TD_ROUNDS=TD_CELLS+2*TD_PAIRS };
+typedef struct {
+    SpaceVec at,dir;
+    int age,power,type;
+} TdRound;
+/* Loaded from the campaign shot table and ASSAULT's two barrel bones. */
+static struct {
+    SpaceVec barrel[2];
+    int speed,life,radius;
+} tdTripod;
 typedef struct {
     int mode,phase,core,credits,left,delay,spawned,alive,gun,wait,fire,breakTime;
     int bridge,travel;
-    unsigned wave,kills,tick;
-    float yaw,pitch,tx,ty,tz;
+    unsigned wave,kills,tick,volley;
+    float yaw,pitch;
     int next[TD_CELLS],distance[TD_CELLS];
     TdPost post[TD_CELLS];
     TdEnemy enemy[TD_CAP];
+    int destroyed[TD_CAP],destroyedCount;
+    TdRound round[TD_ROUNDS];
     TdSpark spark[32];
     unsigned sparkIndex;
 } TdMatch;
@@ -221,6 +236,12 @@ static void tdSpawn(TdMatch *m){
     }
 }
 static void tdImpact(TdMatch *m,TdEnemy *e,int kill,int parry){
+    /* No slot is reused until next tick's tdSpawn. Keep deaths separate
+       from the short, overwritable ring of shield and other hit flashes. */
+    if(kill && e->kind!=TD_MAUL){
+        m->destroyed[m->destroyedCount++]=(int)(e-m->enemy);
+        return;
+    }
     m->spark[m->sparkIndex++%32]=(TdSpark){kill?13:6,kill,parry,e->x,e->y};
 }
 static void tdReward(TdMatch *m,int amount){
@@ -233,7 +254,6 @@ static void tdDamage(TdMatch *m,TdEnemy *e,int power,int type){
         return;
     }
     if(type==TD_ION)e->slow=54;
-    if(type==TD_MASTER)e->stun=9;
     if(e->shield && !tdJedi(type)){
         if(type==TD_ION || type==TD_MARKSMAN)e->shield=0;
         else{
@@ -246,8 +266,83 @@ static void tdDamage(TdMatch *m,TdEnemy *e,int power,int type){
     if(e->hp<=0){
         e->hp=0;m->alive--;m->kills++;
         tdReward(m,e->kind==TD_MAUL?45:3);
-    }
+    }else if(type==TD_MASTER)e->stun=9;
     tdImpact(m,e,!e->hp,0);
+}
+static float tdPace(const TdMatch *m,const TdEnemy *e){
+    static const float pace[]={.103f,.173f,.139f,.084f,.133f};
+    int tier=tdTier(m);
+    return pace[e->kind]*(1.f+.025f*(tier>28?28:tier))*(e->slow?.46f:1);
+}
+/* For the automatic guns and the offline gunner: estimate where the
+   column will be when a shot arrives, including turns on the stairs. */
+static SpaceVec tdLead(const TdMatch *m,const TdEnemy *e,SpaceVec from){
+    SpaceVec at={e->x,e->y,tdZ(m,e->y)+1.1f};
+    for(int pass=0;pass<2;pass++){
+        float time=spaceLength(spaceSub(at,from))*30*TD_UNITS/tdTripod.speed;
+        float left=tdPace(m,e)*fmaxf(0,time-e->stun-fmaxf(0,e->attack-54));
+        float x=e->x,y=e->y;
+        for(int i=e->next;;i=m->next[i]){
+            float dx=tdX(i)-x,dy=tdY(i)-y,d=hypotf(dx,dy);
+            if(left<d){x+=dx*left/d;y+=dy*left/d;break;}
+            x=tdX(i);y=tdY(i);left-=d;
+            if(i==tdCore(m) || m->next[i]<0)break;
+        }
+        at=(SpaceVec){x,y,tdZ(m,y)+1.1f};
+    }
+    return at;
+}
+static SpaceVec tdEye(const TdMatch *m){
+    return (SpaceVec){tdGunX(m,m->gun),tdGunY(m)-1.5f,tdZ(m,tdGunY(m))+3.5f};
+}
+/* Intersect this tick's segment with an upright body, nearest first.
+   A round keeps its original course even if a slot is reused or the
+   player changes gun, turns away or goes back to the deck. */
+static void tdFly(TdMatch *m,TdRound *r,int dt){
+    r->age+=dt;
+    if(r->age>=tdTripod.life){r->power=0;return;}
+    SpaceVec d=r->dir;
+    float step=tdTripod.speed*dt/(4096.f*TD_UNITS),best=step;
+    float horizontal=fmaxf(1.e-8f,d.x*d.x+d.y*d.y);
+    int id=-1;
+    for(int i=0;i<TD_CAP;i++){
+        TdEnemy *e=m->enemy+i;
+        if(!e->hp)continue;
+        float x=e->x-r->at.x,y=e->y-r->at.y;
+        float radius=(e->kind==TD_ROLLER?.51f:.35f)+tdTripod.radius/(float)TD_UNITS;
+        if(fabsf(x)>best+radius || fabsf(y)>best+radius)continue;
+        float along=x*d.x+y*d.y,cross=x*d.y-y*d.x;
+        float disc=horizontal*radius*radius-cross*cross;
+        if(disc<0)continue;
+        float root=sqrtf(disc);
+        float start=fmaxf(0,(along-root)/horizontal),end=fminf(best,(along+root)/horizontal);
+        if(start>end)continue;
+        float z=tdZ(m,e->y)-r->at.z;
+        if(fabsf(d.z)>.00001f){
+            float lo=z/d.z,hi=(z+2.25f)/d.z;
+            start=fmaxf(start,fminf(lo,hi));
+            end=fminf(end,fmaxf(lo,hi));
+        }else if(z>0 || z< -2.25f)continue;
+        if(start<=end){best=start;id=i;}
+    }
+    r->at=spaceAdd(r->at,spaceScale(d,best));
+    if(id>=0){
+        TdEnemy *hit=m->enemy+id;
+        tdDamage(m,hit,r->power,r->type);
+        if(r->type==TD_ION)for(int j=0;j<TD_CAP;j++){
+            TdEnemy *e=m->enemy+j;
+            if(j!=id && e->hp && tdSq(hit->x-e->x,hit->y-e->y)<=10)
+                tdDamage(m,e,r->power/2,TD_ION);
+        }
+        r->power=0;
+    }else if(r->at.z<tdZ(m,r->at.y) ||
+             (m->mode!=TD_SHAFT && (fabsf(r->at.x)>20 || r->at.y>13.5f || r->at.z>6)))
+        r->power=0;
+}
+static int tdDelta(const TdMatch *m){return 136+((m->tick%15)*8%15>=7);}
+static void tdFlight(TdMatch *m){
+    int dt=tdDelta(m);
+    for(int i=0;i<TD_ROUNDS;i++)if(m->round[i].power)tdFly(m,m->round+i,dt);
 }
 /* Prefer the enemy that has the shortest remaining path, even along a
    switchback. The two Jedi give Maul priority once he reaches their post. */
@@ -278,14 +373,20 @@ static void tdDefend(TdMatch *m,int cell){
     p->attack=12;
     int type=p->type,damage=tdKit[type].power*(2+p->rank)/2;
     p->wait=tdKit[type].cooldown-1;
+    if(type==TD_GUN || type==TD_ION){
+        SpaceVec from={tdX(cell),tdY(cell),tdZ(m,tdY(cell))+1.37f};
+        SpaceVec dir=spaceSub(tdLead(m,e,from),from);
+        p->yaw=atan2f(dir.x,dir.y);
+        m->round[cell]=(TdRound){from,spaceScale(dir,1/spaceLength(dir)),0,damage,type};
+        return;
+    }
     tdDamage(m,e,damage,type);
-    if(type==TD_MASTER || type==TD_ION){
+    if(type==TD_MASTER){
         float range=tdRange(type,p->rank);
         for(int j=0;j<TD_CAP;j++){
             TdEnemy *other=m->enemy+j;
             if(!other->hp || j==id)continue;
-            if(type==TD_MASTER?tdSq(tdX(cell)-other->x,tdY(cell)-other->y)<=range*range:
-                               tdSq(p->tx-other->x,p->ty-other->y)<=10)
+            if(tdSq(tdX(cell)-other->x,tdY(cell)-other->y)<=range*range)
                 tdDamage(m,other,damage/2,type);
         }
     }
@@ -308,17 +409,39 @@ static int tdSight(const TdMatch *m){
     return id;
 }
 static void tdShoot(TdMatch *m){
-    m->wait=5;m->fire=4;
-    int id=tdSight(m);
-    if(id<0){
-        float reach=m->mode==TD_SHAFT?60:34,d=reach*cosf(m->pitch);
-        m->tx=tdGunX(m,m->gun)+d*sinf(m->yaw);m->ty=tdGunY(m)-1.5f+d*cosf(m->yaw);
-        m->tz=tdZ(m,tdGunY(m))+3.5f+reach*sinf(m->pitch);
-        return;
+    SpaceVec eye=tdEye(m);
+    SpaceVec dir=spaceForward(m->yaw,m->pitch),right=spaceRight(m->yaw),up=spaceUp(m->yaw,m->pitch);
+    /* actor6.c: two parallel shots and a 409..1022 wait in 1/4096 s.
+       Keep the bonus game's 27 damage per pair, independent of campaign RNG. */
+    unsigned roll=((m->volley+1)*2654435761u)>>20;
+    int wait=409+((roll*614)>>12);
+    m->wait=1+(wait*30+4095)/4096;m->fire=4;
+    TdRound *pair=m->round+TD_CELLS+2*(m->volley++%TD_PAIRS);
+    for(int i=0;i<2;i++){
+        SpaceVec b=tdTripod.barrel[i];
+        SpaceVec at=spaceAdd(eye,spaceAdd(spaceScale(dir,b.y),
+                             spaceAdd(spaceScale(right,b.x),spaceScale(up,b.z))));
+        pair[i]=(TdRound){at,dir,0,14-i,TD_GUN};
     }
-    TdEnemy *e=m->enemy+id;
-    m->tx=e->x;m->ty=e->y;m->tz=tdZ(m,e->y)+1.1f;
-    tdDamage(m,e,27,TD_GUN);
+}
+/* Offline controls only. Lead the most urgent target, turning at the
+   normal stick rate. The player's fire path never calls this. */
+static int tdTrack(TdMatch *m){
+    float nearest=INFINITY;
+    const TdEnemy *target=NULL;
+    for(int i=0;i<TD_CAP;i++){
+        const TdEnemy *e=m->enemy+i;
+        if(!e->hp)continue;
+        float dist=3*m->distance[e->next]+hypotf(tdX(e->next)-e->x,tdY(e->next)-e->y);
+        float time=dist/tdPace(m,e);
+        if(time<nearest){nearest=time;target=e;}
+    }
+    if(!target)return 0;
+    SpaceVec eye=tdEye(m),d=spaceSub(tdLead(m,target,eye),eye);
+    float yaw=atan2f(d.x,d.y),pitch=atan2f(d.z+.5f,hypotf(d.x,d.y));
+    m->yaw+=fminf(.045f,fmaxf(-.045f,yaw-m->yaw));
+    m->pitch+=fminf(.034f,fmaxf(-.034f,pitch-m->pitch));
+    return fabsf(m->yaw-yaw)<.01f && fabsf(m->pitch-pitch)<.02f;
 }
 static void tdAdvance(TdMatch *m,TdEnemy *e){
     if(e->flash)e->flash--;
@@ -346,10 +469,8 @@ static void tdAdvance(TdMatch *m,TdEnemy *e){
         e->yaw=atan2f(e->tx-e->x,e->ty-e->y);
         return;
     }
-    static const float pace[]={.103f,.173f,.139f,.084f,.133f};
-    int tier=tdTier(m);
-    float step=pace[e->kind]*(1.f+.025f*(tier>28?28:tier));
-    if(e->slow){step*=.46f;e->slow--;}
+    float step=tdPace(m,e);
+    if(e->slow)e->slow--;
     float x=tdX(e->next)-e->x,y=tdY(e->next)-e->y,d=hypotf(x,y);
     e->yaw=atan2f(x,y);
     if(d>step){e->x+=step*x/d;e->y+=step*y/d;return;}
@@ -363,6 +484,7 @@ static void tdAdvance(TdMatch *m,TdEnemy *e){
 }
 static void tdStep(TdMatch *m,int trigger){
     if(m->phase==TD_LOST)return;
+    m->destroyedCount=0;
     m->tick++;
     if(m->travel)m->travel--;
     for(unsigned i=0;i<32;i++)if(m->spark[i].life)m->spark[i].life--;
@@ -373,11 +495,13 @@ static void tdStep(TdMatch *m,int trigger){
         return;
     }
     tdSpawn(m);
+    tdFlight(m);
     if(trigger && !m->wait)tdShoot(m);
     for(int i=0;i<TD_CELLS;i++)tdDefend(m,i);
     for(int i=0;i<TD_CAP && m->core;i++)if(m->enemy[i].hp)tdAdvance(m,m->enemy+i);
     if(!m->core || m->left || m->alive)return;
     m->phase=TD_PLAN;
+    memset(m->round,0,sizeof m->round);
     if(m->mode==TD_GUNS)m->breakTime=75;
     else{
         tdReward(m,35);
