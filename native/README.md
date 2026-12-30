@@ -10,11 +10,35 @@ Double-click `Play Base.cmd` in the project folder for the Base campaign
 or `native/build/level.exe` for Expanded. The game locates the repository
 from the executable. Click a menu item or use arrows and Enter. On the title
 and pause menus, **Campaign Levels** lists all eleven missions in story order.
-**Bonus Games** has the four custom missions, Podrace, Space battle, Tower
-defence, Hangar guns, the model viewer and the 3D map editor. Esc pauses or
+**Bonus Games** has Gungan battle, Canyon assault, Relay defence, Podrace,
+Space battle, Tower defence, Hangar guns and the 3D map editor. Esc pauses or
 returns to the choice that opened a submenu. The widescreen menu uses the EU title painting,
 logo, bitmap lettering and blue selection bar. The bar slides between
 neighbouring choices and jumps when the selection wraps.
+
+For the web version, see [Play in a browser](../README.md#play-in-a-browser).
+
+## Campaign controls
+
+| Action | Keyboard and mouse | XInput controller |
+| --- | --- | --- |
+| Move forward or back, turn left or right | W/S, A/D | Left stick or D-pad |
+| Run | Hold Shift | Push the left stick fully forward or hold RB |
+| Sidestep | Alt + A/D | Right stick left/right or hold LB while turning |
+| Jump | Space | A |
+| Attack | Left click or Ctrl | X |
+| Block with the lightsaber | Hold right mouse button or B | Hold the left stick button |
+| Force Push | Q | Y |
+| Previous / next weapon | Z / X | Left / right trigger |
+| Use a switch or talk | E | B |
+| Choose and confirm a reply | Up/Down, then E or Enter | D-pad, then B or A |
+| Pause | Esc | Start |
+
+The click that focuses the window counts as an attack. Tap repeatedly to
+chain strikes or hold for a sustained attack. Face a melee attacker to block
+the blow. Release the button you used to start a conversation before answering.
+In menus, move with the D-pad, select with **A** and go back with **B**.
+Press **F** to toggle free flight (WASD, Q/E, arrows). The game keeps running.
 
 ### Keycards and quest items
 
@@ -30,8 +54,9 @@ you keep it. For example, the white Coruscant key is spent when the
 console opens the door. The white Theed key is a separate item.
 Health, shields and ammunition still go straight to their usual meters.
 
-Use only trusted,
-unmodified EU files: `disc/SLES_020.34` for game data tables and the
+## Game files and saves
+
+Use only trusted, unmodified EU files: `disc/SLES_020.34` for game data tables and the
 `.LVL`, `.VRJ` and `.VRM` files in `modding/extracted/` for each level.
 Keep `FRONT.VRM`, `ETITLE.VRM` and `TPAGE1.BTP` in that directory too.
 For sound, keep `Star Wars - Episode I - The Phantom Menace (Europe).bin`
@@ -52,7 +77,7 @@ restoration checks position, health, actor count and kills before resuming.
 
 Run `nice -n 10 python3 -IB modding/tools/build_pack.py` to regenerate
 six changed campaign LVLs, all eleven campaign mission scripts, the original
-GARDEN.VRM, the custom units and the standalone maps under `modding/built/`.
+GARDEN.VRM, the standalone maps and their mounted gun files under `modding/built/`.
 Keep the scripts, original files
 and any of your own edits (see **Level editor**). Bare level names
 prefer built data and use extracted files for unchanged assets.
@@ -69,6 +94,15 @@ nice -n 10 native/build/level.exe FEDSHIP
 nice -n 10 native/build/level.exe BATTLE
 nice -n 10 native/build/level.exe GARDEN --original
 ```
+
+## Optional battles in Expanded
+
+After **Mos Espa Arena**, you can [race a pod](#podrace) before heading
+into the desert. After **Coruscant**, choose **Join the Gungans** to fight
+on the plains or **Go to Theed** to continue the campaign. After **The
+Final Battle**, choose **Attack the control ship** to fly in Naboo orbit
+or **Watch the ending** to skip the flight. These detours leave your
+campaign save alone. Base takes the direct route.
 
 ## Expanded: freight and flight control
 
@@ -269,17 +303,11 @@ breakup effects. The save format and level pack are unchanged.
 `FEDSHIP --test-return` checks the hangar gate. Teleports skip the fade.
 Use `--original` for the original `--fight` scenarios below.
 
-W/S move, A/D turn, Shift runs, Space jumps. Left click or Ctrl attacks.
-Tap repeatedly to chain strikes, or hold for a sustained attack. The click
-that focuses the window counts. Hold right mouse or B with the saber drawn
-to block incoming shots or nearby blows. Face a melee attacker to catch
-the strike. A successful deflection no longer cuts the next guard short.
+## Weapons and gameplay checks
+
+See [Campaign controls](#campaign-controls) for attacks and blocking.
+A successful deflection no longer cuts the next guard short.
 Older saves replay their recorded blocks at the old range.
-Q uses Force Push. X/Z cycle weapons. E interacts. When the replies appear,
-use Up and Down to choose, then E or Enter to answer. On a controller use
-the D-pad and B or A. Release the button you used to start the conversation
-before answering. F toggles free flight
-(WASD, Q/E, arrows). Free flight leaves the game running. Use Esc then Quit to exit.
 
 **Scatter blaster (Expanded).** Press **8** or click the right stick to
 equip it. Left click or press X on the controller to fire five short-range
@@ -632,50 +660,29 @@ Like upstream `recomp/rv/names.sh`, this selects `NON_MATCHING` C and
 translated code, BIOS or memory image is linked. `bridge.h` replaces upstream
 pointer and callback macros for the gameplay build.
 
-## Model viewer
-
-Choose **Bonus Games → Model viewer**. Use 0 for the squad, 1–3 for an
-individual soldier, 4–5 for the walkers, 6 to compare scale and 7 for the B2.
-Enter changes the animation, Space pauses, S shows the side and C follows the
-helmet on 1–3. Drag to turn, scroll to zoom and press Home to reset the view.
-`level.exe --models --capture` saves stills under `native/build/`.
-
-For an existing install, rebuild the executable first, then run
-`python3 -IB modding/tools/build_units.py` to refresh the six models.
-The AT-AT now uses a 1024 × 1024 texture (`U3D2`). The current game also
-reads the older 256 × 256 models (`U3D1`). Run
-`python3 -IB modding/tools/check_units.py` to check the files, texture
-coordinates and animations. To roll back, rebuild both the models and
-the executable from `7c393db`. Saves and missions stay the same.
-
 ## Custom missions
 
-In **Canyon assault** (`CANYON`), use E on the north and south switches to
-lower the two gates, then stand on the lit exit. **Relay defence** (`RELAY`)
-has three successive waves. Each cleared wave raises a signal bar. Each map
-needs its matching `.MIS` file, including when launching with an explicit path.
+Choose **Bonus Games → Canyon assault**. Press **E** at the north switch,
+cross the lowered gate and use the south switch. Step onto the lit exit
+pad to finish. Accept the offer to play **Relay defence** or start it
+directly from **Bonus Games**. Defend the uplink against three waves.
+Each cleared wave raises a signal bar. In both missions, six original
+`baron` battle droids fight on your side. Keep the matching `.MIS` file
+with each map, even when launching by explicit path.
 
-Choose **Clone Wars: Geonosis** in **Bonus Games** or run `level.exe GEONOSIS`. Use both
-consoles on the landing field, cross the breaking bridge in the gorge and
-fight through the ambush. In the foundry, start the ferry, extend the bridge
-and time your run through the crushers. The grating drops you into the holding
-pens. Fight one creature at a time, then take the lift to the arena and bring
-down the AT-AT. The red bar shows each creature's health and the transport's.
-The two creatures reuse the local Mos Espa and Mos Espa Arena rigs, with
-their original strikes and death animations. Their story scripts and
-level-specific animation sounds stay in their own levels.
-`walkers.h` draws the walkers over hidden tank actors and fires from their cannons.
-Four B2 super battle droids guard the gorge, foundry and arena. They track
-one opponent through a three-shot burst, firing from the wrist on frames
-12, 18 and 24. Blaster damage is reduced by a third, rounded up; the saber
-deals full damage. `TPM_ASSAULT_TRACE=1` logs shots and deaths.
-`python3 -IB modding/tools/check_geonosis.py` checks both five-model and
-six-model packs, including a missing required model, in a disposable folder.
-Use `--encounters` to check both creatures' attacks, deaths, the escape lift,
-the arena victory and a deliberate fall from the gorge bridge.
+The six deployment IDs are fixed. Use the name after `level.exe` or as
+the destination of a custom exit.
 
-`level.exe GEONOSIS --route native/routes/GEONOSIS.txt` plays through all
-five stages on normal health. Leave `TPM_ROUTE_SAFE` unset. Setting it to 1
+| ID | Name | Mission |
+| --- | --- | --- |
+| 1 | `BATTLE` | Gungan battle, Standard |
+| 2 | `CANYON` | Canyon assault |
+| 3 | `RELAY` | Relay defence |
+| 5 | `BATTLE512` | Gungan battle, Large |
+| 6 | `BATTLE1024` | Gungan battle, Massive |
+| 7 | `BATTLE2048` | Gungan battle, Maximum |
+
+For normal route checks leave `TPM_ROUTE_SAFE` unset. Setting it to 1
 holds health at 100 for mechanics checks only. Add `--tour` to film
 any route as raw 1280x720 RGB24 on standard output, bottom row first.
 
@@ -684,7 +691,7 @@ any route as raw 1280x720 RGB24 on standard output, bottom row first.
 From WSL, with the disc image, built pack, Windows executable and FFmpeg:
 
 ```
-nice -n 10 python3 -IB modding/tools/record_route.py GEONOSIS native/routes/GEONOSIS.txt 3407 4507 native/build/pens.mp4
+nice -n 10 python3 -IB modding/tools/record_route.py FEDSHIP native/routes/FEDSHIP.txt 1 360 native/build/ship.mp4
 nice -n 10 python3 -IB modding/tools/record_route.py --podrace 1 1110 native/build/lap.mp4
 nice -n 10 python3 -IB modding/tools/record_route.py --space 1 720 native/build/orbit.mp4
 nice -n 10 python3 -IB modding/tools/record_route.py --space --debris --federation 1 720 native/build/field.mp4
@@ -709,8 +716,9 @@ The check is `nice -n 10 python3 -IB modding/tools/check_record_route.py`.
 ## Level editor
 
 Choose **Bonus Games → Map editor**, including from a paused game. The
-editor opens in its own window. Choose **Base** for the eleven original
-levels or **Expanded** for the pack, including the separate army sizes.
+Windows editor opens in its own window with 28 entries. **Base** has eleven
+campaign levels. **Expanded** has the eleven campaign levels and the
+[six custom deployments](#custom-missions), including all four army sizes.
 You can also start it with `native/build/level.exe ESPA --editor --original`.
 
 1. Select an object in the 3D view or find it in the list. Double-click a
@@ -797,14 +805,14 @@ boarding preview code without opening a window.
 
 ### Offline mission editors
 
-After building the pack, generate the eleven campaign editors and four custom
+After building the pack, generate the eleven campaign editors and three custom
 editors from the project root. Each HTML file works offline.
 
 ```
 python3 -IB modding/tools/edit_mission.py modding/built --all
 ```
 
-Open `modding/built/GEONOSIS.html` in a browser. Drag a solid or switch,
+Open `modding/built/CANYON.html` in a browser. Drag a solid or switch,
 use the arrow keys for precise placement, or select it by name and choose
 **Locate**. Shift-drag to pan. A trigger can move a solid or wake a group.
 Select a gate and open **Spawn groups** to lower it after a group is defeated.
@@ -837,7 +845,7 @@ The target group and the orders needed to unlock the forward plate stay
 with their original rules. Save `BATTLE-edited.MIS` using the steps below.
 
 **Link custom maps:** In `CANYON.html`, pick the last rule and choose
-**On victory → Offer GEONOSIS** to change where the lit pad leads.
+**On victory → Offer BATTLE** to change where the lit pad leads.
 Both switches still have to be pressed. **Normal win** restores the offer
 to play RELAY. For another way out, select a solid, open **Use as a
 pressure plate**, choose a destination and click **Add exit on this plate**.
@@ -887,7 +895,7 @@ counts from the trigger, so change it too if you lengthen an earlier shot.
 Hand-written shots outside the editor's range are preserved as read-only
 actions. In `QUEEN.html`, the balcony rule shows the open locker for 55 ticks.
 
-**Keep an edit for the next build:** All eleven campaign maps and all four
+**Keep an edit for the next build:** All eleven campaign maps and all three
 custom maps have pack scripts. Save a separate export, then use the matching
 map name in these commands. For example:
 
@@ -949,7 +957,7 @@ To refresh a single editor, use:
 python3 -IB modding/tools/edit_mission.py modding/built/GUNGA.MIS --out modding/built/GUNGA.html
 ```
 
-A level is scripted in Python (`modding/tools/mission.py`; `geonosis.py` is the
+A level is scripted in Python (`modding/tools/mission.py`; `fronts.py` is the
 example). It writes `modding/built/NAME.MIS`, which `mission.h` runs for any
 level of that name, including a built campaign level:
 
@@ -1005,6 +1013,24 @@ level of that name, including a built campaign level:
 `Mission.draw` saves a top-down map (`modding/built/NAME-map.png`).
 
 ## Simulation and frame timing
+
+### Performance Test
+
+**Save before adding droids.** Once you add a test droid, saving stays
+disabled even if you clear the droids. Restart the level or load a game
+to save again. Finishing the test level leaves your saved game unchanged.
+
+1. Pause with **Esc** or **Start** and choose **Performance Test**.
+2. Use Left/Right on the keyboard or D-pad to change **Batch size** and
+   **Place**. Clicking either row also cycles the setting. Choose **Ahead
+   of me** for a local fight or **Across level** to spread the squads out.
+3. Select battle droids, droidekas, Vultures or mixed squads with **Enter**,
+   **A** or a click. Check how many fit. You can add up to 4,096 test droids.
+4. Choose **Resume** to play. Reopen **Performance Test** to see the live
+   droid and squad counts and the frame rate. **Clear test droids** removes
+   the added units.
+
+### Command-line benchmarks
 
 `level.exe BATTLE --benchmark 600` starts the ordinary mission and mixes audio
 without drawing or playing sound. After 60 warm-up ticks it times 600 more in
