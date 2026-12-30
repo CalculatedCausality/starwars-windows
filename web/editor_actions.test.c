@@ -46,16 +46,17 @@ static void load(const char *name,const char *lvl,const char *mis){
     size_t len;
     map=(EdDoc){.name=name};
     map.now.lvl=readBytes(lvl,&map.now.size);
-    map.now.mis=readBytes(mis,&len);
+    map.now.mis=mis?readBytes(mis,&len):calloc(1,1);
+    assert(map.now.mis && edMissionMode(map.now.mis,!mis,error));
     map.now.selected=(EdRef){ED_ACTOR,0,0};
     assert(edViewVersion(&map,&map.now,error));
-    for(int i=PANEL_LINKS;i<=PANEL_MOTION;i++)assert(actionPanel(&map,i,error));
+    for(int i=PANEL_LINKS;i<=(mis?PANEL_MOTION:PANEL_RULES-1);i++)assert(actionPanel(&map,i,error));
 }
 static void undo(void){
     assert(map.cursor==1 && edHistory(&map,1,error) && map.now.serial==0);
 }
 int main(void){
-    load("ESPA","modding/extracted/ESPA.LVL","modding/built/ESPA.MIS");
+    load("ESPA","modding/extracted/ESPA.LVL",NULL);
     int a[16]={0};
     EdTalk *talks;
     int n=edTalks(&map.now,33,&talks,error),i=0;
@@ -87,6 +88,8 @@ int main(void){
     int link[]={ED_DEATH,0,1};
     assert(actionRun(&map,1,link,3,error));
     undo();
+    edDocumentFree(&map);
+    load("CANYON","modding/built/CANYON.LVL","modding/built/CANYON.MIS");
     source="not a mission";
     assert(!actionRun(&map,5,a,0,error) && !map.cursor);
     char *mis=malloc(strlen(map.now.mis)+2);
@@ -94,15 +97,17 @@ int main(void){
     assert(actionRun(&map,5,a,0,error));
     free(mis);
     undo();
-    int motion[]={ED_MOTION_STAND,2,-1,0,0,0,0,0,0,0,0,19,0};
-    assert(actionRun(&map,7,motion,13,error) && strstr(map.now.mis,"do 0 fall catwalk 19"));
+    for(i=0;i<map.eventCount && strcmp(map.events[i].values[0],"exit");i++);
+    assert(i<map.eventCount);
+    int motion[]={ED_MOTION_STAND,i,-1,0,0,0,0,0,0,0,0,19,0};
+    assert(actionRun(&map,7,motion,13,error) && strstr(map.now.mis,"do 0 fall exit 19"));
     undo();
-    int item[]={79,-1,1,-4300,-8800,-25032};
+    int item[]={79,-1,1,3584,0,-24564};
     assert(actionRun(&map,6,item,6,error) && edItemPlaced(&map,79));
     assert(!actionRun(&map,6,item,6,error));
     undo();
     edDocumentFree(&map);
-    load("FEDSHIP","modding/built/FEDSHIP.LVL","modding/built/FEDSHIP.MIS");
+    load("FEDSHIP","modding/extracted/FEDSHIP.LVL",NULL);
     EdMechanism *rows;
     n=edMechanisms(&map,&rows,error);
     for(i=0;i<n && (rows[i].slot!=9545 || rows[i].kind!=975);i++);

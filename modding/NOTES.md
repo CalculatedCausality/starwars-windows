@@ -83,7 +83,7 @@ Port commit 6c9283a, test build. Intro movies, title screen, new game, first lev
 ## Character scripts solved; first side quest (28 Dec 2026)
 - Meanings of the script commands come from github.com/esp-cpp/tpm-decomp (MIT; `src/actor1.c`, `runActorScript`, US Rev 1). European addresses are about 0x30 higher. All 987 scripts decode (`tools/scripts.py`; full text in `script-text/`, not in Git). 2 jump targets in the originals are out of range.
 - A script runs from step 1 every frame, then from its current state. A question that fails goes to its `else` step or ends the frame.
-- `tools/script_compiler.py` compiles our own; `packs/first-pack/stranded-droid.script` is the first. build_pack appends script, texts and characters to the longer level. New lines borrow recording 223, the shortest, so they are silent.
+- `tools/script_compiler.py` compiles the scripts in `packs/first-pack/`. The pack builder now writes only standalone Bonus maps.
 - A talk starts only when the player and the character face each other: give a new character the right `facing` or make it GO to the player first.
 - DONE flags 50-998 are used by the game; 999 is ours. `others[16]` in a placement record names the characters a script can MAKE; MAKE script -1 = its own.
 - Test helpers (test build only): `play-test/warp.py`, `nav.py`, `who.py`. A character's state is at actor +0x4a, variables at +0x34.

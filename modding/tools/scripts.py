@@ -6,7 +6,8 @@ import sys,struct
 CMP=['==','>=','<=','!=','>','<']; CALC=['=','+=','-=','= random 0..','+= random 0..']
 # number: (name, how many numbers it takes, asks a question)
 OPS={1:('LABEL',0,0),2:('STATE',1,0),3:('GO',3,1),4:('ANIM',3,1),5:('NEAR',3,1),6:('SEES',3,1),7:('DEAD',0,1),8:('STATE_BACK',0,0),9:('RUN_STATE',0,0),10:('END',0,0),11:('NOTHING',0,0),12:('SET',2,0),13:('LESS1',1,0),14:('MORE1',1,0),15:('IF',3,1),16:('CHOOSE',1,1),17:('CHOICE',1,0),18:('WORLD_SET',2,0),19:('WORLD_IS',2,1),20:('WORLD_SET_FOR',3,0),21:('SHOOT',4,0),22:('STRIKE',5,1),23:('STRIKE2',5,1),24:('DEFEND',4,0),25:('SIDESTEP',2,1),26:('JUMP',3,1),27:('DIE',1,0),28:('HIT',1,1),29:('HEALTH',2,1),30:('CLEAR_SHOT',1,1),31:('SHOT_NEAR',2,1),32:('SPEED',1,0),33:('MOVES',1,0),34:('WEIGHT',1,0),35:('SET_SIDE',2,0),36:('SIDE_IS',3,1),37:('TURN_SPEED',1,0),38:('ROUTE_POINT',1,0),39:('SET_HEALTH',2,0),40:('SIZE',2,0),41:('BONE',2,0),42:('EFFECT',3,0),43:('FLAG',2,0),44:('PART',2,0),45:('FACES',2,0),46:('TRIGGER',2,0),47:('EMITTER',2,0),48:('TIMER',0,0),49:('TIME',2,1),50:('SOUND',2,0),51:('CALC',3,0),52:('ANIM2',1,0),53:('ANIM2_OVER',0,1),54:('SPECIAL',3,1),55:('TOUCH',5,1),56:('TALK',3,1),57:('ANSWER',1,0),58:('TALK_END',0,0),59:('SAY',2,0),60:('DONE_SET',2,0),61:('DONE',1,1),62:('CAMERA',1,0),63:('ASK',2,1),64:('SCENE',2,0),65:('PLAYER_ACT',2,0),66:('MAKE',2,0),67:('PART_ON',1,0),68:('PART_OFF',1,0),69:('FACES_ON',1,0),70:('FACES_OFF',1,0),72:('DONE_ON',1,0),73:('DONE_OFF',1,0),74:('SIGHT',1,0)}
-ASK=['button','armed','important','talk','told','answer','speech','skill','water','ammo','always']
+# The encoded numbers follow evaluateActorScriptCondition in actor4.c.
+ASK=['button','armed','important','talk','told','answer','speech','skill','always','water','ammo']
 class Level:
     def __init__(s,b):
         s.b=b; h=s.h=struct.unpack('<110I',b[:440]); u=lambda n,o:struct.unpack(f'<{n}I',b[o:o+4*n]); s.scripts=u(h[8],h[9]); s.spawns=u(h[83],h[84])

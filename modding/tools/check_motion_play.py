@@ -83,7 +83,7 @@ def play(root, kind, steps):
                           cwd=root, env=benchmark_env(), capture_output=True,
                           text=True, errors='replace', timeout=60)
     log = proc.stdout + proc.stderr
-    if (proc.returncode or 'Playing edited Expanded CANYON' not in log.splitlines()
+    if (proc.returncode or 'Playing edited Bonus CANYON' not in log.splitlines()
             or 'Mechanics test:' in log or 'back to the checkpoint' in log
             or (root / 'PhantomMenaceNative').exists() or any(root.rglob('*.sav'))):
         raise RuntimeError(f'{kind}: exit {proc.returncode}\n{log[-1400:]}')

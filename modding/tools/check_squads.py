@@ -86,7 +86,7 @@ static void respawn(void){
     // A previous firing pose alone is not permission to hold the turn.
     inputs[0].pad=1;
     restoring=1;
-    assert(!keepRifleBurst());
+    assert(!replayRifle(KEEP_BURST) && !replayRifle(BREAK_RIFLE));
     restoring=0;
     ticks=4;a->target=&hero;
     squadAimed(a);
@@ -114,6 +114,12 @@ static void respawn(void){
         assert(inputs[ticks].pad==(i==0 || i==2) && inputs[0].pad==1);
         assert(!squad[0].visible && squad[0].seen==1 && squad[0].contact.x==1750);
     }
+    inputs[ticks].pad=KEEP_BURST;
+    assert(replayRifle(BREAK_RIFLE));
+    restoring=1;
+    assert(replayRifle(BREAK_RIFLE) && replayRifle(KEEP_BURST));
+    inputs[ticks].pad=BREAK_RIFLE;
+    assert(!replayRifle(KEEP_BURST));
     restoring=recording=battlefield=0;
     D_8007A7A8=NULL;
     // The allocator can return the very same address before the next
@@ -266,7 +272,7 @@ def check(parent, base):
         block = old[old.index('typedef struct { unsigned x'):old.index('enum { SQUAD_COMMAND')]
         reference = (block + reference).replace('SquadBlock', 'OldBlock')
     save = (ROOT / 'native/save.h').read_text()
-    start = save.index('static int keepRifleBurst(')
+    start = save.index('enum { KEEP_BURST=')
     burst = save[start:save.index('\n}', start)+2]
     with TemporaryDirectory(dir=parent) as tmp:
         exe = Path(tmp).resolve() / 'squads'

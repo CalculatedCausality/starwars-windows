@@ -1,7 +1,7 @@
 """Exercise live guard input and both saved block encodings in a private Windows slot."""
 from pathlib import Path
 from shutil import copyfile
-from struct import pack
+from struct import pack, unpack_from
 import sys
 from tempfile import TemporaryDirectory
 
@@ -24,9 +24,10 @@ def check(root):
 
     # A quiet opening gives identical final state with either block radius.
     (root / 'guard.txt').write_bytes(b'0 0 0 12 A\n0 0 0 60 B\n')
-    run(root, 'FEDSHIP', '--original', '--route', 'guard.txt', '--route-frame', '72', '--test-route-save')
+    run(root, 'FEDSHIP', '--route', 'guard.txt', '--route-frame', '72', '--test-route-save')
     slot = root / EXE.with_name('menu-test.sav')
     data = slot.read_bytes()
+    assert unpack_from('<5I', data) == (0x504d0002, 0, 1, 0, 72)
     v2 = data[:1612]
     frames = bytearray(data[len(v2):-4])
     assert frames[3::8] == bytes(12) + bytes([2])*60

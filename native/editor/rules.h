@@ -138,7 +138,7 @@ static int edRulesApply(HWND edit,EdRulesUI *u,char error[160]){
     int line=edChangedRecord(d->now.mis,mis);
     if(line){
         free(mis);
-        return edFail(error,"Line %d: Keep say, log, overlay, retain, endretain and cityEscort lines in their original rules.",line);
+        return edFail(error,"Line %d: Keep protected lines unchanged in their original rules.",line);
     }
     return edChangeMis(d,mis,error);
 }
@@ -216,7 +216,7 @@ static int edRulesInit(HWND h,EdRulesUI *u){
     const DWORD edit=WS_TABSTOP|ES_MULTILINE|ES_AUTOVSCROLL|WS_VSCROLL;
     const struct {int id;const WCHAR *cls,*text;DWORD style;} controls[]={
         {ER_NUMBERS,L"STATIC",L"",SS_OWNERDRAW},
-        {ER_LABEL,L"STATIC",L"&Mission source   Keep say, log, overlay, retain, endretain and cityEscort lines unchanged.",0},
+        {ER_LABEL,L"STATIC",L"&Mission source   Keep say and log lines unchanged in their original rules.",0},
         {ER_SOURCE,L"EDIT",L"",edit|WS_HSCROLL|ES_AUTOHSCROLL|ES_WANTRETURN|ES_NOHIDESEL},
         {ER_ADD,L"BUTTON",L"&New rule",WS_TABSTOP},
         {ER_SYNTAX,L"STATIC",L"&Syntax   Start with when, then 1 to 4 if lines, then one or more do lines. Delays are in ticks.",0},
@@ -330,7 +330,7 @@ static INT_PTR CALLBACK edRulesProc(HWND h,UINT msg,WPARAM wp,LPARAM lp){
 /* The callback runs once in the modal loop. Edit ER_SOURCE, invoke IDOK,
    inspect ER_STATUS on rejection, then retry or send IDCANCEL. */
 static int edRulesRun(HWND parent,EdDoc *d,int event,void (*ready)(HWND)){
-    /* Base levels have an empty MIS. Expanded files must be nonempty. */
+    /* Base levels have an empty MIS. Bonus files must be nonempty. */
     if(!d || !d->now.mis || !*d->now.mis)return 0;
     EdRulesUI u={.doc=d,.serial=d->now.serial,.ready=ready,
                  .line=event>=0 && event<d->eventCount?d->events[event].line:0};

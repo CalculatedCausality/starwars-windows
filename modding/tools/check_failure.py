@@ -67,6 +67,7 @@ def check(root, pictures):
     option = '--carry=' + carry.hex()
     run(root, 'SWAMP', '--test-menu', option)
     good = save.read_bytes()
+    assert unpack_from('<5I', good) == (0x504d0002, 1, 1, 0, 100)
     assert good[52:1612] == carry
     assert 'Restart matched saved campaign entry' in lose('SWAMP', 12, option)
     assert 'Menu received replay confirmation' in lose('FEDSHIP', 12)

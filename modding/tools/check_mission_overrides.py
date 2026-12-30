@@ -34,24 +34,29 @@ def check_editors(root):
     built.mkdir()
     extracted.mkdir()
     names = edit_mission.level_names()
-    assert len(set(names)) == len(names) == 15
+    assert names == ['BATTLE', 'CANYON', 'RELAY']
     world = empty_world()
-    for name in names:
-        (extracted / (name + '.LVL')).write_bytes(world)
-    (built / 'BATTLE.LVL').write_bytes(world + b'built')
+    (extracted / 'BATTLE.LVL').write_bytes(world)
+    (built / 'GARDEN.MIS').write_bytes(b'invalid')
+    (built / 'GARDEN.LVL').write_bytes(world)
     assert not edit_mission.BLANK_MAPS and 'BATTLE' in edit_mission.PROMOTED_MAPS
     for name in names:
         (built / (name + '.MIS')).write_bytes(b'floor -123\r\n')
+        if name != 'BATTLE':
+            (built / (name + '.LVL')).write_bytes(world)
+    assert 'missing or unreadable level' in cli(built, '--all', fails=True)
+    (built / 'BATTLE.LVL').write_bytes(world + b'built')
     cli(built, '--all')
     assert {p.stem for p in built.glob('*.html')} == set(names)
-    assert {p.stem for p in built.glob('*.MIS')} == set(names)
+    assert {p.stem for p in built.glob('*.MIS')} == set(names) | {'GARDEN'}
+    assert (built / 'GARDEN.MIS').read_bytes() == b'invalid'
     for name in names:
         html = (built / (name + '.html')).read_text(encoding='utf-8')
         data = json.loads(re.search(r'^const data = (.*);$', html, re.M)[1])
         assert data['name'] == name + '.MIS'
         assert data['source'] == 'floor -123\r\n'
         assert data['level'] == edit_mission.digest(world + (b'built' if name == 'BATTLE' else b''))
-    unrelated = built / 'SWAMP.html'
+    unrelated = built / 'RELAY.html'
     unrelated.write_bytes(b'<html>Handmade</html>')
     assert 'Existing file preserved' in cli(built, '--all', fails=True)
     assert unrelated.read_bytes() == b'<html>Handmade</html>'
@@ -123,8 +128,8 @@ def check_blank(root):
 def check_paths(root):
     built = root / 'built'
     built.mkdir()
-    mission, level = built / 'TEST.MIS', built / 'TEST.LVL'
-    saved = root / 'mission-overrides' / 'TEST.json'
+    mission, level = built / 'RELAY.MIS', built / 'RELAY.LVL'
+    saved = root / 'mission-overrides' / 'RELAY.json'
     saved.parent.mkdir()
     world = empty_world()
     level.write_bytes(world)
@@ -143,7 +148,7 @@ def check_paths(root):
     # Simulate a saved override from the editor that allowed these edits.
     assert not replay(legacy)
     assert mission.read_bytes() == legacy.encode()
-    editor, exported = root / 'TEST.html', root / 'TEST-edited.MIS'
+    editor, exported = root / 'RELAY.html', root / 'RELAY-edited.MIS'
     cli(mission, '--out', editor)
     revised = legacy.replace('60 15', '75 15')
     exported.write_bytes(revised.encode())
@@ -290,32 +295,34 @@ def check_orders():
     reject(m.text)
 
 
-def check_windows_override(root):
-    import build_pack
-
+def check_excluded_overrides(root):
+    from level_names import CAMPAIGN, BATTLE_VARIANTS
     built = root / 'built'
     built.mkdir()
-    mission = built / 'GARDEN.MIS'
-    level = mission.with_suffix('.LVL')
+    overrides = root / 'mission-overrides'
+    overrides.mkdir()
     world = empty_world()
-    level.write_bytes(world)
     script = 'piece door 0 64 0 64 0 256 1 2 0 0 0\nwhen\nif start\ndo 0 hide door\n'
     original = script.replace('\n', '\r\n').encode()
-    mission.write_bytes(original)
-    editor, export = root / 'GARDEN.html', root / 'GARDEN-edited.MIS'
-    cli(mission, '--out', editor)
+    editor, export = root / 'excluded.html', root / 'edited.MIS'
     edited = original.replace(b'do 0 hide', b'do 20 hide')
     export.write_bytes(edited)
-    cli(mission, '--keep', editor, export)
-    # Regenerate the base as Windows Python would, without any disc content.
-    with (patch.object(build_pack, 'linesep', '\r\n'), patch.object(build_pack, 'Level') as level_type,
-          patch.object(build_pack.droids, 'upgrade', return_value='test'),
-          patch.object(build_pack.campaign_missions, 'build', return_value=script)):
-        level_type.return_value.finish.return_value = world
-        build_pack.campaign_level('GARDEN', world, None, built)
-    assert mission.read_bytes() == original
-    edit_mission.apply_overrides(built)
-    assert mission.read_bytes() == edited
+    record = json.dumps(dict(base=edit_mission.digest(original), level=edit_mission.digest(world),
+                             edited=edit_mission.digest(edited), text=edited.decode())).encode()
+    for name in CAMPAIGN + BATTLE_VARIANTS:
+        (built / f'{name}.LVL').write_bytes(world)
+        (built / f'{name}.MIS').write_bytes(original)
+        (overrides / f'{name}.json').write_bytes(record)
+    for name in ('GARDEN', 'BATTLE512'):
+        mission = built / f'{name}.MIS'
+        assert 'bonus mission' in cli(mission, '--out', editor, fails=True)
+        assert 'bonus mission' in cli(mission, '--keep', editor, export, fails=True)
+    assert not editor.exists()
+    with patch.object(edit_mission, 'load_saved', side_effect=AssertionError('Read excluded override')):
+        edit_mission.apply_overrides(built)
+    for name in CAMPAIGN + BATTLE_VARIANTS:
+        assert (built / f'{name}.MIS').read_bytes() == original
+        assert (overrides / f'{name}.json').read_bytes() == record
 
 
 def check_items():
@@ -365,38 +372,34 @@ def check_items():
             validate(invalid, invalid, 7)
 
 
-def check_freight(world):
+def check_bonus_overlay(world):
     from level import Level
     from mission import Mission, ship_log, start, wake
     from unittest import TestCase
 
     level = Level(world)
-    level.g[448 + 0x40] = 2
-    ship = Mission({}, floor=None, idle_script=2)
-    ship.group('old', [0])
-    ship.when(start(), then=[wake('old')])
-    ship.retain_existing()
-    at = (8080, 11904, -22004)
-    with TestCase().assertRaises(ValueError):
-        ship.pickup(level, 0, at)  # Script 2 is outside the one-script fixture.
-    struct.pack_into('<I', level.g, 8 * 4, 3)
-    ship.group('medicine', [ship.pickup(level, 0, at)])
-    ship.when(start(), then=[wake('medicine'), ship_log('Flight 314 is clear', 'Case 314 cleared.', 'Return.')])
-    source = ship.text()
+    mission = Mission({}, floor=None)
+    at = (512, 256, -24576)
+    mission.group('medicine', [mission.pickup(level, 0, at)])
+    mission.when(start(), then=[wake('medicine'), ship_log('Relay 314', 'Station 314 online.', 'Return.')])
+    source = mission.text()
     assert edit_mission.spawn_points(level.g, source)[1] == at
     edited = source.replace('do 0 wake', 'do 5 wake').replace('\n', '\r\n')
     for replay in (False, True):
         def validate(text):
-            edit_mission.validate_export(source, text, 7, replay=replay, source_map='FEDSHIP')
+            edit_mission.validate_export(source, text, 7, replay=replay, source_map='RELAY')
 
         validate(edited)
         for bad in (source.replace('314', '315', 1), source.replace('do 0 log', 'do 1 log'),
-                    source.replace('pickup 1 0', 'pickup 1 1'), source.replace('wake old', 'wake medicine'),
-                    source.replace('overlay\n', 'overlay\n\n'), source.replace('endretain\n', '', 1),
-                    source.replace('do 0 wake old\nendretain', 'endretain\ndo 0 wake old'),
-                    source.replace('endretain\nwhen', 'when', 1) + 'endretain\n'):
+                    source.replace('pickup 1 0', 'pickup 1 1'), source.replace('wake medicine', 'wake missing')):
             with TestCase().assertRaises(ValueError):
                 validate(bad)
+        for directive in ('cityEscort', 'retain', 'endretain', 'retain\nendretain'):
+            bad = source.replace('overlay\n', f'overlay\n{directive}\n')
+            with TestCase().assertRaisesRegex(ValueError, 'Invalid mission export at line 2'):
+                validate(bad)
+            with TestCase().assertRaisesRegex(ValueError, 'Invalid mission export at line 2'):
+                edit_mission.validate_export(bad, bad, 7, replay=replay, source_map='RELAY')
 
 
 def check_pickups():
@@ -409,7 +412,7 @@ def check_pickups():
     struct.pack_into('<I', world, 440, 448)
     world[448 + 0x18] = 10
     world[448 + 0x62] = 1
-    check_freight(world)
+    check_bonus_overlay(world)
     level = Level(world)
     mission = Mission({}, floor=None)
     at = (-32768, 0, 32767)
@@ -426,15 +429,6 @@ def check_pickups():
         except ValueError:
             continue
         raise AssertionError('Edited a fixed pickup or displaced its overlay marker')
-    escort = 'overlay\ncityEscort\nwhen\nif start\ndo 0 win\n'
-    edit_mission.validate_export(escort, escort, 7)
-    for changed in (escort.replace('cityEscort\n', ''), escort + 'cityEscort\n',
-                    escort.replace('cityEscort\n', '') + 'cityEscort\n'):
-        try:
-            edit_mission.validate_export(escort, changed, 7)
-        except ValueError:
-            continue
-        raise AssertionError('Edited or displaced the fixed escort directive')
 
     def reject(src=0, xyz=at):
         try:
@@ -478,9 +472,6 @@ def check_promotion(root, name):
     mission = root / 'built' / f'{name}.MIS'
     mission.parent.mkdir()
     level = mission.with_suffix('.LVL')
-    if name in edit_mission.CAMPAIGN and name not in build_pack.PACKED_CAMPAIGN:
-        level = root / 'extracted' / level.name
-        level.parent.mkdir()
     level.write_bytes(empty_world())
     source = b'piece door 0 64 0 64 0 256 1 2 0 0 0\nwhen\nif start\ndo 0 hide door\n'
     receipt = mission.with_suffix('.MIS.sha256')
@@ -539,11 +530,11 @@ def check_promotion(root, name):
 def check(root):
     built = root / 'built'
     built.mkdir()
-    mission = built / 'TEST.MIS'
-    level = built / 'TEST.LVL'
+    mission = built / 'CANYON.MIS'
+    level = built / 'CANYON.LVL'
     editor = root / 'editor.html'
-    exported = root / 'TEST-edited.MIS'
-    saved = root / 'mission-overrides' / 'TEST.json'
+    exported = root / 'CANYON-edited.MIS'
+    saved = root / 'mission-overrides' / 'CANYON.json'
     world = empty_world()
     level.write_bytes(world)
     base = (b'floor -1000\r\npit -128 128 -256 256 -2000\r\ngroup g 1\r\n'
@@ -684,8 +675,8 @@ if __name__ == '__main__':
     check_orders()
     print('Catapult orders: timing, target and prerequisite preservation passed')
     with TemporaryDirectory(dir=sys.argv[1]) as folder:
-        check_windows_override(Path(folder))
-    print('Existing Windows CRLF campaign override reapplied after regeneration')
+        check_excluded_overrides(Path(folder))
+    print('Campaign and shared army overrides ignored and preserved')
     for name in sorted(edit_mission.PROMOTED_MAPS):
         with TemporaryDirectory(dir=sys.argv[1]) as folder:
             check_promotion(Path(folder), name)
@@ -695,9 +686,10 @@ if __name__ == '__main__':
     print('Legacy shuttle replay, repeat edits and new path limits passed')
     with TemporaryDirectory(dir=sys.argv[1]) as folder:
         check_editors(Path(folder))
-    with TemporaryDirectory(dir=sys.argv[1]) as folder, patch.object(edit_mission, 'BLANK_MAPS', {'TEST'}):
+    with (TemporaryDirectory(dir=sys.argv[1]) as folder, patch.object(edit_mission, 'BLANK_MAPS', {'TEST'}),
+          patch.object(edit_mission, 'CUSTOM', [*edit_mission.CUSTOM, 'TEST'])):
         check_blank(Path(folder))
-    print('All levels, competing builders and standalone script preservation passed')
+    print('Bonus editors, competing builders and standalone script preservation passed')
     with TemporaryDirectory(dir=sys.argv[1]) as folder:
         check(Path(folder))
     print('Mission overrides: round-trip, repeat edits, stale bases and malformed input passed')

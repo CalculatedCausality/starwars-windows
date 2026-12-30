@@ -36,19 +36,13 @@ function createTPMEditor(host,worker,display){
         status(op==="open"?"Opening map…":"Closing editor…");
         send(op,args);
     }
-    function options(original,index){
-        $("edition").value=String(+original);
-        $("level").replaceChildren(...levels.slice(0,original?count:levels.length).map((s,i)=>
-            new Option(s,i)));
-        $("level").selectedIndex=index<$("level").length?index:0;
-    }
+    const mapLabel=index=>`${index<count?"Base":"Bonus"}: ${levels[index]}`;
     function start(data){
         root=document.createElement("section");
         root.className="tpm-editor";
         root.innerHTML=`
           <fieldset data-ed="tools">
             <strong>Map editor</strong>
-            <select aria-label="Edition" data-ed="edition"><option value="1">Base</option><option value="0">Expanded</option></select>
             <select aria-label="Level" data-ed="level"></select><button data-ed="open">Open</button>
             <button data-ed="undo">Undo</button><button data-ed="redo">Redo</button>
             <button data-ed="save">Save copy</button><button data-ed="play" aria-label="Save &amp; playtest"><span>Save &amp; </span>playtest</button>
@@ -109,20 +103,24 @@ function createTPMEditor(host,worker,display){
             if(placing)panel(false);
         };
         levels=data.levels;count=data.count;
-        options(data.original,data.index);
-        function stageLevel(){
+        for(const [label,first,end] of [["Base",0,count],["Bonus",count,levels.length]]){
+            const group=document.createElement("optgroup");
+            group.label=label;
+            for(let i=first;i<end;i++)group.append(new Option(levels[i],i));
+            $("level").append(group);
+        }
+        $("level").selectedIndex=Math.max(0,data.index);
+        $("level").onchange=()=>{
             if(!state)return;
-            const changed=+$("edition").value!==state.original || +$("level").value!==state.index;
+            const changed=+$("level").value!==state.index;
             $("play").disabled=$("save").disabled=changed;
             status(changed?`Select Open to switch maps. Still editing ${levels[state.index]}.`:
-                `${state.original?"Base":"Expanded"}: ${levels[state.index]}`);
-        }
-        $("level").onchange=stageLevel;
-        $("edition").onchange=()=>{
-            options(+$("edition").value,+$("level").value);
-            stageLevel();
+                mapLabel(state.index));
         };
-        $("open").onclick=()=>leave("open",[+$("level").value,+$("edition").value]);
+        $("open").onclick=()=>{
+            const index=+$("level").value;
+            leave("open",[index,+(index<count)]);
+        };
         $("exit").onclick=()=>leave("exit");
         for(const op of ["undo","redo","clone","point","save","play","paste","clear"]){
             $(op).onclick=()=>{
@@ -495,13 +493,12 @@ function createTPMEditor(host,worker,display){
                 $("type").value="-1";$("search").value="";$("cut").checked=false;
                 scale=.22;focusNext=true;
             }
-            if(+$("edition").value!==data.original || +$("level").value!==data.index)
-                options(data.original,data.index);
+            $("level").selectedIndex=data.index;
             inspect();filter();actions.update(state);
             if(focusNext)focus();
             else refresh();
             focusNext=false;
-            status(data.saved?"Copy saved in this browser.":`${data.original?"Base":"Expanded"}: ${levels[data.index]}`);
+            status(data.saved?"Copy saved in this browser.":mapLabel(data.index));
         }
         return true;
     }

@@ -1,9 +1,9 @@
 """Play connected campaign routes with the real state from each Windows handoff.
 
-Run from the repository root. The executable, disc audio, pack and test save
+Run from the repository root. The executable, disc audio, Base maps and test save
 live in a temporary fixture. Use --through LEVEL to stop after a particular win.
---entries DIR keeps each verified handoff for record_route.py and the route logs.
-The full run also tests the direct route to the ending from the same FINAL entry.
+--entries DIR keeps each verified handoff, the route logs and the adjusted
+ASSAULT inputs for record_route.py.
 """
 import argparse
 from pathlib import Path
@@ -16,10 +16,9 @@ from tempfile import TemporaryDirectory
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from benchmark_native import pack_files, sha256
-from campaign_missions import AUTHORS
 from check_menu_load import fingerprint
 from check_population import EXE, benchmark_env
-from level_names import CAMPAIGN, PACKED_CAMPAIGN
+from level_names import CAMPAIGN
 
 # Spawn, original script and its STEP_DEAD destination, starting health.
 DEFEATS = {
@@ -31,25 +30,19 @@ DEFEATS = {
 # SaveHeader (including CampaignCarry), 100 InputFrames, checksum.
 HEADER_SIZE = 1612
 ENTRY_SIZE = HEADER_SIZE + 100*8 + 4
-# Arriving from the previous mission changes ammunition, health and the
-# timing of the escort. Keep the fresh-start routes independently playable.
-CARRIED_ROUTES = ('ASSAULT', 'FINAL', 'FINAL-bypass')
 
 
 def snapshot(root, levels):
     sources = {path.relative_to(Path.cwd()) for level in levels for path in pack_files(level)}
     for level in levels:
-        if level in PACKED_CAMPAIGN and Path('modding/built', level + '.LVL') not in sources:
-            raise ValueError(f'Missing built {level}.LVL. Rebuild the pack first.')
-        if level in AUTHORS and Path('modding/built', level + '.MIS') not in sources:
-            raise ValueError(f'Missing built {level}.MIS. Rebuild the pack first.')
+        if level in CAMPAIGN:
+            for ext in ('LVL', 'VRJ', 'VRM'):
+                if Path('modding/extracted', f'{level}.{ext}') not in sources:
+                    raise ValueError(f'Missing Base file {level}.{ext}')
     sources.update((EXE, Path('disc/SLES_020.34'),
                     Path('disc/Star Wars - Episode I - The Phantom Menace (Europe).bin')))
     sources.update(Path('modding/extracted') / name for name in ('FRONT.VRM', 'ETITLE.VRM', 'TPAGE1.BTP'))
     sources.update(Path('native/routes') / f'{level}.txt' for level in levels)
-    for route in CARRIED_ROUTES:
-        if route.split('-')[0] in levels:
-            sources.update(Path('native/routes') / f'{route}{suffix}.txt' for suffix in ('', '_story'))
     for src in sorted(sources):
         dst = root / src
         dst.parent.mkdir(parents=True, exist_ok=True)
@@ -68,7 +61,7 @@ def entry(slot, index, *, check_level=False):
     with slot.open('rb') as src:
         raw = src.read(ENTRY_SIZE + 1)
     if (len(raw) != ENTRY_SIZE or
-            unpack_from('<5I', raw) != (0x504d0002, index, 0, 0, 100) or
+            unpack_from('<5I', raw) != (0x504d0002, index, 1, 0, 100) or
             unpack_from('<I', raw, 52)[0] != index or
             unpack_from('<I', raw, len(raw)-4)[0] != (fingerprint(raw[:HEADER_SIZE]) ^ fingerprint(raw[HEADER_SIZE:-4]))):
         raise ValueError(f'Bad campaign test save for {CAMPAIGN[index]}')
@@ -79,11 +72,6 @@ def entry(slot, index, *, check_level=False):
             raise ValueError(f'Missing level file for {name}')
         level = files['.LVL'].read_bytes()
         expected = fingerprint(level)
-        script = files['.MIS'].read_bytes() if '.MIS' in files else b''
-        # Match missionOpen(): extracted scripts and marked pack overlays.
-        if script and (name not in PACKED_CAMPAIGN or script.startswith((b'overlay\n', b'overlay\r\n'))):
-            hashed = fingerprint(level + script)
-            expected = hashed if hashed != expected else expected ^ 0xffffffff
         if unpack_from('<I', raw, 20)[0] != expected:
             raise ValueError(f'Campaign entry does not match the current {name} level')
     return raw[52:HEADER_SIZE]
@@ -93,7 +81,7 @@ def rating_entry(slot, index):
     """Read the optional rating attached to a version 2 campaign test save."""
     raw = slot.read_bytes()
     record = slot.with_suffix('.sav.rating').read_bytes()
-    if (len(raw) < HEADER_SIZE+12 or unpack_from('<4I', raw) != (0x504d0002, index, 0, 0) or
+    if (len(raw) < HEADER_SIZE+12 or unpack_from('<4I', raw) != (0x504d0002, index, 1, 0) or
             len(raw) != HEADER_SIZE + 8*unpack_from('<I', raw, 16)[0] + 4 or
             unpack_from('<I', raw, len(raw)-4)[0] != (fingerprint(raw[:HEADER_SIZE]) ^ fingerprint(raw[HEADER_SIZE:-4])) or
             len(record) != 124 or not raw[HEADER_SIZE+7] or
@@ -117,32 +105,51 @@ def verify_defeat(target, log, finish):
     print('  ', death[0], flush=True)
 
 
-def play_route(root, level, route, carry, history, transition, entries):
-    """Verify one win without counting alternate routes in the campaign record."""
+def carried_assault(route):
+    # Obi-Wan reaches the first duel with the health he had leaving Theed.
+    # Picking up the medpack changes his approach and the escort timing.
+    # Keep the rest of the inputs shared with the level-select run.
+    lines = route.read_text(encoding='ascii').splitlines()
+    first = lines.index('164 395 300 2400 C')
+    lines[first-1:first+1] = ['0 0 0 55 B', '164 415 300 2400 C']
+    lines[lines.index('0 0 0 155 -', first)] = '0 0 0 322 -'
+    turn = lines.index('-13300 4664 125 180 RK')
+    reply = lines.index('0 0 0 1 D', turn)
+    lines[turn:reply] = ['-12961 4664 125 180 RK', '0 0 0 55 -']
+    second = lines.index('167 395 200 2800 C')
+    lines[second-3:second] = ['0 0 0 450 -', '-10112 -11802 95 1000 RKA', '0 0 0 30 B']
+    return ('\n'.join(lines) + '\n').encode('ascii')
+
+
+def play_route(root, level, carry, history, transition, entries):
+    """Verify one Base campaign win and return its logs and timing."""
     index = CAMPAIGN.index(level)
-    inputs = route + '_story' if route in CARRIED_ROUTES and carry is not None else route
-    cmd = [str(root / EXE), level, '--route', f'native/routes/{inputs}.txt']
+    cmd = [str(root / EXE), level, '--route', f'native/routes/{level}.txt']
     if carry is not None:
+        if level == 'ASSAULT':
+            route = carried_assault(root / cmd[3])
+            cmd[3] = 'ASSAULT.txt'
+            (root / cmd[3]).write_bytes(route)
+            if entries is not None:
+                with (entries / cmd[3]).open('xb') as out:
+                    out.write(route)
         cmd.extend(('--carry=' + carry.hex(), '--rating=' + history.hex()))
     if level in DEFEATS:
         cmd.extend(defeat_args(DEFEATS[level]))
     if transition:
         cmd.append('--test-transition')
-    source = 'built' if level in PACKED_CAMPAIGN else 'extracted'
-    path = f'modding/{source}/{level}.LVL'
-    script = root / 'modding/built' / (level + '.MIS')
-    print(route, 'LVL', sha256(root / path), 'MIS', sha256(script) if script.exists() else 'none',
-          'route', sha256(root / cmd[3]), flush=True)
+    path = f'modding/extracted/{level}.LVL'
+    print(level, 'LVL', sha256(root / path), 'route', sha256(root / cmd[3]), flush=True)
     result = subprocess.run(cmd, cwd=root, env=benchmark_env(), timeout=240,
                             text=True, errors='replace', stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
     log = result.stdout
     if entries is not None:
-        with (entries / (route+'.log')).open('x', encoding='utf-8') as out:
+        with (entries / (level+'.log')).open('x', encoding='utf-8') as out:
             out.write(log)
     win = re.search(rf'^Route won {level} at tick (\d+) health ([1-9]\d*)$', log, re.M)
-    print(route, 'exit', result.returncode, win[0] if win else 'no win', flush=True)
+    print(level, 'exit', result.returncode, win[0] if win else 'no win', flush=True)
     if (result.returncode or not win or f'Loading {path}' not in log[:win.start()] or
-            (level in AUTHORS and f'Mission {level}:' not in log[:win.start()]) or
+            'Loading modding/built/' in log or f'Mission {level}:' in log or
             'Mechanics test:' in log or 'back to the checkpoint' in log or
             'EU disc image unavailable' in log or 'Failed line ' in log or
             (index and f'Campaign entry {index} ' not in log[:win.start()])):
@@ -153,8 +160,6 @@ def play_route(root, level, route, carry, history, transition, entries):
 
 
 def play(root, levels, entries=None):
-    from check_campaign_missions import verify_encounter
-
     slot = root / EXE.with_name('menu-test.sav')
     carry = history = None
     times = []
@@ -163,10 +168,7 @@ def play(root, levels, entries=None):
         if advance:
             slot.unlink(missing_ok=True)
             slot.with_suffix('.sav.rating').unlink(missing_ok=True)
-        log, tick, after = play_route(root, level, level, carry, history, advance or level == CAMPAIGN[-1], entries)
-        if level in ('RACE', 'MAUL', 'BIGCITY', 'FINAL'):
-            verify_encounter(level, log, connected=True)
-            print('  ', level, 'encounter passed with carried inventory', flush=True)
+        _, tick, after = play_route(root, level, carry, history, advance or level == CAMPAIGN[-1], entries)
         times.append(tick // 30)
         if level == CAMPAIGN[-1]:
             for message in (f'Campaign rating 9 seconds {sum(times)}\n',
@@ -177,10 +179,6 @@ def play(root, levels, entries=None):
                 with (entries / 'rating.bmp').open('xb') as out:
                     out.write((root / EXE.with_name('rating.bmp')).read_bytes())
             print(f'   Credits, rating 9 ({sum(times)} seconds), title and new game passed', flush=True)
-            direct, _, _ = play_route(root, level, 'FINAL-bypass', carry, history, False, entries)
-            if 'Switch pair charge ground' in direct or 'Mission FINAL: 9 pieces, 2 switches, 4 rules' not in direct:
-                raise RuntimeError('The direct route must leave the installed generator alone')
-            print('   Direct route won without using the generator', flush=True)
         if advance:
             for message in (f'Campaign entry {index+1} ', 'Restored 100 ticks:',
                             'Restart matched saved campaign entry', 'Campaign transition, save and replay passed'):

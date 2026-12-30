@@ -23,7 +23,7 @@ static void checkLevelPages(HWND hwnd,HDC dc){
     if(titleScreen)drawMenu(hwnd,dc);
     for(int i=0;i<campaignCount;i++){
         clickMenuRow(hwnd,i);
-        checkLaunch(campaignLevels[i],menuOriginal,"");
+        checkLaunch(campaignLevels[i],1,"");
     }
     clickMenuRow(hwnd,campaignCount);
     CHECK(menuPage==ROOT_MENU && menuRow==levelsRow());
@@ -39,13 +39,13 @@ static void checkLevelPages(HWND hwnd,HDC dc){
         clickMenuRow(hwnd,i);
         checkLaunch(customLevelName(i+1),0,"");
     }
-    if(podRaceReady()){clickMenuRow(hwnd,podRow);checkLaunch("",menuOriginal," --podrace");}
-    if(spaceReady()){clickMenuRow(hwnd,spaceRow);checkLaunch("",menuOriginal," --space --assault");}
-    if(defenceReady(0)){clickMenuRow(hwnd,hangarRow);checkLaunch("",menuOriginal," --hangar");}
+    if(podRaceReady()){clickMenuRow(hwnd,podRow);checkLaunch("",0," --podrace");}
+    if(spaceReady()){clickMenuRow(hwnd,spaceRow);checkLaunch("",0," --space --assault");}
+    if(defenceReady(0)){clickMenuRow(hwnd,hangarRow);checkLaunch("",0," --hangar");}
     clickMenuRow(hwnd,defenceRow);
     CHECK(menuPage==DEFENCE_MAPS && !menuRow);
-    if(defenceReady(1)){clickMenuRow(hwnd,0);checkLaunch("",menuOriginal," --catwalks");}
-    if(defenceReady(0)){clickMenuRow(hwnd,1);checkLaunch("",menuOriginal," --defence");}
+    if(defenceReady(1)){clickMenuRow(hwnd,0);checkLaunch("",0," --catwalks");}
+    if(defenceReady(0)){clickMenuRow(hwnd,1);checkLaunch("",0," --defence");}
     cinemaKey(hwnd,VK_ESCAPE);
     CHECK(menuPage==BONUS_GAMES && menuRow==defenceRow);
     clickMenuRow(hwnd,backRow);

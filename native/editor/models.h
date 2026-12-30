@@ -72,13 +72,10 @@ static int edModelMaterials(const char *art,int built){
     if(!art)return 0;
     int custom=customLevelId(art),campaign=0;
     for(int i=0;i<campaignCount;i++)if(!_stricmp(art,campaignLevels[i]))campaign=1;
-    if(!campaign && !(built && custom))return 0;
+    if(built?!custom:!campaign)return 0;
     if(custom)art=customLevelName(customMapId(custom));
     char path[64];
     snprintf(path,sizeof path,"modding/%s/%s.VRM",built?"built":"extracted",art);
-    if(built && campaign && GetFileAttributesA(path)==INVALID_FILE_ATTRIBUTES &&
-       GetLastError()==ERROR_FILE_NOT_FOUND)
-        snprintf(path,sizeof path,"modding/extracted/%s.VRM",art);
     FILE *f=_fsopen(path,"rb",_SH_DENYWR);
     if(!f)return 0;
     long n=fseek(f,0,SEEK_END)?-1:ftell(f);

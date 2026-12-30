@@ -68,14 +68,13 @@ def check(root):
     assert 'Manual sling 0 at tick 102' in log and log.count('Manual sling ') == 1
     assert trace(log)[0].startswith('Fighter 113 mode 1 ')
 
-    for level in ('BATTLE', '--plains'):
-        log = run(level, '--route', 'FIGHTER-siege.txt', *witnesses(*DEFEATS))
-        assert 'Route won BATTLE' in log and 'Signal ' not in log and 'Plate ' not in log
-        for actor, script, label in DEFEATS:
-            assert f'Defeated actor {actor} script {script} label {label}:' in log
-            assert f'actor {actor} damage 50 hp 0' in log
-        assert flight(log)[226][4] == 0
-        assert 'shots 4 hits 0' in log  # The first pair must travel to the carrier.
+    log = run('BATTLE', '--route', 'FIGHTER-siege.txt', *witnesses(*DEFEATS))
+    assert 'Route won BATTLE' in log and 'Signal ' not in log and 'Plate ' not in log
+    for actor, script, label in DEFEATS:
+        assert f'Defeated actor {actor} script {script} label {label}:' in log
+        assert f'actor {actor} damage 50 hp 0' in log
+    assert flight(log)[226][4] == 0
+    assert 'shots 4 hits 0' in log  # The first pair must travel to the carrier.
 
     # Save while turning under boost. The live and replayed hit order, stick
     # directions, throttle and physical positions must agree after resuming.
@@ -101,7 +100,7 @@ def check(root):
     slot.write_bytes(header + inputs + pack('<I', fingerprint(header) ^ fingerprint(inputs)))
     legacy, _ = run('--test-load').split('Restored 8 ticks:')
     assert not trace(legacy)
-    print('Fighter: four deployments, landing, reboarding, combat, both victories and replay passed')
+    print('Fighter: four deployments, landing, reboarding, combat, victory and replay passed')
 
 
 if __name__ == '__main__':

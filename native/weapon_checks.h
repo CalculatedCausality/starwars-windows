@@ -1,7 +1,5 @@
-// The Expanded reinforcement at 193 stands between spawn 10 and its
-// usual test position. Face that reinforcement directly for the scatter test.
 static int weaponEncounter(int slot){
-    return slot==9?4:slot==WEAPON_SCATTER?193:10;
+    return slot==9?4:10;
 }
 static int weaponPlayer(int slot){
     // Use the character whose actual model includes the weapon. For a
@@ -115,11 +113,11 @@ static void checkWeapons(int slot){
     extern void handlePlayerItemPickup(int,Body*);
     // EU pickup counts (9 is starting stock), projectile, auto-aim mode,
     // counted hits and final droid health. Splash and shock can hurt without
-    // counting as direct hits. Slot 8 is the Expanded scatter blaster.
+    // counting as direct hits. Slot 8 is the Bonus scatter blaster.
     static const struct {int stock,shot,aim,hits,hp;} cases[]={
         [2]={250,0,2,1,4}, [3]={500,7,1,1,1}, [4]={5,23,1,1,-8},
         [5]={1,10,0,0,-18}, [6]={4,12,0,1,0}, [7]={5,5,0,0,-18},
-        [8]={12,7,1,2,1}, [9]={1,14,1,0,0}, [10]={300,20,2,1,4}, [11]={100,19,1,1,1}
+        [8]={12,7,1,1,1}, [9]={1,14,1,0,0}, [10]={300,20,2,1,4}, [11]={100,19,1,1,1}
     };
     int scatter=slot==WEAPON_SCATTER;
     CHECK(slot>=2 && slot<=11 && scatter==scatterEnabled);

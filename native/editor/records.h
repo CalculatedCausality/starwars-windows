@@ -318,8 +318,6 @@ static int edAppend(EdDoc *d,int actor,int point,char error[160]){
     if(!s)return edFail(error,"Select an actor.");
     int count=edCount(&d->now,0x14c),ways=edShort(s+98);
     if(!point && (edWord(s)&0x2000))return edFail(error,"A player control script cannot be duplicated.");
-    if(point && d->city && actor==49 && strstr(d->now.mis,"cityEscort"))
-        return edFail(error,"The Coruscant escort needs its seven route points.");
     if((point && ways>=32767) || (!point && count>=32768))return edFail(error,"No free record ID remains.");
     size_t at=(d->now.size+3)&~(size_t)3,bytes=100+8*ways;
     size_t table=at+bytes+8*!!point,size=table+(point?0:4*(count+1));

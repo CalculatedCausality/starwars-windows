@@ -1,8 +1,8 @@
 """WSL, from repo root: nice -n 10 python3 -IB modding/tools/check_gunga_play.py
 
 Use --frames DIR for PNGs (requires Pillow). No disc audio or campaign save.
-Test the EU level's two bubble rides, independently of the Expanded ebb/flood
-fan. Observe actual Use dispatch, active geometry and swept doorway collision.
+Test the two Base bubble rides. Observe actual Use dispatch, active geometry
+and swept doorway collision.
 """
 import argparse
 from functools import lru_cache
@@ -13,7 +13,7 @@ import sys
 from tempfile import TemporaryDirectory
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from check_editor_play import BUILT, DISC, make_copy
+from check_editor_play import DISC, make_copy
 from check_population import EXE, benchmark_env, sha256, snapshot
 
 ROUTE = Path('native/routes/GUNGA.txt')
@@ -44,7 +44,7 @@ def campaign_inputs():
     return tuple(lines)
 
 
-def play(root, edition, tick, frames, *, omit=None, edited=None, view=None):
+def play(root, tick, frames, *, omit=None, edited=None, view=None):
     lines = list(campaign_inputs())
     if edited:
         # The one-unit start edit needs more time for the jump after ride one.
@@ -54,15 +54,13 @@ def play(root, edition, tick, frames, *, omit=None, edited=None, view=None):
             raise ValueError('expected the stationary Use waypoint')
         lines[omit - 1] = '0 0 0 40 -'
     (root / 'route.txt').write_text(''.join(line + 'ITQ\n' for line in lines), encoding='ascii')
-    args = [str((root / EXE).resolve()), 'GUNGA']
-    if edition == 'Base':
-        args.append('--original')
+    args = [str((root / EXE).resolve()), 'GUNGA', '--original']
     if edited:
         args.append('--play-edited')
     args.extend(['--route', 'route.txt', '--route-frame', str(tick)])
     if view:
         args.extend(['--route-view', *map(str, view)])
-    label = edition.lower() + ('-edited' if edited else '') + (f'-skip{omit}' if omit else '') + f'-{tick}'
+    label = 'base' + ('-edited' if edited else '') + (f'-skip{omit}' if omit else '') + f'-{tick}'
     (root / BMP).unlink(missing_ok=True)
     env = benchmark_env()
     env.update(TPM_MOVER_TRACE=f'{DOWN_USE-1}:{tick}:1,18,7,19', TPM_SURFACE_TRACE=';'.join(PROBES))
@@ -73,9 +71,9 @@ def play(root, edition, tick, frames, *, omit=None, edited=None, view=None):
     # Ordinary launches create the sandbox's empty save directory on startup.
     if proc.returncode or not (root / BMP).is_file() or any((root / 'PhantomMenaceNative').glob('*')):
         raise RuntimeError(f'{label}: exit {proc.returncode}, capture/save check failed\n{log[-800:]}')
-    if ('Mission GUNGA:' in log) != (edition == 'Expanded') or 'holding player health' in log:
+    if 'Mission GUNGA:' in log or 'holding player health' in log:
         raise RuntimeError(f'{label}: unexpected mission or health override')
-    if edited and (f'Playing edited {edition} GUNGA' not in log or f' at {edited} angle ' not in log):
+    if edited and ('Playing edited Base GUNGA' not in log or f' at {edited} angle ' not in log):
         raise RuntimeError(f'{label}: wrong editor copy')
     if frames:
         from PIL import Image
@@ -164,7 +162,7 @@ def ride(result, press, middle, end, start_z, end_z, pair, enabled=True):
 
 def capture_panels(root, frames):
     # Same camera on either side of each visibility change. These are
-    # inspection views only; the nine regression runs use the game camera.
+    # inspection views only; the six regression runs use the game camera.
     for press, offsets, view in (
         (DOWN_USE, (29, 30), (-7936, -3090, -19970, 180, 0)),
         (DOWN_USE, (505, 506), (-7910, -3072, -20994, 90, 0)),
@@ -174,24 +172,24 @@ def capture_panels(root, frames):
         (UP_USE, (-1, 299), None),
     ):
         for offset in offsets:
-            play(root, 'Base', press + offset, frames, view=view)
+            play(root, press + offset, frames, view=view)
 
 
 def check(root, frames):
     print('level.exe', sha256(root / EXE))
-    for path in (DISC / 'GUNGA.LVL', DISC / 'GUNGA.VRJ', DISC / 'GUNGA.VRM', BUILT / 'GUNGA.MIS'):
+    for path in (DISC / 'GUNGA.LVL', DISC / 'GUNGA.VRJ', DISC / 'GUNGA.VRM'):
         shutil.copyfile(path, root / path)
-    for edition, edited in (('Base', False), ('Expanded', False), ('Base', True)):
-        start = make_copy(root, edition, 'GUNGA', 'GUNGA') if edited else None
+    for edited in (False, True):
+        start = make_copy(root, 'Base', 'GUNGA', 'GUNGA') if edited else None
         first = DOWN_USE + (10 if edited else 0)
         second = UP_USE + (50 if edited else 0)
         down = (first, first+319, first+559, -20096, -21120, (1, 18))
         up = (second, second+299, second+599, -20608, -18560, (7, 19))
-        result = play(root, edition, second+600, frames, edited=start)
+        result = play(root, second+600, frames, edited=start)
         ride(result, *down)
         ride(result, *up)
-        ride(play(root, edition, first+560, frames, omit=12, edited=start), *down, enabled=False)
-        ride(play(root, edition, second+600, frames, omit=31, edited=start), *up, enabled=False)
+        ride(play(root, first+560, frames, omit=12, edited=start), *down, enabled=False)
+        ride(play(root, second+600, frames, omit=31, edited=start), *up, enabled=False)
     if frames:
         capture_panels(root, frames)
 

@@ -1,4 +1,4 @@
-"""Prepare the browser's data tables, sound archives and clean Expanded pack."""
+"""Prepare the browser's data tables, sound archives and standalone bonus maps."""
 from hashlib import sha256
 from pathlib import Path
 from struct import unpack_from

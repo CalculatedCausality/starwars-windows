@@ -230,7 +230,7 @@ EM_JS(int,actionMissionBytes,(char *dest,int limit),{
 
 static int actionRules(EdDoc *d,char error[160]){
     int len=actionMissionBytes(NULL,ED_MAX_MIS);
-    if(!len || !*d->now.mis)return edFail(error,"Use a nonblank Expanded mission of up to 512 KB with single-byte characters.");
+    if(!len || !*d->now.mis)return edFail(error,"Enter a bonus mission of up to 512 KB using single-byte characters.");
     char *mis=malloc(len+1);
     if(!mis)return edFail(error,"Not enough memory for the mission.");
     actionMissionBytes(mis,len);

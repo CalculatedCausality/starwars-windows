@@ -9,17 +9,6 @@ static const char *const campaignLevels[]={
 };
 enum { campaignCount=sizeof campaignLevels/sizeof campaignLevels[0] };
 
-/* These pack scripts reference additional spawns. Never attach them to
-   the corresponding original LVLs if a pack file goes missing. */
-static const char *const packedCampaign[]={
-    "FEDSHIP","SWAMP","GARDEN","QUEEN","ASSAULT","FINAL"
-};
-static int packedCampaignLevel(const char *base){
-    for(unsigned i=0;i<sizeof packedCampaign/sizeof *packedCampaign;i++)
-        if(!_stricmp(base,packedCampaign[i]))return 1;
-    return 0;
-}
-
 /* SaveHeader.battle uses these stable indices; zero is the campaign and
    slot 4 is retired. Never renumber an existing replay.
    The extra ranks have their own LVLs but play on the same battlefield. */

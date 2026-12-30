@@ -53,7 +53,7 @@ static int carrierSeat(int seat,int bank){
     if(abs(p->at.z-s->z)<=204 && hypotf(p->at.x-s->x,p->at.y-s->y)<p->body->radius+40)return 0;
     for(ListNode *n=actors.first;n;n=n->next){
         Actor *b=(Actor*)(n+1);
-        if(!b->body || abs(b->at.z-s->z)>204)continue;
+        if(!b->body || b->body->skeleton->pieces || abs(b->at.z-s->z)>204)continue;
         if(hypotf(b->at.x-s->x,b->at.y-s->y)<b->body->radius+40)return 0;
     }
     return id;
@@ -145,6 +145,10 @@ static void testCarrierTick(void){
         Actor *r=(Actor*)(n+1);
         int id=r->number;
         if(id<1 || id>16)continue;
+        if(r->state==ACTOR_DEAD){
+            CHECK(r->spawn->actor!=r && r->body->skeleton->pieces && !r->body->what);
+            continue;
+        }
         unsigned bit=1u<<(id-1),seat=1u<<((id-1)%8);
         CHECK(!(now&bit) && r->spawn==D_8009A9A0->spawns[id] && r->spawn->actor==r);
         now|=bit;
@@ -164,7 +168,7 @@ static void testCarrierTick(void){
     carrierProof.occupied=now;
     carrierProof.ever|=now;
     // Mixed losses in both banks after the second delivery. Use the game's
-    // explosion contact and allow normal death animation and removal.
+    // explosion contact and allow normal breakup and removal.
     if(carrierProof.waves<2 || b->anim!=4)return;
     static Body blast={.what=BODY_EXPLOSION,.side=BODY_PLAYER};
     Touch saved=D_800B77C4;

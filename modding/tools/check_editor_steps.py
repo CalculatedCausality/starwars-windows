@@ -10,6 +10,7 @@ import tempfile
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import scripts
+from level_names import BATTLE_VARIANTS, CAMPAIGN, CUSTOM
 
 ROOT = Path(__file__).resolve().parents[2]
 TEMP = Path("/tmp/opencode/show/phantom/native-editor/steps")
@@ -247,8 +248,8 @@ if __name__ == "__main__":
         malformed(api)
         inventory_steps(api)
         tested = set()
-        for source in ("extracted", "built"):
-            files = sorted((ROOT / "modding" / source).glob("*.LVL"))
+        for source, names in (("extracted", CAMPAIGN), ("built", CUSTOM + BATTLE_VARIANTS)):
+            files = [ROOT / "modding" / source / f"{name}.LVL" for name in names]
             assert files, source
             totals = [check_level(api, path, tested) for path in files]
             scripts_n, steps, editable = map(sum, zip(*totals))

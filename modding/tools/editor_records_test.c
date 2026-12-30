@@ -63,23 +63,24 @@ static void move(EdDoc *d,EdRef ref,int whole){
     CHECK(edMove(d,ref,item.x+3,item.y-2,item.z+1,whole,error));
 }
 
-static int pickups,events,timers,blocks;
+static int events,timers,blocks;
 
-/* Each shipped pickup has a single-member group on the following line. */
-static void expectPickup(char *mis,int id){
-    char *p=strstr(mis,"pickup ");
-    if(!p)return;
-    char *group=strstr(p,"\ngroup ");
-    CHECK(group);
-    char *member=strchr(group+7,' ');
-    CHECK(member);
-    char old[16],next[16];
-    int n=snprintf(old,sizeof old,"%d",id);
-    CHECK(snprintf(next,sizeof next,"%d",id+1)==n);
-    CHECK(!strncmp(p+7,old,n) && !strncmp(member+1,old,n));
-    memcpy(p+7,next,n);
-    memcpy(member+1,next,n);
-    pickups++;
+/* Scratch overlay: only virtual IDs move, even in a mixed group. */
+static void pickupGroups(void){
+    fixture="FINAL scratch";
+    EdDoc d={.name="FINAL"};
+    d.now.lvl=load("extracted",d.name,"LVL",&d.now.size);
+    CHECK(edCount(&d.now,0x14c)==246);
+    const char before[]="overlay\npickup 246 173 100 200 300\ngroup supplies 173 246\n";
+    const char after[]="overlay\npickup 247 173 100 200 300\ngroup supplies 173 247\n";
+    d.now.mis=malloc(sizeof before);
+    CHECK(d.now.mis);
+    memcpy(d.now.mis,before,sizeof before);
+    CHECK(edViewVersion(&d,&d.now,error));
+    CHECK(edAppend(&d,173,0,error));
+    CHECK(!strcmp(d.now.mis,after));
+    CHECK(edHistory(&d,1,error) && !strcmp(d.now.mis,before));
+    edDocumentFree(&d);
 }
 
 static void placements(EdDoc *d,EdVersion *want){
@@ -92,7 +93,6 @@ static void placements(EdDoc *d,EdVersion *want){
     uint32_t old=edWord(want->lvl+0x150);
     CHECK(edAppend(d,actor,0,error));
     CHECK(d->now.selected.type==ED_ACTOR && d->now.selected.id==count);
-    expectPickup(want->mis,count);
     uint8_t *b=calloc(1,table+4*(count+1));
     CHECK(b);
     memcpy(b,want->lvl,want->size);
@@ -300,14 +300,8 @@ static void checkLevel(const char *name,const char *dir,const char *mission){
 }
 
 int main(void){
-    int packed=0;
-    for(int i=0;i<campaignCount;i++){
-        const char *name=campaignLevels[i];
-        checkLevel(name,"extracted",NULL);
-        packed+=packedCampaignLevel(name);
-        checkLevel(name,packedCampaignLevel(name)?"built":"extracted",name);
-    }
-    CHECK(campaignCount==11 && packed==6 && customCount==6);
+    CHECK(campaignCount==11 && customCount==6);
+    for(int i=0;i<campaignCount;i++)checkLevel(campaignLevels[i],"extracted",NULL);
     const int ids[]={1,2,3,5,6,7};
     CHECK(!customLevelName(4));
     for(int i=0;i<customCount;i++){
@@ -315,7 +309,8 @@ int main(void){
         CHECK(id==ids[i] && customLevelName(id) && customLevelId(customLevelName(id))==id);
         checkLevel(customLevelName(id),"built",customLevelName(customMapId(id)));
     }
-    CHECK(pickups==3 && events && timers && blocks);
-    printf("Editor records: 11 original, 17 expanded; %d pickup groups, %d event moves, mover and terrain OK\n",pickups,events);
+    CHECK(events && timers && blocks);
+    pickupGroups();
+    printf("Editor records: 11 original, 6 bonus; pickup remapping, %d event moves, mover and terrain OK\n",events);
     return 0;
 }

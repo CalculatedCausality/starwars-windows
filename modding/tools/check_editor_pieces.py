@@ -2,9 +2,11 @@
 import os
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
 
-from level_names import BATTLE_VARIANTS, CAMPAIGN, CUSTOM, PACKED_CAMPAIGN
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from level_names import BATTLE_VARIANTS, CAMPAIGN, CUSTOM
 
 ROOT = Path(__file__).resolve().parents[2]
 HARNESS = r'''
@@ -96,14 +98,15 @@ static void *load(const char *file,size_t *size){
     return buf;
 }
 int main(int argc,char **argv){
-    assert(argc==4);
+    assert(argc==3 || argc==4);
     d.name=argv[1];
     d.city=!strcmp(d.name,"BIGCITY");
     d.now.lvl=load(argv[2],&d.now.size);
-    d.now.mis=load(argv[3],NULL);
+    d.now.mis=argc==4?load(argv[3],NULL):calloc(1,1);
     char error[160];
     if(!edViewVersion(&d,&d.now,error)){fprintf(stderr,"%s: %s\n",d.name,error);return 1;}
     check();
+    if(argc==3)assert(!count && !d.eventCount);
     printf("%s: %d triangles\n",d.name,count);
     free(d.events);
     /* A hidden piece affects rotation. The modifier can follow other pieces. */
@@ -137,10 +140,11 @@ def main():
                         "-Wno-unused-function", "-fsanitize=address,undefined", "-no-pie",
                         "-fno-sanitize-recover=all", "-Inative/editor", "-x", "c", "-", "-lm",
                         "-o", exe], cwd=ROOT, env=env, input=code.encode(), check=True)
-        for name in CAMPAIGN + CUSTOM + BATTLE_VARIANTS:
-            folder = "extracted" if name in CAMPAIGN and name not in PACKED_CAMPAIGN else "built"
+        for name in CAMPAIGN:
+            subprocess.run([exe, name, f"modding/extracted/{name}.LVL"], cwd=ROOT, env=env, check=True)
+        for name in CUSTOM + BATTLE_VARIANTS:
             mission = "BATTLE" if name in BATTLE_VARIANTS else name
-            subprocess.run([exe, name, f"modding/{folder}/{name}.LVL", f"modding/built/{mission}.MIS"],
+            subprocess.run([exe, name, f"modding/built/{name}.LVL", f"modding/built/{mission}.MIS"],
                            cwd=ROOT, env=env, check=True)
 
 

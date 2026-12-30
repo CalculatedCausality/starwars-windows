@@ -36,13 +36,14 @@ class Case:
 def prepare(root):
     for directory in (DISC, BUILT, ROUTE.parent):
         (root / directory).mkdir(parents=True, exist_ok=True)
-    for name in ('ASSAULT', *MAPS):
+    for ext in ('LVL', 'VRJ', 'VRM'):
+        path = DISC / f'ASSAULT.{ext}'
+        shutil.copyfile(path, root / path)
+    for name in MAPS:
         for ext in ('LVL', 'VRJ', 'VRM', 'MIS'):
-            directory = DISC if name == 'ASSAULT' and ext != 'MIS' else BUILT
-            path = directory / f'{name}.{ext}'
+            path = BUILT / f'{name}.{ext}'
             if not (root / path).exists():  # snapshot already copied BATTLE assets
                 shutil.copyfile(path, root / path)
-    shutil.copyfile(BUILT / 'ASSAULT.LVL', root / BUILT / 'ASSAULT.LVL')
     build_tripod(root / DISC, root / BUILT)
 
 
@@ -77,10 +78,10 @@ def custom_level(root, name, original):
             or not edited.g[gun['at'] + 24] & 4 or gun['pos'] != position
             or edited.waypoints(actor) != [position]):
         raise ValueError(f'{name}: bad imported actor {gun}')
-    return edited.g, Case(name, 'Expanded', actor, position, facing, 'm')
+    return edited.g, Case(name, 'Bonus', actor, position, facing, 'm')
 
 
-def assault_level(original, edition, shift):
+def assault_level(original, shift):
     level = Level(original)
     gun = level.actors[120]
     q = gun['at']
@@ -95,28 +96,30 @@ def assault_level(original, edition, shift):
             struct.pack_into('<h', level.g, q + offset + 2, y)
     struct.pack_into('<3h', level.g, 0x2c, x + 112, y, z)
     struct.pack_into('<h', level.g, 0x36, 1024)
-    return level.g, Case('ASSAULT', edition, 120, (x, y, z), 1024, 'm' if shift else 'A', shift)
+    return level.g, Case('ASSAULT', 'Base', 120, (x, y, z), 1024, 'm' if shift else 'A', shift)
 
 
-def fixture(root, name, edition, shift):
-    folder = root / EDITED / edition.lower() / name
+def fixture(root, name, shift):
+    # Bonus copies retain the legacy storage path and receipt label.
+    receipt_label = 'Expanded' if name in MAPS else 'Base'
+    folder = root / EDITED / receipt_label.lower() / name
     folder.mkdir(parents=True, exist_ok=True)
-    source = DISC if edition == 'Base' else BUILT
+    source = BUILT if name in MAPS else DISC
     original = (root / source / f'{name}.LVL').read_bytes()
     if name == 'ASSAULT':
-        data, case = assault_level(original, edition, shift)
+        data, case = assault_level(original, shift)
     else:
         data, case = custom_level(root, name, original)
     (folder / f'{name}.LVL').write_bytes(data)
     mission = b''
-    if edition == 'Expanded':
+    if name in MAPS:
         mission = (root / BUILT / f'{name}.MIS').read_bytes()
-        if name in MAPS and any(line.split()[:1] == [b'pickup'] for line in mission.splitlines()):
+        if any(line.split()[:1] == [b'pickup'] for line in mission.splitlines()):
             raise ValueError(f'{name}: mission pickup IDs need advancing after insertion')
         (folder / f'{name}.MIS').write_bytes(mission)
     # edReadCopy compares the receipt byte for byte, including LF on Windows.
     (folder / 'source.txt').write_text(
-        f'{edition} {name}\nSource {checksum(original)} {checksum(mission)}\n'
+        f'{receipt_label} {name}\nSource {checksum(original)} {checksum(mission)}\n'
         f'Edited {checksum(data)} {checksum(mission)}\n', encoding='ascii', newline='\n')
     (root / ROUTE).write_text(''.join(
         f'0 0 0 {ticks} TIP{case.fire if key == "A" else key}\n' for ticks, key in STEPS),
@@ -140,7 +143,7 @@ def play(root, case, frame=190, *, frames=None):
         (frames / f'{tag}.log').write_text(log)
     if (proc.returncode or (root / 'PhantomMenaceNative').exists()
             or f'Playing edited {case.edition} {case.name}' not in log.splitlines()
-            or (f'Mission {case.name}:' in log) != (case.edition == 'Expanded')
+            or (f'Mission {case.name}:' in log) != (case.edition == 'Bonus')
             or f'Frame {frame} scripted ' not in log):
         raise RuntimeError(f'{tag}: exit {proc.returncode}\n{log[-800:]}')
     image = root / 'native/build/level.bmp'
@@ -208,7 +211,7 @@ def verify(log, case):
             'wrong gun position or state before Use')
     require(all(states[t][:4] == (x, y, z, 3) for t in (60, 90, 120, 150)),
             'wrong gun position or suspension')
-    # Expanded enemies can hit the released, moved gun before T samples it.
+    # Enemies can hit the released gun before T samples it.
     state, health = states[180][3:]
     require(state == 1 or (state == 5 and 0 < health < states[150][4]), 'gun still suspended')
     cameras = [views[t][-1] for t in (30, 120, 160)]
@@ -257,8 +260,8 @@ if __name__ == '__main__':
             if options.frames:
                 options.frames.mkdir(parents=True)
         prepare(root)
-        cases = [('ASSAULT', e, s) for e in ('Base', 'Expanded') for s in (0, -128)]
-        cases.extend((name, 'Expanded', 0) for name in MAPS)
+        cases = [('ASSAULT', 0), ('ASSAULT', -128)]
+        cases.extend((name, 0) for name in MAPS)
         for spec in cases:
             case = fixture(root, *spec)
             if options.fixtures_only:

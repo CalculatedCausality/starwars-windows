@@ -26,7 +26,7 @@ def check(folder):
     save = exe.with_name('menu-test.sav')
     run(exe, 'CANYON', '--test-menu')
     good = save.read_bytes()
-    assert struct.unpack_from('<I', good)[0] == 0x504d0002
+    assert struct.unpack_from('<5I', good) == (0x504d0002, 3, 0, 2, 100)
     assert len(good) == 1612 + 100*8 + 4
     assert 'Menu received replay confirmation' in run(exe, 'CANYON', '--test-menu-load')
     assert save.read_bytes() == good

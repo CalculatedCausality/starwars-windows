@@ -48,13 +48,15 @@ class Recording(unittest.TestCase):
             script.write_bytes(b'script')
             index = CAMPAIGN.index('RACE')
             header, frames = bytearray(1612), bytes(800)
-            pack_into('<6I', header, 0, 0x504d0002, index, 0, 0, 100, fingerprint(b'levelscript'))
+            pack_into('<6I', header, 0, 0x504d0002, index, 1, 0, 100, fingerprint(b'level'))
             pack_into('<2I', header, 52, index, 63)
             raw = header + frames + pack('<I', fingerprint(header) ^ fingerprint(frames))
             save.write_bytes(raw)
             with patch('check_story.pack_files', return_value=[level, script]):
                 self.assertEqual(entry(save, index, check_level=True), header[52:])
                 script.write_bytes(b'edited')
+                self.assertEqual(entry(save, index, check_level=True), header[52:])
+                level.write_bytes(b'changed')
                 with self.assertRaisesRegex(ValueError, 'current RACE'):
                     record('RACE', ROOT / 'native/routes/RACE.txt', 1, 2, out, entry_save=save)
             for other in ('FEDSHIP', 'CANYON', 'FINAL'):
@@ -68,27 +70,28 @@ class Recording(unittest.TestCase):
                     entry(save, index)
             self.assertFalse(out.exists())
 
-    def test_packed_entry(self):
+    def test_base_entry_ignores_overrides(self):
         with TemporaryDirectory() as tmp:
-            level, script, save = (Path(tmp) / name for name in ('ASSAULT.LVL', 'ASSAULT.MIS', 'ASSAULT.sav'))
+            root = Path(tmp)
+            built, extracted = root / 'modding/built', root / 'modding/extracted'
+            built.mkdir(parents=True)
+            extracted.mkdir()
+            save = root / 'ASSAULT.sav'
             index = CAMPAIGN.index('ASSAULT')
-            level.write_bytes(b'level')
+            (extracted / 'ASSAULT.LVL').write_bytes(b'level')
+            (built / 'ASSAULT.LVL').write_bytes(b'override')
+            (built / 'ASSAULT.MIS').write_bytes(b'overlay\nscript')
             header, frames = bytearray(1612), bytes(800)
-            pack_into('<5I', header, 0, 0x504d0002, index, 0, 0, 100)
             pack_into('<I', header, 52, index)
-            with patch('check_story.pack_files', return_value=[level, script]):
-                for marker in (b'', b'overlay\n', b'overlay\r\n'):
-                    data = marker + b'piece deck 0 1 0 1 0 1 1 1 0 0 0\n'
-                    script.write_bytes(data)
-                    pack_into('<I', header, 20, fingerprint(b'level' + (data if marker else b'')))
+            with patch('benchmark_native.ROOT', root):
+                for original, data in ((1, b'level'), (0, b'level'), (1, b'override'), (1, b'leveloverlay\nscript')):
+                    pack_into('<6I', header, 0, 0x504d0002, index, original, 0, 100, fingerprint(data))
                     save.write_bytes(header + frames + pack('<I', fingerprint(header) ^ fingerprint(frames)))
-                    self.assertEqual(entry(save, index, check_level=True), header[52:])
-                    script.write_bytes(data + b'\n')
-                    if marker:
-                        with self.assertRaisesRegex(ValueError, 'current ASSAULT'):
-                            entry(save, index, check_level=True)
-                    else:
+                    if original and data == b'level':
                         self.assertEqual(entry(save, index, check_level=True), header[52:])
+                    else:
+                        with self.assertRaises(ValueError):
+                            entry(save, index, check_level=True)
 
     def test_aac_headroom(self):
         # Different saturated tones exercise both channels at the PCM rails.

@@ -4,11 +4,12 @@
 at `5131699afed0a9bb4b8889b2acf4c96c1882534d` (MIT, see `LICENSE`).
 The local code uses descriptive names for the recovered functions.
 
-Build from the repository root in WSL with `bash native/build.sh`. This requires
-Clang and LLVM 14 in WSL and `toolchain/bin/i686-w64-mingw32-clang.exe`.
-Double-click `Play Base.cmd` in the project folder for the Base campaign
-or `native/build/level.exe` for Expanded. The game locates the repository
-from the executable. Click a menu item or use arrows and Enter. On the title
+Follow the [Windows build steps](../README.md#windows), then double-click
+`native/build/level.exe`. Choose **New Game** to start Base, the same
+campaign as the WebAssembly player. Both use the eleven original EU disc
+missions and dialogue, with two extra [spider droids](#base-campaign-spider-droids).
+
+Click a menu item or use arrows and Enter. On the title
 and pause menus, **Campaign Levels** lists all eleven missions in story order.
 **Bonus Games** has Gungan battle, Canyon assault, Relay defence, Podrace,
 Space battle, Tower defence, Hangar guns and the 3D map editor. Esc pauses or
@@ -38,6 +39,7 @@ The click that focuses the window counts as an attack. Tap repeatedly to
 chain strikes or hold for a sustained attack. Face a melee attacker to block
 the blow. Release the button you used to start a conversation before answering.
 In menus, move with the D-pad, select with **A** and go back with **B**.
+Use the menu to change combat settings.
 Press **F** to toggle free flight (WASD, Q/E, arrows). The game keeps running.
 
 ### Keycards and quest items
@@ -75,16 +77,15 @@ drawing intermediate frames. Long sessions take longer to restore. Keep the
 same level files and game version. Changed level data is rejected, and
 restoration checks position, health, actor count and kills before resuming.
 
-Run `nice -n 10 python3 -IB modding/tools/build_pack.py` to regenerate
-six changed campaign LVLs, all eleven campaign mission scripts, the original
-GARDEN.VRM, the standalone maps and their mounted gun files under `modding/built/`.
-Keep the scripts, original files
-and any of your own edits (see **Level editor**). Bare level names
-prefer built data and use extracted files for unchanged assets.
-`--original` forces extracted data. Explicit paths select files directly.
-Both editions use the same save slot. Loading a save restores its edition.
-Rebuild the pack for the shared disc shouts 2274–2276. Squad shouts share
-a three-second cooldown and yield to dialogue. FEDSHIP keeps commander
+Old Expanded saves cannot be played. Your private data and editor copies
+stay in place. Back up the old slot before you save a new game.
+
+Run `nice -n 10 python3 -IB modding/tools/build_pack.py` to rebuild only
+the bonus content under `modding/built/`, including the six custom maps,
+their scripts and mounted gun files. Keep your [editor copies](#level-editor)
+and original disc files. Story missions load from `modding/extracted/`.
+
+FEDSHIP keeps commander
 script 3: approaching within 1,163 units sets world[3] to 2. Qui-Gon's
 script 4 repeats warnings at waypoint 4 until that signal or world[0] = 3.
 Using the interact button can shorten the interval.
@@ -92,53 +93,8 @@ Using the interact button can shorten the interval.
 ```
 nice -n 10 native/build/level.exe FEDSHIP
 nice -n 10 native/build/level.exe BATTLE
-nice -n 10 native/build/level.exe GARDEN --original
+nice -n 10 native/build/level.exe GARDEN
 ```
-
-## Optional battles in Expanded
-
-After **Mos Espa Arena**, you can [race a pod](#podrace) before heading
-into the desert. After **Coruscant**, choose **Join the Gungans** to fight
-on the plains or **Go to Theed** to continue the campaign. After **The
-Final Battle**, choose **Attack the control ship** to fly in Naboo orbit
-or **Watch the ending** to skip the flight. These detours leave your
-campaign save alone. Base takes the direct route.
-
-## Expanded: freight and flight control
-
-On **The Trade Federation Ship**, look south at the bend in the steam
-duct. Press **E** at the lit hand to extend the bridge. Cross to the
-loader and use the scanner between the crates. The bridge folds away
-behind you. Collect the bacta and drop through the open grate to rejoin
-the main route.
-
-After the lower lift, follow the eastern catwalk north to the berth
-recorder. Use the transmitter to send the firing order to Theed. If you
-also corrected the cargo manifest, the infirmary shuttle gets clearance
-and extra rockets appear on your way back. You can skip either detour.
-
-When the transmitter slides down, step up to the second lit hand and
-press **E** again to take control of the [hangar guns](#hangar-guns).
-Choose **Esc → Return to ship** to continue at the recorder. Your
-campaign stays paused while you play. The waves have their own score
-and don't go into the campaign save.
-
-Press **J** or open **Inventory** and select **Ship log** to read the
-records you've found. The west security office and power relay have
-their own clues. The log opens at the latest discovery.
-
-The mission editors preserve the original locker and relay rules inside
-`retain` sections of `FEDSHIP.MIS`. Older saves that identify only the
-LVL replay those sections. Saves from the first freight mission (`1cdbd94`)
-keep the original recorder and log when loaded or saved again. Start a
-fresh ship mission to use the new gun console. New saves check the complete
-script and rebuild the log from your actions. Back up the matching
-script with your save before editing. To undo the expansion, rebuild the
-pack and executable from `ec5c85f` and use a pre-expansion save.
-
-Run `python -IB modding/tools/check_ship_saves.py` from the repository
-root on Windows to check all four routes, supplies, the log, the gun
-room and save compatibility in a private folder.
 
 ## Tower defence
 
@@ -172,15 +128,11 @@ deck view.
 Choose **Bonus Games → Hangar guns** for endless waves without building.
 Press **E** to mount a gun. Aim with the mouse or arrows, hold right click
 to zoom and fire with left click or **Ctrl**. **Tab** switches guns.
-Press **Esc** to pause or restart. If you came from the berth recorder,
-**Return to ship** takes you back to the console.
+Press **Esc** to pause or restart.
 
 `level.exe --test-catwalks`, `--test-defence` and `--test-hangar` exercise
 each mode with the extracted game files. For a simulation check without
 graphics, compile `modding/tools/check_defence.c` as C11 and link with `-lm`.
-To remove the defence modes and keep the original freight investigation,
-rebuild the executable and pack from `1cdbd94`. Use a save made before
-the gun console was added.
 
 ## Base campaign: spider droids
 
@@ -192,8 +144,8 @@ with the saber or shoot it before it fires again.
 
 These two guards use the level's own transforming fighter. The hangar
 launches, flybys and scripted wreck still follow their original scripts.
-The guards are added when you play Base. Expanded, editor playtests and
-the files on disk keep their existing placements. An older save plays
+The guards appear during campaign play. Editor playtests and the files
+on disk keep their original placements. An older Base save plays
 back as recorded. A guard can appear once you resume control in range.
 
 `nice -n 10 python3 -IB modding/tools/check_spiders.py` checks both fights
@@ -212,7 +164,7 @@ Saving and loading keeps the selected size. The command-line names are
 `BATTLE`, `BATTLE512`, `BATTLE1024` and `BATTLE2048`.
 
 **Fly the Theed fighter.** The yellow Naboo starfighter is beside Obi-Wan
-at the start of all four battles and the campaign detour after Coruscant.
+at the start of all four battles.
 The ground battle continues while you fly. You can land, join the Gungans
 on foot and return to the same fighter.
 
@@ -230,7 +182,7 @@ reach it. If troops are underneath you, the fighter looks for a nearby
 clear patch before it descends.
 
 `nice -n 10 python3 -IB modding/tools/check_fighter.py` flies the four
-deployments, lands, gets out and boards again. It checks both victories
+deployments, lands, gets out and boards again. It checks a victory
 from the air, a mid-flight save and an older on-foot replay.
 
 **Direct the catapults.** Near the shield line, stand on either gold plate
@@ -263,23 +215,7 @@ shields, and infantry spacing each frame. `TPM_SQUAD_TRACE=1` logs positions,
 orders, last sightings and shield handles every 30 ticks. In WSL prefix
 the command with `env WSLENV="TPM_SQUAD_TRACE:$WSLENV" TPM_SQUAD_TRACE=1`.
 `squad.h` steers pack riflemen and free-roaming destroyer patrols. It leaves
-weapons, recorded shouts and mission events to the scripts. Set the Windows
-environment variable `TPM_CLASSIC_SQUADS=1` for the previous campaign
-movement. Keep the same setting when replaying saves.
-
-Campaign riflemen can finish a burst as you run beyond their sight radius.
-The shot still needs a clear line and must stay within the weapon script's
-range. Hitting a droid can still make it withdraw. An older save replays
-with the original steering up to the point where you resume control.
-When you finish a level with the pack, the next squad starts with both
-firing turns available. Restart and load keep the turns recorded on entry.
-`--original` carries all flags unchanged. To restore the earlier handoff
-behaviour, revert the firing-turn change and rebuild. This only affects
-future transitions; it does not rewrite saves.
-`nice -n 10 python3 -IB modding/tools/check_rifle_retreat.py` checks both
-versions in the ship corridor. Back up your save and its rating together
-before rolling back to `0227396`; that version may miss the extra shots
-in a newer replay.
+weapons, recorded shouts and mission events to the scripts.
 
 BATTLE riflemen try alternate headings before taking a step into a squadmate.
 The carrier uses a generated armour detail layer over the disc paint. Tank
@@ -288,8 +224,6 @@ Proton missiles coast for half a second before leaving a trail. The port
 uses the disc's smoke frames and softens overlapping highlights. Tanks
 keep their muzzle flash and smoke from the barrel. To restore the previous
 missile artwork, rebuild `89508eb`. No save or pack changes are needed.
-`FEDSHIP --test-shields` stages the added patrol
-and calls the player pickup handler with item 10. Both capture `native/build/level.bmp`.
 The renderer uses picture 6 and fades actor bubbles with health. Actor
 defence handles shot blocks and saber clashes. Player protection uses
 the recovered shield timer.
@@ -321,41 +255,23 @@ resumes and checks that all 19 parts of each droid land as they did in uninterru
 triangles and textures across redraws. Rebuild `3475129` to remove the
 breakup effects. The save format and level pack are unchanged.
 
-`--test-exit` starts within the scripted gate radius on FEDSHIP;
-`FEDSHIP --test-return` checks the hangar gate. Teleports skip the fade.
-Use `--original` for the original `--fight` scenarios below.
-
 ## Weapons and gameplay checks
 
 See [Campaign controls](#campaign-controls) for attacks and blocking.
 A successful deflection no longer cuts the next guard short.
 Older saves replay their recorded blocks at the old range.
 
-**Scatter blaster (Expanded).** Press **8** or click the right stick to
-equip it. Left click or press X on the controller to fire five short-range
-bolts in a fan. Each shot uses one charge. Press **X/Z** on the keyboard
-or use the triggers to return to the original weapon cycle.
-
-Each character starts a new campaign or ground battle with 12 charges.
-Blaster and repeating blaster pickups add six charges along with their
-usual ammunition. You keep your remaining charges between missions.
-An older save keeps its recorded loadout. After resuming, pick up either
-blaster to get charges. Base keeps the original weapons.
-
 `nice -n 10 python3 -IB modding/tools/check_weapons.py` runs a separate
 Windows encounter for each ranged weapon with the EU disc mix. Add
 `--pictures DIR` to keep a view of each weapon in hand and in flight.
 Slot 4 also captures a second missile after the motor starts.
-For one encounter run `native/build/level.exe --test-weapons 8` with the
-Expanded pack installed, or use slots 2 to 7 and 9 to 11 for Base.
-`modding/tools/check_guard.py` covers the lightsaber. Back up your save
-and rating together before rolling back to `468e829`. Use a pre-scatter
-save with that version, which cannot replay scatter shots.
+For one encounter run `native/build/level.exe --test-weapons 4`.
+Use slots 2 to 7 and 9 to 11. `modding/tools/check_guard.py` covers the lightsaber.
 
 The follow camera keeps the left/right arrow orbit when you cross into a
 room with a different camera. `modding/tools/check_follow_camera.py` tests
 clipping and orbit. Run `nice -n 10 python3 -IB modding/tools/check_dispenser.py`
-after building to walk to the ship's health dispenser in both campaigns,
+after building to walk to the ship's health dispenser,
 press the switch, heal and leave. `I` in a route logs the rendered view
 on each simulation tick without pressing another key.
 
@@ -376,7 +292,7 @@ queries. Recheck source ranges and generated adaptations when changing
 upstream. Build output is disposable; keep original disc files separately.
 
 `FEDSHIP --test-mouse` sends three quick clicks through the window procedure.
-`GARDEN --original --test-guard` checks a right-button block under fire,
+`GARDEN --test-guard` checks a right-button block under fire,
 then the reach and duration of a melee block after a deflection.
 `nice -n 10 python3 -IB modding/tools/check_guard.py` also checks both
 versions of saved input and the left-button chain.
@@ -431,17 +347,13 @@ A hard impact slows the pod while it repairs. On a controller use the left
 stick, right trigger for throttle, left trigger for brake and A for boost.
 Esc pauses the race. You can restart or leave from the pause menu.
 
-**Mos Espa Arena** still plays the scripted mission. In Expanded, after
-winning that mission, choose **Yes** to race or **No** to go straight to
-Encounter in the Desert. Choose **Continue story** from the race to take
-your inventory and rating into the desert, whatever your finishing place.
-Base continues directly. A standalone race returns to the title. Neither
+The campaign goes directly from **Mos Espa Arena** to **Encounter in the
+Desert**. The standalone race returns to the title. Neither
 the race nor a space battle writes to your campaign save.
 
 `check_pod_drive.py` checks keyboard wins, overtaking, heat and contact.
 `check_pod_stadium.py` checks the original geometry and the canyon join.
-`check_pod_play.py` exercises the Windows controls, finish, missing files
-and both story paths with the original speech.
+`check_pod_play.py` exercises the Windows controls, finish and missing files.
 
 ## Space battle
 
@@ -532,7 +444,7 @@ in that record cost one rank each time you pass 5, 15, 40, 80 and 100 loads.
 Restart keeps your record. Loading restores it from the save, then counts
 that load. Scoring leaves combat damage and enemy placement unchanged.
 
-You can still play a version 1 or 2 save without a matching rating file.
+You can play a compatible Base save without a matching rating file.
 The results show just the times recorded from that mission onwards. This
 also applies if you start partway through the story from **Campaign Levels**.
 The optional `.rating` file is tied to the exact save. If writing it fails,
@@ -549,50 +461,26 @@ or mismatched records, old saves, restarts and returning to a fresh title.
 
 ## Campaign completion
 
-For the connected Windows campaign, run this from the repository root with
-the built pack and the EU disc image available:
+Choose **New Game** to carry inventory, character status and story flags
+between missions. **Campaign Levels** starts a mission with fresh inventory.
+Run `nice -n 10 python3 -IB modding/tools/check_story.py` from the project
+root to play through the campaign with the EU audio image. `--entries DIR`
+saves the handoffs and logs in a new directory. It also saves `ASSAULT.txt`
+with the few input changes needed when Obi-Wan returns with low health.
 
-```
-nice -n 10 python3 -IB modding/tools/check_story.py
-```
-
-This starts on the ship, plays each route on normal health and carries the
-actual inventory, character status and story flags into the next mission.
-Each of the ten handoffs checks a save, a 100-tick replay and a restart in a
-private folder. The final check totals the mission times, verifies the
-rating after the credits and starts a fresh game from the title. The route
-checks skip intermediate rendering.
-Use `--through ESPA` to stop after the cage mission. `--entries DIR` keeps
-each route log, the verified transition saves and rating files in a new
-directory for recording, plus `rating.bmp` when the campaign ends.
-
-| Mission | Win tick | Health left | Route |
-| --- | ---: | ---: | --- |
-| FEDSHIP | 9,297 | 85 | Use the switches, destroy the corridor power unit and ride the lift. |
-| SWAMP | 13,259 | 65 | Move the crate, cross the vine and escort Jar Jar. |
-| GUNGA | 17,519 | 65 | Wait for Jar Jar in the bongo bay. |
-| GARDEN | 2,219 | 100 | Jump the collapsing bridge and push the levers. |
-| QUEEN | 24,904 | 65 | Open both gates and escort the Queen to the ship. |
-| ESPA | 19,819 | 99 | Ride the freight lift, defeat the cage creature, escape, free Jar Jar and complete the trades. |
-| RACE | 16,362 | 83 | Survive the pit, make the wager and finish the capacitor chase. |
-| MAUL | 3,610 | 50 | Cover Anakin's escape and leave on the ship. |
-| BIGCITY | 28,893 | 70 | Rescue the Queen, cross the bridges and reach Palpatine. |
-| ASSAULT | 21,460 | 68 | Escort Panaka, open the gates and reach the generators. |
-| FINAL | 30,357 | 33 | Solve the generator puzzle, defeat Maul and reach the ending. |
-
-The connected run on `28181d0` used default squad steering, including
-stun damage. The results screen gave a rating of 9 and a time of 1:44:10.
-Ticks start at each level entrance. Switching characters can change health
-at a handoff. The checker saw the power unit, cage creature, pit creature
-and Maul alive, then confirmed their health, death flags and script labels
-at ticks 5,057, 7,067, 5,385 and 29,978 respectively. The cage is optional.
-
-With carried inventory the checker uses `ASSAULT_story.txt` and
-`FINAL_story.txt`. It also plays `FINAL-bypass_story.txt` from the same
-entrance save. That route left the generator alone, defeated Maul at tick
-30,099 and finished at tick 30,477 with 22 health. Only the first win
-counts towards the campaign time and rating. For a fresh start from
-**Campaign Levels**, use the corresponding route without `_story`.
+| Mission | Route |
+| --- | --- |
+| FEDSHIP | Use the switches, destroy the corridor power unit and ride the lift. |
+| SWAMP | Move the crate, cross the vine and escort Jar Jar. |
+| GUNGA | Wait for Jar Jar in the bongo bay. |
+| GARDEN | Jump the collapsing bridge and push the levers. |
+| QUEEN | Open both gates and escort the Queen to the ship. |
+| ESPA | Free Jar Jar and complete the trades. |
+| RACE | Survive the pit, make the wager and finish the capacitor chase. |
+| MAUL | Cover Anakin's escape and leave on the ship. |
+| BIGCITY | Rescue the Queen, cross the bridges and reach Palpatine. |
+| ASSAULT | Escort Panaka, open the gates and reach the generators. |
+| FINAL | Defeat Maul and reach the ending. |
 
 **Otoh Gunga:** Step inside a transport bubble, face the button and press
 E. Stay on the deck while the panels close and the bubble moves. Wait for
@@ -601,48 +489,7 @@ first two rides, including a changed starting position in the editor.
 `check_gunga_later.py` checks three later bubbles and the timed lift.
 Both also try the same approaches without pressing the button.
 
-After the opening conversation, look along the south wall
-of the first bubble. Press E at the eastern switch, run up the rising steps
-and press the flashing western switch within 5.5 seconds. The steps level
-out and a shell fan opens. If time runs out, use the eastern switch again.
-
-**Mos Espa:** Step onto the metal grate at the top of the market ramp. Wait
-until the sliding section reaches the lift, then cross west and turn south
-off the far end of the walkway. The lift keeps cycling if you miss a ride.
-In the cage, jump and use Force Push against the guard on the ledge. The
-health pickup is behind him. Break the power unit below to open the gate.
-
-**Mos Espa Arena:** After escaping the pit, head down the service trench
-beyond the east exit. The three grates buckle underfoot. Pick up the health
-kit at the far end, turn back and step onto the sled. Stay aboard as it
-climbs over the grates and carries you north.
-
-**Encounter in the Desert:** Keep to the middle of the pass as the sandstone
-stacks break apart on either side. You can climb the fallen rocks.
-
-**Coruscant:** From the landing pad, climb the short flight of steps to the
-west. Ride the tram, press E at the far console and collect five grenades
-from the locker. The tram returns to the ship. Later, if you turn east
-early during the rescue, the Queen can use her original waypoint to get
-around the raised edge. She checks for walls and solid ground on both legs.
-
-**Assault on Theed:** Before joining the escort, head left from the opening
-aisle. Step onto the rising platform and press E at the wall control.
-Cross the three rising sections and step on the plate to uncover five
-rockets. The hoist retracts as you leave the room so the guards can follow.
-
-**Final Battle:** Go north from the opening corridor. Press E at the first
-generator control, move past the pistons and use the second control within
-six seconds. If the timer expires, press the first one again. The shutters
-slide down to reveal a thermal detonator. You can also head straight to the
-fight and leave the generator alone.
-
-`nice -n 10 python3 -IB modding/tools/check_campaign_missions.py` exercises
-the detours in a private pack. It checks a timeout and retry in Otoh Gunga,
-replays saves after the cage escape and the rocket pickup, and checks the
-guards' progress both with and without the hoist detour. Append any of
-`RACE MAUL BIGCITY FINAL` to test just those encounters. The Coruscant check
-also runs ahead of the Queen and replays the rescue. `check_city.py` checks
+`check_city.py` checks
 the skyline geometry, texture selection, haze and the views down the shafts.
 For a separate route check, `--route-frame N --test-route-save` writes
 `native/build/menu-test.sav` at tick N. It requires normal health and a
@@ -723,25 +570,23 @@ nice -n 10 python3 -IB modding/tools/record_route.py --defence 1 360 native/buil
 nice -n 10 python3 -IB modding/tools/record_route.py --hangar 1 360 native/build/guns.mp4
 ```
 
-The recorder plays from the entrance and keeps both endpoints. Add
-`--original` for a fresh Base campaign route. The standalone
+The recorder plays from the entrance and keeps both endpoints. The standalone
 tours drive, fly, place defenders or aim the guns using the normal game rules.
 The MP4 contains the game's 720p view at 30 frames per second and its
 stereo mix, lowered by 2.5 dB before AAC encoding to leave headroom.
 Allow 84 frames after a flagship explodes to capture the whole sequence.
 Recording leaves your save alone.
 For the same start as a connected run, add `--entry DIR/ESPA.sav` to an
-ESPA recording, replacing `DIR` with the directory from `--entries`.
+ESPA recording, replacing `DIR` with the folder holding the Base entry save.
 Choose a new output name each time, on a filesystem supporting hard links.
 The check is `nice -n 10 python3 -IB modding/tools/check_record_route.py`.
 
 ## Level editor
 
 Choose **Bonus Games → Map editor**, including from a paused game. The
-Windows editor opens in its own window with 28 entries. **Base** has eleven
-campaign levels. **Expanded** has the eleven campaign levels and the
+Windows editor opens in its own window. One list contains eleven Base missions and
 [six custom deployments](#custom-missions), including all four army sizes.
-You can also start it with `native/build/level.exe ESPA --editor --original`.
+You can also start it with `native/build/level.exe ESPA --editor`.
 
 1. Select an object in the 3D view or find it in the list. Double-click a
    row to focus. Right-drag to orbit, middle-drag to pan and scroll to zoom.
@@ -752,10 +597,11 @@ You can also start it with `native/build/level.exe ESPA --editor --original`.
    block at a time. **Through walls** lets you pick obscured objects.
 3. For actors, use **Links** for targets and routes, or **Script** for
    actions and conditions. To change terrain, copy an existing block,
-   select a cell and paste. **Mission rules** edits the Expanded script.
+   select a cell and paste. **Mission rules** edits a custom map's script.
    Ctrl+Z and Ctrl+Y undo and redo up to 32 edits in the open document.
-4. **Save copy** (Ctrl+S) keeps each level under `modding/edited/base/` or
-   `modding/edited/expanded/`. **Playtest** (F5) saves first and runs that
+4. **Save copy** (Ctrl+S) keeps Base copies under `modding/edited/base/`.
+   Bonus maps still use `modding/edited/expanded/`. Keep both folders.
+   **Playtest** (F5) saves first and runs that
    copy in another window. Esc opens **End playtest**. The test cannot
    save over your campaign or take you into the next level.
 
@@ -765,7 +611,7 @@ inspect either end. For an editable signal, choose **New target** and
 **Change link**. Keep the original signals on a bubble if you want both
 doors and its deck to stay in sequence.
 
-**Keycards and quest items.** In Expanded, choose **Items**, select an
+**Keycards and quest items.** On a custom map, choose **Items**, select an
 item and optionally a mission button, then choose **Place on floor** and
 click the surface in the 3D view. Esc cancels. Undo removes both parts of
 the edit. Move the item from the object list, or edit the declarations in
@@ -774,21 +620,19 @@ already gives the item. Walk over a placed item to collect it once. If
 you tried the button without the item, press it again after collection.
 These locks keep the item so you can use it on another button.
 
-In either edition, select an actor, open **Script** and search for
+On any map, select an actor, open **Script** and search for
 `Inventory` or an item name. A **Give**, **Take** or **Check** step changes
 or tests ownership. A pickup or missing-key message changes only the text
 shown in the game. Match the flag numbers when two items look alike.
 Before rolling back to `c65065d`, back up `modding/edited/` and keep
 copies with `item` or `lock` declarations for the newer build.
 
-**Platforms and collapses.** Select a stationary Expanded mission piece
+**Platforms and collapses.** Select a stationary piece on a custom map
 and open **Platforms**. Choose a button and set the travel along each
 axis. It can move once or shuttle back and forth. For a breakaway floor,
 choose whether it falls as the player approaches or steps onto it.
 Set the delay in ticks (30 per second). Use **Mission rules** for existing
-actions. `check_motion_play.py`, `check_vent_collapse.py`, `check_vent_camera.py`,
-`check_bridge_collapse.py` and `check_ship_lifts.py` check movement,
-collision and camera behaviour in the game.
+actions.
 
 **Mounted guns.** On a custom map, choose **Place mounted gun**, click
 the floor and set **Facing** in Properties. Press F5, walk up to the gun
@@ -819,7 +663,7 @@ rebuild `8db7fd2` and use a save made with that version.
 `--test-editor` exercises the Windows controls and records editor views
 in `native/build/`. `check_editor_play.py` checks isolated playtests and
 `check_dialogue_play.py` follows Watto's six branches and replays private
-saves in both editions. The latter needs the EU disc image for speech.
+saves. The latter needs the EU disc image for speech.
 Set `TPM_DIALOG_TRACE=1` for prompt, reply and recording IDs during play.
 `check_editor_pose.py` checks the original starting poses. Add `--sampler`
 to check animation interpolation and bounds in the shared editor and
@@ -827,8 +671,8 @@ boarding preview code without opening a window.
 
 ### Offline mission editors
 
-After building the pack, generate the eleven campaign editors and three custom
-editors from the project root. Each HTML file works offline.
+After building the bonus pack, generate the offline mission editors from
+the project root. The four Gungan battle sizes share one mission script.
 
 ```
 python3 -IB modding/tools/edit_mission.py modding/built --all
@@ -899,9 +743,8 @@ single puff, select a rule, choose **Place dust** and click the map. Set
 **Second switch** and **Time limit (ticks)**. Choose a solid to move or hide,
 or start a waiting shuttle. In the new rule, **Locate both switches** shows
 their numbers in press order. **Swap switches** reverses the order.
-In `QUEEN.html`, try the balcony rule: press east and then north within
-150 ticks (5 seconds). The second switch flashes while the clock runs.
-Pressing east again restarts the clock, even after a timeout.
+The second switch flashes while the clock runs. Pressing the first switch
+again restarts the clock, even after a timeout.
 
 **Camera shots:** Select a rule and choose **Add camera**. Tap the map once
 for the eye and again for the target. **Cancel camera** or Esc discards the
@@ -915,10 +758,10 @@ fires. Further shots start after the last shot in that rule. **Camera delay**
 counts from the trigger, so change it too if you lengthen an earlier shot.
 **Shot length** accepts 1 to 32,767 ticks. The player can move during a shot.
 Hand-written shots outside the editor's range are preserved as read-only
-actions. In `QUEEN.html`, the balcony rule shows the open locker for 55 ticks.
+actions.
 
-**Keep an edit for the next build:** All eleven campaign maps and all three
-custom maps have pack scripts. Save a separate export, then use the matching
+**Keep an edit for the next build:** The bonus pack uses `BATTLE.MIS`,
+`CANYON.MIS` and `RELAY.MIS`. Save a separate export, then use the matching
 map name in these commands. For example:
 
 ```
@@ -934,28 +777,12 @@ file aside to return to the authored level, then rebuild. Generate a fresh
 HTML file after rebuilding to edit the current version. A second export cannot
 replace an edit still waiting for its first rebuild.
 
-If you already have a standalone mission for GUNGA, QUEEN, ESPA, RACE, MAUL,
-BIGCITY, ASSAULT, FINAL or BATTLE, the builder stops before overwriting it.
+If you already have a standalone mission for BATTLE, the builder stops before overwriting it.
 Move your file somewhere safe, rebuild, then open the new editor to
 reapply your changes. Keep each
 generated `.MIS.sha256` beside its `.MIS` so the builder can recognise
 its own output. Use the same Python platform when rebuilding an override:
 line endings count towards the saved fingerprint.
-
-**Rolling back the Otoh Gunga puzzle and Theed hoist fix (`26734d6`):**
-Back up your edits and the two current scripts if you need to replay their
-saves. Before rebuilding on the earlier revision, move `modding/built/GUNGA.MIS`
-and its `GUNGA.MIS.sha256` out of `built/` together. The previous builder
-would leave that script active as a standalone edit. Rebuild the pack,
-restore any pre-puzzle standalone GUNGA script you kept, then regenerate
-the editors.
-
-**Rolling back the trench, desert, tram and generator:** Back up your saves
-and matching pack first. Move the `RACE`, `MAUL`, `BIGCITY` and `FINAL`
-`.MIS` and `.MIS.sha256` files out of `modding/built/` in pairs. Rebuild
-both the executable and pack from `f4324f6`. Restore any standalone scripts
-you had before these additions, then regenerate the editors. Earlier builds
-cannot read the new rock, dust or escort directives.
 
 **Rolling back Gungan battle orders:** Keep your save, matching pack and
 local edits. Move `BATTLE.MIS` and `BATTLE.MIS.sha256` out of `modding/built/`
@@ -964,24 +791,18 @@ earlier standalone script, then regenerate the editors. The earlier game
 cannot run catapult orders. In the new game a pre-orders save without a
 script replays the original open battle. Restart to play the new mission.
 
-Start the level from **Campaign Levels** or by name. GUNGA, ESPA, RACE, MAUL
-and BIGCITY use the extracted level and artwork with the script.
-`--original` and explicit paths to these extracted levels skip the script.
-Saves made on these five maps before a script was added still load without
-it. This also applies to packed levels with `overlay` on the first line,
-including ASSAULT and FINAL. On these maps, a save made with a script needs the exact
-same file to replay. Restore the copy you used when saving if the game
-reports a change.
+Start a custom map from **Bonus Games** or by name. Keep the matching
+script with your save so the game can replay it.
 
 To refresh a single editor, use:
 
 ```
-python3 -IB modding/tools/edit_mission.py modding/built/GUNGA.MIS --out modding/built/GUNGA.html
+python3 -IB modding/tools/edit_mission.py modding/built/CANYON.MIS --out modding/built/CANYON.html
 ```
 
-A level is scripted in Python (`modding/tools/mission.py`; `fronts.py` is the
-example). It writes `modding/built/NAME.MIS`, which `mission.h` runs for any
-level of that name, including a built campaign level:
+Custom maps use Python scripts (`modding/tools/mission.py`; see `fronts.py`
+for an example). The builder writes `modding/built/NAME.MIS`, which
+`mission.h` runs for the matching map:
 
 - `piece(name, box, z, height, top, side)`: a solid block that can be stood on.
   `hidden`, `restores` (whole again after a fall) and `crushes`.
@@ -1004,10 +825,9 @@ level of that name, including a built campaign level:
   coordinates without rewriting the level. Add it to a group and call `wake`
   to reveal it. Use an unscripted shield, health pack or ammo pickup with one waypoint. Add up to
   32 items after the last level spawn. The editor shows their positions and
-  preserves the pickup records, the first-line `overlay` marker and the
-  `cityEscort` directive specific to BIGCITY.
+  preserves the pickup records and the first-line `overlay` marker.
 - `pit(box, z)` gives a lower room its own fall threshold. `checkpoint3`
-  sets a return point there. Use `Mission(..., floor=None)` to keep campaign
+  sets a return point there. Use `Mission(..., floor=None)` to keep normal
   fall handling outside any pits.
 - `when(*conditions, then=actions)`: `start`, `enter`, `press`, `sequence`, `dead`, `stand`, `hold`
   lead to `say`, `checkpoint`, `checkpoint3`, `move`, `fall`, `show`, `hide`, `run`, `wake`,
@@ -1051,6 +871,14 @@ to save again. Finishing the test level leaves your saved game unchanged.
 4. Choose **Resume** to play. Reopen **Performance Test** to see the live
    droid and squad counts and the frame rate. **Clear test droids** removes
    the added units.
+
+In **Gungan battle**, Gungans target the droids you add. In story missions,
+test droids can shoot ordinary characters. Key mission characters are protected
+from their fire.
+
+`level.exe --test-reinforcements BATTLE` checks two batches of riflemen and
+clears the droidekas’ shields. `level.exe --test-reinforcements RACE` checks
+that spawned droids aim at residents and hit them in Mos Espa Arena.
 
 ### Command-line benchmarks
 

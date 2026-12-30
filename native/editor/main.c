@@ -45,7 +45,7 @@ int editorPlayData(const char *base,int original,unsigned char **data,unsigned *
 }
 
 enum {
-    EC_EDITION=100,EC_LEVEL,EC_SAVE,EC_PLAY,EC_UNDO,EC_REDO,EC_RULES,EC_HELP,
+    EC_LEVEL=101,EC_SAVE,EC_PLAY,EC_UNDO,EC_REDO,EC_RULES,EC_HELP,
     EC_TYPE,EC_FIND_LABEL,EC_FIND,EC_LIST,EC_COUNT,
     EC_FOCUS,EC_TOP,EC_GRID_LABEL,EC_GRID,EC_THROUGH,EC_CLIP,EC_Z,EC_CANVAS,
     EC_APPLY,EC_RESET,EC_WHOLE,EC_LINKS,EC_SCRIPT,EC_CLONE,EC_ADD,
@@ -111,7 +111,7 @@ static int edControls(EdWindow *u){
         {EC_HINT,"Right drag: orbit     Middle: pan     Wheel: zoom     WASD: fly     Q/E: down/up"},
         {EC_STATUS,""}
     };
-    const int combos[]={EC_EDITION,EC_LEVEL,EC_TYPE,EC_GRID};
+    const int combos[]={EC_LEVEL,EC_TYPE,EC_GRID};
     for(unsigned i=0;i<sizeof combos/sizeof *combos;i++)
         if(!edAddControl(u,combos[i],"COMBOBOX","",WS_TABSTOP|CBS_DROPDOWNLIST|WS_VSCROLL,0))return 0;
     for(unsigned i=0;i<sizeof buttons/sizeof *buttons;i++)
@@ -132,8 +132,6 @@ static int edControls(EdWindow *u){
     SendMessageA(u->browser.list,LB_SETHORIZONTALEXTENT,edPx(u,430),0);
     SendDlgItemMessageA(u->win,EC_Z,EM_SETLIMITTEXT,10,0);
     CheckDlgButton(u->win,EC_WHOLE,BST_CHECKED);
-    for(int i=0;i<2;i++)
-        if(SendDlgItemMessageA(u->win,EC_EDITION,CB_ADDSTRING,0,(LPARAM)(i?"Expanded":"Base"))!=i)return 0;
     for(unsigned i=0;i<sizeof edGrids/sizeof *edGrids;i++){
         char text[16];snprintf(text,sizeof text,"%d",edGrids[i]);
         if(SendDlgItemMessageA(u->win,EC_GRID,CB_ADDSTRING,0,(LPARAM)text)!=(int)i)return 0;
@@ -152,8 +150,7 @@ static void edLayout(EdWindow *u){
     int a=side+16,b=w-8-right,canvas=b-8-a;
     int top=45,bottom=h-54,propHeight=min(438,h-221);
 #define PLACE(id,x,y,width,height) MoveWindow(edControl(u,id),edPx(u,x),edPx(u,y),edPx(u,width),edPx(u,height),TRUE)
-    PLACE(EC_EDITION,8,10,100,240);
-    PLACE(EC_LEVEL,114,10,w-780,460);
+    PLACE(EC_LEVEL,8,10,w-674,460);
     PLACE(EC_SAVE,w-658,7,93,29);
     PLACE(EC_PLAY,w-560,7,103,29);
     PLACE(EC_UNDO,w-445,7,66,29);
@@ -203,16 +200,15 @@ static const char *edLevelAt(int index){
 static void edMenuLevels(EdWindow *u){
     const EdFiles *f=&u->files;
     HWND list=edControl(u,EC_LEVEL);
-    SendDlgItemMessageA(u->win,EC_EDITION,CB_SETCURSEL,!f->original,0);
     SendMessageA(list,CB_RESETCONTENT,0,0);
-    for(int i=0;i<campaignCount+(f->original?0:customCount);i++){
+    for(int i=0;i<campaignCount+customCount;i++){
         int id=customIdAt(i-campaignCount);
         char name[112];
         if(id>0 && customMapId(id)==1){
             int j=0;
             while(j<armyCount && battleIds[j]!=id)j++;
-            snprintf(name,sizeof name,"%s: %s",levelNames[campaignCount],armyOptions[j]);
-        }else snprintf(name,sizeof name,"%s",levelNames[i]);
+            snprintf(name,sizeof name,"Bonus: %s: %s",levelNames[campaignCount],armyOptions[j]);
+        }else snprintf(name,sizeof name,"%s: %s",id?"Bonus":"Base",levelNames[i]);
         SendMessageA(list,CB_ADDSTRING,0,(LPARAM)name);
         if(!_stricmp(edLevelAt(i),f->name))SendMessageA(list,CB_SETCURSEL,i,0);
     }
@@ -222,7 +218,7 @@ static void edButtons(EdWindow *u){
     int dirty=edPropsDirty(&u->props);
     char title[128];
     snprintf(title,sizeof title,"%s%s %s - Map editor",dirty || d->saved!=d->now.serial?"*":"",
-             u->files.original?"Base":"Expanded",d->name);
+             u->files.original?"Base":"Bonus",d->name);
     SetWindowTextA(u->win,title);
     edEnable(u,EC_APPLY,dirty);edEnable(u,EC_RESET,dirty);
     edEnable(u,EC_UNDO,d->cursor>0);edEnable(u,EC_REDO,d->cursor<d->total);
@@ -280,8 +276,6 @@ static void edSelection(EdWindow *u,int reveal){
         if(!_stricmp(edModel(&d->now,r.id),"tripod.baf"))
             strcpy(detail,"Mounted gun. Set Facing to aim it. In the game, press E nearby to mount or dismount. Aim with WASD and left-click to fire.");
         else snprintf(detail,sizeof detail,"%d route point%s. %s",points,points==1?"":"s",
-                 d->city && r.id==49 && strstr(d->now.mis,"cityEscort")?
-                 "Points 5 and 6 control the escort at the junction.":
                  r.type==ED_WAY?"Point 0 moves the actor's start too.":"Choose the route in the object list to edit its points.");
     }else if(r.type==ED_PLAYER)strcpy(detail,"Moving the start also moves the opening camera by the same distance.");
     else if(r.type==ED_CAMERA && !item.location)strcpy(detail,"This camera follows its target. Its X, Y and Z values are offsets.");
@@ -296,10 +290,9 @@ static void edSelection(EdWindow *u,int reveal){
     u->changing=0;
 }
 static int edLoadModels(const EdDoc *doc,const EdFiles *f,char error[160]){
-    int built=!f->original && (customLevelId(f->name) || packedCampaignLevel(f->name));
     EdTextures extra;
     if(!edGunTextures(f,&doc->now,&extra,error))return 0;
-    int ok=editorModelsLoad(doc->now.lvl,doc->now.size,f->art,built,&extra,error);
+    int ok=editorModelsLoad(doc->now.lvl,doc->now.size,f->art,!f->original,&extra,error);
     free(extra.data);
     return ok;
 }
@@ -348,7 +341,7 @@ static int edLeave(EdWindow *u){
     if(u->testing)return edProblem(u,"Unsaved editor test page.");
     char text[160];
     snprintf(text,sizeof text,"Save your changes to %s %s?\r\n\r\nNo discards all changes since the last save.",
-             u->files.original?"Base":"Expanded",u->doc.name);
+             u->files.original?"Base":"Bonus",u->doc.name);
     int answer=MessageBoxA(u->win,text,"Map editor",MB_YESNOCANCEL|MB_ICONQUESTION);
     return answer==IDNO || (answer==IDYES && edPublish(u));
 }
@@ -381,7 +374,7 @@ static int edOpenLevel(EdWindow *u,const char *name,int original){
     SetCursor(cursor);
     char text[240];
     snprintf(text,sizeof text,"%s %s   |   %d terrain triangles   |   %d actors   |   %s",
-             original?"Base":"Expanded",name,next.terrain.triangles,edCount(&next.now,0x14c),
+             original?"Base":"Bonus",name,next.terrain.triangles,edCount(&next.now,0x14c),
              f.exists?f.dir:"Save copy creates a separate level in modding/edited.");
     edStatus(u,text);
     if(*warning)edProblem(u,warning);
@@ -480,7 +473,7 @@ static void edCommand(EdWindow *u,int id,int code){
         }
         return;
     }
-    if(id==EC_LEVEL || id==EC_EDITION || id==EC_TYPE || id==EC_GRID){
+    if(id==EC_LEVEL || id==EC_TYPE || id==EC_GRID){
         if(code!=CBN_SELCHANGE)return;
         int row=(int)SendDlgItemMessageA(u->win,id,CB_GETCURSEL,0,0);
         if(row<0)return;
@@ -493,10 +486,7 @@ static void edCommand(EdWindow *u,int id,int code){
             u->changing=1;edText(u,EC_FIND,"");u->changing=0;
             edList(u,0);edRedraw(u);
         }else{
-            const char *name=id==EC_LEVEL?edLevelAt(row):
-                             customLevelId(d->name)?campaignLevels[0]:d->name;
-            int original=id==EC_LEVEL?u->files.original:!row;
-            if(!edOpenLevel(u,name,original))edMenuLevels(u);
+            if(!edOpenLevel(u,edLevelAt(row),row<campaignCount))edMenuLevels(u);
         }
         return;
     }
@@ -522,10 +512,10 @@ static void edCommand(EdWindow *u,int id,int code){
             "Choose a reply to see what happens next. Press Alt+P to hear the selected prompt or reply, "
             "or Alt+L to hear a library line before assigning it. Press the same keys to stop.\r\n\r\n"
             "Switches links the original buttons and floor plates to moving objects. "
-            "Platforms adds button controls and breakaway floors to Expanded mission pieces.\r\n\r\n"
-            "In Expanded, choose Items to place a keycard or quest item and lock a mission button. "
+            "On Bonus maps, use Platforms to add button controls and breakaway floors.\r\n\r\n"
+            "Choose Items on a Bonus map to place a keycard or quest item and lock a mission button. "
             "Use Mission rules to edit or remove the item or lock.\r\n\r\n"
-            "In a custom map, choose Place mounted gun and click the floor. Set Facing in Properties.\r\n\r\n"
+            "On a Bonus map, choose Place mounted gun and click the floor. Set Facing in Properties.\r\n\r\n"
             "Ctrl+Z undoes an edit and Ctrl+Y redoes it. Ctrl+S saves the copy. "
             "F5 saves and plays it in a separate window. Original levels and game saves stay unchanged.",
             "Map editor controls",MB_OK);
@@ -788,36 +778,50 @@ static LRESULT CALLBACK edWindowProc(HWND h,UINT msg,WPARAM w,LPARAM l){
 static int edRunChecks(EdWindow *u){
     char error[160]={0};
     if(!edCheckStorage(error))return edProblem(u,error);
-    int n=2*campaignCount+customCount;
+    int n=campaignCount+customCount;
     printf("Editor storage: %d levels passed\n",n);
     // Never open a user's edited copy for an automated interaction.
     snprintf(edTestRoot,sizeof edTestRoot,"native/build/ui-%lu-%lu",GetCurrentProcessId(),GetTickCount());
     if(!CreateDirectoryA(edTestRoot,NULL))return edProblem(u,"Cannot isolate the editor checks.");
     int ok=1;
     for(int i=0;i<n && ok;i++){
-        const char *name=edLevelAt(i<campaignCount?i:i-campaignCount);
-        if(!edOpenLevel(u,name,i<campaignCount)){ok=0;break;}
+        const char *name=edLevelAt(i);
+        HWND list=edControl(u,EC_LEVEL);
+        if(!i){
+            if(!edOpenLevel(u,name,1)){ok=0;break;}
+        }else{
+            SendMessageA(list,CB_SETCURSEL,i,0);
+            edInputNotify(u,EC_LEVEL,CBN_SELCHANGE);
+        }
+        if(u->failed || SendMessageA(list,CB_GETCOUNT,0,0)!=n ||
+           SendMessageA(list,CB_GETCURSEL,0,0)!=i || strcmp(u->files.name,name) ||
+           u->files.original!=(i<campaignCount) || !!*u->doc.now.mis!=(i>=campaignCount) ||
+           !!IsWindowEnabled(edControl(u,EC_RULES))!=(i>=campaignCount)){
+            ok=edFail(error,"Wrong editor selection or mission mode for %s.",name);break;
+        }
         edViewDraw(&u->view,&u->doc,&u->mesh,edMarked(u,EC_WHOLE));
         if(!u->mesh.total || glGetError()!=GL_NO_ERROR){
             ok=edFail(error,"3D preview failed for %s.",name);break;
         }
-        if(i==0 || i==campaignCount || i==campaignCount+8 || i==2*campaignCount){
-            const char *label=i==0?"base":i==campaignCount?"ship":i==campaignCount+8?"city":"battle";
+        if(i==0 || i==8 || i==campaignCount || !strcmp(name,"CANYON")){
+            const char *label=i==0?"base":i==8?"city":i==campaignCount?"battle":"canyon";
             if(!edPicture(u->win,u->canvas,label)){ok=edFail(error,"Capture failed for %s.",name);break;}
         }
-        printf("Editor %s %s: %u triangles, %d objects\n",u->files.original?"Base":"Expanded",
+        printf("Editor %s %s: %u triangles, %d objects\n",u->files.original?"Base":"Bonus",
                name,u->mesh.total/3,u->browser.count);
-        if(i==campaignCount){
+        if(i==0){
             ok=edCheckInput(u,error) && edCheckProperties(&u->props,&u->doc,error) &&
                edCheckDialogs(u->win,&u->doc,error) && edMechanismChecks(u->win,&u->doc,error);
-            if(ok)puts("Editor input, properties, scripts, links, mission rules, dialogue and undo passed");
+            if(ok)puts("Editor input, properties, scripts, links, dialogue and undo passed");
             if(ok)puts("Editor switches: follow, shared links, pressure plate and undo passed");
         }
-        if(i>=2*campaignCount && !strcmp(name,"CANYON")){
+        if(!strcmp(name,"CANYON")){
             ok=edMotionChecks(u->win,&u->doc,error) && edGunChecks(u,error);
             if(ok)puts("Editor platform motion, breakaway triggers and mounted guns passed");
             if(ok)ok=edItemChecks(u,error);
             if(ok)puts("Editor item placement, button locks and undo passed");
+            if(ok)ok=edCheckProperties(&u->props,&u->doc,error) && edCheckDialogs(u->win,&u->doc,error);
+            if(ok)puts("Editor Bonus mission properties, rules and undo passed");
         }
         if(u->failed || edPictureFailed)ok=0;
     }
@@ -840,6 +844,14 @@ static int edCreateGL(EdWindow *u){
 }
 
 int nativeEditor(HWND game,const char *base,int original,int test){
+    if(!test){
+        EdFiles files;
+        char error[160];
+        if(!edLocate(&files,base,original,error)){
+            fprintf(stderr,"Map editor: %s\n",error);
+            return 1;
+        }
+    }
     EdWindow u={.testing=test,.view={.type=-1,.ceiling=INT_MAX,.grid=1}};
     int code=1;
     HINSTANCE instance=GetModuleHandleA(NULL);

@@ -213,7 +213,7 @@ static INT_PTR CALLBACK edMotionProc(HWND h,UINT msg,WPARAM w,LPARAM l){
 
 static int edMotionDialog(HWND parent,EdDoc *d,int preferredEvent){
     if(!d || !d->now.mis || !*d->now.mis){
-        if(!edMotionTestHook)MessageBoxA(parent,"Open an Expanded level to add a motion rule.",
+        if(!edMotionTestHook)MessageBoxA(parent,"Open a Bonus map to add a motion rule.",
                                          "Platform motion",MB_ICONWARNING);
         return 0;
     }

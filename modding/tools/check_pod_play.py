@@ -6,16 +6,14 @@ its executable, captures and save slot. Never stage editor maps or overrides.
 from pathlib import Path
 import re
 from shutil import copyfile
-from struct import pack, unpack_from
+from struct import unpack_from
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import campaign_missions
 from check_population import EXE, benchmark_env, sha256, snapshot
 from check_story import entry, rating_entry
-from level import Level
 from level_names import CAMPAIGN
 
 EXTRACTED = Path('modding/extracted')
@@ -34,12 +32,6 @@ def stage(root):
         for ext in ('LVL', 'VRM', 'VRJ'):
             src = EXTRACTED / f'{name}.{ext}'
             copyfile(src, root / src)
-        # Expanded uses the extracted arena and desert plus standalone MIS
-        # scripts. Generate the pack defaults; Base must ignore both scripts.
-        if name != 'FEDSHIP':
-            level = Level((root / EXTRACTED / f'{name}.LVL').read_bytes())
-            script = campaign_missions.build(name, level)
-            (root / 'modding/built' / f'{name}.MIS').write_text(script, encoding='ascii')
 
 
 def run(root, *args, refusal=None):
@@ -82,7 +74,6 @@ def standalone(root):
             run(root, '--test-podrace', refusal='Missing original arena files')
         finally:
             held.rename(path)
-    run(root, *TRANSITION, '--original', '--test-race-detour', refusal='!testRaceDetour')
     if list(root.rglob('*.bmp')):
         raise ValueError('Rejected request produced a frame')
     log = run(root, '--test-podrace')
@@ -93,8 +84,8 @@ def standalone(root):
         raise RuntimeError(log[-2200:])
 
 
-def transition(root, *, original=False, detour=False):
-    options = ('--original',) if original else ('--test-race-detour',) if detour else ()
+def transition(root, *, original=False):
+    options = ('--original',) if original else ()
     log = run(root, *TRANSITION, *options)
     # The route process closes audio after all its campaign children.
     audio = re.findall(r'^Audio starts music/speech/fx .*$', log, re.M)
@@ -106,42 +97,29 @@ def transition(root, *, original=False, detour=False):
     win = re.search(r'^Route won RACE at tick ([1-9]\d*) health ([1-9]\d*)$', log, re.M)
     if not win or 'Loading modding/extracted/RACE.LVL' not in log[:win.start()]:
         raise RuntimeError(log[-2200:])
-    before, after = log[:win.start()], log[win.end():]
+    after = log[win.end():]
     for message in ('Campaign child passed: MAUL --test-menu', 'Campaign entry 7 ',
                     'Restored 100 ticks:', 'Restart matched saved campaign entry',
                     'Campaign transition, save and replay passed'):
         if message not in after:
             raise RuntimeError(f'Missing {message}\n{after[-2200:]}')
-    if (('Mission RACE:' in before) == original or ('Mission MAUL:' in after) == original or
-            'Fresh FEDSHIP title' in log or 'Podrace' in before):
+    if ('Mission RACE:' in log or 'Mission MAUL:' in log or
+            'Loading modding/extracted/MAUL.LVL' not in after or 'Fresh FEDSHIP title' in log):
         raise RuntimeError(f'Wrong campaign path\n{after[-2200:]}')
-    if detour:
-        check_frames(root, after)
-        if ('Campaign child passed: MAUL --test-podrace' not in after or
-                after.index('Podrace controls') > after.index('Campaign entry 7 ')):
-            raise RuntimeError(after[-2200:])
-    elif 'Podrace' in log or '--test-podrace' in log or list(root.rglob('pod-*.bmp')):
+    if 'Podrace' in log or '--test-podrace' in log or list(root.rglob('pod-*.bmp')):
         raise ValueError('Unexpected race on direct transition')
     slot = root / EXE.with_name('menu-test.sav')
-    if unpack_from('<5I', slot.read_bytes()) != (0x504d0002, MAUL, int(original), 0, 100):
-        raise ValueError('Wrong MAUL save header')
-    print('Base' if original else 'Detour' if detour else 'Expanded', win[0], flush=True)
-    if original:
-        return
-    carry, history = entry(slot, MAUL), rating_entry(slot, MAUL)
+    print('--original' if original else 'Default', win[0], flush=True)
+    carry, history = entry(slot, MAUL, check_level=True), rating_entry(slot, MAUL)
     if (unpack_from('<2I', history) != (MAUL-1, MAUL) or
             unpack_from('<I', history, 20+4*(MAUL-1))[0] != int(win[1])//30):
         raise ValueError('MAUL history does not record the RACE win')
-    if not detour:
-        wrong = pack('<I', MAUL-1) + carry[4:]
-        run(root, 'MAUL', '--test-podrace', '--carry='+wrong.hex(), '--rating='+history.hex(),
-            refusal='validCarry(&initialCarry,afterArena)')
     return win.groups(), carry, history
 
 
 def check(folder):
     digest = None
-    for case in ('standalone', 'direct', 'detour', 'base'):
+    for case in ('standalone', 'direct', 'original'):
         with TemporaryDirectory(dir=folder, prefix=case) as case_dir:
             root = Path(case_dir).resolve()
             stage(root)
@@ -161,13 +139,10 @@ def check(folder):
             image.rename(root / IMAGE)
             if case == 'direct':
                 direct = transition(root)
-            elif case == 'detour':
-                if transition(root, detour=True) != direct:
-                    raise ValueError('Detour changed the win, MAUL carry or rating history')
-            else:
-                transition(root, original=True)
+            elif transition(root, original=True) != direct:
+                raise ValueError('--original changed the win, MAUL carry or rating history')
             (root / IMAGE).rename(image)
-    print('Podrace inputs, title, refusals, Expanded handoff and Base bypass passed')
+    print('Standalone Podrace inputs, title, refusals and Base RACE to MAUL handoff passed')
 
 
 def main():

@@ -5,13 +5,13 @@
 #include "spatial.h"
 typedef struct {float x,y,z;} Vec;
 typedef struct {Vec p;float u,v;} Vertex;
-#include "../freight_art.h"
+#include "../world_draw.h"
 #include "../world_light.h"
 
 typedef struct {
     WorldDraw draw;
     Vertex *vertices;
-    unsigned fixed,total,freightSlot;
+    unsigned fixed,total;
     EdTerrain pieces; /* slot holds the originating event for edTrace. */
     int room,custom,cull;
 } EdMesh;
@@ -128,13 +128,6 @@ static int edMeshRefresh(EdMesh *m,const EdDoc *d,char error[160]){
     for(int i=0;i<m->pieces.triangles;i++)
         if(!edMeshTriangle(m,m->pieces.tri+i,3*(t->triangles+i),0))goto fail;
     m->fixed=3*t->triangles;m->total=count;
-    if(m->freightSlot)for(int i=0;i<m->pieces.triangles;){
-        int first=i,slot=m->pieces.tri[i].slot;
-        while(i<m->pieces.triangles && m->pieces.tri[i].slot==slot)i++;
-        const EdEvent *e=d->events+slot;
-        freightSkin(m->vertices+m->fixed+3*first,3*(i-first),g->tiles.size,m->freightSlot,
-                    e->values[0],atoi(e->values[7]),atoi(e->values[8]),(FreightState){0});
-    }
     return 1;
 fail:
     m->pieces.triangles=0;
@@ -146,15 +139,12 @@ static int edMeshLoad(EdMesh *m,const EdFiles *f,const EdDoc *d,char error[160])
     m->custom=customLevelId(f->name);
     char path[MAX_PATH];
     snprintf(path,sizeof path,"%s/%s.VRJ",f->source,f->art);
-    if(!m->custom && !f->original && packedCampaignLevel(f->name) && edMissing(path))
-        snprintf(path,sizeof path,"modding/extracted/%s.VRJ",f->art);
     size_t size;
     uint8_t *vrj=edReadFile(path,ED_MAX_LEVEL,&size,NULL,error);
     if(!vrj)return 0;
     WorldTiles *tiles=&m->draw.tiles;
     int ok=worldTilesInit(tiles,d->now.lvl+d->terrain.textureOffset,d->terrain.textures,0);
-    if(ok && !f->original && !_stricmp(f->name,"FEDSHIP"))m->freightSlot=freightReserve(tiles);
-    if(ok)ok=freightUpload(&m->draw,m->freightSlot,vrj,size,NULL,tiles->count);
+    if(ok)ok=worldUpload(&m->draw,vrj,size,NULL,tiles->count);
     free(vrj);
     /* After upload all UVs come from EdTriangle. Undo may release the LVL. */
     for(unsigned i=0;tiles->tile && i<tiles->count;i++)tiles->tile[i].uv=NULL;

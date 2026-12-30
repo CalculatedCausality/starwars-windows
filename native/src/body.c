@@ -779,7 +779,21 @@ s32 processBodyContacts(void) {
                 continue;
             }
             if (!(a->what == BODY_FORCE && b->what == BODY_SHOT)) {
-                if (a->what == b->what || a->side == b->what || b->side == a->what) {
+                if (a->what == b->what) {
+                    continue;
+                }
+                s32 allowed = a->side != b->what && b->side != a->what;
+#ifdef TPM_PORT
+                /* Test bolts can hit a resident who shares the droids'
+                 * side number. Keep the original sweep and callbacks. */
+                extern int drillCrossfire(Body*, Body*, int);
+                if (a->what == BODY_SHOT && a->side == 2 && b->what < BODY_WALKS_END) {
+                    allowed = drillCrossfire(a, b, allowed);
+                } else if (b->what == BODY_SHOT && b->side == 2 && a->what < BODY_WALKS_END) {
+                    allowed = drillCrossfire(b, a, allowed);
+                }
+#endif
+                if (!allowed) {
                     continue;
                 }
                 if (b->what >= BODY_SHOT && b->what < BODY_SHOTS_END && a->what >= BODY_SHOT &&

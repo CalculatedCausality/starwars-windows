@@ -17,7 +17,7 @@ static int edCheckPair(const char *name,int original,char error[160]){
        !edSame(edStamp(&other.now),f.initial))goto done;
     for(int i=0;i<2;i++){
         const char *bad=i?" \t\r\n":original?"floor 0\n":"";
-        const char *message=original?"Base levels":"Expanded levels";
+        const char *message=original?"Base levels":"Bonus maps";
         if(!edDraft(&d,&draft,error))goto done;
         char *p=realloc(draft.mis,strlen(bad)+1);
         if(!p)goto done;
@@ -114,9 +114,13 @@ static int edCheckStorage(char error[160]){
     strcpy(edTestRoot,path);
     *error=0;
     int ok=1;
-    for(int i=0;ok && i<2*campaignCount+customCount;i++){
-        const char *name=i<2*campaignCount?campaignLevels[i%campaignCount]:customLevelName(customIdAt(i-2*campaignCount));
-        ok=edCheckPair(name,i<campaignCount,error);
+    for(int i=0;ok && i<campaignCount+customCount;i++){
+        const char *name=edLevelAt(i);
+        EdFiles rejected;
+        char reason[160];
+        if(edLocate(&rejected,name,i>=campaignCount,reason))
+            ok=edFail(error,"Wrong storage mode accepted for %s.",name);
+        else ok=edCheckPair(name,i<campaignCount,error);
     }
     *edTestRoot=0;
     if(ok && !RemoveDirectoryA(path))return edFail(error,"Cannot remove test folder %s.",path);

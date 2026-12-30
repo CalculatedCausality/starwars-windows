@@ -1,4 +1,4 @@
-"""Exercise the nine original ranged weapons and Expanded scatter blaster.
+"""Exercise the nine original ranged weapons and Bonus scatter blaster.
 
 From the repository root: python -IB modding/tools/check_weapons.py [--pictures DIR]
 The native checks run in a private folder and mix the EU effects without a device.
@@ -25,7 +25,6 @@ def prepare(root, exe):
     files += [Path('modding/extracted') / n for n in ('FRONT.VRM', 'TPAGE1.BTP', 'ETITLE.VRM')]
     files += [Path('modding/extracted') / f'{name}.{ext}'
               for name in ('GARDEN', 'FINAL') for ext in ('LVL', 'VRJ', 'VRM')]
-    files += [Path('modding/built') / f'GARDEN.{ext}' for ext in ('LVL', 'VRM', 'MIS')]
     (root / EXE.parent).mkdir(parents=True)
     copyfile(exe, root / EXE)
     digest = sha256(root / EXE)
@@ -96,6 +95,7 @@ def scatter_replay(root):
     # Use ordinary inputs on a quiet stretch of the custom map, including a
     # quick mouse tap. T traces the completed switch before the next input.
     built = Path('modding/built')
+    (root / built).mkdir(parents=True, exist_ok=True)
     for ext in ('LVL', 'MIS', 'VRJ', 'VRM'):
         src = built / f'CANYON.{ext}'
         copyfile(src, root / src)
@@ -126,16 +126,18 @@ def scatter_replay(root):
     # The same shortcut reaches the input recorder in Base but must never
     # grant ammunition or change the current weapon.
     route.write_bytes(b'0 0 0 5 -\n0 0 0 1 8\n0 0 0 29 T\n')
-    log = run(root, 'GARDEN', '--original', '--route', route.name, '--route-frame', '35', '--test-route-save')
-    raw = slot.read_bytes()
-    trace = [line.split() for line in log.splitlines() if line.startswith('Weapon ')]
-    frames = list(iter_unpack('<bbBBHBB', raw[HEADER_SIZE:-4]))
-    if (unpack_from('<5I', raw) != (0x504d0002, 3, 1, 0, 35)
-            or len(frames) != 35 or [i for i, f in enumerate(frames) if f[4] & 2] != [5]
-            or any(f[5] & 4 for f in frames)
-            or [(int(row[1]), int(row[10])) for row in trace] != [(0, 0), (0, 0)]):
-        raise ValueError(f'Base scatter shortcut or ammo mismatch: {trace}')
-    print('Base ignored the scatter shortcut and kept the original loadout')
+    for flags in ((), ('--original',)):
+        slot.unlink()
+        log = run(root, 'GARDEN', *flags, '--route', route.name, '--route-frame', '35', '--test-route-save')
+        raw = slot.read_bytes()
+        trace = [line.split() for line in log.splitlines() if line.startswith('Weapon ')]
+        frames = list(iter_unpack('<bbBBHBB', raw[HEADER_SIZE:-4]))
+        if ('Mission GARDEN:' in log or unpack_from('<5I', raw) != (0x504d0002, 3, 1, 0, 35)
+                or len(frames) != 35 or [i for i, f in enumerate(frames) if f[4] & 2] != [5]
+                or any(f[5] & 4 for f in frames)
+                or [(int(row[1]), int(row[10])) for row in trace] != [(0, 0), (0, 0)]):
+            raise ValueError(f'Base {flags} scatter shortcut or ammo mismatch: {trace}')
+    print('Base (default and --original) ignored the scatter shortcut and kept the original loadout')
 
 
 if __name__ == '__main__':

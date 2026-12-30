@@ -107,7 +107,7 @@ static void initMoving(void){
     active=calloc(moverCount+1,sizeof *active);CHECK(active);
     buildSurfaces(1);
 }
-static unsigned missionFirstVertex,movingVertices;
+static unsigned movingVertices;
 static void missionEmit(void);
 static void advanceMoving(void){
     pressedList=plateList=0;
@@ -138,7 +138,6 @@ static void advanceMoving(void){
         pieceMesh((u8*)&m->head+m->pieces,identity,m,active[i].frame);
         active[i].end=vertices;
     }
-    missionFirstVertex=vertices;
     missionEmit();
     movingVertices=vertices;
     for(const NativeCrateFace *c=crateFaces(NULL);c->face;c++){

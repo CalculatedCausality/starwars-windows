@@ -35,7 +35,10 @@ static struct {
     int head[128][128],count;
     DrillRoute route[DR_TYPES];
     unsigned serial,frames,elapsed,updated,shots[DR_TYPES];
+    unsigned shockHits,shockKills,npcShots,npcHits;
     float fps;
+    u8 character[256];
+    int residents,ids[];
 } *drill;
 
 static int drillFooting(SVec *p){
@@ -118,8 +121,134 @@ static Actor *saberActor(int id){
     const DrillUnit *u=drill->units+(id-base);
     return drillAlive(u)?u->post.actor:NULL;
 }
+
+// A side number alone cannot distinguish people from scenery, companions
+// or other Federation units. In Mos Espa even the market traders use side 2.
+// Match ordinary characters once per level, leaving story principals out.
+static int drillCharacter(const char *name){
+    static const char *const names[]={
+        "tusken","tuskgun","jawa","jawagun","tathum1","tathum2","tathum3","tathum4g",
+        "tathum5","tatkid","2twilek1","2twired","twilek2","twifat","bith","bighead",
+        "bigguy","flunky","flunkrac","gamguard","greedgun","hamrhed1","hamrhed2",
+        "hamrhed3","ishitib","ishithug","lamproid","mawhonc","maxbath","nikto1",
+        "partguy","pitdroid","ratboy2","reecor1","snout","teemdrnk","yakface",
+        "gngsold1","gunggrd","gngcitf1","gngcitk1","gngcitk2","gngcitm1","gngcitm2",
+        "gngcitm3","gngcitm4","nabcit1","nabcit2","nabcit3","nabcit4","nabmom1",
+        "nabkid","nabkids","nguard","nrguard","nrgdinj","ngdnogun","nrgnogun",
+        "corhum1","corhum2","corhum4","corguard","corthug1","corthug2","corthug4"
+    };
+    for(unsigned i=0;i<sizeof names/sizeof *names;i++){
+        size_t n=strlen(names[i]);
+        if(!_strnicmp(name,names[i],n) && !_stricmp(name+n,".baf"))return 1;
+    }
+    return 0;
+}
+static int drillResident(Actor *a){
+    if(!a || !a->body || a->script==&nativeDrillScript)return 0;
+    // Otoh Gunga's escort guards share a model with ordinary soldiers.
+    // The capacitor encounter also uses an otherwise ordinary character.
+    if(D_800B6AD4==2 && (a->scriptNumber==57 || a->scriptNumber==6 || a->scriptNumber==19))return 0;
+    if(D_800B6AD4==6 && a->number==127)return 0;
+    return a->body->process==&enemies && (a->body->flags&BODY_THERE) &&
+        !(a->flags&(ACTOR_PLAYER|ACTOR_PICTURE)) && a->health>0 && !a->stateBefore &&
+        a->spawn->actor==a && drill->character[a->spawn->kind] &&
+        a->kind==D_8009A9A0->unk1C[a->spawn->kind] &&
+        (a->what==1 || a->what==2 || a->what==3 || a->what==9) && a->body->what==a->what;
+}
+static int drillBolt(Body *b){
+    return b && b->what==BODY_SHOT && b->side==2 && b->process==&bolts &&
+        (unsigned)(b->unk80-D_8009A9A0->spawnCount)<(unsigned)drill->count;
+}
+int drillCrossfire(Body *bolt,Body *other,int ordinary){
+    if(!drill || battlefield || !drillBolt(bolt) || other->process!=&enemies)return ordinary;
+    return drillResident(other->actor);
+}
+void drillDamage(Actor *a,Body *by,int weapon){
+    if(!drill || !drill->count)return;
+    if(battlefield==1 && a->script==&nativeDrillScript && !by && weapon==42){
+        drill->shockHits++;
+        if(a->health<=0)drill->shockKills++;
+    }else if(!battlefield && drillBolt(by) && a->script!=&nativeDrillScript &&
+             drill->character[a->spawn->kind]){
+        drill->npcHits++;
+        if(shockTrace)printf("Crossfire %u shooter %d hit %d %s side %d hp %d\n",
+                             ticks,by->unk80,a->number,a->kind->name,a->what,a->health);
+    }
+}
+// prepareActorFrame resets this cache for every actor. Pin one live target
+// through the script's range, pursuit, clear-shot and muzzle checks.
+static void drillTarget(int key,Actor *b,int distance){
+    D_8007A1B8=key;
+    D_8007A1BC=b->body;
+    D_800B7810=b->at;
+    D_800B8208=distance;
+}
+static int drillDistance(SVec a,SVec b,int range){
+    int x=a.x-b.x,y=a.y-b.y,z=a.z-b.z;
+    if(abs(x)>range || abs(y)>range || abs(z)>range)return INT_MAX;
+    return x*x+y*y+z*z;
+}
+int drillRespond(Actor *a,int distance,int near){
+    if(battlefield!=1 || !drill || !drill->count || !squadLabel(a->script,a->label,"go") ||
+       _stricmp(a->kind->name,"gunggrd.baf"))return near;
+    // The ball falls short at 1408. Close to throwing distance, but never
+    // ask GO to advance inside its square arrival zone (768 on each axis).
+    if(distance==1408){
+        if(near && a->target && a->target->process==&enemies &&
+           a->target->actor->script==&nativeDrillScript)
+            return D_800B8208<=896*896 ||
+                   (abs(a->at.x-D_800B7810.x)<=768 && abs(a->at.y-D_800B7810.y)<=768);
+        return near;
+    }
+    // Keep most of the line fighting its closest opponent. A section turns
+    // to meet reinforcements even when the original front is still nearer.
+    if(near && (a->number&3))return 1;
+    enum { reach=3328, span=reach+96 };
+    Actor *threat=NULL;
+    int best=reach*reach+1;
+    for(int y=cell(a->at.y-span);y<=cell(a->at.y+span);y++)
+    for(int x=cell(a->at.x-span);x<=cell(a->at.x+span);x++)
+    for(int i=drill->head[y][x];i>=0;i=drill->units[i].next){
+        DrillUnit *u=drill->units+i;
+        if(!drillAlive(u))continue;
+        Actor *b=u->post.actor;
+        int d=drillDistance(a->at,b->at,reach);
+        if(d<best){best=d;threat=b;}
+    }
+    if(!threat)return near;
+    drillTarget(2,threat,best);
+    return 1;
+}
+static int drillCampaignTarget(Actor *a,Player *p){
+    enum { reach=2100 };
+    int best=reach*reach+1;
+    // Split a volley when the player and a resident are both exposed.
+    // Otherwise use the closest visible opponent or keep pursuing the player.
+    if(a->number&1){
+        int d=drillDistance(a->at,p->at,reach);
+        if(d<best && !findSphereSweepHitFace(&a->at,&p->at,128,0,3,2,1))best=d;
+    }
+    Actor *target=NULL;
+    for(int i=0;i<drill->residents;i++){
+        Actor *b=D_8009A9A0->spawns[drill->ids[i]]->actor;
+        if(!b)continue;
+        int d=drillDistance(a->at,b->at,reach);
+        if(d>=best || b->state!=ACTOR_ACTS || !drillResident(b) ||
+           !squadNeighbour(a->at,b->at,reach) ||
+           findSphereSweepHitFace(&a->at,&b->at,128,0,3,2,1))continue;
+        best=d;target=b;
+    }
+    if(!target)return 0;
+    drillTarget(3,target,best);
+    return 3<<16;
+}
 static void drillThink(Player *p){
     if(!drill->count)return;
+    drill->residents=0;
+    if(!battlefield)for(int i=0;i<D_8009A9A0->spawnCount;i++){
+        Actor *a=D_8009A9A0->spawns[i]->actor;
+        if(drillResident(a))drill->ids[drill->residents++]=i;
+    }
     memset(drill->head,-1,sizeof drill->head);
     unsigned kinds=0;
     int leader=-1;
@@ -211,9 +340,7 @@ void drillAct(Actor *a){
     if(a->flags&(ACTOR_FALLING|ACTOR_JUMPING|ACTOR_PUSHED|ACTOR_FLIES))return;
     Player *p=D_8007A7A8;
     if(p->dead || p->mode!=PLAYER_PLAYS || D_800B6AD8!=2 || D_800B84F4.on)return;
-    // In a battle, target the nearest opposing soldier or the player. Keep
-    // a companion in a story mission out of this targeting rule.
-    int whom=battlefield?1<<16:0;
+    int whom=battlefield?1<<16:drillCampaignTarget(a,p);
     SVec target;
     if(!resolveActorTarget(a,&target,whom))return;
     int near=squadNeighbour(a->at,target,2100);
@@ -234,7 +361,7 @@ void drillAct(Actor *a){
     }else if(!wantsShot){
         // Player-relative waypoints cannot guide a squad attacking a
         // different soldier. Share longer routes by destination instead.
-        int local=!battlefield && squadNeighbour(a->at,target,3800);
+        int local=!whom && squadNeighbour(a->at,target,3800);
         if(local && !clear && drillWaypoint(kind,a->at,&goal))u->detour=0;
         else{
             if(clear && drillPath(a->at,target,a->body->radius))u->detour=0;
@@ -260,17 +387,27 @@ void drillAct(Actor *a){
         Shot *before=D_800B6DDC;
         aimAndFireActorWeapon(a,drillTypes[kind].shot,0,whom,drillTypes[kind].fire);
         for(Shot *s=D_800B6DDC;s && s!=before;s=s->next)
-            if(s->body->unk80==a->number && s->kind==(kind==DR_VULTURE?13:drillTypes[kind].shot))
+            if(s->body->unk80==a->number && s->kind==(kind==DR_VULTURE?13:drillTypes[kind].shot)){
                 drill->shots[kind]++;
+                if(!battlefield && whom && s->body->target==a->target)drill->npcShots++;
+            }
     }else a->animNext=drillTypes[kind].rest;
 }
 
 static int drillAdd(int kind,int want,int ahead){
     BodyKind *model=drillKind(kind);
     if(!model)return -1;
-    if(!drill)drill=calloc(1,sizeof *drill);
-    if(!drill)return -1;
-    int count=drill->count,base=D_8009A9A0->spawnCount;
+    int base=D_8009A9A0->spawnCount;
+    if((unsigned)base>INT16_MAX)return -1;
+    if(!drill){
+        drill=calloc(1,sizeof *drill+base*sizeof *drill->ids);
+        if(!drill)return -1;
+        if(!battlefield)for(int i=0;i<D_8009A9A0->unk18 && i<256;i++){
+            BodyKind *b=D_8009A9A0->unk1C[i];
+            if(b)drill->character[i]=drillCharacter(b->name);
+        }
+    }
+    int count=drill->count;
     want=min(want,DR_LIMIT-count);
     want=min(want,INT16_MAX-base-count+1);
     if(want<1)return 0;
@@ -324,6 +461,7 @@ static void drillRemoveAll(void){
         if(a->script==&nativeDrillScript)despawnActor(a,1);
     }
     drill->count=0;
+    drill->shockHits=drill->shockKills=drill->npcShots=drill->npcHits=0;
     memset(drill->shots,0,sizeof drill->shots);
     memset(drill->route,0,sizeof drill->route);
     drill->fps=0;

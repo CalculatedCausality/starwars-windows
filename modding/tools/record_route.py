@@ -2,8 +2,8 @@
 
 Run from the repository root in WSL. Ticks start at 1 and include both ends.
 Example: python3 -IB modding/tools/record_route.py CANYON native/routes/CANYON.txt 1 300 native/build/canyon.mp4
-Use --original for a fresh Base campaign start, or --entry FILE from
-check_story.py --entries for a connected pack campaign.
+Campaign levels use Base by default. Use --entry FILE from
+check_story.py --entries to resume with carried inventory.
 Standalone: (--podrace | --defence | --hangar | --catwalks | --space [--debris] [--federation] [--assault]) FIRST LAST OUTPUT.mp4
 """
 import argparse
@@ -59,8 +59,6 @@ def record(level, route, first, last, output, *, entry_save=None, podrace=False,
         raise ValueError('Choose a single standalone mode')
     if original and (modes or level not in CAMPAIGN):
         raise ValueError('--original requires a campaign level')
-    if original and entry_save is not None:
-        raise ValueError('--entry checks pack saves and cannot be used with --original')
     if (debris or federation or assault) and not space:
         raise ValueError('--debris, --federation and --assault require --space')
     if modes:
@@ -85,6 +83,8 @@ def record(level, route, first, last, output, *, entry_save=None, podrace=False,
     if entry_save is not None:
         if level not in CAMPAIGN[1:]:
             raise ValueError('Only a campaign level after FEDSHIP can take a handoff')
+        if not entry_save.is_file():
+            raise ValueError(f'Expected a Base campaign save: {entry_save}')
         from check_story import entry
         carry = entry(entry_save, CAMPAIGN.index(level), check_level=True)
     ffmpeg = shutil.which('ffmpeg')
@@ -129,7 +129,7 @@ def main(argv=None):
     mode.add_argument('--defence', action='count', default=0)
     mode.add_argument('--hangar', action='count', default=0)
     mode.add_argument('--catwalks', action='count', default=0)
-    mode.add_argument('--original', action='count', default=0, help='use the Base campaign level')
+    mode.add_argument('--original', action='count', default=0, help='Base campaign (default)')
     parser.add_argument('--debris', action='count', default=0, help='space only')
     parser.add_argument('--federation', action='count', default=0, help='space only')
     parser.add_argument('--assault', action='count', default=0, help='enable capital boarding in space')

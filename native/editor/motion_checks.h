@@ -75,7 +75,7 @@ static void edMotionReady(HWND h){
 }
 static int edMotionChecks(HWND parent,EdDoc *d,char error[160]){
     if(!d || !d->name || strcmp(d->name,"CANYON") || !d->now.mis || !*d->now.mis || edMotionTestHook)
-        return edFail(error,"Motion checks need the Expanded CANYON level.");
+        return edFail(error,"Motion checks need the Bonus CANYON map.");
     static const char *const rules[][2]={
         {"if press south","do 0 run southleft"},
         {"if press switch1","do 12 move southleft -144 64 300 45"},

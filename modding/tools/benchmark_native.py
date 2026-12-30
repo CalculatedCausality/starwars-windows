@@ -13,7 +13,7 @@ import sys
 
 if __name__ == '__main__':
     sys.path.insert(0, str(Path(__file__).resolve().parent))
-from level_names import BATTLE_VARIANTS, CAMPAIGN, CUSTOM, EXTRACTED_CAMPAIGN
+from level_names import BATTLE_VARIANTS, CAMPAIGN, CUSTOM
 
 ROOT = Path(__file__).resolve().parents[2]
 EXE = ROOT / "native/build/level.exe"
@@ -28,16 +28,17 @@ def sha256(path):
 
 
 def pack_files(level):
-    built = ROOT / "modding/built"
-    extracted = ROOT / "modding/extracted"
-    custom = (built / f"{level}.LVL").is_file()
+    if level not in CAMPAIGN + CUSTOM + BATTLE_VARIANTS:
+        raise ValueError(f"Unknown level: {level}")
+    campaign = level in CAMPAIGN
+    folder = ROOT / ("modding/extracted" if campaign else "modding/built")
     shared = 'BATTLE' if level in BATTLE_VARIANTS else level
     for ext in ("LVL", "VRJ", "VRM", "MIS"):
         name = f"{level if ext == 'LVL' else shared}.{ext}"
-        if (custom or (ext == "MIS" and level in EXTRACTED_CAMPAIGN)) and (built / name).is_file():
-            yield built / name
-        elif ext != "MIS" and (extracted / name).is_file():
-            yield extracted / name
+        if ext == "MIS" and campaign:
+            continue
+        if (folder / name).is_file():
+            yield folder / name
 
 
 def parse_result(stdout, ticks, *, disc_audio=True):

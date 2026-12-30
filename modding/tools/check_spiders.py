@@ -7,16 +7,16 @@ import argparse
 from collections import namedtuple
 from pathlib import Path
 import re
+from shutil import copyfile
 from struct import pack_into, unpack_from
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from check_bridge_collapse import editor_copy, prepare as garden_assets, require
-from check_dialogue_play import DISC, SAVE
+from check_bridge_collapse import editor_copy, require
+from check_dialogue_play import DISC, IMAGE, SAVE
 from check_population import EXE, benchmark_env, sha256, snapshot
-from check_ship_lifts import prepare as ship_assets
 from check_story import CAMPAIGN, HEADER_SIZE, fingerprint
 from level import Level
 
@@ -38,6 +38,7 @@ def patrol_route(name):
     if name == 'FEDSHIP':
         lines[63] = '0 0 0 12 E'
         lines[66:68] = ['0 0 0 1 A', '0 0 0 10 S']
+        lines[73] = '2044 7296 91 110 RE'
         lines[75] = '2176 6528 90 160 RKA'
         lines[70:78] = [s+'TG' for s in lines[70:78]]  # Observe all three launches.
         lines[96:96] = ['131 1010 0 300 RCT', '0 0 0 45 -']
@@ -179,18 +180,13 @@ def check(root, clips=None):
         # Let the introductory conversation finish and the first effects
         # play, stopping before a route could target the Base-only actor.
         stop = '1600' if p.name == 'FEDSHIP' else '860'
-        for edition, edited in (('Base', True), ('Expanded', False), ('Expanded', True)):
-            options = ['--original'] if edition == 'Base' else []
-            if edited:
-                editor_copy(root, edition, p.name)
-                options.append('--play-edited')
-            other = play(root, p.name, *options, '--route', route.name, '--route-frame', stop)
-            require(any(s.startswith(f'Frame {stop} ') for s in other)
-                    and (f'Playing edited {edition} {p.name}' in other) == edited
-                    and any(s.startswith(f'Mission {p.name}:') for s in other) == (edition == 'Expanded')
-                    and not any(s.startswith('Spider ') for s in other)
-                    and (root/SAVE).read_bytes() == saved, f'{edition} edited={edited}: isolation')
-        print(f'{p.name}: current and legacy inputs, reload, Expanded and editor passed', flush=True)
+        editor_copy(root, 'Base', p.name)
+        other = play(root, *args, '--play-edited', '--route-frame', stop)
+        require(any(s.startswith(f'Frame {stop} ') for s in other)
+                and f'Playing edited Base {p.name}' in other
+                and not any(s.startswith(('Spider ', f'Mission {p.name}:')) for s in other)
+                and (root/SAVE).read_bytes() == saved, f'{p.name}: editor isolation')
+        print(f'{p.name}: current and legacy inputs, reload and Base editor passed', flush=True)
         if clips:
             from record_route import record
             require(sha256(EXE) == sha256(root/EXE), 'build changed before recording')
@@ -206,6 +202,10 @@ if __name__ == '__main__':
     with TemporaryDirectory(dir='native/build', prefix='spiders-') as tmp:
         folder = Path(tmp)
         snapshot(folder)
-        garden_assets(folder)
-        ship_assets(folder)
+        copyfile(IMAGE, folder / IMAGE)
+        for patrol in PATROLS:
+            for ext in ('LVL', 'VRM', 'VRJ'):
+                src = DISC / f'{patrol.name}.{ext}'
+                copyfile(src, folder / src)
+                require(sha256(src) == sha256(folder / src), f'copy mismatch: {src}')
         check(folder, options.clips)

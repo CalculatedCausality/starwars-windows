@@ -77,8 +77,8 @@ static void edMechTestReady(HWND h){
 }
 
 static int edMechanismChecks(HWND parent,EdDoc *d,char error[160]){
-    if(!d || !d->name || strcmp(d->name,"FEDSHIP") || !d->now.mis || !*d->now.mis || edMechanismTestHook)
-        return edFail(error,"Switch checks need Expanded FEDSHIP.");
+    if(!d || !d->name || strcmp(d->name,"FEDSHIP") || !d->now.mis || *d->now.mis || edMechanismTestHook)
+        return edFail(error,"Switch checks need Base FEDSHIP.");
     EdDoc copy={.name=d->name,.city=d->city,.last=d->last};
     if(!edDraft(d,&copy.now,error))return 0;
     int ok=edViewVersion(&copy,&copy.now,error);

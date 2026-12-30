@@ -8,7 +8,7 @@ import sys
 from tempfile import TemporaryDirectory
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from level_names import BATTLE_VARIANTS, CAMPAIGN, CUSTOM, PACKED_CAMPAIGN
+from level_names import BATTLE_VARIANTS, CAMPAIGN, CUSTOM
 
 ROOT = Path(__file__).resolve().parents[2]
 MOD = ROOT / "modding"
@@ -247,15 +247,11 @@ def edge_cases(api, original):
 def fixtures():
     base = MOD / "extracted"
     built = MOD / "built"
-    originals = sorted(base.glob("*.LVL"))
-    expanded = {p.stem: p for p in built.glob("*.LVL")}
-    assert {p.stem for p in originals} == set(CAMPAIGN)
-    assert set(expanded) == set(PACKED_CAMPAIGN + CUSTOM + BATTLE_VARIANTS)
-    for path in originals:
-        yield path, b""
-    for name, path in sorted(({p.stem: p for p in originals} | expanded).items()):
+    for name in CAMPAIGN:
+        yield base / f"{name}.LVL", b""
+    for name in CUSTOM + BATTLE_VARIANTS:
         mission = "BATTLE" if name in BATTLE_VARIANTS else name
-        yield path, (built / f"{mission}.MIS").read_bytes()
+        yield built / f"{name}.LVL", (built / f"{mission}.MIS").read_bytes()
 
 
 def main():
@@ -277,7 +273,7 @@ def main():
                     talks += 1
                     branches += t.count
             levels += 1
-        assert levels == 2*len(CAMPAIGN) + len(CUSTOM) + len(BATTLE_VARIANTS) and talks and branches
+        assert levels == 17 and talks and branches
         edge_cases(api, (MOD / "extracted/FEDSHIP.LVL").read_bytes())
         api.finish()
         print(f"Dialogue: {levels} levels, {talks} prompts, {branches} replies; "

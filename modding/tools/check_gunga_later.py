@@ -1,6 +1,6 @@
 """From repo root: nice -n 10 python3 -IB modding/tools/check_gunga_later.py
 
-EU Base and Expanded, direct launch. Check moving floors and door collision with live
+EU Base, direct launch. Check moving floors and door collision with live
 inputs. Passage probes test a horizontal sweep, not the appearance of panels.
 """
 import argparse
@@ -12,7 +12,6 @@ import sys
 from tempfile import TemporaryDirectory
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from check_editor_play import BUILT
 from check_gunga_play import BMP, DISC, ROUTE
 from check_population import EXE, benchmark_env, sha256, snapshot
 
@@ -32,7 +31,7 @@ PROBES = (
 )
 
 
-def play(root, edition, end, stop, *, omit=False, frames=None):
+def play(root, end, stop, *, omit=False, frames=None):
     lines = ROUTE.read_text(encoding='ascii').splitlines()[:stop]
     # Match check_gunga_play: direct launch passes 7 during the council walk.
     if omit:
@@ -45,11 +44,9 @@ def play(root, edition, end, stop, *, omit=False, frames=None):
     env.update(TPM_MOVER_TRACE=f'7900:{end}:8,22,9,27,10,11,23,24',
                TPM_SURFACE_TRACE=';'.join(PROBES))
     env['WSLENV'] += ':TPM_MOVER_TRACE/w:TPM_SURFACE_TRACE/w'
-    args = [str((root / EXE).resolve()), 'GUNGA']
-    if edition == 'Base':
-        args.append('--original')
+    args = [str((root / EXE).resolve()), 'GUNGA', '--original']
     args.extend(['--route', 'route.txt', '--route-frame', str(end)])
-    path = (frames or root) / f'{edition}-{stop}{"-omit" if omit else ""}.log'
+    path = (frames or root) / f'Base-{stop}{"-omit" if omit else ""}.log'
     (root / BMP).unlink(missing_ok=True)
     # Keep audio diagnostics on stderr from splitting a trace or mission line.
     with path.open('w') as log, path.with_suffix('.err').open('w') as errors:
@@ -60,18 +57,16 @@ def play(root, edition, end, stop, *, omit=False, frames=None):
     if frames:
         shutil.copyfile(root / BMP, path.with_suffix('.bmp'))
     trace = defaultdict(dict)
-    mission = False
     with path.open(errors='replace') as log:
         for line in log:
             if 'holding player health' in line:
                 raise RuntimeError(f'unexpected health override: {line}')
-            mission |= 'Mission GUNGA:' in line
+            require('Mission GUNGA:' not in line, f'{path}: unexpected mission')
             fields = line.split()
             if fields and fields[0] in ('Control', 'Mover', 'Deck', 'Passage'):
                 tick, *values = map(int, fields[1:])
                 index = 0 if fields[0] == 'Control' else values.pop(0)
                 trace[fields[0], index][tick] = tuple(values)
-    require(mission == (edition == 'Expanded'), f'{path}: wrong edition')
     return trace
 
 
@@ -151,8 +146,8 @@ def missing(trace, positive, tick, end, button, probe):
     print(f'{button:#x}: omitted Use, movers {movers} idle through {end}')
 
 
-def check(root, edition, frames=None):
-    print(edition)
+def check(root, frames=None):
+    print('Base')
     # Release controls after Use: the normal route walks off 8 and 10 early.
     for stop, tick, button, mover, probe, start, finish, duration in (
         (44, 8480, 0x1608, 8, 0, -19584, -21632, 900),
@@ -160,13 +155,13 @@ def check(root, edition, frames=None):
         (108, 16230, 0x18170B, 11, 7, -22144, -22912, 450),
     ):
         end = tick + duration + 1
-        result = play(root, edition, end, stop, frames=frames)
+        result = play(root, end, stop, frames=frames)
         bubble(result, tick, button, mover, probe, start, finish, duration)
-        missing(play(root, edition, end, stop, omit=True, frames=frames), result, tick, end, button, probe)
+        missing(play(root, end, stop, omit=True, frames=frames), result, tick, end, button, probe)
         if mover == 11:
             # The run to 11 includes the jump onto timed lift 9 and its return.
             lift(result, 9910)
-            missing(play(root, edition, 10930, 52, omit=True, frames=frames), result, 9910, 10930, 9, 3)
+            missing(play(root, 10930, 52, omit=True, frames=frames), result, 9910, 10930, 9, 3)
 
 
 if __name__ == '__main__':
@@ -182,7 +177,4 @@ if __name__ == '__main__':
         for ext in ('LVL', 'VRJ', 'VRM'):
             path = DISC / f'GUNGA.{ext}'
             shutil.copyfile(path, root / path)
-        mission = BUILT / 'GUNGA.MIS'
-        shutil.copyfile(mission, root / mission)
-        for edition in ('Base', 'Expanded'):
-            check(root, edition, frames)
+        check(root, frames)

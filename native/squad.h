@@ -359,7 +359,7 @@ static void squadMove(Actor *a){
     // player leaves our 1792 sight radius. Don't replace SHOOT with a walk
     // during either firing turn. It doesn't refresh or share the contact.
     if(!retreat && a->label==2 && a->vars[4]>0 && a->vars[4]<=130 &&
-       (m->visible || (m->aimed==now && keepRifleBurst()))){
+       (m->visible || (m->aimed==now && replayRifle(KEEP_BURST)))){
         m->order="fire";return;
     }
     m->aimed=0;

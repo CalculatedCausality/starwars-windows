@@ -28,7 +28,7 @@ static int edItemUnlocked(const EdDoc *d,int id){
 static int edItemApply(EdDoc *d,EdItemChoice choice,int place,int x,int y,int z,char error[160]){
     const char *src=d->now.mis;
     if(!src || !*src || d->now.serial!=choice.serial || !itemName(choice.flag))
-        return edFail(error,"Choose the item again in the current Expanded level.");
+        return edFail(error,"Choose the item again in the current Bonus map.");
     if(place && edItemPlaced(d,choice.flag))
         return edFail(error,"This item is already on the map. Select it in the object list to move it.");
     if((!place || choice.button!=-1) && !edItemUnlocked(d,choice.button))

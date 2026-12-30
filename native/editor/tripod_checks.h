@@ -46,7 +46,7 @@ static int edGunChecks(EdWindow *u,char error[160]){
     if(!u->testing || u->files.original || strcmp(d->name,"CANYON") || d->total ||
        !IsWindowEnabled(button) || !(GetWindowLongA(button,GWL_STYLE)&WS_VISIBLE) ||
        u->previewKinds!=kind || editorModelBounds(kind,lo,hi))
-        return edFail(error,"Mounted gun checks need an unedited Expanded CANYON.");
+        return edFail(error,"Mounted gun checks need an unedited Bonus CANYON.");
     if(!edDraft(d,&before,error))return 0;
 #define ED_GUN_CHECK(test,msg) do{if(!(test)){edFail(error,"Mounted gun: %s",msg);goto done;}}while(0)
     SendDlgItemMessageA(u->win,EC_TOP,BM_CLICK,0,0);

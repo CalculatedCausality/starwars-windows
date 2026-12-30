@@ -124,14 +124,14 @@ def check(root):
         run('RELAY', bad, reject=marker)
     run('BATTLE512', 'do 0 exit BATTLE1024', reject='customMapId')
     run('BATTLE2048', 'do 0 exit BATTLE', reject='customMapId')
-    # Reach the campaign exit guard with real Garden terrain. Custom maps
-    # have no distant terrain packets and fail the campaign loader earlier.
-    for ext in ('LVL', 'VRM'):
-        copyfile(MAP.with_name(f'GARDEN.{ext}'), built / f'GARDEN.{ext}')
-    palette = Path('modding/extracted/GARDEN.VRJ')
-    copyfile(palette, root / palette)
-    garden = run('GARDEN', 'do 0 exit RELAY', reject='battlefield && !campaignMap')
-    assert 'Loading modding/built/GARDEN.LVL' in garden
+    # Campaign play must stay on the disc level with Bonus exits installed.
+    for ext in ('LVL', 'VRJ', 'VRM'):
+        source = Path('modding/extracted') / f'GARDEN.{ext}'
+        copyfile(source, root / source)
+    code, garden = invoke('GARDEN', '--original', '--route', 'idle.txt', '--route-frame', '10')
+    assert code == 0 and 'Frame 10 scripted ' in garden, garden
+    assert 'Loading modding/extracted/GARDEN.LVL' in garden, garden
+    assert 'Mission GARDEN:' not in garden and 'Custom offer:' not in garden and not slot.exists(), garden
     print('Custom exit routes, child saves, decline, missing pack and invalid scripts passed')
 
 

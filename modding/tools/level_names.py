@@ -17,5 +17,3 @@ _custom = _levels('customLevels')
 # Army sizes share BATTLE's artwork and mission editor.
 BATTLE_VARIANTS = [name for name in _custom if re.fullmatch(r'BATTLE\d+', name)]
 CUSTOM = [name for name in _custom if name not in BATTLE_VARIANTS]
-PACKED_CAMPAIGN = _levels('packedCampaign')
-EXTRACTED_CAMPAIGN = set(CAMPAIGN).difference(PACKED_CAMPAIGN)

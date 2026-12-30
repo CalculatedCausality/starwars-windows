@@ -16,7 +16,7 @@ def check_rocks():
     base = block + tag + plain + rules
     for replay in (False, True):
         def validate(text):
-            validate_export(base, text, 1, replay=replay)
+            validate_export(base, text, 1, replay=replay, source_map='CANYON')
 
         validate(base)
         validate(base.replace('0 64', '-64 96').replace(rules, extra + rules)
@@ -52,7 +52,7 @@ def check():
     base = header + smoke + legacy + opaque
     for replay in (False, True):
         def validate(text):
-            validate_export(base, text, 1, replay=replay)
+            validate_export(base, text, 1, replay=replay, source_map='RELAY')
 
         validate(base)
         validate(base.replace('0xAbC', '0') + embers * 61)

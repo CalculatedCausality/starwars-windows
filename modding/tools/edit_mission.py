@@ -1,4 +1,4 @@
-"""Build offline mission editors for a single MIS or all levels in built/."""
+"""Build offline mission editors for standalone bonus maps."""
 import argparse
 from collections import Counter
 from contextlib import contextmanager
@@ -15,8 +15,7 @@ from tempfile import NamedTemporaryFile
 if __name__ == '__main__':
     sys.path.insert(0, str(Path(__file__).resolve().parent))
 from map import World
-from campaign_missions import AUTHORS
-from level_names import CAMPAIGN, CUSTOM
+from level_names import CUSTOM
 from mission import exit_targets
 
 
@@ -83,30 +82,33 @@ def digest(data):
 
 
 def level_names():
-    return CAMPAIGN + CUSTOM
+    return CUSTOM.copy()
 
 
 # No builder owns a sidecar on these maps. Treat even an empty one as
 # the author's file. Never generate, replace or remove it during a rebuild.
-BLANK_MAPS = set(level_names()).difference(AUTHORS, {'BATTLE', 'CANYON', 'RELAY'})
-# These maps used to accept standalone exports. Only replace a script if the
+BLANK_MAPS = set(CUSTOM).difference({'BATTLE', 'CANYON', 'RELAY'})
+# BATTLE used to accept standalone exports. Only replace a script if the
 # last pack build wrote it, even if --keep has since staged another edit.
-PROMOTED_MAPS = set(AUTHORS).difference({'FEDSHIP', 'GARDEN', 'SWAMP'}) | {'BATTLE'}
+PROMOTED_MAPS = {'BATTLE'}
+
+
+def require_bonus(name):
+    if name not in CUSTOM:
+        raise ValueError(f'Expected a bonus mission: {", ".join(CUSTOM)}. Army sizes share BATTLE.MIS.')
 
 
 def level_path(mission):
-    folders = [mission.parent]
-    if mission.parent.name == 'built':
-        folders.append(mission.parent.parent / 'extracted')
-    for folder in folders:
-        for ext in ('.LVL', '.lvl'):
-            path = folder / (mission.stem + ext)
-            if path.exists():
-                return path
+    require_bonus(mission.stem.upper())
+    for ext in ('.LVL', '.lvl'):
+        path = mission.with_suffix(ext)
+        if path.exists():
+            return path
     raise FileNotFoundError(mission.with_suffix('.LVL'))
 
 
 def mission_source(mission):
+    require_bonus(mission.stem.upper())
     try:
         return mission.read_bytes()
     except FileNotFoundError:
@@ -122,6 +124,8 @@ def material_limit(level):
 
 def validate_export(original, edited, limit, *, replay=False, source_map=None):
     """Allow the editor's changes only. Leave all other authored records intact."""
+    if source_map is not None:
+        require_bonus(source_map)
     if original.startswith(('overlay\n', 'overlay\r\n')) and not edited.startswith(('overlay\n', 'overlay\r\n')):
         raise ValueError('Keep the overlay marker on the first line')
     prior = {}
@@ -131,12 +135,10 @@ def validate_export(original, edited, limit, *, replay=False, source_map=None):
     win_delays, win_tails = {}, Counter()
     targets = exit_targets(source_map)
 
-    def scan(text, retained_lines, authored=None, authored_rules=None):
+    def scan(text, authored=None, authored_rules=None):
         fixed, pieces, buttons, groups = [], set(), set(), set()
         overlay = text.startswith(('overlay\n', 'overlay\r\n'))
         battery = source_map == 'BATTLE' and overlay
-        retained = False
-        rule_retained = None
         populated, ordered, required = set(), set(), set()
         bounds, shuttles, falls = {}, {}, Counter()
         rocks, crushers = set(), set()
@@ -171,21 +173,10 @@ def validate_export(original, edited, limit, *, replay=False, source_map=None):
 
             check(len(line.encode()) <= 509 and not re.search(r'[\x00-\x08\x0a-\x1f]', line))
             op = t[0]
-            if op in ('retain', 'endretain'):
-                # The loader checks line two before restoring an LVL-only save.
-                check(overlay and line == op and retained == (op == 'endretain'))
-                check(i < len(lines))
-                retained = not retained
-                fixed.append((rules, op, i == 2))
-                continue
-            if retained:
-                retained_lines.append(line)
+            # Reject obsolete directives even when the saved base includes them.
+            check(op not in ('cityEscort', 'retain', 'endretain'))
             if op in ('piece', 'button') and len(t) >= 2:
-                membership[retained, op, t[1]] += 1
-            if op == 'when':
-                rule_retained = retained
-            elif op in ('if', 'do'):
-                check(rule_retained == retained)
+                membership[op, t[1]] += 1
             if op == 'floor':
                 check(floor is None)
                 floor, = numbers(t[1:], 1)
@@ -383,7 +374,7 @@ def validate_export(original, edited, limit, *, replay=False, source_map=None):
                     # standalone numbers) verbatim in the original rule.
                     fixed.append((rules, line))
             else:
-                if op in ('pickup', 'cityEscort'):
+                if op == 'pickup':
                     check(not rules)
                 if op == 'group':
                     check(len(t) >= 2)
@@ -391,8 +382,6 @@ def validate_export(original, edited, limit, *, replay=False, source_map=None):
                     if len(t) > 2:
                         populated.add(t[1])
                 fixed.append(line)
-        if retained:
-            raise ValueError('Missing endretain')
         if not required <= ordered:
             raise ValueError('Missing catapult order for a marked group')
         if (rules and not in_actions) or len(pieces) > 192 or len(buttons) > 24 or rules > 128 or actions > 256:
@@ -423,17 +412,11 @@ def validate_export(original, edited, limit, *, replay=False, source_map=None):
             raise ValueError('Pit floor must be below the mission floor')
         return fixed, pieces, buttons, rules, actions, len(pits), membership, effects
 
-    old_lines, new_lines = [], []
-    before = scan(original, old_lines)
-    after = scan(edited, new_lines, before[1], before[3])
+    before = scan(original)
+    after = scan(edited, before[1], before[3])
     if (not edited.strip() or before[0] != after[0]
             or not all(a <= b for a, b in zip(before[1:], after[1:]))):
         raise ValueError('Export removed mission content or changed records outside the editor')
-    if old_lines or new_lines:
-        # Older saves read only these lines. Check their references and edits
-        # independently. Both projections exclude the markers themselves.
-        validate_export('overlay\n' + '\n'.join(old_lines), 'overlay\n' + '\n'.join(new_lines),
-                        limit, replay=replay, source_map=source_map)
 
 
 def atomic_write(path, data):
@@ -480,6 +463,7 @@ def load_saved(path):
 
 def check_pack_script(mission):
     """A previously standalone script belongs to the player until we wrote it."""
+    require_bonus(mission.stem.upper())
     if mission.is_symlink():
         raise ValueError(f'Existing link preserved. Move {mission} aside before rebuilding.')
     if mission.stem.upper() not in PROMOTED_MAPS:
@@ -537,6 +521,8 @@ def keep(mission, editor, export):
 def apply_overrides(out):
     """Call after generating the authored missions. Skip stale or damaged edits."""
     for path in sorted(override_dir(out).glob('*.json')):
+        if path.stem.upper() not in CUSTOM:
+            continue
         mission = out / (path.stem + '.MIS')
         try:
             if mission.stem.upper() in BLANK_MAPS:
@@ -559,7 +545,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('mission', type=Path)
     mode = parser.add_mutually_exclusive_group(required=True)
-    mode.add_argument('--all', action='store_true', help='Create built/NAME.html for every level')
+    mode.add_argument('--all', action='store_true', help='Create built/NAME.html for each bonus mission')
     mode.add_argument('--out', type=Path, help='Create a self-contained HTML editor')
     mode.add_argument('--keep', nargs=2, type=Path, metavar=('EDITOR.html', 'EXPORT.MIS'),
                       help='Keep a local edit for future matching builds')
@@ -576,6 +562,10 @@ def main():
         return
     if args.mission.suffix.lower() != '.mis':
         parser.error('Expected a .MIS input')
+    try:
+        require_bonus(args.mission.stem.upper())
+    except ValueError as error:
+        parser.error(str(error))
     if args.keep:
         try:
             if args.mission.parent.name != 'built':

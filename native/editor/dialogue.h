@@ -7,7 +7,7 @@
 typedef struct {int step,text,then;} EdReply;
 typedef struct {int script,step,text,fallback,count; EdReply replies[9];} EdTalk;
 
-/* The offset skips to a row-count byte. Expanded levels can relocate the
+/* The offset skips to a row-count byte. Edited levels can relocate the
    text past the original end pointer at 0x14. Bound each string separately. */
 static const uint8_t *edLineRecord(const EdVersion *v,int id,size_t *length){
     if(!v || !v->lvl || v->size<440 || v->size>ED_MAX_LEVEL ||

@@ -25,15 +25,18 @@ static EdStamp edStamp(const EdVersion *v){
 }
 static int edSame(EdStamp a,EdStamp b){return a.lvl==b.lvl && a.mis==b.mis;}
 static int edLocate(EdFiles *f,const char *name,int original,char error[160]){
+    if(!name)return edFail(error,"Choose a level.");
     int id=customLevelId(name);
     *f=(EdFiles){.original=original};
     if(!original && id){
         f->name=customLevelName(id);
         f->art=customLevelName(customMapId(id));
-    }else for(int i=0;i<campaignCount;i++)if(!_stricmp(name,campaignLevels[i]))
+    }else if(original==1)for(int i=0;i<campaignCount;i++)if(!_stricmp(name,campaignLevels[i]))
         f->art=f->name=campaignLevels[i];
-    if(!f->name)return edFail(error,"Choose a level from the selected game.");
-    f->source=!original && (id || packedCampaignLevel(name))?"modding/built":"modding/extracted";
+    if(!f->name)return edFail(error,"Choose a Base level or a Bonus map from the list.");
+    f->source=original?"modding/extracted":"modding/built";
+    /* Existing Bonus copies use the legacy directory and receipt label.
+       Only custom map names can reach that directory. */
     snprintf(f->root,sizeof f->root,"%s/%s",edRoot(),original?"base":"expanded");
     snprintf(f->dir,sizeof f->dir,"%s/%s",f->root,f->name);
     return 1;

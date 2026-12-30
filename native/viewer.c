@@ -417,41 +417,6 @@ static void drillThink(Player *p);
 #include "defence/play.h"
 #include "scatter.h"
 
-static const MissionPiece *bridgeLeaf,*scannerKey,*radioKey,*gunKey;
-static void shipConsoles(void){
-    for(int i=0;i<mission.pieces;i++){
-        const MissionPiece *p=mission.piece+i;
-        if(!strcmp(p->name,"leaf0"))bridgeLeaf=p;
-        if(!strcmp(p->name,"hangarGuns") && p->button>=0 && !playEdited)gunKey=p;
-        if(p->button<0 || shipViewCount>=3)continue;
-        Vec hand={(p->min[0]+p->max[0])*.5f,(p->min[1]+p->max[1])*.5f,
-                  (p->min[2]+p->max[2])*.5f};
-        if(!strcmp(p->name,"freight"))shipViews[shipViewCount++]=(ConsoleView){hand,0,-1,180};
-        if(!strcmp(p->name,"manifest")){
-            scannerKey=p;
-            shipViews[shipViewCount++]=(ConsoleView){hand,1,0,-184};
-        }
-        if(!strcmp(p->name,"transmitter")){
-            radioKey=p;
-            shipViews[shipViewCount++]=(ConsoleView){hand,0,1,-140};
-        }
-    }
-}
-// Derive the pictures from the same pieces the player operates. A restored
-// save or a route that skipped rendering needs no separate animation clock.
-static void shipInstruments(void){
-    FreightState s={.tick=ticks,.cleared=scannerKey && scannerKey->pressed,
-                    .sent=radioKey && radioKey->pressed};
-    if(bridgeLeaf && !bridgeLeaf->hidden)
-        s.span=lroundf(fminf(8,fmaxf(0,bridgeLeaf->at[0]*8/260)));
-    for(unsigned i=missionFirstVertex;i<movingVertices;){
-        unsigned first=i;
-        int id=contacts[i/3].thing;
-        while(i<movingVertices && contacts[i/3].thing==id)i+=3;
-        const MissionPiece *p=mission.piece+id-1;
-        freightSkin(mesh+first,i-first,atlasSize,freightSlot,p->name,p->top,p->side,s);
-    }
-}
 static void drawFrame(int w,int h,int battle,int shieldTest,const CameraView *inspect){
     CameraView view=cameraBegin();
     if(fieldAboard())fieldView();
@@ -472,7 +437,6 @@ static void drawFrame(int w,int h,int battle,int shieldTest,const CameraView *in
     glBindTexture(GL_TEXTURE_2D,terrainDraw.texture);
     drawCity(haze,sky);
     ripple();
-    if(freightSlot)shipInstruments();
     if(battle){drawHorizon(battle,ticks);horizonFog(battle);}
     if(fieldAboard())fieldHills();
     applyWeaponLights(terrainDraw.color);
@@ -496,7 +460,6 @@ static void drawFrame(int w,int h,int battle,int shieldTest,const CameraView *in
     cameraEnd(view);
 }
 #include "weapon_checks.h"
-#include "story_battles.h"
 #include "drill_checks.h"
 #ifdef __EMSCRIPTEN__
 #include "../web/touch.h"
@@ -531,8 +494,8 @@ int main(int argc,char **argv){
     if(argc==2 && !strcmp(argv[1],"--original"))title=1;
 #endif
     int endCredits=0,cinemaTest=0,returnTitle=0,failureTest=0,editor=0,podrace=0;
-    int spaceMode=0,spaceMap=0,spaceTeam=0,spaceAssault=0,controlShip=0,testPlains=0;
-    int defence=0,defenceMap=TD_HANGAR,returnShip=0;
+    int spaceMode=0,spaceMap=0,spaceTeam=0,spaceAssault=0;
+    int defence=0,defenceMap=TD_HANGAR;
     const char *history=NULL;
     HANDLE restored=NULL;
     int movie=-1,rollTest=0,carrierTest=0;
@@ -548,7 +511,7 @@ int main(int argc,char **argv){
     }
 #endif
     const char *name=NULL;
-    int original=0,battle=0,walkProof=0,fight=0,captureProof=0,exitProof=0,shieldTest=0;
+    int original=0,battle=0,walkProof=0,fight=0,captureProof=0,shieldTest=0;
     int weaponTest=0,drillTest=0;
     for(int i=1;i<argc;i++){
         int test=1;
@@ -566,18 +529,6 @@ int main(int argc,char **argv){
             CHECK(!spaceMode);
             spaceMode=!strcmp(argv[i],"--test-space")?2:1;
         }
-        else if(!strcmp(argv[i],"--control-ship") || !strcmp(argv[i],"--test-control-ship")){
-            CHECK(argc==2);
-            controlShip=1;
-            spaceMode=!strcmp(argv[i],"--test-control-ship")?2:1;
-        }
-        else if(!strcmp(argv[i],"--plains") || !strcmp(argv[i],"--test-plains")){
-            CHECK(!name);
-            storyPlains=1;
-            name="BATTLE";
-            testPlains=!strcmp(argv[i],"--test-plains");
-        }
-        else if(!strcmp(argv[i],"--test-story-detour")){CHECK(!testStoryBattle);testStoryBattle=1;}
         else if(!strcmp(argv[i],"--defence") || !strcmp(argv[i],"--test-defence") ||
                 !strcmp(argv[i],"--catwalks") || !strcmp(argv[i],"--test-catwalks") ||
                 !strcmp(argv[i],"--hangar") || !strcmp(argv[i],"--test-hangar")){
@@ -586,11 +537,9 @@ int main(int argc,char **argv){
             if(strstr(argv[i],"hangar"))defenceMap=TD_GUNS;
             if(strstr(argv[i],"catwalks"))defenceMap=TD_SHAFT;
         }
-        else if(!strcmp(argv[i],"--return-ship")){CHECK(!returnShip);returnShip=1;}
         else if(!strcmp(argv[i],"--debris")){CHECK(!spaceMap);spaceMap=1;}
         else if(!strcmp(argv[i],"--federation")){CHECK(!spaceTeam);spaceTeam=1;}
         else if(!strcmp(argv[i],"--assault")){CHECK(!spaceAssault);spaceAssault=1;}
-        else if(!strcmp(argv[i],"--test-race-detour")){CHECK(!testRaceDetour);testRaceDetour=1;}
         else if(!strcmp(argv[i],"--play-edited")){CHECK(!playEdited);playEdited=1;}
         else if(!strcmp(argv[i],"--load"))load=1;
         else if(!strncmp(argv[i],"--restored=",11)){
@@ -609,7 +558,6 @@ int main(int argc,char **argv){
             long slot=strtol(argv[++i],&end,10);
             CHECK(!*end && slot>=2 && slot<=11);
             weaponTest=(int)slot;
-            original=weaponTest!=WEAPON_SCATTER;
             name=weaponTest==9?"FINAL":"GARDEN";
             captureProof=1;
         }
@@ -655,6 +603,7 @@ int main(int argc,char **argv){
             inspectView=1;
         }
         else if(!strcmp(argv[i],"--test-drill")){CHECK(!drillTest);drillTest=1;}
+        else if(!strcmp(argv[i],"--test-reinforcements")){CHECK(!drillTest);drillTest=2;}
         else if(!strcmp(argv[i],"--test-menu")){CHECK(!saveTest);saveTest=title=1;}
         else if(!strcmp(argv[i],"--test-load")){CHECK(!saveTest);saveTest=2;load=1;}
         else if(!strcmp(argv[i],"--test-resume")){CHECK(argc==2);saveTest=2;testResume=load=1;}
@@ -680,8 +629,6 @@ int main(int argc,char **argv){
         else if(!strcmp(argv[i],"--test-shields"))shieldTest=captureProof=1;
         else if(!strcmp(argv[i],"--test-rolls"))rollTest=captureProof=1;
         else if(!strcmp(argv[i],"--test-carrier"))carrierTest=captureProof=1;
-        else if(!strcmp(argv[i],"--test-exit"))exitProof=1;
-        else if(!strcmp(argv[i],"--test-return"))exitProof=2;
         else if(!strcmp(argv[i],"--fight"))fight=1;
         else if(!strcmp(argv[i],"--walk"))walkProof=1;
         else if(!strcmp(argv[i],"--route") && i+1<argc){
@@ -691,21 +638,8 @@ int main(int argc,char **argv){
         else if(!name && argv[i][0]!='-')name=argv[i];
         else {fprintf(stderr,"Unexpected argument: %s\n",argv[i]);return 2;}
     }
-    CHECK(!testStoryBattle || (testTransition && name && !original &&
-          (!strcmp(name,campaignLevels[coruscantLevel]) || !strcmp(name,campaignLevels[campaignCount-1]))));
-    if(storyPlains){
-        if(testPlains){
-            CHECK(argc==2);
-            route=fopen("native/routes/PLAINS.txt","r");CHECK(route);
-            requireDefeat((char *[]){"17","5","5"});
-            requireDefeat((char *[]){"259","15","3"});
-            requireDefeat((char *[]){"260","15","3"});
-        }else CHECK(argc==2+2*!!route+2*!!routeFrame+4*defeatCount);
-        if(!customLevelReady(1)){fputs("Missing Gungan battlefield files\n",stderr);return 1;}
-    }
-    CHECK(!returnShip || (defenceMap==TD_GUNS && defence==1 && !original && !tour));
     if(defence){
-        CHECK(argc==2+original+returnShip+3*!!tourLast && (!tour || (tourLast && defence==1)));
+        CHECK(argc==2+original+3*!!tourLast && (!tour || (tourLast && defence==1)));
         if(!defenceReady(defenceMap==TD_SHAFT)){
             const char *missing=defenceMap==TD_SHAFT?"Generator files missing.":"Hangar files missing.";
             fprintf(stderr,"%s\n",missing);
@@ -725,43 +659,40 @@ int main(int argc,char **argv){
     }
     if(editor){
         CHECK(argc==2+!!name+original && !playEdited);
-        return nativeEditor(NULL,name?name:campaignLevels[0],original,editor==2);
+        if(!name)name=campaignLevels[0];
+        CHECK(!original || !customLevelId(name));
+        return nativeEditor(NULL,name,!customLevelId(name),editor==2);
     }
     if(podrace){
-        CHECK(argc==2+original+3*!!tourLast+3*!!initialCarry.level);
-        CHECK(!tour || (tourLast && podrace==1 && !initialCarry.level));
-        if(initialCarry.level){
-            CHECK(!original && name && !strcmp(name,campaignLevels[afterArena]) && history);
-            CHECK(validCarry(&initialCarry,afterArena));
-            CHECK(decodeState(history,&rating,sizeof rating) && validRating(&rating,afterArena));
-        }else CHECK(!name && !history);
+        CHECK(argc==2+original+3*!!tourLast && !name && !history && !initialCarry.level);
+        CHECK(!tour || (tourLast && podrace==1));
         if(!podRaceReady()){
             fprintf(stderr,"Missing original arena files\n");
             if(podrace==1 && !tour)MessageBoxA(NULL,"Mos Espa Arena files missing.","Podrace",MB_ICONERROR);
             return 1;
         }
     }
-    CHECK(!testRaceDetour || (testTransition && name && !strcmp(name,"RACE") && !original && podRaceReady()));
     FILE *editedScript=NULL;
     EdTextures editedTextures={0};
     if(playEdited){
         // A playtest owns one verified copy. It cannot join a saved campaign,
         // restore, record inputs, write the save slot or advance to another map.
         CHECK(name && argc==3+original+2*!!route+2*!!routeFrame+6*inspectView);
+        CHECK(original==!customLevelId(name));
         char error[160]={0};
         if(!editorPlayData(name,original,&file,&length,&editedScript,&editedTextures,error)){
             fprintf(stderr,"Playtest: %s\n",error);
             if(!route)MessageBoxA(NULL,error,"Playtest",MB_ICONERROR);
             return 1;
         }
-        printf("Playing edited %s %s\n",original?"Base":"Expanded",name);
+        printf("Playing edited %s %s\n",original?"Base":"Bonus",name);
     }
     if(endCredits || cinemaTest || returnTitle){
         CHECK(endCredits+returnTitle<=1 && argc==1+endCredits+cinemaTest+returnTitle+original+!!history);
         title=1;
     }
     CHECK(!failureTest || (name && !title && !load && !route));
-    CHECK(!(saveTest || load) || !(walkProof || fight || captureProof || exitProof || scenario));
+    CHECK(!(saveTest || load) || !(walkProof || fight || captureProof || scenario));
     CHECK(!load || (!title && (!saveTest || saveTest==2)));
     CHECK(!restored || load);
     CHECK(!history || (endCredits || (name && !load && !battle && !returnTitle && !cinemaTest &&
@@ -783,14 +714,17 @@ int main(int argc,char **argv){
     CHECK(!testCarry || (captureProof && initialCarry.level));
     CHECK(!(benchmark || renderFrames) || ((name || battle) && !title && !load && !saveTest && !route &&
         !initialCarry.level && !tour && !scenario && !walkProof && !fight &&
-        !exitProof && !captureProof && !testTransition && !testCarry));
+        !captureProof && !testTransition && !testCarry));
     CHECK(!tour || spaceMode || podrace || defence || (route && !routeFrame && !testTransition && !load && !saveTest));
     if(drillTest)CHECK(name && argc==3 && !title && !load && !saveTest && !route);
-    if(!spaceMode && !podrace && !defence && !storyPlains && !playEdited && !tour && movie<0 && !cinemaTest && !weaponTest && !drillTest)saveLocation();
+    if(!spaceMode && !podrace && !defence && !playEdited && !tour && movie<0 && !cinemaTest && !weaponTest && !drillTest)saveLocation();
     if(tour)tourOpen();
     if(load){
         if(!readSave(1)){
-            if(!saveTest)MessageBoxA(NULL,"The save is missing or damaged.","Load game",MB_ICONERROR);
+            const char *message=missingSaveFiles==2?"This version cannot load Expanded saves.":
+                                missingSaveFiles?missingPack:"The save is missing or damaged.";
+            fprintf(stderr,"%s\n",message);
+            if(!saveTest)MessageBoxA(NULL,message,"Load game",MB_ICONERROR);
             return 1;
         }
         name=campaignLevels[saved.level];original=saved.original;battle=saved.battle;
@@ -821,25 +755,25 @@ int main(int argc,char **argv){
     if(battle==1 && base!=name && builtLevelPath(name,base))name=base;
     CHECK(!(carrierTest || rollTest) || (battle==1 && carrierTest+rollTest+shieldTest==1));
     CHECK(!battle || (!original && !initialCarry.level));
+    // Never select an old campaign pack by probing for a .LVL or .MIS,
+    // even for explicit paths. Only Bonus maps belong in modding/built.
+    original=!battle;
+    useBuilt=battle && base==name;
     char path[MAX_PATH];
-    if(playEdited)useBuilt=!original && (deployment || packedCampaignLevel(base));
-    else if(base==name && !original){
-        CHECK(snprintf(path,sizeof path,"modding/built/%s.LVL",base)<MAX_PATH);
-        useBuilt=GetFileAttributesA(path)!=INVALID_FILE_ATTRIBUTES;
-    }
-    if(original || (base==name && !useBuilt)){
+    if(original){
+        for(int i=0;i<campaignCount;i++)
+            if(!_stricmp(base,campaignLevels[i])){base=campaignLevels[i];break;}
         CHECK(snprintf(path,sizeof path,"modding/extracted/%s",base)<MAX_PATH);
         name=path;
     }
-    int proof=fight || walkProof || captureProof || exitProof || scenario || benchmark || renderFrames || drillTest;
+    int proof=fight || walkProof || captureProof || scenario || benchmark || renderFrames || drillTest;
     if(route){
         CHECK(!proof && !load && !title);
         CHECK(!saveTest || saveTest==3);
         proof=1;
     }
-    CHECK(!!battle+!!exitProof+fight+walkProof+!!scenario<=1);
+    CHECK(!!battle+fight+walkProof+!!scenario<=1);
     CHECK(!scenario || !_stricmp(base,starts[scenario].level));
-    CHECK(!battle || useBuilt || name!=path);
     char shared[MAX_PATH];
     const char *mapName=name;
     if(deployment!=battle){
@@ -848,7 +782,6 @@ int main(int argc,char **argv){
         mapName=shared;
     }
     battlefield=battle;
-    CHECK(!exitProof || (useBuilt && !_stricmp(base,"FEDSHIP")));
     CHECK(!fight || garden || !_stricmp(base,"FEDSHIP"));
 #ifdef __EMSCRIPTEN__
     HWND hwnd=webWindow(defence?tdProc:spaceMode?spaceProc:podrace?podProc:proc);
@@ -866,7 +799,7 @@ int main(int argc,char **argv){
     CHECK(hwnd);
     if(playEdited){
         char caption[96];
-        snprintf(caption,sizeof caption,"Playtest: %s %s   |   Esc to pause",original?"Base":"Expanded",base);
+        snprintf(caption,sizeof caption,"Playtest: %s %s   |   Esc to pause",original?"Base":"Bonus",base);
         SetWindowTextA(hwnd,caption);
     }
     HDC dc=GetDC(hwnd);
@@ -882,12 +815,12 @@ int main(int argc,char **argv){
     int exitCode=0;
     if(defence){
         useBuilt=0;
-        exitCode=tdPlay(hwnd,dc,original,defenceMap,returnShip,defence==2);
+        exitCode=tdPlay(hwnd,dc,original,defenceMap,defence==2);
         goto done;
     }
     if(spaceMode){
         useBuilt=0;
-        exitCode=spacePlay(hwnd,dc,original,spaceMode==2,spaceMap,spaceTeam,spaceAssault || controlShip,controlShip);
+        exitCode=spacePlay(hwnd,dc,original,spaceMode==2,spaceMap,spaceTeam,spaceAssault);
         goto done;
     }
     if(podrace){
@@ -911,13 +844,11 @@ int main(int argc,char **argv){
               (initialCarry.level || rating.first==rating.next));
     }else if(campaignMap && !restoring)rating=startRating(D_800B6AD4,1);
     if(campaignMap && !restoring)ratingEntry();
-    int standalone=campaignMap && !original && name==path && !packedCampaignLevel(base);
-    const char *missionName=playEdited?(battle?customLevelName(battle):base):standalone?base:mapName;
-    // Choose the script variant before comparing the replay fingerprint.
-    int missionMode=MISSION_FULL;
-    FILE *script=storyPlains?NULL:playEdited?editedScript:
-                  standalone || useBuilt || battle?missionOpen(missionName,standalone,&missionMode):NULL;
-    if(customRoute && !storyPlains && !routeFrame)CHECK(script);
+    // Only Bonus maps have a mission script. Include it in the replay
+    // fingerprint before accepting the save.
+    FILE *script=playEdited?editedScript:battle?missionOpen(mapName):NULL;
+    CHECK(!script || battle);
+    if(customRoute && !routeFrame)CHECK(script);
     if(load && levelHash!=saved.levelHash){
         if(script)fclose(script);
         const char *message="The level or mission script has changed since you saved.";
@@ -936,21 +867,19 @@ int main(int argc,char **argv){
     spiderInstall(D_8009A9A0,original);
     initCrates(D_8009A9A0);
     initMoving();
-    if(storyPlains)plainsStart();
-    if(script)missionLoad(missionName,script,missionMode);
-    if(freightSlot)shipConsoles();
+    if(script)missionLoad(mapName,script);
     if(battle==1)cameraDistance=950;
     if(battle>=2)cameraDistance=680;
     if(scenario==DOOR)cameraDistance=380;
     initAudio(battle?"GARDEN":base,(!proof && !saveTest && !cinemaTest) || scenario==AUDIO);
     CHECK(!tourLast || (discImage && !device));
-    recording=!storyPlains && !playEdited && (campaignMap || battle) && (!proof || saveTest==3) && (name==path || base==name);
+    recording=!playEdited && (campaignMap || battle) && (!proof || saveTest==3) && (name==path || base==name);
     srand(1);
     breakTrace=getenv("TPM_BREAK_TRACE")!=NULL;
-    if(shieldTest)CHECK(useBuilt && (battle==1 || !_stricmp(base,"FEDSHIP")) && !scenario && !fight && !exitProof);
-    scatterEnabled=!original && (campaignMap || battle);
+    if(shieldTest)CHECK((battle==1 || !_stricmp(base,"FEDSHIP")) && !scenario && !fight);
+    scatterEnabled=battle || weaponTest==WEAPON_SCATTER;
     if(weaponTest)D_8009A9A0->who=weaponPlayer(weaponTest);
-    startGame(dc,weaponTest?weaponEncounter(weaponTest):shieldTest&&!battle?131:fight?(garden?10:15):-1,battle,exitProof);
+    startGame(dc,weaponTest?weaponEncounter(weaponTest):shieldTest&&!battle?0:fight?(garden?10:15):-1,battle);
     if(battle==1 && !playEdited && D_8007A7A8->who==OBI_WAN){
         fieldStart(hwnd);
         if(load && !field.ready)for(unsigned i=0;i<saved.count;i++){
@@ -992,7 +921,11 @@ int main(int argc,char **argv){
         goto done;
     }
     if(battle)setFallbackMusicTrack(110);
-    if(drillTest){checkDrill(hwnd,dc);goto done;}
+    if(drillTest){
+        if(drillTest==2)checkReinforcements(hwnd,dc);
+        else checkDrill(hwnd,dc);
+        goto done;
+    }
     if(benchmark){
         benchmarkSimulation(benchmark);
         goto done;
@@ -1009,18 +942,12 @@ int main(int argc,char **argv){
     }
     if(route && !tour){
         CHECK(campaignMap || battle);
-        if(testPlains)checkPlainsPause(hwnd,dc);
         routeWindow=hwnd;
         for(int i=0;i<defeatCount;i++)
             CHECK(defeats[i].id<D_8009A9A0->spawnCount && defeats[i].script<D_8009A9A0->unk20);
         while(D_800B6AD8!=3 && (!routeFrame || ticks<routeFrame)){
             advanceMoving();runTick(0,0,0);audioTick();
             CHECK(!D_800B7818 && !D_8007A7A8->dead && !levelFailed());
-            if(testPlains)checkPlainsFrame(hwnd,dc);
-            if(gunKey && gunKey->activated){
-                printf("Hangar gun console at tick %u\n",ticks);
-                if(saveTest==3)CHECK(visitHangar(hwnd,1));
-            }
             if(traceView){
                 const Player *p=D_8007A7A8;
                 follow();
@@ -1056,7 +983,6 @@ int main(int argc,char **argv){
         }
         if(!routeFrame){
             printf("Route won %s at tick %u health %d\n",base,ticks,D_800B2F10->health);
-            if(testPlains)checkPlainsResult(hwnd,dc);
             if(testTransition && battle){
                 transitionTest=declineExit?2:1;
                 CHECK(progressionAfterTick(hwnd,original));
@@ -1275,10 +1201,6 @@ int main(int argc,char **argv){
             if(saveTest && battle)CHECK(D_800B6AD8!=3);
             if((!proof || scenario==FINISH) && progressionAfterTick(hwnd,original))goto done;
             if(menuPage){pending=0;break;}
-            if(!proof && !saveTest && gunKey && gunKey->activated){
-                visitHangar(hwnd,0);
-                now=GetTickCount();pending=0;break;
-            }
             pending-=1.f/30;
         }
         if(menuPage){prev=now;continue;}
@@ -1309,6 +1231,9 @@ int main(int argc,char **argv){
             EM_ASM({
                 Object.assign(self.gameFrame,{strikes:$0,bladeHits:$1,deflections:$2,blade:$3,heading:$4});
             },saberStrikes,saberHits,saberDeflections,D_8007A7A8->bladeOut,D_8007A7A8->around);
+            if(drill)EM_ASM({
+                Object.assign(self.gameFrame,{shockHits:$0,shockKills:$1,npcShots:$2,npcHits:$3});
+            },drill->shockHits,drill->shockKills,drill->npcShots,drill->npcHits);
             if(field.ready)EM_ASM({
                 Object.assign(self.gameFrame,{fighter:$0,rounds:$1,gunHits:$2,gunKills:$3});
             },field.ship.mode,field.fired,field.hits,field.kills);
@@ -1364,12 +1289,6 @@ int main(int argc,char **argv){
             if(++frames==(battle?180:fight?(garden?330:150):scenario==DOOR?540:scenario==AUDIO||scenario==MOUSE||scenario==GUARD?120:scenario==LIFT||scenario==PLATFORM?170:31) && proof){
                 if(scenario)checkWorld();
                 if(fight)checkFight(garden);
-                if(exitProof){
-                    SVec expected=exitProof==2?
-                        (SVec){-1400,6700,-22016}:(SVec){3712,12928,-22016};
-                    CHECK(teleports==1 && !D_800B7818);
-                    CHECK(abs(D_8007A7A8->at.x-expected.x)<220 && abs(D_8007A7A8->at.y-expected.y)<220);
-                }
                 if(battle==1){
                     printf("Battle: %u shots, energy balls %d, opposing fire %d, errors %d\n",fired,balls,opposing,D_800B7818);
                     CHECK(balls && opposing && !D_800B7818);
@@ -1411,5 +1330,5 @@ cleanupWindow:
 #ifndef __EMSCRIPTEN__
     wglMakeCurrent(NULL,NULL);wglDeleteContext(rc);ReleaseDC(hwnd,dc);DestroyWindow(hwnd);
 #endif
-    return plainsRetry?PLAINS_RETRY:exitCode;
+    return exitCode;
 }

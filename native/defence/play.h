@@ -8,7 +8,7 @@
 
 static struct {
     TdMatch match;
-    int ready,campaign,testing,mounted,focus,centre,fire,selected,cell;
+    int ready,testing,mounted,focus,centre,fire,selected,cell;
     int paused,row,leave,resetClock,pad,notice;
     const char *message;
     unsigned char held[256];
@@ -265,7 +265,7 @@ static void tdTick(int fire){
 }
 #include "checks.h"
 
-static int tdPlay(HWND hwnd,HDC dc,int original,int mode,int campaign,int test){
+static int tdPlay(HWND hwnd,HDC dc,int original,int mode,int test){
     char error[160]={0};
     loadTables();
     tdTripod.speed=D_80079354[TD_SHOT].speed;
@@ -287,7 +287,7 @@ static int tdPlay(HWND hwnd,HDC dc,int original,int mode,int campaign,int test){
     }
     initStatusArt();
     initAudio("FEDSHIP",!test && !tourLast);
-    td.ready=1;td.campaign=campaign;td.testing=test;
+    td.ready=1;td.testing=test;
     tdNew(mode);
     if(test)tdChecks(hwnd,dc);
     else if(tourLast)tdFilm(hwnd,dc);
@@ -305,7 +305,7 @@ static int tdPlay(HWND hwnd,HDC dc,int original,int mode,int campaign,int test){
             DWORD now=GetTickCount();
             tdPad(hwnd,now);
             if(td.leave){
-                if(campaign || !launchGame("",original," --title"))break;
+                if(!launchGame("",original," --title"))break;
                 td.leave=0;
                 MessageBoxA(hwnd,"Windows could not open the main menu.","Hangar",MB_ICONERROR);
             }

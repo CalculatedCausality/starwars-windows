@@ -15,14 +15,15 @@ from check_population import EXE, benchmark_env, snapshot
 from check_vent_collapse import END, prepare
 
 
-def play(root, flags, end):
+def play(root, end):
     env = benchmark_env()
     env.update(TPM_MOVER_TRACE=f'1:{end}:41', WSLENV=env['WSLENV'] + ':TPM_MOVER_TRACE/w')
-    proc = subprocess.run([str((root / EXE).resolve()), 'FEDSHIP', *flags,
+    proc = subprocess.run([str((root / EXE).resolve()), 'FEDSHIP', '--original',
                            '--route', 'route.txt', '--route-frame', str(end)],
                           cwd=root, env=env, capture_output=True, text=True,
                           errors='replace', timeout=90)
-    if proc.returncode or f'Frame {end} ' not in proc.stdout or 'Mechanics test:' in proc.stdout:
+    if (proc.returncode or f'Frame {end} ' not in proc.stdout or 'Mechanics test:' in proc.stdout
+            or 'Mission FEDSHIP:' in proc.stdout):
         raise RuntimeError(f'FEDSHIP exit {proc.returncode}: {proc.stdout[-800:]} {proc.stderr}')
     return proc.stdout.splitlines()
 
@@ -95,16 +96,15 @@ def verify(lines):
 def check(root, frames):
     snapshot(root)
     prepare(root, trace_view=True)
-    for edition, flags in [('Expanded', []), ('Base', ['--original'])]:
-        drop, crossed, views = verify(play(root, flags, END))
-        print(f'{edition}: #41 at {drop}, {len(crossed)} clear rays '
-              f'from {crossed[0]} to {crossed[-1]}, camera 4 on landing', flush=True)
-        if frames:
-            frames.mkdir(parents=True, exist_ok=True)
-            for tick in (drop+19, crossed[0], crossed[len(crossed)//2], crossed[-1], drop+140):
-                if views[tick] not in play(root, flags, tick):
-                    raise ValueError(f'Camera changed during capture at tick {tick}')
-                shutil.copyfile(root / 'native/build/level.bmp', frames / f'{edition}-{tick}.bmp')
+    drop, crossed, views = verify(play(root, END))
+    print(f'Base: #41 at {drop}, {len(crossed)} clear rays '
+          f'from {crossed[0]} to {crossed[-1]}, camera 4 on landing', flush=True)
+    if frames:
+        frames.mkdir(parents=True, exist_ok=True)
+        for tick in (drop+19, crossed[0], crossed[len(crossed)//2], crossed[-1], drop+140):
+            if views[tick] not in play(root, tick):
+                raise ValueError(f'Camera changed during capture at tick {tick}')
+            shutil.copyfile(root / 'native/build/level.bmp', frames / f'Base-{tick}.bmp')
 
 
 if __name__ == '__main__':

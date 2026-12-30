@@ -14,7 +14,7 @@ BUILD = ROOT / "native/build/web"
 sys.path.insert(0, str(WEB))
 sys.path.insert(0, str(ROOT / "modding/tools"))
 import records
-from level_names import CAMPAIGN, CUSTOM, BATTLE_VARIANTS, PACKED_CAMPAIGN
+from level_names import CAMPAIGN, CUSTOM, BATTLE_VARIANTS
 
 
 def assets(movies=False):
@@ -22,8 +22,7 @@ def assets(movies=False):
     # unrelated files out of all three formats. Never use the installed pack.
     extracted = ["ETITLE.VRM", "FRONT.VRM", "TPAGE1.BTP"]
     extracted.extend(f"{name}.{ext}" for name in CAMPAIGN for ext in ("LVL", "VRJ", "VRM"))
-    pack = [f"{name}.LVL" for name in (*PACKED_CAMPAIGN, *BATTLE_VARIANTS)]
-    pack.extend(f"{name}.MIS" for name in CAMPAIGN)
+    pack = [f"{name}.LVL" for name in BATTLE_VARIANTS]
     pack.extend(f"{name}.{ext}" for name in CUSTOM
                 for ext in ("LVL", "VRJ", "VRM", "TRIPOD.VRM", "TPD", "MIS"))
     result = {f"modding/extracted/{name}": ROOT / "modding/extracted" / name for name in extracted}

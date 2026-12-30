@@ -155,7 +155,7 @@ static int edViewVersion(EdDoc *d,const EdVersion *v,char error[160]){
 static int edMissionMode(const char *mis,int original,char error[160]){
     if(original)return !*mis || edFail(error,"Base levels cannot store mission scripts.");
     return mis[strspn(mis," \t\r\n\v\f")]!=0 ||
-           edFail(error,"Expanded levels need a nonblank mission script.");
+           edFail(error,"Bonus maps need a nonblank mission script.");
 }
 /* Take ownership of the draft on success or failure. One drag, one edit. */
 static int edCommit(EdDoc *d,EdVersion *v,char error[160]){
@@ -166,7 +166,7 @@ static int edCommit(EdDoc *d,EdVersion *v,char error[160]){
     }
     if(!edEventsPreserved(d->now.mis,v->mis)){
         edVersionFree(v);
-        return edFail(error,"Keep the original objectives, ship logs, overlay markers and escort records unchanged.");
+        return edFail(error,"Keep protected mission lines unchanged in their original rules.");
     }
     if(!edViewVersion(d,v,error)){edVersionFree(v);return 0;}
     while(d->total>d->cursor)edVersionFree(&d->history[--d->total]);

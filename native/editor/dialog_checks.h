@@ -324,8 +324,8 @@ static int edCheckOneDialog(EdDialogCheck *c,EdVersion *copy,char error[160]){
 }
 
 static int edCheckDialogs(HWND parent,EdDoc *doc,char error[160]){
-    if(!doc || !doc->now.mis || !*doc->now.mis || doc->cursor>=ED_HISTORY ||
-       edChecking || edLinkTestHook)return edFail(error,"Dialog checks require an idle expanded test document.");
+    if(!doc || !doc->now.mis || doc->cursor>=ED_HISTORY ||
+       edChecking || edLinkTestHook)return edFail(error,"Dialog checks require an idle test document.");
     EdVersion copy;
     if(!edRecordsValid(&doc->now,error) || !edDraft(doc,&copy,error))return 0;
     EdDialogCheck check={.doc=doc,.parent=parent};
@@ -334,13 +334,14 @@ static int edCheckDialogs(HWND parent,EdDoc *doc,char error[160]){
     edChecking=&check;
     int ok=1;
     for(int i=ED_CHECK_SCRIPT;i<=ED_CHECK_TALK && ok;i++){
+        if((i==ED_CHECK_RULE)!=!!*copy.mis)continue;
         check.which=i;
         int found=i==ED_CHECK_SCRIPT?edCheckFindScript(&check):
                   i==ED_CHECK_LINK?edCheckFindLink(&check):i==ED_CHECK_RULE?edCheckFindRule(&check,&copy):1;
         ok=found?edCheckOneDialog(&check,&copy,error):
                  edFail(error,"%s: no editable test case found.",edCheckNames[i]);
     }
-    if(ok){
+    if(ok && !*copy.mis){
         check=(EdDialogCheck){.doc=doc,.parent=parent,.which=ED_CHECK_SCRIPT,.item=1};
         ok=edCheckFindScript(&check)?edCheckOneDialog(&check,&copy,error):
            edFail(error,"No inventory step found for the item picker.");

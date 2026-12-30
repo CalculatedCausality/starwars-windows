@@ -425,7 +425,7 @@ static void tdOverlay(const TdMatch *m){
         tdLabel(text,640,247,485,HUD_BLUE);
         for(int i=0;i<tdOptions();i++){
             int choice=i+lost;
-            tdChoice(!choice?"Resume":choice==1?"Restart":td.campaign?"Return to ship":"Main menu",
+            tdChoice(!choice?"Resume":choice==1?"Restart":"Main menu",
                      640,tdOptionY(i),440,i==td.row);
         }
     }

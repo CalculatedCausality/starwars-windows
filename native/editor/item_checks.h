@@ -33,7 +33,7 @@ static int edItemChecks(EdWindow *u,char error[160]){
     EdViewport *v=&u->view;
     if(!u->testing || u->files.original || strcmp(d->name,"CANYON") || d->cursor ||
        !edMotionShown(u->win,EC_ITEMS) || !IsWindowEnabled(edControl(u,EC_ITEMS)))
-        return edFail(error,"Item checks need an unedited Expanded CANYON.");
+        return edFail(error,"Item checks need an unedited Bonus CANYON.");
     EdVersion before;
     if(!edDraft(d,&before,error))return 0;
     int ok=0;

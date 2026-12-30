@@ -101,10 +101,11 @@ static int loadMap(WebMap *m,int index,int original,FILE **script,char error[160
     EdDoc *d=&m->doc;
     EdVersion *v=&d->now;
     const char *name=mapNameAt(index);
-    if(!name || (original && index>=campaignCount))return edFail(error,"Choose a map for this edition.");
+    /* Reject retired campaign copies before reading any assets or browser storage. */
+    if(!name || original!=(index<campaignCount))return edFail(error,"Choose a Base or Bonus map.");
     int custom=customLevelId(name);
     const char *art=custom?customLevelName(customMapId(custom)):name;
-    const char *dir=!original && (custom || packedCampaignLevel(name))?"modding/built":"modding/extracted";
+    const char *dir=original?"modding/extracted":"modding/built";
     m->files=(EdFiles){.name=name,.source=dir,.art=art,.original=original};
     m->index=index;m->original=original;
     d->name=name;d->city=!strcmp(name,"BIGCITY");
@@ -139,8 +140,6 @@ static int loadMap(WebMap *m,int index,int original,FILE **script,char error[160
         return 1;
     }
     uint8_t *vrj=readAsset(dir,art,"VRJ",ED_MAX_LEVEL,&len,error);
-    if(!vrj && !original && !custom && packedCampaignLevel(name))
-        vrj=readAsset("modding/extracted",art,"VRJ",ED_MAX_LEVEL,&len,error);
     if(!vrj)return 0;
     int ok=edAtlasRead(&m->atlas,v->lvl,v->size,&d->terrain,vrj,len,d->city,error);
     free(vrj);
@@ -178,7 +177,7 @@ static int saveMap(WebMap *m,char error[160]){
     return 1;
 }
 
-EM_JS(void, mapInit,(int index,int original,int count),{
+EM_JS(void, mapInit,(int index,int count),{
     const e=self.tpmMap={commands:[],levels:[],send:msg=>self.postMessage({type:"editor",...msg})};
     self.addEventListener("message",({data})=>{
         if(!data || data.type!=="editor")return;
@@ -196,7 +195,7 @@ EM_JS(void, mapInit,(int index,int original,int count),{
         }
         e.commands.push(data);
     });
-    e.start=()=>e.send({event:"start",index,original,count,levels:e.levels});
+    e.start=()=>e.send({event:"start",index,count,levels:e.levels});
 });
 
 enum {NONE,VIEW,OPEN,SELECT,APPLY,MOVE,UNDO,REDO,SAVE,PLAY,CLONE,ADD_POINT,BLOCK,PASTE,CLEAR,EXIT_EDITOR,ACTIONS,SCENE,GUN};
@@ -310,9 +309,9 @@ static int changeMap(WebMap *m,int op,int a[],char error[160]){
 int nativeEditor(HWND game,const char *base,int original,int test){
     (void)game;(void)test;
     WebMap m={0};
-    int a[16]={0,original};
+    int a[16]={-1,original};
     for(int i=0;mapNameAt(i);i++)if(!_stricmp(base,mapNameAt(i)))a[0]=i;
-    mapInit(a[0],original,campaignCount);
+    mapInit(a[0],campaignCount);
     for(int i=0;mapNameAt(i);i++){
         const char *label=i<campaignCount+podRow?levelNames[i]:mapNameAt(i);
         EM_ASM({self.tpmMap.levels.push(UTF8ToString($0));},label);
@@ -324,7 +323,7 @@ int nativeEditor(HWND game,const char *base,int original,int test){
         if(op==EXIT_EDITOR)break;
         if(op==OPEN){
             WebMap next={0};
-            if(loadMap(&next,a[0],!!a[1],NULL,error)){
+            if(loadMap(&next,a[0],a[1],NULL,error)){
                 disposeMap(&m);m=next;
             }else disposeMap(&next);
         }else if(!m.doc.name)edFail(error,"Open a map first.");

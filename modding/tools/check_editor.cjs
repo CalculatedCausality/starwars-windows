@@ -9,6 +9,7 @@ const { pathToFileURL } = require('node:url');
 const [file, output] = process.argv.slice(2).filter(arg => !arg.startsWith('--'));
 const payload = fs.readFileSync(file, 'utf8').match(/^const data = (.*);$/m)[1];
 const data = JSON.parse(payload);
+assert.match(data.name,/^(BATTLE|CANYON|RELAY)\.MIS$/i);
 const template = fs.readFileSync(path.join(__dirname, 'mission_editor.html'), 'utf8');
 const updated = template.replace('/*MISSION*/', () => payload);
 
@@ -81,6 +82,14 @@ async function check(browser, width) {
   const original = data.source.replaceAll('\r\n','\n');
   await page.waitForFunction(() => document.querySelector('#view').textContent==='100%');
   assert.equal(await exportText(),original);
+  await page.evaluate(()=>{
+    const at=lines[0]?.startsWith('overlay')?1:0;
+    for(const directive of ['cityEscort','retain','endretain','retain\nendretain']) {
+      try {parse(lines.toSpliced(at,0,...split(directive+'\n')))}
+      catch(error) {if(error.message.includes('Unsupported mission directive')) continue; throw error}
+      throw Error(`Accepted retired directive: ${directive}`);
+    }
+  });
   await shot('map');
   const activate=async name=>phone?button(name).tap():button(name).press('Enter');
   const tapMap=async(x,y)=>{
@@ -306,20 +315,24 @@ async function check(browser, width) {
     return;
   }
   if(process.argv.includes('--rocks-only')) {
-    const rock=original.match(/^rock (\S+)/m)[1];
+    const base=['floor -24576','piece slab 0 256 0 256 -24576 -24476 1 1 0 0 0','rock slab',
+      'when','if stand slab','do 3 dust 128 128 -24476 90','when','if start','do 0 shake 6',''].join('\n');
+    await page.goto('about:blank');
+    await page.setContent(template.replace('/*MISSION*/',()=>JSON.stringify({name:data.name,source:base,faces:[]})));
+    const rock='slab';
     await page.locator('#object').selectOption({label:`Rock: ${rock}`});
     await activate('Locate');
     assert.equal(await page.getByLabel('Crushes').count(),0);
-    assert.equal(await download(),data.source);
+    assert.equal(await download(),base);
     await shot('rock');
     const top=+await page.getByLabel('Top Z').inputValue();
     await edit('Top Z',top+1);
-    assert.equal(await download(),data.source.replace(` ${top} `,` ${top+1} `));
+    assert.equal(await download(),base.replace(` ${top} `,` ${top+1} `));
     await click('Undo');
     await place('+ Rock',.8,.5);
     const added=await download();
     assert.match(added,/^piece rock1 (?:-?\d+ ){10}0\r?\nrock rock1\r?$/m);
-    assert.equal(added.replace(/^piece rock1 .*\r?\nrock rock1\r?\n/m,''),data.source);
+    assert.equal(added.replace(/^piece rock1 .*\r?\nrock rock1\r?\n/m,''),base);
     await click('Locate');
     await drag(await point(.5,.5),await point(.7,.5));
     assert.notEqual(await download(),added);
@@ -330,10 +343,10 @@ async function check(browser, width) {
     assert.equal(await page.evaluate(()=>!!current().rock),false);
     await click('Undo');
     await activate('Locate Dust 1');
-    const originalDust=data.source.match(/^do (\d+) dust (.+)$/m);
+    const originalDust=base.match(/^do (\d+) dust (.+)$/m);
     await edit('Dust size',512);
     await edit('Dust delay (ticks)',31);
-    const edited=data.source.replace(originalDust[0],originalDust[0].replace(/^do \d+/,'do 31').replace(/\d+$/,'512'));
+    const edited=base.replace(originalDust[0],originalDust[0].replace(/^do \d+/,'do 31').replace(/\d+$/,'512'));
     assert.equal(await download(),edited);
     await shot('dust');
     for(const [label,v] of [['Dust size',0],['Dust size',513],['Dust X',-32769],['Dust Y',32768],
@@ -348,14 +361,14 @@ async function check(browser, width) {
     await place('Place dust',.5,.5);
     assert.equal(+await page.getByLabel('Dust Z').inputValue(),z);
     const placed=await download();
-    if(output && !phone) fs.writeFileSync(path.join(output,'MAUL-dust.MIS'),placed);
-    assert.match(placed.slice(data.source.length),/^do 0 dust -?\d+ -?\d+ -?\d+ 180\r?\n$/);
-    assert(placed.startsWith(data.source));
+    if(output && !phone) fs.writeFileSync(path.join(output,'fixture-dust.MIS'),placed);
+    assert.match(placed.slice(base.length),/^do 0 dust -?\d+ -?\d+ -?\d+ 180\r?\n$/);
+    assert(placed.startsWith(base));
     const x=+await page.getByLabel('Dust X').inputValue();
     await map.focus();await page.keyboard.press('ArrowRight');
     assert.equal(+await page.getByLabel('Dust X').inputValue(),x+64);
     await click('Undo');await click('Undo');
-    assert.equal(await download(),data.source);
+    assert.equal(await download(),base);
     await click('Redo');
     assert.equal(await download(),placed);
     await click('Undo');
@@ -417,19 +430,13 @@ async function check(browser, width) {
       assert.deepEqual(await state(),before);
       assert.equal(await download(),source);
     }
-    if(data.name==='GUNGA.MIS') await preview('move rib0',async()=>{
-      assert.equal((await seek(18,'foot'))[3],-20264);
-      assert.equal((await seek(19,'foot'))[3],'Hidden');
-      assert.equal((await seek(34,'rib0'))[2],0);
-      assert.equal((await seek(47,'rib0'))[2],252);
-      await shot('shutters');
-      assert.equal((await seek(60,'rib0'))[2],504);
-    });
-    else if(data.name==='CANYON.MIS') {
+    {
       const source=['floor -24576','piece deck 0 256 0 256 -24640 -24576 4 8 0 1 0',
         'piece span 768 1024 0 256 -24640 -24576 14 4 1 0 0',
+        'piece lift 0 256 512 768 -24640 -24576 4 8 0 0 0','shuttle lift 0 0 648 48 64 0',
         'when','if start','do 0 fall deck 24','when','if stand deck',
-        'do 12 show span','do 12 move span -1024 0 0 36',''].join('\n');
+        'do 12 show span','do 12 move span -1024 0 0 36',
+        'when','if start','do 0 run lift','do 19 hide deck','do 34 show span','do 34 move span 0 0 504 26',''].join('\n');
       await page.goto('about:blank');
       await page.setContent(template.replace('/*MISSION*/',()=>JSON.stringify({name:data.name,source,faces:[]})));
       await preview('fall deck',async()=>{
@@ -447,14 +454,18 @@ async function check(browser, width) {
         await page.locator('#plane').selectOption('01');
         await shot('bridge');
       },source);
-    } else if(data.name==='ESPA.MIS') await preview('run freightLift',async()=>{
-      for(const [tick,z] of [[65,0],[66,1],[113,648],[177,648],[201,324],[225,0],[89,324]])
-        assert.equal((await seek(tick,'freightLift'))[2],z);
-      assert.equal((await seek(89,'tongue'))[0],192);
-      await shot('lift');
-    });
-    else throw Error('Use GUNGA, CANYON or ESPA for the movement checks');
-    if(data.name==='GUNGA.MIS') {
+      await preview('run lift',async()=>{
+        for(const [tick,z] of [[65,0],[66,1],[113,648],[177,648],[201,324],[225,0],[89,324]])
+          assert.equal((await seek(tick,'lift'))[2],z);
+        assert.equal((await seek(18,'deck'))[3],-24576);
+        assert.equal((await seek(19,'deck'))[3],'Hidden');
+        assert.equal((await seek(34,'span'))[2],0);
+        assert.equal((await seek(47,'span'))[2],252);
+        assert.equal((await seek(60,'span'))[2],504);
+        await shot('lift');
+      },source);
+    }
+    {
       const source=['future  untouched','piece deck 0 64 0 64 -1000 -984 1 1 0 0 0',
         'piece gate 256 320 0 64 -1000 -744 1 1 0 0 0','shuttle deck 64 0 0 4 1 0',
         'when','if start','do 0 camera 0 0 0 10 10 10 30','do 5 run deck','do 8 run deck',
@@ -572,8 +583,7 @@ async function check(browser, width) {
       .every(([a,b])=>X(a)>0 && X(a)<w && Y(b)>0 && Y(b)<h)));
     assert.equal(await download(),data.source);
     const ticks=camera[2].split(' ').at(-1)==='55'?75:55;
-    // GUNGA already delays its shot by 12 ticks. Both edits must create
-    // real undo steps before we move the two markers.
+    // Both edits must create real undo steps before we move the two markers.
     const newDelay=+camera[1]===12?18:12;
     await edit('Shot length (ticks)',ticks);
     await edit('Camera delay (ticks)',newDelay);
@@ -630,9 +640,13 @@ async function check(browser, width) {
     });
     assert(labels.includes(`1. ${first}`) && labels.includes(`2. ${second}`),JSON.stringify(labels));
   };
-  if(data.name==='QUEEN.MIS' && original) {
+  if(data.name==='CANYON.MIS') {
     const condition='if sequence east north 150';
-    assert(original.includes(condition));
+    const source=['floor -24576','piece east 0 128 0 128 -24576 -24416 1 2 0 0 0','button east',
+      'piece north 0 128 1024 1152 -24576 -24416 1 2 0 0 0','button north',
+      'when',condition,'do 0 say Ready',''].join('\n');
+    await page.goto('about:blank');
+    await page.setContent(template.replace('/*MISSION*/',()=>JSON.stringify({name:data.name,source,faces:[],spawns:{}})));
     await page.locator('#object').selectOption({label:'Switch: north'});
     const rules=page.locator('#rules');
     await rules.selectOption({label:'1. east then north'});
@@ -646,20 +660,20 @@ async function check(browser, width) {
     await checkOrder('east','north');
     assert(await button('Undo').isDisabled());
     await rules.evaluate(el=>el.scrollIntoView({block:'start'}));
-    await shot('queen-original');
+    await shot('switches-original');
     await activate('Swap switches');
     await checkOrder('north','east');
     await edit('Limit (ticks)',90);
-    const revised=data.source.replace(condition,'if sequence north east 90');
+    const revised=source.replace(condition,'if sequence north east 90');
     assert.equal(await download(),revised);
-    await shot('queen-edited');
+    await shot('switches-edited');
     await edit('Limit (ticks)','2.5');
     assert.match(await page.locator('#status').innerText(),/whole numbers from 1 to 32767/);
     assert.equal(await download(),revised);
     await activate('Undo');
-    assert.equal(await download(),data.source.replace(condition,'if sequence north east 150'));
+    assert.equal(await download(),source.replace(condition,'if sequence north east 150'));
     await activate('Undo');
-    assert.equal(await download(),data.source);
+    assert.equal(await download(),source);
     // Touching 128-unit switches fit less than 48 px apart after Locate.
     // Their numbers still identify the sequence without an arrow.
     assert(await page.evaluate(()=>commit(next=>{
@@ -669,10 +683,9 @@ async function check(browser, width) {
     await activate('Locate both switches');
     assert(await page.evaluate(()=>128*scale<48));
     await checkOrder('east','north');
-    await shot('queen-adjacent');
+    await shot('switches-adjacent');
     await activate('Undo');
-    assert.equal(await download(),data.source);
-    await page.locator('#object').selectOption({index:0});
+    assert.equal(await download(),source);
   }
   if(data.name==='CANYON.MIS') {
     // Supply four switches and a waiting shuttle without changing the playable map.
@@ -908,42 +921,12 @@ async function check(browser, width) {
   if (data.entry && !/^floor\s/m.test(original)) {
     await click('Entry');
     const [x,y,z]=data.entry;
-    // Entry Z can be above or below the nearest floor. These heights
-    // come from the LVL corners checked in check_editor_ground.py.
-    const ground={'BIGCITY.MIS':-9240,'GUNGA.MIS':-20096,'SWAMP.MIS':-25856}[data.name] ?? z;
-    assert.equal(await page.evaluate(([x,y])=>placement(x,y).z,[x,y]),ground);
+    assert.equal(await page.evaluate(([x,y])=>placement(x,y).z,[x,y]),z);
     assert.equal(await page.evaluate(([x,y])=>placement(x,y).fallback ?? false,[x,y]),false);
     await place('+ Solid',.5,.5);
-    assert.equal(+await page.getByLabel('Base Z').inputValue(),ground);
+    assert.equal(+await page.getByLabel('Base Z').inputValue(),z);
     assert(!/^floor\s/m.test(await exportText()));
-    if(data.name==='FEDSHIP.MIS' && original.startsWith('overlay\nretain\n') && original.includes(' log ')) {
-      const solid=await download();
-      assert.match(solid,/^piece solid1 .*\r?\nretain\r?\nwhen\r?$/m);
-      assert.equal(solid.replace(/^piece solid1 .*\r?\n/m,''),data.source);
-      const log=await page.evaluate(()=>{
-        const i=lines.findIndex(line=>/^do \d+ log /.test(line));
-        showRule(model.rules.findIndex(r=>r.actions.includes(i)));
-        return lines[i].split('|')[0].replace(/^do \d+ log /,'');
-      });
-      const actions=await page.locator('#actions').innerText();
-      assert(actions.includes(`Ship log: ${log}`) && !actions.includes('|'));
-      await page.evaluate(()=>addRule('stand solid1','hide solid1'));
-      const nl=data.source.match(/\r?\n/)[0];
-      assert.equal(await download(),solid+(solid.endsWith('\n')?'':nl)+['when','if stand solid1','do 0 hide solid1',''].join(nl));
-      await click('Undo');
-    }
     await click('Undo');
-    if (data.name==='FEDSHIP.MIS') {
-      // Three superimposed surfaces in the original campaign room.
-      await page.evaluate(()=>focusPoints([[640,12416,-23504]]));
-      await place('+ Switch',.5,.5);
-      assert.equal(+await page.getByLabel('Base Z').inputValue(),-23504);
-      await page.locator('#surface').selectOption('-21888');
-      assert.equal(+await page.getByLabel('Base Z').inputValue(),-21888);
-      assert.equal(+await page.getByLabel('Top Z').inputValue(),-21728);
-      await shot('layers');
-      await click('Undo'); await click('Undo');
-    }
     await page.evaluate(()=>focusPoints([[30000,30000]]));
     await place('+ Solid',.5,.5);
     assert.match(await page.locator('#status').innerText(),/entry Z/);
@@ -1165,14 +1148,34 @@ async function check(browser, width) {
   assert.equal(await download(),legacy.replace('60 15','75 15'));
   await click('Undo');
   assert.equal(await download(),legacy);
-  const slope={name:data.name,source:'future  untouched\r\n',limit:4,entry:[0,0,-1800],
-    faces:[[-1400,2,[-128,-128,-1600],[128,-128,-1400],[128,128,-1400],[-128,128,-1600]]]};
+  const slope={name:data.name,source:'overlay\r\nfuture  untouched\r\nwhen\r\nif start\r\n'+
+    'do 0 log Relay|Online.||||||Station|314\r\ndo 2 signal 1\r\n',limit:4,entry:[0,0,-1800],
+    faces:[[-1400,2,[-128,-128,-1600],[128,-128,-1400],[128,128,-1400],[-128,128,-1600]],
+      [-1000,3,[-128,-128,-1000],[128,-128,-1000],[128,128,-1000],[-128,128,-1000]]]};
   await page.goto('about:blank');
   await page.setContent(template.replace('/*MISSION*/',()=>JSON.stringify(slope)));
   await click('Entry');
   await place('+ Solid',.5,.5);
   assert.equal(+await page.getByLabel('Base Z').inputValue(),-1500);
-  assert((await download()).startsWith('future  untouched\r\npiece solid1 -128 128 -128 128 -1500 -1244 2 2'));
+  const solid=await download();
+  assert.equal(solid,slope.source.replace('when','piece solid1 -128 128 -128 128 -1500 -1244 2 2 0 0 0\r\nwhen'));
+  const actions=await page.locator('#actions').innerText();
+  assert(actions.includes('Ship log: Relay') && !actions.includes('|') && actions.includes('Trigger level mover 1'));
+  await page.evaluate(()=>{
+    for(const [from,to] of [['Relay','Changed'],['signal 1','signal 2'],['overlay\r\n','']]) {
+      try {parse(split(lines.join('').replace(from,to)))} catch {continue}
+      throw Error(`Edited a fixed record: ${from}`);
+    }
+    addRule('stand solid1','hide solid1');
+  });
+  assert.equal(await download(),solid+'when\r\nif stand solid1\r\ndo 0 hide solid1\r\n');
+  await click('Undo');
+  await click('Undo');
+  await place('+ Switch',.5,.5);
+  await page.locator('#surface').selectOption('-1000');
+  assert.equal(+await page.getByLabel('Base Z').inputValue(),-1000);
+  assert.equal(+await page.getByLabel('Top Z').inputValue(),-840);
+  await shot('layers');
   assert.deepEqual(errors,[]);
   await page.close();
   console.log(`${data.name} ${width}px: passed`);

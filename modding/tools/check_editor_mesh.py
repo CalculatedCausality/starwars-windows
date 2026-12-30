@@ -8,7 +8,6 @@ ROOT = Path(__file__).resolve().parents[2]
 HARNESS = r'''
 #include <assert.h>
 #include <strings.h>
-#include <unistd.h>
 #include <GL/gl.h>
 #include "document.h"
 #define _stricmp strcasecmp
@@ -16,7 +15,6 @@ HARNESS = r'''
 #define MAX_PATH 260
 #define _fsopen(path,mode,share) fopen(path,mode)
 /* storage */
-static int edMissing(const char *path){return access(path,F_OK)!=0;}
 
 typedef void (*PROC)(void);
 #define wglGetProcAddress(name) NULL
@@ -55,7 +53,11 @@ static void check(const char *name,int original){
     EdDoc d={.name=name,.city=!strcmp(name,"BIGCITY")};
     EdMesh m={0};
     char error[160];
+    assert(!edLocate(&f,name,!original,error));
     assert(edLocate(&f,name,original,error) && edReadPair(&f,NULL,&d.now,NULL,error));
+    assert(!strcmp(f.source,original?"modding/extracted":"modding/built"));
+    assert(!strcmp(f.root,original?"modding/edited/base":"modding/edited/expanded"));
+    assert(!!*d.now.mis==!original);
     assert(edViewVersion(&d,&d.now,error));
     int before=uploads;
     if(!edMeshLoad(&m,&f,&d,error)){fprintf(stderr,"%s: %s\n",name,error);abort();}
@@ -117,9 +119,8 @@ static void check(const char *name,int original){
     assert(deletes==uploads);
 }
 int main(void){
-    for(int i=0;i<campaignCount;i++)check(campaignLevels[i],0);
+    for(int i=0;i<campaignCount;i++)check(campaignLevels[i],1);
     for(int i=0;i<customCount;i++)check(customLevelName(customIdAt(i)),0);
-    check("FEDSHIP",1);
 }
 '''
 

@@ -2,12 +2,12 @@
 from collections import Counter
 from math import hypot
 from pathlib import Path
+from struct import unpack_from
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import field
 import gungans
-from check_reinforcements import size
 from formations import population
 from level import Level
 from scripts import Level as Scripts
@@ -48,7 +48,8 @@ def check():
     for a in level.actors:
         i = a['id']
         route = level.waypoints(i)
-        radius, _ = size(level, a)
+        kind, = unpack_from('<I', data, level.u32(7) + 4*a['model'])
+        radius, = unpack_from('<h', data, kind + 0x28)
         if i >= 271:
             x, y, z = a['pos']
             dy = abs(y - field.CENTRE)

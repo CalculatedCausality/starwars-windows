@@ -129,8 +129,8 @@ static int edValidateMis(const char *text,size_t length,const uint8_t *lvl,size_
     edMisGroup groups[32]={0};
     edMisRoute route={0},routes[128];
     int np=0,ng=0,nr=0,na=0,ns=0,nroute=0,pickups=0,emitters=0,pits=0,tiles=0;
-    int overlay=0,retained=0,escort=0,hasFloor=0,floorZ=0,highestPit=-32769;
-    int inActions=0,ending=0,latest=0,nonStart=0,sawRetain=0,closedRule=0;
+    int overlay=0,hasFloor=0,floorZ=0,highestPit=-32769;
+    int inActions=0,ending=0,latest=0,nonStart=0;
     for(size_t pos=0;pos<length;line++){
         size_t start=pos;
         while(pos<length && text[pos]!='\n'){
@@ -166,21 +166,13 @@ static int edValidateMis(const char *text,size_t length,const uint8_t *lvl,size_
         if(ED_MIS_IS(0,"overlay")){
             if(line!=1 || len!=7 || !newline)ED_MIS_FAIL("Put overlay alone on line 1 and end it with a newline.");
             overlay=1;
-        }else if(ED_MIS_IS(0,"retain") || ED_MIS_IS(0,"endretain")){
-            if(!overlay || !newline || len!=strlen(t[0]) || retained==ED_MIS_IS(0,"retain"))
-                ED_MIS_FAIL("Keep the paired retain and endretain lines in the overlay.");
-            if(!sawRetain && line!=2)ED_MIS_FAIL("Put the first retain on line 2 for old saves.");
-            if(nr && !inActions)ED_MIS_FAIL("Finish the rule before the retain boundary.");
-            closedRule=nr!=0;
-            sawRetain=1;
-            retained=!retained;
         }else if(ED_MIS_IS(0,"when")){
             ED_MIS_COUNT(1);
             if(nr && !inActions)ED_MIS_FAIL_AT(ruleLine,"Add an if condition and a do action to this rule.");
             if(++nr>128)ED_MIS_FAIL("Use at most 128 rules.");
             ruleLine=line;
             route=(edMisRoute){0};
-            inActions=ending=latest=nonStart=closedRule=0;
+            inActions=ending=latest=nonStart=0;
         }else if(ED_MIS_IS(0,"if")){
             if(!nr || inActions || n<2)ED_MIS_FAIL("Put an if condition after when and before any do actions.");
             if(route.count==4)ED_MIS_FAIL("Use at most four conditions per rule.");
@@ -227,7 +219,7 @@ static int edValidateMis(const char *text,size_t length,const uint8_t *lvl,size_
                 }
             }else ED_MIS_FAIL("Unknown condition: %.23s.",t[1]);
         }else if(ED_MIS_IS(0,"do")){
-            if(closedRule || !route.count || n<3)ED_MIS_FAIL("After an if condition, use do followed by a delay and an action.");
+            if(!route.count || n<3)ED_MIS_FAIL("After an if condition, use do followed by a delay and an action.");
             if(ending)ED_MIS_FAIL("Put win or exit last in the rule.");
             if(++na>256)ED_MIS_FAIL("Use at most 256 actions.");
             inActions=1;
@@ -332,11 +324,7 @@ static int edValidateMis(const char *text,size_t length,const uint8_t *lvl,size_
             if(!*rgb || strlen(rgb)>6 || rgb[strspn(rgb,"0123456789abcdefABCDEF")])
                 ED_MIS_FAIL("Use one to six hexadecimal digits for the colour.");
         }else if(nr)ED_MIS_FAIL("Check %.23s and put declarations before the first rule.",t[0]);
-        else if(ED_MIS_IS(0,"cityEscort")){
-            ED_MIS_COUNT(1);
-            if(!overlay || strcmp(name,"BIGCITY") || escort)ED_MIS_FAIL("Use cityEscort once in a BIGCITY overlay.");
-            escort=1;
-        }else if(ED_MIS_IS(0,"item")){
+        else if(ED_MIS_IS(0,"item")){
             ED_MIS_COUNT(5);
             int flag;
             ED_MIS_NUM(1,ITEM_FIRST_FLAG,ITEM_LAST_FLAG,flag);
@@ -356,7 +344,7 @@ static int edValidateMis(const char *text,size_t length,const uint8_t *lvl,size_
             ED_MIS_COORD(1,5);
             if(v[0]!=base+pickups)ED_MIS_FAIL("Use the next free actor ID, %d, for this pickup.",base+pickups);
             const uint8_t *s=v[1]>=0 && v[1]<base?edMisSpawn(lvl,lvlSize,v[1]):NULL;
-            if(!s || s[0x40]!=(strcmp(name,"FEDSHIP")?0:2) || s[0x62]!=1 || s[0x63] ||
+            if(!s || s[0x40] || s[0x62]!=1 || s[0x63] ||
                 !(s[0x18]==10 || (s[0x18]>=13 && s[0x18]<28 && s[0x18]!=16)))
                 ED_MIS_FAIL("Copy a stationary shield, health pack or ammo pickup with the level's idle script.");
             pickups++;
@@ -421,7 +409,6 @@ static int edValidateMis(const char *text,size_t length,const uint8_t *lvl,size_
             }
         }else ED_MIS_FAIL("Unknown mission command: %.23s.",t[0]);
     }
-    if(retained)ED_MIS_FAIL("Close the retained section with endretain.");
     if(nr && !inActions)ED_MIS_FAIL_AT(ruleLine,"Add an if condition and a do action to this rule.");
     if(hasFloor && highestPit>=floorZ)ED_MIS_FAIL_AT(pitLine,"Lower the pit floor below %d.",floorZ);
     for(int i=0;i<np;i++)if(pieces[i].plateLine && !pieces[i].visible)

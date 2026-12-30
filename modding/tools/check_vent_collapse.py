@@ -1,12 +1,13 @@
 """After native/build.sh: nice -n 10 python3 -IB modding/tools/check_vent_collapse.py"""
 from pathlib import Path
 import shutil
+from struct import unpack_from
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from check_editor_play import BUILT, DISC, make_copy
+from check_editor_play import DISC, make_copy
 from check_population import EXE, benchmark_env, sha256, snapshot
 
 # Allow at least 150 ticks after the approach, including edited starts.
@@ -15,10 +16,9 @@ END = 2800
 
 def prepare(root, trace_view=False):
     print('level.exe', sha256(root / EXE), flush=True)
-    for directory, files in ((DISC, ('LVL', 'VRJ', 'VRM')), (BUILT, ('LVL', 'MIS'))):
-        for ext in files:
-            source = directory / f'FEDSHIP.{ext}'
-            shutil.copyfile(source, root / source)
+    for ext in ('LVL', 'VRJ', 'VRM'):
+        source = DISC / f'FEDSHIP.{ext}'
+        shutil.copyfile(source, root / source)
     write_route(root, trace_view)
 
 
@@ -39,7 +39,8 @@ def play(root, *args):
     proc = subprocess.run([str((root / EXE).resolve()), *args], cwd=root, env=env,
                           capture_output=True, text=True, errors='replace', timeout=90)
     log = proc.stdout + proc.stderr
-    if proc.returncode or 'Mechanics test:' in log or (root / 'PhantomMenaceNative').exists():
+    if (proc.returncode or 'Mechanics test:' in log or 'Mission FEDSHIP:' in log
+            or (root / 'PhantomMenaceNative').exists()):
         raise RuntimeError(f'{args}: exit {proc.returncode}\n{log[-1000:]}')
     trace = [s for s in log.splitlines() if s.startswith(('Control ', 'Mover ', 'Deck '))]
     return log, trace
@@ -97,21 +98,23 @@ def verify(trace, end):
 def check(root):
     prepare(root)
     route = ['--route', 'route.txt', '--route-frame', str(END)]
-    for edition, flags in [('Base', ['--original']), ('Expanded', [])]:
-        log, trace = play(root, 'FEDSHIP', *flags, *route, '--test-route-save')
-        start, geometry = verify(trace, END)
-        replay, restored = play(root, '--test-load')
-        if (f'Saved route at tick {END}' not in log or f'Restored {END} ticks:' not in replay
-                or restored != trace):
-            raise ValueError(f'{edition}: private replay differed')
-        origin = make_copy(root, edition, 'FEDSHIP', 'FEDSHIP')
-        edited, changed = play(root, 'FEDSHIP', *flags, '--play-edited', *route)
-        edited_start, edited_geometry = verify(changed, END)
-        if (f'Playing edited {edition} FEDSHIP' not in edited or f'at {origin} angle' not in edited
-                or edited_geometry != geometry):
-            raise ValueError(f'{edition}: edited start or collapse differed')
-        print(f'{edition}: #41 tick {start}, edited {edited_start}, geometry matched, '
-              f'landed at -23296; private {edition} replay matched to {END}', flush=True)
+    log, trace = play(root, 'FEDSHIP', '--original', *route, '--test-route-save')
+    start, geometry = verify(trace, END)
+    saved = (root / EXE.with_name('menu-test.sav')).read_bytes()
+    if unpack_from('<5I', saved) != (0x504d0002, 0, 1, 0, END):
+        raise ValueError('Expected Base FEDSHIP save')
+    replay, restored = play(root, '--test-load')
+    if (f'Saved route at tick {END}' not in log or f'Restored {END} ticks:' not in replay
+            or restored != trace):
+        raise ValueError('Base: private replay differed')
+    origin = make_copy(root, 'Base', 'FEDSHIP', 'FEDSHIP')
+    edited, changed = play(root, 'FEDSHIP', '--original', '--play-edited', *route)
+    edited_start, edited_geometry = verify(changed, END)
+    if ('Playing edited Base FEDSHIP' not in edited or f'at {origin} angle' not in edited
+            or edited_geometry != geometry):
+        raise ValueError('Base: edited start or collapse differed')
+    print(f'Base: #41 tick {start}, edited {edited_start}, geometry matched, '
+          f'landed at -23296; private Base replay matched to {END}', flush=True)
 
 
 if __name__ == '__main__':

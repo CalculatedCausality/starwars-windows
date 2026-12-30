@@ -47,10 +47,9 @@ def framing(v):
                              f'({nx:.3f}, {ny:.3f}), depth {depth:.2f}')
 
 
-def check(text, mode):
-    folder = 'extracted' if mode == 'original' else 'built'
-    if f'Loading modding/{folder}/FEDSHIP.LVL' not in text.splitlines():
-        raise ValueError(f'expected FEDSHIP from modding/{folder}')
+def check(text):
+    if 'Loading modding/extracted/FEDSHIP.LVL' not in text.splitlines():
+        raise ValueError('expected FEDSHIP from modding/extracted')
     views = []
     for line in text.splitlines():
         if not line.startswith('View '):
@@ -101,21 +100,20 @@ def check(text, mode):
         raise ValueError(f'no heal to full after switch 5 at {press.tick}, '
                          f'HP at press {press.hp}, before exit {inside[-1].hp}')
     before, after = heal
-    return (f'{mode}: camera 4 entered {entry}, switch 5 pressed {press.tick}, '
+    return (f'Base: camera 4 entered {entry}, switch 5 pressed {press.tick}, '
             f'HP {before.hp}->100 at {after.tick}, exited {exit_tick}; '
             f'{len(views)} views in frustum, max yaw/pitch step '
             f'{peak_yaw:.1f}/{peak_pitch:.1f} deg')
 
 
 if __name__ == '__main__':
-    for mode, flags in [('original', ['--original']), ('expanded', [])]:
-        cmd = [str(ROOT / EXE), 'FEDSHIP', '--route', 'native/routes/FEDSHIP-health.txt',
-               '--route-frame', str(END), *flags]
-        try:
-            run = subprocess.run(cmd, cwd=ROOT, env=benchmark_env(), timeout=120,
-                                 capture_output=True, text=True, errors='replace')
-            if run.returncode:
-                raise ValueError(f'exit {run.returncode}: {run.stdout[-1000:]} {run.stderr}')
-            print(check(run.stdout, mode), flush=True)
-        except (OSError, subprocess.TimeoutExpired, ValueError) as exc:
-            sys.exit(f'{mode}: {exc}')
+    cmd = [str(ROOT / EXE), 'FEDSHIP', '--route', 'native/routes/FEDSHIP-health.txt',
+           '--route-frame', str(END)]
+    try:
+        run = subprocess.run(cmd, cwd=ROOT, env=benchmark_env(), timeout=120,
+                             capture_output=True, text=True, errors='replace')
+        if run.returncode:
+            raise ValueError(f'exit {run.returncode}: {run.stdout[-1000:]} {run.stderr}')
+        print(check(run.stdout), flush=True)
+    except (OSError, subprocess.TimeoutExpired, ValueError) as exc:
+        sys.exit(f'Base: {exc}')

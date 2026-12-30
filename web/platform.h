@@ -97,7 +97,6 @@ FILE *_wfopen(const WCHAR *path,const WCHAR *mode);
 HANDLE CreateFileW(const WCHAR *path,int access,int share,void *sa,int open,int attr,void *tmp);
 int CopyFileA(const char *from,const char *to,int exclusive);
 int webPersist(void);
-int webFreight(FILE *f);
 int MessageBoxA(HWND,const char *,const char *,int);
 int MessageBoxW(HWND,const wchar_t *,const wchar_t *,int);
 int MultiByteToWideChar(int,int,const char *,int,WCHAR *,int);

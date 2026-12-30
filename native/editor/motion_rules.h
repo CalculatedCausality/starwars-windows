@@ -62,7 +62,7 @@ static void edMotionName(const EdDoc *d,char name[24]){
 
 static int edMotionApply(EdDoc *d,const EdMotion *m,char error[160]){
     if(!d || !d->now.mis || !*d->now.mis || !d->now.lvl)
-        return edFail(error,"Open an Expanded level with a mission script.");
+        return edFail(error,"Open a Bonus map with a mission script.");
     if(!m || m->serial!=d->now.serial || !d->events)
         return edFail(error,"Select the platform again in the current level.");
     const char *why=edMotionCheck(d,m->platform,0);

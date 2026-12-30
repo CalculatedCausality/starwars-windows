@@ -3,8 +3,11 @@ from collections import Counter
 from pathlib import Path
 import struct
 import subprocess
+import sys
 import tempfile
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from level_names import BATTLE_VARIANTS, CAMPAIGN, CUSTOM
 from map import World
 
 
@@ -146,9 +149,9 @@ def check(exe, path):
 
 
 if __name__ == '__main__':
-    levels = sorted((ROOT/'modding/extracted').glob('*.LVL'))
+    levels = [ROOT/'modding/extracted'/f'{name}.LVL' for name in CAMPAIGN]
     assert len(levels) == 11
-    levels += sorted((ROOT/'modding/built').rglob('*.LVL'))
+    levels += [ROOT/'modding/built'/f'{name}.LVL' for name in CUSTOM + BATTLE_VARIANTS]
     with tempfile.TemporaryDirectory() as tmp:
         binary = Path(tmp)/'terrain'
         subprocess.run(['gcc', '-std=c11', '-Wall', '-Wextra', '-Werror', '-pedantic',

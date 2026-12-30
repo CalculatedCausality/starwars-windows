@@ -21,7 +21,7 @@ try {
     for (const name of ["portable.py","portable.js","serve.py","index.html","records.py"])
         await copyFile(new URL(name, import.meta.url), join(root,"web",name));
     await writeFile(join(root,"web/level_names.py"),
-        `CAMPAIGN=["FEDSHIP"]\nCUSTOM=BATTLE_VARIANTS=PACKED_CAMPAIGN=[]\n`);
+        `CAMPAIGN=["FEDSHIP"]\nCUSTOM=BATTLE_VARIANTS=[]\n`);
     const template = await readFile(join(root,"web/index.html"), "utf8");
     for (const [,name] of template.matchAll(/(?:href|src)="([\w.-]+\.(?:css|js))"/g))
         await writeFile(join(root,"web",name), name.endsWith(".css") ? "body{color:red}" : 'void "</script>";');
@@ -63,7 +63,8 @@ try {
     for (const [name,record] of records) await writeFile(join(build,name),record);
     for (const name of ["ETITLE.VRM","FRONT.VRM","TPAGE1.BTP","FEDSHIP.VRM","FEDSHIP.VRJ"])
         await writeFile(join(root,"modding/extracted",name), "art");
-    await writeFile(join(build,"pack/FEDSHIP.MIS"), "pack");
+    await writeFile(join(build,"pack/FEDSHIP.MIS"), "excluded campaign script");
+    await writeFile(join(build,"pack/FEDSHIP.LVL"), "excluded campaign overlay");
     await writeFile(join(build,"pack/unused.unit"), "excluded");
     await writeFile(join(root,"modding/extracted/FEDSHIP.LVL"), Buffer.alloc(1048578, 42));
     await writeFile(join(root,"modding/movies/movie00.fmv"), "optional");

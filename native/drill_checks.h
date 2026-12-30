@@ -130,3 +130,100 @@ static void checkDrill(HWND hwnd,HDC dc){
     CHECK(!menuPage && !D_800B7818);
     puts("Performance Test: input, formations, collisions and clear passed");
 }
+
+static void reinforcementTick(void){
+    CHECK(!D_8007A7A8->dead && !levelFailed());
+    advanceMoving();runTick(0,0,0);audioTick();
+    CHECK(!D_800B7818);
+}
+static void reinforcementMenu(HWND hwnd){
+    cinemaKey(hwnd,VK_ESCAPE);
+    CHECK(menuPage==ROOT_MENU && !titleScreen);
+    clickMenuRow(hwnd,pauseDrillRow);
+    CHECK(menuPage==DRILL_MENU && drillAhead);
+}
+static void reinforcementClear(HWND hwnd,int spawns){
+    clickMenuRow(hwnd,DR_CLEAR);
+    CHECK(!drill->count && !drill->shockHits && !drill->shockKills &&
+          !drill->npcShots && !drill->npcHits && !drill->shots[DR_RIFLE]);
+    CHECK(D_8009A9A0->spawnCount==spawns && !recording);
+    for(ListNode *n=actors.first;n;n=n->next)CHECK(((Actor*)(n+1))->script!=&nativeDrillScript);
+    for(Shot *s=D_800B6DDC;s;s=s->next)CHECK(s->body->unk80<spawns);
+}
+static void checkReinforcements(HWND hwnd,HDC dc){
+    (void)dc;
+    CHECK(!IsWindowVisible(hwnd) && !savePath[0] && !recording && !device && !route && !ticks);
+    int battle=battlefield==1,spawns=D_8009A9A0->spawnCount;
+    CHECK(battle || (!battlefield && D_800B6AD4==6));
+    menuEnabled=1;
+    if(!battle){
+        const char *safe=getenv("TPM_ROUTE_SAFE");
+        CHECK(!safe || strcmp(safe,"1"));
+        route=tmpfile();
+        CHECK(route && fputs("0 0 0 480 E\n",route)>=0);
+        rewind(route);
+    }
+    for(int i=0;i<(battle?30:480);i++)reinforcementTick();
+    if(route){fclose(route);route=NULL;}
+    reinforcementMenu(hwnd);
+    cinemaKey(hwnd,VK_LEFT);
+    CHECK(drillSizes[drillBatch]==8);
+    // Only count observed HP drops on drill hit ticks. A resident leaving
+    // the scene or another actor taking its spawn does not prove damage.
+    struct ResidentHP { uintptr_t actor; int hp; };
+    struct ResidentHP *before=battle?NULL:calloc(spawns,sizeof *before);
+    CHECK(battle || before);
+    for(int batch=1;batch<=2;batch++){
+        clickMenuRow(hwnd,DR_ADD+DR_RIFLE);
+        CHECK(drill && drill->count==8);
+        for(int i=0;i<8;i++)CHECK(drill->units[i].kind==DR_RIFLE && drillAlive(drill->units+i));
+        clickMenuRow(hwnd,DR_RESUME);
+        CHECK(menuPage==PLAYING);
+        int loss=0;
+        for(int step=0;step<(battle?450:180);step++){
+            if(before)for(int i=0;i<spawns;i++){
+                Actor *a=D_8009A9A0->spawns[i]->actor;
+                before[i].actor=(uintptr_t)a;
+                before[i].hp=drillResident(a) && a->what==2?a->health:0;
+            }
+            unsigned hits=drill->npcHits;
+            reinforcementTick();
+            if(before && drill->npcHits>hits)for(int i=0;i<spawns;i++){
+                Actor *a=D_8009A9A0->spawns[i]->actor;
+                if(before[i].hp && (uintptr_t)a==before[i].actor && a->health<before[i].hp)
+                    loss+=before[i].hp-max(0,a->health);
+            }
+        }
+        if(battle){
+            printf("BATTLE batch %d tick %u: %u shock hits, %u kills\n",
+                   batch,ticks,drill->shockHits,drill->shockKills);
+            CHECK(drill->shockHits>=8 && drill->shockKills==8);
+            for(int i=0;i<8;i++)CHECK(!drillAlive(drill->units+i));
+        }else{
+            printf("RACE batch %d tick %u: %u aimed NPC shots, %u hits, side 2 lost %d HP\n",
+                   batch,ticks,drill->npcShots,drill->npcHits,loss);
+            CHECK(drill->npcShots && drill->npcHits && loss>0);
+        }
+        reinforcementMenu(hwnd);
+        reinforcementClear(hwnd,spawns);
+    }
+    free(before);
+    if(battle){
+        int slots[8];
+        clickMenuRow(hwnd,DR_ADD+DR_ROLLER);
+        int count=drill->count;
+        CHECK(count>0 && count<=8);
+        for(int i=0;i<count;i++){
+            CHECK(drill->units[i].kind==DR_ROLLER && drillAlive(drill->units+i));
+            Actor *a=drill->units[i].post.actor;
+            slots[i]=a->body->halo;
+            NativeHalo *h=haloAt(slots[i]);
+            CHECK(h && h->body==a->body && h->owner==a);
+        }
+        reinforcementClear(hwnd,spawns);
+        for(int i=0;i<count;i++)CHECK(!halos[slots[i]].body && !halos[slots[i]].owner);
+        printf("BATTLE tick %u: cleared %d live droideka halos\n",ticks,count);
+    }
+    clickMenuRow(hwnd,DR_RESUME);
+    CHECK(menuPage==PLAYING);
+}

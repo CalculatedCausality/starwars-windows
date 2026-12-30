@@ -1,8 +1,8 @@
-"""Give a level's battle droids the squad brain and bring more of them. Works on any level that has droids."""
+"""Build squad scripts for the bonus maps from GARDEN's battle droid models."""
 import os
 from scripts import Level as Decoded, OPS
 
-# A script using any of these moves the story on: its droid keeps it.
+# Exclude story scripts when selecting combat animations and shots.
 STORY = {'DONE_ON', 'DONE_OFF', 'DONE_SET', 'MAKE', 'TRIGGER', 'CAMERA', 'SCENE', 'TALK', 'PLAYER_ACT',
          'FACES', 'FACES_ON', 'FACES_OFF', 'PART', 'PART_ON', 'PART_OFF', 'SET_SIDE', 'EMITTER', 'SPECIAL'}
 # Speech IDs address the shared disc archive, even in levels without these subtitles.
@@ -32,13 +32,12 @@ def kit(dec, scripts):
     return shot, aim if aim is not None else 9, death if death is not None else 6
 
 
-def upgrade(level, data, brain, *, preserve=(), reinforcements=True, spots=None):
-    """Give each new squad mate a position keyed by its original actor, or use a patrol point."""
+def add_brains(level, data, brain):
+    """Return the squad script ID for each model used by bonus spawns."""
     dec = Decoded(data)
     droids = [a for a in level.actors if battle(a['name'])]
     ops = {n: {OPS.get(s[2], ('',))[0] for s in dec.steps(n)[0][1:]} for n in {a['script'] for a in droids}}
     plain = {n for n, o in ops.items() if 'SHOOT' in o and not o & STORY}
-    plain.difference_update(preserve)
     models = sorted({a['name'] for a in droids})
     if not plain:
         return None
@@ -61,37 +60,12 @@ def upgrade(level, data, brain, *, preserve=(), reinforcements=True, spots=None)
         shot = shot or [1, 0, 1, 4]
         brains[model] = level.add_script(brain, dict(say, aim=aim, death=death,
                                                      k0=shot[0], k1=shot[1], k2=shot[2], k3=shot[3]))
+        # gungans.battle identifies its two donor templates by squad script ID.
+        if model in ('baron', 'baroncom'):
+            donor = next(a for a in droids if a['name'] == model and a['script'] in plain)
+            level.set_script(donor['id'], brains[model])
 
-    rewired = added = rollers = 0
-    for a in droids:
-        if a['script'] in plain:
-            level.set_script(a['id'], brains[a['name']])
-            rewired += 1
-    if not reinforcements:
-        return brains
-    for a in level.actors:
-        wheel = a['name'].startswith('destroyr')
-        if not (battle(a['name']) or wheel) or not a['flags'] & 1 or a['flags'] & 0x2000:
-            continue
-        if spots and a['id'] in spots:
-            spot = spots[a['id']]
-        else:
-            here = a['pos']
-            far = [w for w in level.waypoints(a['id']) if 120 <= abs(w[0] - here[0]) + abs(w[1] - here[1]) <= 1400]
-            spot = max(far, key=lambda w: abs(w[0] - here[0]) + abs(w[1] - here[1])) if far else (here[0] + 190, here[1], here[2])
-        if wheel:
-            level.add(a['id'], [spot], health=max(1, a['health'] // 2))
-            rollers += 1
-        else:
-            # QUEEN's tank operator has 900 health because its script reacts
-            # to a single hit. Its squad mate uses the ordinary combat script.
-            health = a['health']
-            if 'SHOOT' not in ops[a['script']]:
-                health = min(health, max((d['health'] for d in droids if d['name'] == a['name']
-                                          and d['script'] in plain), default=health))
-            level.add(a['id'], [spot], script=brains[a['name']], health=health)
-            added += 1
-    return f'{rewired} droids rewired, {added} battle droids and {rollers} droidekas added'
+    return brains
 
 
 def brain_source(pack):

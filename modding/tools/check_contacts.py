@@ -55,6 +55,8 @@ PRELUDE = r"""
 List actors, bodies, *D_8007A094 = &bodies;
 Touch D_800B77C4;
 Process *D_800B7790, proc;
+/* No Performance Test units in the original-game differential. */
+int drillCrossfire(Body *bolt, Body *victim, int ordinary) { return ordinary; }
 /* Stub only the external geometry services, identically for both loops. */
 int normalizeVectorAndGetLength(int x, int y, int z, SVec *v) {
     int l = hypot(x,y);

@@ -14,29 +14,29 @@ from check_population import EXE, benchmark_env, sha256, snapshot
 
 
 def prepare(root):
-    for folder, extensions in [('extracted', ('LVL', 'VRM', 'VRJ')), ('built', ('LVL', 'MIS'))]:
-        for ext in extensions:
-            source = Path('modding', folder, 'FEDSHIP.' + ext)
-            shutil.copyfile(source, root / source)
-            if sha256(source) != sha256(root / source):
-                raise ValueError(f'copy mismatch: {source}')
+    for ext in ('LVL', 'VRM', 'VRJ'):
+        source = Path('modding/extracted', 'FEDSHIP.' + ext)
+        shutil.copyfile(source, root / source)
+        if sha256(source) != sha256(root / source):
+            raise ValueError(f'copy mismatch: {source}')
 
 
-def play(root, original, route, stop=None):
+def play(root, route, stop=None):
     (root / 'ship.txt').write_text('\n'.join(route) + '\n', encoding='ascii')
     env = benchmark_env()
     env.update(TPM_MOVER_TRACE='4500:10000:38,20,21',
                TPM_SURFACE_TRACE='1850,7150,-23000;1600,-3150,-22400;-384,-6272,-23800')
     env['WSLENV'] += ':TPM_MOVER_TRACE/w:TPM_SURFACE_TRACE/w'
     args = [str((root / EXE).resolve()), 'FEDSHIP', '--route', 'ship.txt']
-    if original:
-        args.append('--original')
     if stop:
         args.extend(['--route-frame', str(stop)])
+    else:
+        args.extend(['--require-defeat', '29', '14', '1'])
     result = subprocess.run(args, cwd=root, env=env, capture_output=True, timeout=120,
                             text=True, errors='replace')
     if result.returncode or (not stop and 'Route won FEDSHIP' not in result.stdout):
         raise RuntimeError(f'exit {result.returncode}: {result.stdout[-500:]} {result.stderr}')
+    assert 'Loading modding/extracted/FEDSHIP.LVL' in result.stdout.splitlines()
     controls, movers, decks, starts = {}, {}, {}, {}
     for line in result.stdout.splitlines():
         fields = line.split()
@@ -52,10 +52,9 @@ def play(root, original, route, stop=None):
     return controls, movers, decks, starts
 
 
-def check(root, original, output):
-    name = 'original' if original else 'expanded'
+def check(root, output):
     route = Path('native/routes/FEDSHIP.txt').read_text(encoding='ascii').splitlines()
-    c, m, d, starts = play(root, original, route)
+    c, m, d, starts = play(root, route)
 
     def button(signal, first, after):
         tick = next(t for t in range(starts[first], starts[after]) if c[t][5] == signal)
@@ -95,12 +94,12 @@ def check(root, original, output):
         no_use = keys.replace('E', '') or '-'
         negative = route[:waypoint - 1] + [f'{target} {no_use}', '0 0 0 300 -']
         stop = tick + 140
-        nc, nm, nd, _ = play(root, original, negative, stop)
+        nc, nm, nd, _ = play(root, negative, stop)
         assert nc[tick][:3] == c[tick][:3]
         for t in range(tick - 10, stop + 1):
             assert nc[t][3:7] == [0, 0, 0, 0]
             assert nm[t, signal][1] == m[tick, signal][1] and nd[t, probe] == d[tick, probe]
-    print(f'{name}: #38 +512 @{up}, #20 +768 @{call} / -768 @{down}, '
+    print(f'Base: #38 +512 @{up}, #20 +768 @{call} / -768 @{down}, '
           f'#21 +2816 @{plate}; rides, three no-Use controls and win passed', flush=True)
     if output:
         from PIL import Image
@@ -108,10 +107,10 @@ def check(root, original, output):
         for label, tick in [('38-up', up + 70), ('20-down', down + 180), ('21-plate', plate)]:
             bmp = root / 'native/build/level.bmp'
             bmp.unlink(missing_ok=True)
-            replay = play(root, original, route, tick)
+            replay = play(root, route, tick)
             assert replay[0][tick] == c[tick]
             with Image.open(bmp) as image:
-                image.save(output / f'{name}-{label}-{tick}.png')
+                image.save(output / f'base-{label}-{tick}.png')
 
 
 if __name__ == '__main__':
@@ -120,5 +119,4 @@ if __name__ == '__main__':
         snapshot(root)
         print('level.exe', sha256(root / EXE))
         prepare(root)
-        for original in (True, False):
-            check(root, original, Path(sys.argv[1]) if len(sys.argv) > 1 else None)
+        check(root, Path(sys.argv[1]) if len(sys.argv) > 1 else None)

@@ -9,7 +9,7 @@ from tempfile import TemporaryDirectory
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from level_names import BATTLE_VARIANTS, CAMPAIGN, CUSTOM, PACKED_CAMPAIGN
+from level_names import BATTLE_VARIANTS, CAMPAIGN, CUSTOM
 from map import World
 
 WRAPPER = r'''
@@ -31,10 +31,8 @@ def run(check):
     extracted = ROOT / 'modding/extracted'
     calls = 0
 
-    def level(name, original=False):
-        path = built / (name + '.LVL')
-        if original or not path.exists():
-            path = extracted / path.name
+    def level(name):
+        path = (extracted if name in CAMPAIGN else built) / (name + '.LVL')
         data = path.read_bytes()
         world = World(data)
         count = (world.rows - world.kinds) // 8
@@ -55,12 +53,10 @@ def run(check):
 
     piece = b'piece p 0 1 0 1 0 1 1 1 0 0 0\n'
     for name in CAMPAIGN:
-        original = level(name, True)
+        original = level(name)
         original(b'')
         original(piece + b'when\nif stand p\ndo 0 hide p')
-        if name in PACKED_CAMPAIGN:
-            original((built / (name + '.MIS')).read_bytes(), False)
-    for name in CAMPAIGN + CUSTOM + BATTLE_VARIANTS:
+    for name in CUSTOM + BATTLE_VARIANTS:
         validate = level(name)
         source = 'BATTLE' if name in BATTLE_VARIANTS else name
         raw = (built / (source + '.MIS')).read_bytes()
@@ -79,7 +75,7 @@ def run(check):
     validate(piece + b'button p', False, movers=254)
     button = piece + b'button p\n'
     validate(button + b'item 51 -32768 0 32767\nlock p 51\nwhen\nif press p\ndo 0 hide p')
-    validate(button + b'lock p 84')  # A campaign script can supply the key.
+    validate(button + b'lock p 84')  # An actor script can supply the key.
     validate(b''.join(f'item {flag} 1 2 3\n'.encode() for flag in range(51, 85)))
     for bad in (b'item 50 0 0 0', b'item 85 0 0 0', b'item 51 -32769 0 0',
                 b'item 51 0 0 32768', b'item 77 1 2', b'item 78 0 1 2 extra',
@@ -93,7 +89,7 @@ def run(check):
     validate(b'when\nif start\ndo 2147483647 say ' + b'a'*63)
     validate(b'when\nif start\n' + b'do 0 shake 1\n'*256)
     for text in [
-        b'\0', b'\r', b' '*510, b'overlay', b' overlay\n', b'overlay\ncityEscort',
+        b'\0', b'\r', b' '*510, b'overlay', b' overlay\n',
         piece*2, piece.replace(b'0 1 0 1', b'-32768 32767 -32768 32767'),
         piece + b'rock p\nbutton p', piece + b'shuttle p 32767 0 0 5 5 1',
         piece + b'when\nif press p\ndo 0 win', piece + b'when\nif hold p 0\ndo 0 win',
@@ -105,7 +101,11 @@ def run(check):
     ]:
         validate(text, False)
 
-    city = level('BIGCITY', True)
+    city = level('BIGCITY')
+    for retired in (b'cityEscort\n', b'retain\n', b'endretain\n',
+                    b'retain\nwhen\nif start\ndo 0 shake 1\nendretain\n'):
+        for check_map in (city, validate):
+            check_map(b'overlay\n' + retired, False, line=2)
     pickup = b'overlay\npickup 201 165 0 0 0\ngroup g 201'
     city(pickup)
     city(pickup.replace(b'201', b'200'), False, line=2)
@@ -129,7 +129,7 @@ def run(check):
     battle(marked, False, line=4)
     battle(marked + b'\nwhen\nif start\ndo 0 bombard g')
     print(f'{calls} MIS checks passed, including {len(CAMPAIGN)} original levels and '
-          f'{len(CAMPAIGN + CUSTOM + BATTLE_VARIANTS)} pack configurations.')
+          f'{len(CUSTOM + BATTLE_VARIANTS)} bonus configurations.')
 
 
 if __name__ == '__main__':

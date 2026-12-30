@@ -283,7 +283,7 @@ static void fieldCombat(void){
     // BATTLE.MIS needs only the carrier order. Marking both tanks would
     // also issue the intermediate "Mark the carrier" objective on victory.
     for(int i=0;i<3;i++)
-        if(storyPlains || mission.group[i].ids[0]==17)mission.group[i].order=ORDER_MARKED;
+        if(mission.group[i].ids[0]==17)mission.group[i].order=ORDER_MARKED;
 }
 
 static int fieldPilot(Player *p,int use,int buttons){

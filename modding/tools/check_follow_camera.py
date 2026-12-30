@@ -41,7 +41,8 @@ source += world[world.index('typedef struct {Vec a,u,v,n;'):world.index('static 
 source += 'static Surface *surfaces;\n'
 source += world[world.index('static Vec sub'):world.index('static SVec narrow')]
 source += world[world.index('static int cell'):world.index('static unsigned fixedVertices')]
-source += viewer[viewer.index('static int campaignMap;'):viewer.index('static struct {int clicks')]
+follow_start = viewer.index('static void follow(void){')
+source += viewer[viewer.index('static int campaignMap;'):viewer.index('\n}', follow_start) + 2] + '\n'
 source += cameras[cameras.index('static float cameraRoof'):]
 source += r'''
 static void check(Vec want){
@@ -249,36 +250,10 @@ int main(void){
     following=0;
     check(eye);
 
-    // Turn away from each freight switch, including from inside the open
-    // transmitter cabinet. Keep the console behind the player in the shot
-    // without changing the orbit used for input, replay and the next draw.
+    // Check both FEDSHIP duct runs without collision geometry.
     memset(grid,0,sizeof grid);
     shotCamera.active=shotCamera.groundBlend=0;
     following=1;
-    shipViews[0]=(ConsoleView){{3884,11134,-21834},0,-1,180};
-    shipViews[1]=(ConsoleView){{8498,11904,-21834},1,0,-184};
-    shipViews[2]=(ConsoleView){{3712,2022,-23882},0,1,-140};
-    Vec stations[]={{3880,11209,-22016},{8434,11894,-22016},{3713,2061,-24064}};
-    for(int i=0;i<3;i++){
-        player.at=stations[i];
-        Vec target=player.at;target.z+=125;
-        ConsoleView c=shipViews[i];
-        for(int turn=0;turn<8;turn++){
-            yaw=turn*bearing/4;pitch=-.44f;follow();
-            shipViewCount=0;check(eye);
-            shipViewCount=3;
-            CameraView saved=cameraBegin();
-            Vec arm=sub(eye,target);
-            assert(arm.x*c.dx+arm.y*c.dy<-350 && arm.z>100 && arm.z<120);
-            assert(fabsf(yaw-atan2f(-arm.x,-arm.y))<.001f);
-            assert(fabsf(pitch-atan2f(-arm.z,hypotf(arm.x,arm.y)))<.001f);
-            cameraEnd(saved);
-            assert(yaw==turn*bearing/4 && pitch==-.44f);
-        }
-        following=0;check(eye);following=1;
-        shotCamera.active=1;check(high);shotCamera.active=0;
-        player.at.z-=256;check(eye);
-    }
     player.at=(Vec){7800,11904,-22016};
     eye=(Vec){7424,11904,-21680};
     CameraView beamView=cameraBegin();
@@ -286,9 +261,7 @@ int main(void){
     cameraEnd(beamView);
     player.at.y=11600;check(eye);
 
-    // Base and Expanded share the same entrance. Cover an orbit back
-    // towards it, a low manual view, the drop and an unrelated level.
-    shipViewCount=0;
+    // Orbit at the entrance, a low manual view, the drop and an unrelated level.
     player.at=(Vec){4980,11904,-22016};
     for(int side=-1;side<=1;side+=2){
         yaw=side*bearing/2;pitch=-.44f;follow();

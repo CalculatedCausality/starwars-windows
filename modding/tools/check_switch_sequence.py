@@ -89,7 +89,7 @@ source += header[header.index('enum { EMITTERS'):header.index('static FILE *miss
 source += header[header.index('static void missionShorts'):header.index('static void missionQuad')]
 source += header[header.index('static void missionSequence'):header.index('void spawnSparkBurst')]
 source += '#define missionAir(p) ((void)0)\n'
-source += header[header.index('static int missionBelowFloor'):header.index('static int missionKeeps')]
+source += header[header.index('static int missionBelowFloor'):header.rindex('#endif')]
 source += r'''
 int main(int argc,char **argv){
     Player player={.mode=PLAYER_PLAYS};
@@ -100,12 +100,11 @@ int main(int argc,char **argv){
     Spawn *spawns[]={&donor,&guard,&crate,&scripted,&moving};
     level=(Level){.spawnCount=5,.spawns=spawns,.unk18=1,.unk20=2};
     if(argc==3 && !strcmp(argv[1],"kind"))donor.what=atoi(argv[2]);
-    int city=argc==2 && !strcmp(argv[1],"city");
     int siege=argc==2 && !strcmp(argv[1],"siege");
     if(siege){battlefield=1;guard.flags=1;}
     int signal=argc==2 && !strcmp(argv[1],"signal");
     if(signal){moverCount=1;movers[0]=1;}
-    missionLoad(city?"BIGCITY":"test",stdin,0);
+    missionLoad(siege?"BATTLE":"RELAY",stdin);
     if(signal){
         missionTick(&player);
         CHECK(mission.states[0]==1);
@@ -247,11 +246,6 @@ int main(int argc,char **argv){
         CHECK(!mission.rule[0].fired && mission.holdLeft==1);
         ticks++;missionTick(&player);
         CHECK(mission.rule[0].fired && !mission.holdLeft && D_800B6AD8==3);
-        free(mission.states);
-        return 0;
-    }
-    if(city){
-        CHECK(mission.cityEscort);
         free(mission.states);
         return 0;
     }
@@ -419,13 +413,12 @@ with TemporaryDirectory(dir='/tmp/opencode') as directory:
         result = subprocess.run([binary, *args], input=data, text=True, capture_output=True)
         assert result.returncode == 1 and ('Rejected:' in result.stderr or 'no group' in result.stderr), data
     print('Catapult orders: marked overlay, delayed targeting, death scripts and invalid groups passed')
-    city = 'overlay\r\ncityEscort\r\n'
-    subprocess.run([binary, 'city'], text=True, check=True, input=city)
-    for args, data in [([], city), (['city'], 'cityEscort\n'), (['city'], city + 'cityEscort\n'),
-                       (['city'], 'overlay\ncityEscort bad\n'), (['city'], 'overlay\nwhen\ncityEscort\n')]:
-        result = subprocess.run([binary, *args], input=data, text=True, capture_output=True)
-        assert result.returncode == 1 and 'Rejected:' in result.stderr, data
-    print('Coruscant escort: restricted to the marked overlay before the first rule')
+    for directive in ('cityEscort', 'retain', 'endretain', 'retain\r\nendretain'):
+        for marker in ('', 'overlay\r\n'):
+            data = marker + directive + '\r\nwhen\r\nif start\r\ndo 0 win\r\n'
+            result = subprocess.run([binary], input=data, text=True, capture_output=True)
+            assert result.returncode == 1 and 'Mission: unknown line ' + directive.splitlines()[0] in result.stderr, data
+    print('Retired campaign directives rejected with and without the overlay marker')
     pickups = 'overlay\r\n' + ''.join(f'pickup {i} 0 -32768 {i} 32767\r\n' for i in range(5, 37))
     subprocess.run([binary, 'pickup'], text=True, check=True, input=(
         pickups + 'group rockets 5\nwhen\nif start\ndo 0 wake rockets\n'))

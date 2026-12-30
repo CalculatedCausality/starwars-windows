@@ -30,7 +30,7 @@ static int scatterAction(int buttons){
 static unsigned parries,jumped,spoke,swings;
 static int traceDialogue;
 static Spawn *target;
-static int teleports,balls,opposing;
+static int balls,opposing;
 static void noticeStart(int level);
 static void stepsLoad(FILE *exe);
 static void fxSourcesLoad(FILE *art);
@@ -40,7 +40,7 @@ static void loadBarColours(FILE *art){
 #include "shocks.h"
 #include "interaction_trace.h"
 #include "spiders.h"
-static void startGame(HDC dc,int encounter,int battle,int exitProof){
+static void startGame(HDC dc,int encounter,int battle){
     interactionTraceInit();
     shockTrace=getenv("TPM_SHOCK_TRACE")!=NULL;
     traceDialogue=getenv("TPM_DIALOG_TRACE")!=NULL;
@@ -70,10 +70,6 @@ static void startGame(HDC dc,int encounter,int battle,int exitProof){
     int angle=l->unk34.y;
     if(scenario){start=starts[scenario].at;angle=0;}
     if(scenario==GUARD)angle=1024;
-    if(exitProof){
-        start=exitProof==2?
-            (SVec){3712,13330,-22016}:(SVec){-1200,7080,-22016};
-    }
     if(encounter>=0){
         CHECK(encounter<l->spawnCount);
         target=l->spawns[encounter];
@@ -105,8 +101,15 @@ static void startGame(HDC dc,int encounter,int battle,int exitProof){
 #include "squad.h"
 static void missionItemNotice(int flag,int taken);
 #include "mission.h"
-#include "escort.h"
 #include "tanks.h"
+// The Gungan battle has two rifle scripts: firing turns and MTT riders.
+// Retain the original pack fingerprint and replay old deaths as recorded.
+int battleRifleBreaks(Actor *a){
+    return battlefield==1 && a->what==2 && (a->kind->model.flags&1) &&
+           squadLabel(a->script,a->label,"di") &&
+           (squadLabel(a->script,1,"hu") || squadLabel(a->script,0,"on")) &&
+           replayRifle(BREAK_RIFLE);
+}
 static int infantry(Actor *a){
     if(!a || a->health<=0 || !a->body || !a->body->kind)return 0;
     const char *name=a->body->kind->name;
@@ -237,7 +240,6 @@ static void objectiveLine(int w,int y,const char *line){
 #include "breakup.h"
 #include "domes.h"
 #include "launchers.h"
-#include "plains.h"
 static void trackShots(void){
     for(Shot *s=D_800B6DDC;s;s=s->next){
         if(s->kind==SHOT_BALL && s->body->side==1)balls=1;
@@ -388,7 +390,6 @@ static void runTick(int keys,int walk,int fight){
         commitPlayerBodyTransform();
         CHECK(p->at.x==D_800B84E0.at.x && p->at.y==D_800B84E0.at.y && p->at.z==D_800B84E0.at.z);
         printf("PLAYER_ACT arrived %d,%d,%d facing %d\n",p->at.x,p->at.y,p->at.z,p->around);
-        teleports++;
     }
     if(p->state==STATE_JEDI_JUMP)jumped=1;
     if(p->state==STATE_SABRE_ATTACK)swings=1;
@@ -409,7 +410,6 @@ static void runTick(int keys,int walk,int fight){
     if(battlefield==1){
         domeTick();
         fieldCombat();
-        if(storyPlains)plainsTick(p);
         launcherTick(use);
     }
     trackShots();
@@ -490,7 +490,7 @@ static void drawHoldPlates(void){
         }
     }
 }
-/* Expanded editor placements use the same disc pictures as the inventory.
+/* Bonus map placements use the same disc pictures as the inventory.
    Keep them in world space so a wall or a closed door occludes the item. */
 static void drawMissionItems(void){
     if(!mission.items)return;

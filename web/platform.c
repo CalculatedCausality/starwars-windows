@@ -188,13 +188,3 @@ int CopyFileA(const char *from,const char *to,int exclusive){
     },from,to);
 }
 EM_ASYNC_JS(int,webPersist,(void),{return await self.storeSlot(FS);});
-EM_ASYNC_JS(int,checkFreight,(const unsigned char *bytes),{
-    const digest=await crypto.subtle.digest('SHA-256',HEAPU8.slice(bytes,bytes+9576));
-    const hex=Array.from(new Uint8Array(digest),c=>c.toString(16).padStart(2,'0')).join("");
-    return +(hex==='88cfe4dab0a8c95a39a35c082b990aaad7ad960b9c3578a453a6acde97d58b74');
-});
-int webFreight(FILE *f){
-    unsigned char data[9576];
-    return ftell(f)==sizeof data && !fseek(f,0,SEEK_SET) &&
-           fread(data,1,sizeof data,f)==sizeof data && checkFreight(data);
-}

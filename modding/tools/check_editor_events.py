@@ -9,7 +9,7 @@ import sys
 from tempfile import TemporaryDirectory
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from level_names import CAMPAIGN, CUSTOM
+from level_names import CUSTOM
 
 ROOT = Path(__file__).resolve().parents[2]
 WRAPPER = r'''
@@ -25,11 +25,11 @@ char *edit(const char *p,size_t n,const EdEvent *e,char *err){return edEventEdit
 int moveEvent(EdEvent *e,int x,int y,int z){return edEventMove(e,x,y,z);}
 int preserved(const char *a,const char *b){return edEventsPreserved(a,b);}
 void release(void *p){free(p);}
-int validateShip(const char *p,const uint8_t *level,size_t size,char *error){
+int validateMap(const char *name,const char *p,const uint8_t *level,size_t size,char *error){
     EdTerrain terrain={0};
     (void)edGround;
     if(!edTerrainRead(&terrain,level,size,0,error))return 0;
-    int ok=edValidateMis(p,strlen(p),level,size,terrain.materials,terrain.movers,"FEDSHIP",error);
+    int ok=edValidateMis(p,strlen(p),level,size,terrain.materials,terrain.movers,name,error);
     edTerrainFree(&terrain);
     return ok;
 }
@@ -58,7 +58,7 @@ def run(lib):
     lib.moveEvent.argtypes = [ptr, c.c_int, c.c_int, c.c_int]
     lib.preserved.argtypes = [c.c_char_p, c.c_char_p]
     lib.validate.argtypes = [c.c_char_p]
-    lib.validateShip.argtypes = [c.c_char_p, c.c_char_p, c.c_size_t, c.c_char_p]
+    lib.validateMap.argtypes = [c.c_char_p, c.c_char_p, c.c_char_p, c.c_size_t, c.c_char_p]
 
     def parse(raw, valid=True):
         out = ptr()
@@ -88,35 +88,35 @@ def run(lib):
 
     records = edits = moves = 0
     protected = []
-    for name in CAMPAIGN + CUSTOM:
+    for name in CUSTOM:
         raw = (ROOT / 'modding/built' / (name + '.MIS')).read_bytes()
-        if name == 'FEDSHIP':
-            level = (ROOT / 'modding/built/FEDSHIP.LVL').read_bytes()
-            error = c.create_string_buffer(160)
-            assert lib.validateShip(raw, level, len(level), error), error.value
-            lines = raw.splitlines()
-            assert lines.count(b'retain') == lines.count(b'endretain') == 2
-            logs = [line for line in lines if re.match(rb'do \d+ log ', line)]
-            assert len(logs) == 12
-            assert lib.preserved(raw, b'\r\n'.join(lines))
-            for line in [b'retain', b'endretain', *logs]:
-                i = lines.index(line)
-                for replacement in ([], [line, line], [line + b' ']):
-                    changed = b'\n'.join(lines[:i] + replacement + lines[i+1:])
-                    assert not lib.preserved(raw, changed), line
-            assert not lib.preserved(raw, raw.replace(b'do 24 log', b'do 25 log', 1))
-            pickup = next(line for line in lines if line.startswith(b'pickup '))
-            script = b'overlay\n' + pickup + b'\n'
-            assert lib.validateShip(script, level, len(level), error), error.value
-            table, = struct.unpack_from('<I', level, 0x150)
-            source, = struct.unpack_from('<I', level, table + 4 * int(pickup.split()[2]))
-            assert level[source + 0x40] == 2
+        level = (ROOT / 'modding/built' / (name + '.LVL')).read_bytes()
+        error = c.create_string_buffer(160)
+        assert lib.validateMap(name.encode(), raw, level, len(level), error), error.value
+        lines = raw.splitlines()
+        assert lib.preserved(raw, b'\r\n'.join(lines))
+        for i, line in enumerate(lines):
+            if not re.match(rb'do \d+ (say|log) ', line):
+                continue
+            for replacement in ([], [line, line], [line + b' ']):
+                changed = b'\n'.join(lines[:i] + replacement + lines[i+1:])
+                assert not lib.preserved(raw, changed), line
+        if name == 'CANYON':
+            # Make a stationary pickup donor in memory for this validator check.
+            count, table = struct.unpack_from('<II', level, 0x14c)
+            source, = struct.unpack_from('<I', level, table)
+            donor = bytearray(level)
+            donor[source + 0x18] = 10
+            donor[source + 0x40] = 0
+            struct.pack_into('<H', donor, source + 0x62, 1)
+            script = f'overlay\npickup {count} 0 0 0 0\n'.encode()
+            assert lib.validateMap(name.encode(), script, bytes(donor), len(donor), error), error.value
             # Exercise edMisSpawn's exclusive script and model count bounds.
-            for fmt, offset, value in (('<I', 0x20, 2), ('<I', 0x18, level[source + 0x41]),
-                                       ('B', source + 0x40, 0)):
-                bad = bytearray(level)
+            for fmt, offset, value in (('<I', 0x20, 0), ('<I', 0x18, donor[source + 0x41]),
+                                       ('B', source + 0x40, 1)):
+                bad = donor.copy()
                 struct.pack_into(fmt, bad, offset, value)
-                assert not lib.validateShip(script, bytes(bad), len(bad), error)
+                assert not lib.validateMap(name.encode(), script, bytes(bad), len(bad), error)
                 assert b'pickup' in error.value, error.value
         rows = iter(parse(raw))
         offset = rule = 0
@@ -134,7 +134,7 @@ def run(lib):
             records += 1
             assert row.line == number and row.rule == (rule if verb or cmd == b'when' else 0)
             assert cmd in row.title
-            if cmd in (b'overlay', b'cityEscort', b'say', b'log', b'retain', b'endretain'):
+            if cmd in (b'overlay', b'say', b'log'):
                 protected.append(line.rstrip(b'\r\n'))
                 assert not row.shape and not lib.moveEvent(row, 1, 2, 3)
             spans = [m.span() for m in tokens[verb + 1:]]
@@ -171,10 +171,10 @@ def run(lib):
         assert next(rows, None) is None
 
     say = next(s for s in protected if re.match(rb'do\s+\d+\s+say\s', s))
-    locked = b'overlay\ncityEscort\n' + say
+    locked = b'overlay\nwhen\nif start\n' + say
     assert lib.preserved(locked, locked.replace(b'\n', b'\r\n\n') + b'\r\n')
     for bad in (locked + b' ', locked + b'\n' + say, b'overlay\n' + say,
-                say + b'\noverlay\ncityEscort', locked.replace(b'overlay', b' overlay')):
+                say + b'\noverlay\n', locked.replace(b'overlay', b' overlay')):
         assert not lib.preserved(locked, bad)
 
     signal = b'overlay\nwhen\nif start\ndo 0 signal 41'
@@ -207,30 +207,25 @@ def run(lib):
                 b'T|B\tC|||||||', b'T|B|||||||\x80'):
         assert not lib.validate(prefix + bad), bad
     rule = prefix + payload + b'\n'
-    assert lib.validate(b'overlay\nretain\n' + rule + b'endretain\n')
-    opening = b'overlay\nretain\n'
-    closing = b'endretain\n'
+    opening = b'overlay\n'
+    for retired in (b'retain\n', b'endretain\n', b'cityEscort\n', b'retain\n' + rule + b'endretain\n'):
+        parse(opening + retired, False)
+        assert not lib.validate(opening + retired), retired
     first = b'when\nif start\ndo 0 shake 2\n'
     second = b'when\nif enter 1 2 3 4\ndo 0 shake 3\n'
     log = b'do 0 log ' + payload + b'\n'
-    original = opening + first + log + second + closing
-    edited = opening + b'group extra\n' + first + log + second + closing + first
+    original = opening + first + log + second
+    edited = opening + b'group extra\n' + first + log + second + first
     assert lib.validate(edited) and lib.preserved(original, edited)
-    for moved in (opening + first + second + log + closing,
-                  opening + first + log + closing + second):
+    for moved in (opening + first + second + log, opening + first + second,
+                  original.replace(b'do 0 log', b'do 1 log')):
         assert lib.validate(moved) and not lib.preserved(original, moved)
-    sections = opening + closing + b'retain\n' + first + second + closing
-    moved = opening + closing + first + b'retain\n' + second + closing
-    assert lib.validate(moved) and not lib.preserved(sections, moved)
-    late = original.replace(b'overlay\n', b'overlay\n\n')
-    assert not lib.preserved(original, late) and not lib.validate(late)
-    for split in (b'when\n', b'when\nif start\n', first):
-        assert not lib.validate(opening + split + closing + (first + log)[len(split):])
-    for bad in (b'retain\nendretain\n', b'overlay\nretain\n', b'overlay\nendretain\n',
-                b'overlay\nretain\nretain\nendretain\nendretain\n',
-                b'overlay\nretain x\nendretain\n', b'overlay\nretain\nendretain \n',
-                b'overlay\nretain\nendretain'):
-        assert not lib.validate(bad), bad
+    spaced = original.replace(b'overlay\n', b'overlay\n\n')
+    assert lib.preserved(original, spaced) and lib.validate(spaced)
+    for command in (b'retain', b'endretain', b'cityEscort'):
+        bad = opening + first + command + b'\n' + log
+        parse(bad, False)
+        assert not lib.validate(bad)
 
     raw = b'\tgroup  07-X\t \r\n\ngroup z 01\t  2\nsmoke 001 2 3 4 5 0XabCd'
     empty, group, smoke = parse(raw)
@@ -287,7 +282,7 @@ def run(lib):
     assert lib.validate(edit(raw, row))
     row.values[1].value = b'RELAY'
     assert not lib.validate(edit(raw, row))
-    print(f'{len(CAMPAIGN + CUSTOM)} scripts, {records} records, {edits} field edits, {moves} moves; negatives passed')
+    print(f'{len(CUSTOM)} scripts, {records} records, {edits} field edits, {moves} moves; negatives passed')
 
 
 if __name__ == '__main__':

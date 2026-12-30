@@ -983,6 +983,8 @@ static inline void setDone(s32 n, s32 on) {
 extern Script nativeSpiderScript;
 extern Script nativeDrillScript;
 void drillAct(Actor* actor);
+int drillRespond(Actor* actor, int distance, int near);
+int battleRifleBreaks(Actor* actor);
 static void runSpiderPatrol(Actor* a) {
     enum { DEPLOY, ADVANCE, GUARD, DESTROYED };
     enum { UNFOLD = 1, SHOOT = 2, WALK = 3, TURN_LEFT = 4, TURN_RIGHT = 5, READY = 8 };
@@ -1098,6 +1100,12 @@ void runActorScript(Actor* actor) {
             break;
         case STEP_NEAR:
             answer = checkActorTargetDistance(actor, ALONE(d[0]), d[1], d[2]);
+#ifdef TPM_PORT
+            /* The guard checks whether to regroup before looking for enemies. */
+            if (actor->what == 1 && ((d[0] == 0 && d[2] == 4352) || (d[0] == 2 && d[2] == 1408))) {
+                answer = drillRespond(actor, d[2], answer);
+            }
+#endif
             break;
         case STEP_SEES:
             answer = checkActorViewCone(actor, ALONE(d[0]), ALONE(d[1]), ALONE(d[2]));
@@ -1119,6 +1127,14 @@ void runActorScript(Actor* actor) {
             actor->labels[2] = actor->spawn->unk4;
             break;
         case STEP_TO_LABEL:
+#ifdef TPM_PORT
+            /* Let DEAD release the platoon's firing turn and play its line.
+             * Detach from the live pose before the fall animation starts. */
+            if (actor->unk11F && actor->health <= 0 && battleRifleBreaks(actor)) {
+                die(actor, DIE_PIECES_6);
+                return;
+            }
+#endif
             answer = -1;
             break;
         case STEP_NOTHING:

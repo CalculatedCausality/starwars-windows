@@ -164,6 +164,12 @@ static inline s32 hurt(Actor* actor, Body* by, s32 weapon) {
         bend(actor, by, force);
     }
     actor->health -= damage;
+#ifdef TPM_PORT
+    if (damage > 0) {
+        extern void drillDamage(Actor*, Body*, int);
+        drillDamage(actor, by, weapon);
+    }
+#endif
     if (force > 0 && by != NULL && actor->health > 0 && !(actor->flags & ACTOR_FIRM)) {
         pushAway(actor, by, force * 16);
     }
@@ -586,18 +592,19 @@ void despawnActor(Actor* actor, s32 why) {
         why = 3;
     }
     endTalk(actor->body);
-    if (why == 1 || why == 14) {
-        actor->spawn->made = 2;
-        for (i = 0; i < actor->spawn->nextCount; i++) {
-            D_8009A9A0->spawns[actor->spawn->next[i]]->flags |= SPAWN_ON;
-        }
-    } else if (why != 3) {
-        actor->spawn->made = 0;
-        if (actor->state == ACTOR_DEAD) {
+    /* Reason 14 releases a seat immediately. Expiring parts must not
+     * retire a new passenger occupying the same spawn. */
+    if (!actor->spawn->actor || actor->spawn->actor == actor) {
+        if (why == 1 || why == 14) {
             actor->spawn->made = 2;
+            for (i = 0; i < actor->spawn->nextCount; i++) {
+                D_8009A9A0->spawns[actor->spawn->next[i]]->flags |= SPAWN_ON;
+            }
+        } else if (why != 3) {
+            actor->spawn->made = actor->state == ACTOR_DEAD ? 2 : 0;
         }
+        actor->spawn->actor = NULL;
     }
-    actor->spawn->actor = NULL;
     if (why == 14) {
         return;
     }

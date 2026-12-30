@@ -127,7 +127,10 @@ void toggleSkeletonBreakup(Skeleton *s){
     SVec at={root->t[0],root->t[1],root->t[2]+80};
     u32 seed=ticks*731u+(u16)at.x+((u32)(u16)at.y<<16);
     int sound=-1;
-    if(model->flags&1){
+    // The test Vulture uses a flight model without the infantry blast flag.
+    int testDroid=b->process==&enemies && b->actor && b->actor->script==&nativeDrillScript;
+    if(testDroid && b->halo>=0)removeBodyHalo(b->halo);
+    if((model->flags&1) || testDroid){
         breakFlash(&at,&seed);
         // effectVoice copies the fixed position. Keep the range and volume
         // local to this sound so later script calls retain their settings.

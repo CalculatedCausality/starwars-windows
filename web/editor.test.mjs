@@ -104,19 +104,26 @@ try {
         return filled>pixels.length/640;
     });
     console.log(await ed("status").innerText(),await ed("title").innerText());
-    const levels=()=>ed("level").locator("option").allTextContents();
-    const expanded=await levels();
-    assert.equal(expanded.length,17);
-    assert.deepEqual(expanded.slice(11),["Gungan battle","Canyon assault","Relay defence",
+    assert.equal(await ed("edition").count(),0);
+    assert.deepEqual(await ed("level").locator("optgroup").evaluateAll(groups=>
+        groups.map(g=>[g.label,g.childElementCount])),[["Base",11],["Bonus",6]]);
+    const levels=await ed("level").locator("option").allTextContents();
+    assert.equal(levels.length,17);
+    assert.deepEqual(levels.slice(11),["Gungan battle","Canyon assault","Relay defence",
         "BATTLE512","BATTLE1024","BATTLE2048"]);
-    await ed("edition").selectOption({label:"Base"});
-    const base=await levels();
-    assert.equal(base.length,11);
-    assert.deepEqual(base,expanded.slice(0,11));
-    await ed("edition").selectOption({label:"Expanded"});
-    assert.deepEqual(await levels(),expanded);
-    console.log("Base",base.length,"Expanded",expanded.length,expanded.slice(11));
+    const rules=ed("actions").getByText("Mission rules",{exact:true});
+    assert.equal(await ed("status").innerText(),`Base: ${levels[0]}`);
+    assert.equal(await rules.isHidden(),true);
     await snapshot("map");
+    const waitStatus=text=>page.waitForFunction(expected=>
+        document.querySelector('[data-ed="status"]').textContent===expected,text);
+    for(const args of [[0,0],[11,1],[0,2]]){
+        await ed("level").selectOption("11");
+        assert.equal(await ed("save").isDisabled(),true);
+        await editor.evaluate(args=>{self.tpmMap.commands.push({op:"open",args});},args);
+        await waitStatus("Choose a Base or Bonus map.");
+        await ed("level").selectOption("0");
+    }
     const sceneReady=()=>page.waitForFunction(()=>{
         const scene=document.querySelector(".ed-scene");
         if (!scene || scene.hidden) return false;
@@ -189,6 +196,30 @@ try {
     console.log("Passed: overhead and 3D, edit history, dialogue preview, playtest and return");
     await ed("redo").click();
     await checkX(edited);
+    await ed("mode").click();
+    await ed("level").selectOption("11");
+    await ed("open").click();
+    await waitStatus(`Bonus: ${levels[11]}`);
+    assert.equal(await rules.isVisible(),true);
+    await ed("save").click();
+    await waitStatus("Copy saved in this browser.");
+    const keys=await page.evaluate(()=>new Promise((resolve,reject)=>{
+        const req=indexedDB.open("tpm-map-editor");
+        req.onerror=()=>reject(req.error);
+        req.onsuccess=()=>{
+            const db=req.result,read=db.transaction("levels").objectStore("levels").getAllKeys();
+            read.onsuccess=()=>resolve(read.result);
+            read.onerror=()=>reject(read.error);
+            db.close();
+        };
+    }));
+    assert.deepEqual(keys.map(k=>k.split("/").slice(0,2).join("/")).sort(),
+        ["base/FEDSHIP","expanded/BATTLE"]);
+    await ed("level").selectOption("0");
+    await ed("open").click();
+    await waitStatus(`Base: ${levels[0]}`);
+    await checkX(edited);
+    assert.equal(await rules.isHidden(),true);
     await ed("exit").click();
     await frame(title);
     await snapshot("menu");

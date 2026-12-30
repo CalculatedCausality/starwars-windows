@@ -67,10 +67,10 @@ static void podControls(int mid,int y){
              mid,y+14,0,292,FONT_SMALL,HUD_ICE);
 }
 
-static void podRaceMenu(const PodRace *r,int width,int campaign){
+static void podRaceMenu(const PodRace *r,int width){
     int mid=width/2,result=r->phase==POD_RESULT;
     const Pod *p=r->pod;
-    const char *leave=campaign?"Continue story":"Back to title";
+    const char *leave="Back to title";
     const char *rows[]={result?"Race again":"Resume",result?leave:"Restart race",leave};
     glEnable(GL_BLEND);
     glBlendFunc(GL_SRC_ALPHA,GL_ONE_MINUS_SRC_ALPHA);
@@ -107,12 +107,12 @@ static void podRaceMenu(const PodRace *r,int width,int campaign){
     hudLabel("Arrows to choose     Enter to select",mid,216,0,280,FONT_SMALL,HUD_BLUE);
 }
 
-static void podInstruments(const PodRace *r,int w,int h,int campaign){
+static void podInstruments(const PodRace *r,int w,int h){
     if(w<=0 || h<=0)return;
     int width=hudWidth(w,h),mid=width/2,right=width-12;
     hudBegin(width);
     if(r->phase==POD_PAUSE || r->phase==POD_RESULT){
-        podRaceMenu(r,width,campaign);
+        podRaceMenu(r,width);
     }else{
         char text[32];
         const Pod *p=r->pod;

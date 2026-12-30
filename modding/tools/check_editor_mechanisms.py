@@ -45,7 +45,7 @@ static void level(const char *name,const char *dir,const char *mission){
     int count=edMechanisms(&d,&rows,error);
     TEST(count>=0);
     groups+=count;
-    int done=0,seenShared=0,ship=mission && !strcmp(name,"FEDSHIP"),panels=0;
+    int done=0,seenShared=0,ship=!mission && !strcmp(name,"FEDSHIP"),panels=0;
     for(int i=0;i<count;i++){
         EdMechanism *m=rows+i;
         TEST(m->slot>=0 && m->slot<d.terrain.slots);
@@ -192,17 +192,13 @@ int main(void){
            groups,uses,floors,shared,links,movers,signals);
     TEST(groups==1526 && uses==179 && floors==715 && shared==456);
     TEST(links==1596 && movers==1589 && signals==7);
-    for(int i=0;i<campaignCount;i++){
-        const char *base=campaignLevels[i];
-        level(base,packedCampaignLevel(base)?"built":"extracted",base);
-    }
     int campaign=groups;
     for(int i=0;i<customCount;i++){
         int id=customIdAt(i);
         level(customLevelName(id),"built",customLevelName(customMapId(id)));
     }
-    printf("%d original + %d expanded + %d custom (%d custom groups): %d edits, %d multi, %d shared refusals\n",
-           campaignCount,campaignCount,customCount,groups-campaign,changed,multi,rejected);
+    printf("%d Base + %d Bonus (%d Bonus groups): %d edits, %d multi, %d shared refusals\n",
+           campaignCount,customCount,groups-campaign,changed,multi,rejected);
     TEST(groups==campaign && changed && multi && rejected && packed);
 }
 '''

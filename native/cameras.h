@@ -312,32 +312,6 @@ static void cameraTightSpace(Vec target,Vec want){
     }
 }
 
-// The ends of the freight passages have no space to orbit behind the
-// consoles. Look over the operator's shoulder from the entrance until
-// there is room to turn. Derive the anchors from the actual switch faces.
-typedef struct {Vec hand;float dx,dy,offset;} ConsoleView;
-static ConsoleView shipViews[3];
-static int shipViewCount;
-static void cameraFreight(Vec target,Vec *want){
-    for(int i=0;i<shipViewCount;i++){
-        const ConsoleView *c=shipViews+i;
-        Vec to=sub(c->hand,target);
-        float distance=c->dx*to.x+c->dy*to.y,side=c->dy*to.x-c->dx*to.y;
-        if(distance<-96 || distance>=368 || fabsf(side)>154 || fabsf(to.z)>100)continue;
-        float t=fminf(1,(368-distance)/260);
-        t=t*t*(3-2*t);
-        float shift=t*(c->offset+side),reach=434-78*t;
-        Vec from={target.x-c->dx*reach+c->dy*shift,target.y-c->dy*reach-c->dx*shift,
-                  target.z+204-96*t};
-        Vec arm=sub(cameraClearArm(target,from),target);
-        if(dot(arm,arm)<220*220)break;
-        *want=addScaled(target,arm,1);
-        yaw=atan2f(-arm.x,-arm.y);
-        pitch=atan2f(-arm.z,hypotf(arm.x,arm.y));
-        return;
-    }
-}
-
 // FEDSHIP's lintels and decorative ribs reach down to -21760. The ribs
 // have no contact surface. Lower the eye before the player enters either
 // run and keep it low until the whole sight line clears the last rib.
@@ -354,7 +328,6 @@ static float cameraDuctHeight(Vec target,Vec want){
 static void cameraClipFollow(void){
     const Player *p=D_8007A7A8;
     Vec target={p->at.x,p->at.y,p->at.z+125},want=eye;
-    if(shipViewCount)cameraFreight(target,&want);
     float height=cameraDuctHeight(target,want);
     if(height<want.z){
         want.z=height;

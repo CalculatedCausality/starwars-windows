@@ -172,14 +172,11 @@ static void podDraw(int w,int h){
     if(eye.x<16000 && eye.y>=-28600 && eye.y<24900)podStadiumDraw();
     podVehicles(r);
     glDisable(GL_FOG);
-    podInstruments(r,w,h,!!initialCarry.level);
+    podInstruments(r,w,h);
     CHECK(glGetError()==GL_NO_ERROR);
 }
 static DWORD podLeave(int original,int test){
     transitionTest=test;
-    if(initialCarry.level)
-        return launchWithCarry(campaignLevels[afterArena],0,test?" --test-menu":"",
-                               &initialCarry,&rating);
     return launchGame("",original,test?" --title --test-cinema":" --title");
 }
 
@@ -196,7 +193,7 @@ static int podPlay(HWND hwnd,HDC dc,int original,int test){
     }
     relocate(path);
     progressionStart("RACE");
-    CHECK(D_800B6AD4==arenaLevel);
+    CHECK(D_800B6AD4==6);
     for(int i=0;i<POD_COUNT;i++){
         float lo[3],hi[3];
         CHECK(editorModelBounds(podKinds[i],lo,hi));

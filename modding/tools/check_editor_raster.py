@@ -5,7 +5,7 @@ import sys
 import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from level_names import BATTLE_VARIANTS
+from level_names import BATTLE_VARIANTS, CAMPAIGN, CUSTOM
 
 ROOT = Path(__file__).resolve().parents[2]
 HARNESS = r'''
@@ -85,8 +85,6 @@ def run(exe, path):
     name = path.stem
     source = 'BATTLE' if name in BATTLE_VARIANTS else name
     art = path.with_name(source+'.VRJ')
-    if not art.exists():
-        art = ROOT/'modding'/'extracted'/art.name
     strips = art.read_bytes()
     view = views.get(name, (0, -9000, .014, 32767))
     args = (len(level), len(strips), int(name == 'BIGCITY'), *view)
@@ -107,8 +105,6 @@ if __name__ == '__main__':
                         '-O2', '-fsanitize=address,undefined', '-fno-sanitize-recover=all',
                         '-no-pie', '-I', ROOT/'native/editor', '-x', 'c', '-', '-lm', '-o', exe],
                        input=HARNESS.encode(), check=True)
-        for folder in ('extracted', 'built'):
-            paths = sorted((ROOT/'modding'/folder).glob('*.LVL'))
-            assert paths, folder
-            for path in paths:
-                run(exe, path)
+        for folder, names in (('extracted', CAMPAIGN), ('built', CUSTOM + BATTLE_VARIANTS)):
+            for name in names:
+                run(exe, ROOT/'modding'/folder/f'{name}.LVL')

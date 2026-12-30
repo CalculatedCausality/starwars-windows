@@ -11,17 +11,18 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from check_population import EXE, benchmark_env
 from check_story import snapshot
 
-SAVE_FRAME = 16370
+SAVE_FRAME = 15600
 ROUTE = ('BIGCITY', '--route', 'route.txt')
 
 
 def detour(original):
     lines = original.splitlines()
-    if lines[114:116] != ['0 0 0 130 E', '10000 -14080 100 190 R']:
-        raise ValueError('BIGCITY approach changed; check the detour after waypoint 115')
+    approach = lines.index('10000 -14080 100 190 R')
+    if lines[approach-2:approach] != ['8876 -14052 125 210 RE', '0 0 0 130 E']:
+        raise ValueError('BIGCITY approach changed; check the console detour')
     # Visit the console before collecting the white key. Return immediately:
     # waiting here for the denial timer traps Panaka behind the closing door.
-    lines[115:115] = [
+    lines[approach:approach] = [
         '9450 -14100 115 230 RT',
         '9450 -12500 135 230 RT',
         '9062 -12019 130 180 RT',
@@ -29,9 +30,15 @@ def detour(original):
         '9450 -12500 135 230 RT',
         '9450 -14100 115 230 RT',
     ]
-    for i, line in enumerate(lines, 1):
-        if 39 <= i <= 43 or 114 <= i <= 154:
-            lines[i-1] += ''.join(key for key in 'TG' if key not in line)
+    end = lines.index('0 0 0 440 E', approach)
+    for i in range(approach-2, end+1):
+        lines[i] += ''.join(key for key in 'TG' if key not in lines[i])
+    # Align the crossing with the shared route's six-tick jump cycle.
+    pause = lines.index('0 0 0 280 -', end)
+    lines[pause] = '0 0 0 284 -'
+    # Dialogue stops movement sooner on this approach.
+    talk = lines.index('9165 -20864 250 185 R', pause)
+    lines[talk] = '9165 -20864 350 185 R'
     return '\n'.join(lines) + '\n'
 
 
@@ -64,8 +71,9 @@ def inventory(log):
 
 def check_route(log, events):
     win = re.search(r'^Route won BIGCITY at tick (\d+) health ([1-9]\d*)$', log, re.M)
-    if not win or 'Mission BIGCITY:' not in log or 'Loading modding/extracted/BIGCITY.LVL' not in log:
-        raise ValueError('Expected a BIGCITY win with the supplied mission and extracted level')
+    if (not win or 'Loading modding/extracted/BIGCITY.LVL' not in log[:win.start()]
+            or 'Mission BIGCITY:' in log or 'modding/built/' in log):
+        raise ValueError('Expected a Base BIGCITY win with the extracted level only')
 
     def held_interval(flag):
         held = False

@@ -38,7 +38,7 @@ typedef struct {int embers,period,size;unsigned colour;SVec at;} MissionEmitter;
 typedef struct {int flag,taken;SVec at;} MissionItem;
 static struct {
     int on,floor,pieces,rules,actions,groups,switches,emitters,shake,cameraTime,falls,done;
-    int pits,hasFloor,checkpointZ,countdown,retry,holdLeft,cityEscort,nextOrder;
+    int pits,hasFloor,checkpointZ,countdown,retry,holdLeft,nextOrder;
     MissionPit pit[RULES];
     float camera[6],checkpoint[3];
     char objective[64];
@@ -69,79 +69,29 @@ static int missionGroup(const char *name){
     for(int i=0;i<mission.groups;i++)if(!strcmp(mission.group[i].name,name))return i;
     fprintf(stderr,"Mission: no group %s\n",name);exit(1);
 }
-// The overlay marker opts an existing packed LVL into the same save check
-// as an extracted level with an editor script. Earlier scripts without this
-// marker already ran with LVL-only saves; retain their original behaviour.
+// Marked Bonus scripts participate in the level fingerprint. Older
+// recordings from before the overlay keep their LVL-only behaviour.
 static int missionOverlay(const char *line){
     return !strcmp(line,"overlay\n") || !strcmp(line,"overlay\r\n");
 }
-static int missionRetained(const char *line){
-    return !strcmp(line,"retain\n") || !strcmp(line,"retain\r\n");
-}
-enum { MISSION_FULL, MISSION_RETAINED, MISSION_FREIGHT_1CDBD94 };
-#ifdef __EMSCRIPTEN__
-#define missionGunOverlay webFreight
-#elif defined(_WIN32)
-// Only the pinned gun overlay has the record layout used below. Verify
-// its exact bytes on the already locked stream before translating an old save.
-static int missionGunOverlay(FILE *f){
-    static const BYTE expected[32]={
-        0x88,0xcf,0xe4,0xda,0xb0,0xa8,0xc9,0x5a,0x39,0xa3,0x5c,0x08,0x2b,0x99,0x0a,0xaa,
-        0xd7,0xad,0x96,0x0b,0x9c,0x35,0x78,0xa4,0x53,0xa6,0xac,0xde,0x97,0xd5,0x8b,0x74
-    };
-    BYTE data[9576],digest[32];
-    DWORD size=sizeof digest;
-    if(ftell(f)!=sizeof data)return 0;
-    CHECK(!fseek(f,0,SEEK_SET) && fread(data,1,sizeof data,f)==sizeof data);
-    HMODULE dll=LoadLibraryExW(L"crypt32.dll",NULL,LOAD_LIBRARY_SEARCH_SYSTEM32);
-    if(!dll)return 0;
-    BOOL (WINAPI *hash)(LPCWSTR,DWORD,void*,const BYTE*,DWORD,BYTE*,DWORD*)=
-        (__typeof__(hash))GetProcAddress(dll,"CryptHashCertificate2");
-    int match=hash && hash(L"SHA256",0,NULL,data,sizeof data,digest,&size) &&
-              size==sizeof digest && !memcmp(digest,expected,sizeof digest);
-    FreeLibrary(dll);
-    return match;
-}
-#endif
-static FILE *missionOpen(const char *level,int standalone,int *mode){
+static FILE *missionOpen(const char *level){
     char path[MAX_PATH];
-    CHECK(snprintf(path,sizeof path,"%s%s.MIS",useBuilt || standalone?"modding/built/":"",level)<MAX_PATH);
-    if(standalone && restoring && levelHash==saved.levelHash)return NULL;
+    CHECK(battlefield && !campaignMap);
+    CHECK(snprintf(path,sizeof path,"%s%s.MIS",useBuilt?"modding/built/":"",level)<MAX_PATH);
     // Keep the same file open from the save check through parsing.
     FILE *f=_fsopen(path,"rb",_SH_DENYWR);
     if(!f){CHECK(errno==ENOENT && battlefield<2);return NULL;}
-    if(!standalone){
-        char first[10];
-        int overlay=fgets(first,sizeof first,f) && missionOverlay(first);
-        CHECK(!ferror(f) && !fseek(f,0,SEEK_SET));
-        if(!overlay)return f;
-        if(restoring && levelHash==saved.levelHash){
-            // Earlier Expanded ship saves already used the lockers and lift.
-            // Replay just the retained sections, including on a second save.
-            CHECK(fgets(first,sizeof first,f));
-            int retain=fgets(first,sizeof first,f) && missionRetained(first);
-            CHECK(!ferror(f));
-            if(!retain){fclose(f);return NULL;}
-            CHECK(!fseek(f,0,SEEK_SET));
-            *mode=MISSION_RETAINED;
-            return f;
-        }
-    }
+    char first[10];
+    int overlay=fgets(first,sizeof first,f) && missionOverlay(first);
+    CHECK(!ferror(f) && !fseek(f,0,SEEK_SET));
+    if(!overlay)return f;
+    if(restoring && levelHash==saved.levelHash){fclose(f);return NULL;}
     u8 bytes[4096];
     unsigned hash=levelHash;
     size_t n;
     while((n=fread(bytes,1,sizeof bytes,f))!=0)hash=extendFingerprint(hash,bytes,n);
     CHECK(!ferror(f));
     if(!ftell(f)){fclose(f);return NULL;}
-    // v2 stores FNV(LVL + MIS). Keep the freight fingerprint on resave,
-    // so continuing an old game never enables the new console mid-route.
-    if(restoring && !standalone && useBuilt && !battlefield && !_stricmp(level,"FEDSHIP") &&
-       saved.version==0x504d0002 && !saved.original && !saved.battle &&
-       levelHash==0x812913c6u && saved.levelHash==0xe425b5b7u && hash==0x3c7fab5fu &&
-       missionGunOverlay(f)){
-        *mode=MISSION_FREIGHT_1CDBD94;
-        hash=saved.levelHash;
-    }
     CHECK(!fseek(f,0,SEEK_SET));
     levelHash=hash!=levelHash?hash:~hash;
     return f;
@@ -159,7 +109,7 @@ static void missionShorts(const char *rest,int *args,int count){
     }
     CHECK(!rest[strspn(rest," \t\r\n")]);
 }
-static void missionPickup(const char *level,const char *rest){
+static void missionPickup(const char *rest){
     int args[5];
     missionShorts(rest,args,5);
     Level *l=D_8009A9A0;
@@ -167,10 +117,8 @@ static void missionPickup(const char *level,const char *rest){
     CHECK(mission.pickups<PICKUPS && id==l->spawnCount && source>=0 && source<base);
     const Spawn *s=l->spawns[source];
     // handlePlayerItemPickup takes shields, health and weapon ammo only.
-    // FEDSHIP's idle animation is script 2. Script 0 changes the gas-room state.
-    int idle=!_stricmp(level,"FEDSHIP")?2:0;
     CHECK((s->what==10 || (s->what>=13 && s->what<28 && s->what!=BODY_CRATE)) &&
-          s->script==idle && s->wayCount==1 && l->unk20>idle && s->kind<l->unk18);
+          s->script==0 && s->wayCount==1 && l->unk20>0 && s->kind<l->unk18);
     if(!mission.spawns){
         mission.spawns=calloc(base+PICKUPS,sizeof *mission.spawns);
         CHECK(mission.spawns);
@@ -197,12 +145,12 @@ static int missionDuration(const char *duration){
     CHECK(limit>=1 && limit<=32767);
     return (int)limit;
 }
-static void missionLoad(const char *level,FILE *f,int mode){
+static void missionLoad(const char *level,FILE *f){
     char line[512];
     memset(&mission,0,sizeof mission);
     mission.on=1;
     MissionRule *rule=NULL;
-    int number=0,overlay=0,retained=0,sawRetain=0;
+    int number=0,overlay=0;
     // A truncated line or embedded NUL must not hide extra exit arguments.
     for(;;){
         int ch,n=0;
@@ -217,34 +165,11 @@ static void missionLoad(const char *level,FILE *f,int mode){
             overlay=missionOverlay(line);
             if(overlay)continue;
         }
-        if(overlay){
-            int begin=missionRetained(line);
-            if(begin || !strcmp(line,"endretain\n") || !strcmp(line,"endretain\r\n")){
-                CHECK(begin!=retained && (sawRetain || number==2));
-                CHECK(!rule || (rule->conditions && rule->count));
-                rule=NULL;retained=begin;sawRetain=1;
-                continue;
-            }
-            if(mode==MISSION_RETAINED && !retained)continue;
-            if(mode==MISSION_FREIGHT_1CDBD94){
-                // Omit both pieces, the button and both show actions.
-                if((number>=75 && number<=77) || number==216 || number==217)continue;
-                if(number==218){
-                    char *tail=strstr(line,"||Lower hangar guns switched to|local control.");
-                    CHECK(tail);
-                    strcpy(tail,"||Receipt confirmed by Naboo|flight control.\n");
-                }
-            }
-        }
         char word[24]={0},a[24]={0},b[24]={0};
         int used=0;
         if(sscanf(line,"%23s%n",word,&used)!=1)continue;
         const char *rest=line+used;
-        if(!strcmp(word,"cityEscort")){
-            CHECK(overlay && !rule && !mission.cityEscort && !_stricmp(level,"BIGCITY"));
-            CHECK(!rest[strspn(rest," \t\r\n")]);
-            mission.cityEscort=1;
-        }else if(!strcmp(word,"floor")){
+        if(!strcmp(word,"floor")){
             CHECK(sscanf(rest,"%d",&mission.floor)==1 && !mission.hasFloor);
             CHECK(mission.floor>=-32768 && mission.floor<=32767);
             mission.hasFloor=1;
@@ -295,7 +220,7 @@ static void missionLoad(const char *level,FILE *f,int mode){
             memcpy(p->swing,s,sizeof s);p->period=period;p->pause=pause;p->running=on;
         }else if(!strcmp(word,"pickup")){
             CHECK(overlay && !rule);
-            missionPickup(level,rest);
+            missionPickup(rest);
         }else if(!strcmp(word,"group")){
             CHECK(mission.groups<GROUPS);
             MissionGroup *g=mission.group+mission.groups++;
@@ -431,7 +356,7 @@ static void missionLoad(const char *level,FILE *f,int mode){
             fprintf(stderr,"Mission: unknown line %s",line);exit(1);
         }
     }
-    CHECK(!ferror(f) && !retained);
+    CHECK(!ferror(f));
     fclose(f);
     for(int i=0;i<mission.rules;i++){
         MissionRule *r=mission.rule+i;

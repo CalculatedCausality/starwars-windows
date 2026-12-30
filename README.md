@@ -1,6 +1,6 @@
 # Star Wars: Episode I · The Phantom Menace
 
-**[Play Expanded](https://calculatedcausality.github.io/starwars-windows/)** · **[Play Base](https://calculatedcausality.github.io/starwars-windows/?base)** · [Build for Windows](#windows)
+**[Play in your browser](https://calculatedcausality.github.io/starwars-windows/)** · [Build for Windows](#windows)
 
 Play all eleven missions of the European game in your browser or on Windows.
 Start aboard the Trade Federation ship, race through Mos Espa or join the
@@ -12,18 +12,15 @@ Gungans on the plains of Naboo.
 
 ## Play in a browser
 
-[Expanded](https://calculatedcausality.github.io/starwars-windows/) opens by
-default. Choose **New Game** to start the story. The game loads its levels,
-recorded dialogue, music and movies as you play. You can start without a disc
-or an install.
+[Open the game](https://calculatedcausality.github.io/starwars-windows/)
+and choose **New Game**. Levels, speech, music and movies load as you play.
+You can start without a disc or an install.
 
-- **Expanded** adds squad tactics, a scatter blaster and optional routes.
-  Race after Mos Espa Arena, join the Gungans after Coruscant or attack the
-  droid control ship after the final duel. You can skip each detour.
-- **[Base](https://calculatedcausality.github.io/starwars-windows/?base)**
-  follows the disc missions directly. Look out for the two extra
-  [spider droids](native/README.md#base-campaign-spider-droids) on the ship
-  and in the Gardens of Theed.
+Windows and the browser share one campaign, **Base**. It uses the eleven
+missions and original dialogue from the European disc. Watch for two extra
+[spider droids](native/README.md#base-campaign-spider-droids), one on the
+ship and one in the Gardens of Theed. Old bookmarks ending in `?base` or
+`?expanded` open the same game without an edition selector.
 
 On the title and pause menus, **Campaign Levels** lists the story missions
 in order. **Bonus Games** opens the standalone battles, race and map editor.
@@ -53,9 +50,9 @@ take a gun. In the gun view, drag to aim and hold **Fire**.
 | Attack | Left click or **Ctrl** |
 | Block with the lightsaber | Hold the right mouse button or **B** |
 | Force Push | **Q** |
-| Change weapons | **Z/X** to cycle, **8** for the Expanded scatter blaster |
+| Change weapons | **Z/X** to cycle |
 | Talk or use a switch | **E**. Release it, select a reply with **↑/↓**, then press **E** or **Enter**. |
-| Check items and records | **I** for [Inventory](native/README.md#keycards-and-quest-items), **J** for the Expanded ship log |
+| Check items | **I** for [Inventory](native/README.md#keycards-and-quest-items) |
 | Pause or go back | **Esc** |
 
 **Lightsaber:** Tap to chain strikes or hold for a sustained attack. Face
@@ -63,28 +60,9 @@ the attacker and raise your guard just before a bolt arrives to send it
 back. Release Block and click to counterattack. During a conversation,
 wait until you regain control before attacking.
 
-In menus, use the arrows and **Enter** or click a choice.
+Change combat settings in the menu. Use the arrows and **Enter** or click
+a choice.
 [Controller bindings](native/README.md#campaign-controls)
-
-### Optional routes in Expanded
-
-| Trade Federation ship | Coruscant |
-| --- | --- |
-| ![A glowing hand marks the scanner between two cargo crates](docs/images/fedship.jpg) | ![The tram approaches a station above Coruscant’s traffic lanes](docs/images/coruscant.jpg) |
-| Press **E** at the scanner between the crates. | Ride the tram west for flash grenades. |
-
-**Follow the freight trail.** At the bend in the steam duct, use the lit
-hand to extend the bridge. Cross it, correct the manifest at the scanner
-and drop through the grate to rejoin the escape route.
-
-After the lower lift, head north along the eastern catwalk to the berth
-recorder. Send the firing order to Theed. If you corrected the manifest,
-the infirmary shuttle gets clearance and you can pick up extra rockets
-on the way back.
-
-When the transmitter slides down, press **E** at the second hand to take the
-hangar guns. **Esc → Return to ship** puts you back at the recorder.
-You can [skip either detour](native/README.md#expanded-freight-and-flight-control).
 
 ## Bonus Games
 
@@ -204,10 +182,9 @@ run. Restart the level or load a save to record your progress again.
 4. Reopen the test to check the frame rate and surviving squads.
    **Clear test droids** removes the extra units.
 
-The game runs actor scripts at 30 ticks per second. Scripts control dialogue,
-escorts and weapon fire. Expanded riflemen share last sightings, but only a
-fresh sighting updates the report. A droid can finish a burst as you move
-out of sight range if the shot still has a clear path and enough range.
+In **Gungan battle**, the Gungans target droids you add. In story missions,
+test droids can shoot ordinary characters. Key mission characters are protected
+from their fire.
 
 The [simulation benchmarks](native/README.md#simulation-and-frame-timing)
 measure game logic separately from visible frame rate. Maximum deployment
@@ -218,7 +195,9 @@ and sound mix approximate the PlayStation presentation.
 
 ![The browser map editor showing the player start and its coordinates aboard the Trade Federation ship](docs/images/editor.jpg)
 
-Choose **Bonus Games → Map editor**. In the browser, select a level and
+Choose **Bonus Games → Map editor**. One list covers the eleven Base missions
+and six bonus maps: four sizes of Gungan battle, Canyon assault and Relay
+defence. In the browser, select a level and
 choose **Open**. On a phone, tap **Properties** to see the object list.
 
 Select **Player start**, change a coordinate and choose **Apply**.
@@ -236,9 +215,13 @@ building the Windows pack. Open `modding/built/CANYON.html` to try one.
 
 ## Saves and backups
 
-Choose **Pause → Save Game**. Base and Expanded share one slot on each
-platform. Loading restores the edition and replays your inputs from the
-start of the level. Longer sessions take longer to restore.
+Choose **Pause → Save Game**. Each platform has one save slot. Loading
+replays your inputs from the start of the level. Longer sessions take longer
+to restore.
+
+**Old Expanded saves can’t be played in this build.** Your private files and
+edited copies stay in place. Back up any save you want to keep before saving
+over it.
 
 - **Browser:** The campaign and edited maps stay in this browser's site
   data (IndexedDB). Use the same browser profile and site to resume.
@@ -289,7 +272,7 @@ python3 -IB modding/tools/extract.py \
 
 Install and activate [Emscripten](https://emscripten.org/docs/getting_started/downloads.html)
 3.1.74 so that `emcc` is on your path. Build the player, prepare the EU
-tables, sound archives and a clean Expanded pack, then start the local server:
+tables, sound archives and bonus maps, then start the local server:
 
 ```bash
 bash web/build.sh
@@ -368,8 +351,9 @@ PATH="/usr/lib/llvm-14/bin:$PATH" \
   bash native/build.sh
 ```
 
-Double-click `native/build/level.exe` for Expanded or `Play Base.cmd` for
-Base. Keep the executable in place so it can find the game files.
+`build_pack.py` builds only the bonus content. The campaign reads the
+extracted disc files. Double-click `native/build/level.exe` to play.
+Keep the executable in place so it can find the game files.
 
 ## Source and credits
 

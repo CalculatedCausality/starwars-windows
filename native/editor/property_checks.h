@@ -119,12 +119,12 @@ static int edPropMission(EdProperties *p,EdDoc *d,const EdVersion *base,int flag
 /* UI thread only. The disposable document's redo branch is replaced. */
 static int edCheckProperties(EdProperties *p,EdDoc *d,char error[160]){
     if(!p || !p->title || !d || !d->now.lvl || !d->now.mis || d->cursor>=ED_HISTORY)
-        return edFail(error,"Properties: need controls and an expanded test document.");
+        return edFail(error,"Properties: need controls and a test document.");
     EdVersion base;
     if(!edDraft(d,&base,error))return 0;
     int cursor=d->cursor,ok=1;
-    for(int i=0;i<4 && ok;i++){
-        ok=i<2?edPropRoute(p,d,&base,i,error):edPropMission(p,d,&base,i-2,error);
+    for(int i=0;i<2 && ok;i++){
+        ok=*base.mis?edPropMission(p,d,&base,i,error):edPropRoute(p,d,&base,i,error);
         if(ok && (d->cursor!=cursor || !edPropOriginal(d,&base)))
             ok=edFail(error,"Properties: Undo did not restore the original revision.");
     }

@@ -90,7 +90,7 @@ def populate(level, original, pack, brain, relay, start):
                 deploy(19 if not j else 10, assault, x, y, facing, 24 if not j else 16,
                        active=wave == 0)
     else:
-        brains = droids.upgrade(level, original, brain, reinforcements=False)
+        brains = droids.add_brains(level, original, brain)
         for x, flank in ((-2400, 1), (192, -1), (2368, 1)):
             for j, (dx, y) in enumerate(((0, 320), (0, -336), (224, 584),
                                          (224, -624), (400, 304), (400, -352))):

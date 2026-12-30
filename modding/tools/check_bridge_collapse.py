@@ -6,13 +6,14 @@ the recorded inputs and compare with an unmodified private editor copy.
 import argparse
 from pathlib import Path
 from shutil import copyfile
+from struct import unpack_from
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from check_dialogue_play import IMAGE, SAVE
-from check_editor_play import BUILT, DISC, EDITED, checksum
+from check_editor_play import DISC, EDITED, checksum
 from check_population import EXE, benchmark_env, sha256, snapshot
 from level import Level
 
@@ -29,11 +30,9 @@ def require(ok, reason):
 
 
 def prepare(root):
-    for path in (IMAGE, ROUTE, DISC/'GARDEN.LVL', DISC/'GARDEN.VRJ', DISC/'GARDEN.VRM',
-                 BUILT/'GARDEN.LVL', BUILT/'GARDEN.MIS', BUILT/'GARDEN.VRM'):
+    for path in (IMAGE, ROUTE, DISC/'GARDEN.LVL', DISC/'GARDEN.VRJ', DISC/'GARDEN.VRM'):
         (root/path.parent).mkdir(parents=True, exist_ok=True)
         copyfile(path, root/path)
-    require(controller(root/DISC) == controller(root/BUILT), 'Expanded changed bridge controller')
 
 
 def controller(folder):
@@ -47,25 +46,23 @@ def controller(folder):
 
 
 def editor_copy(root, edition, name='GARDEN'):
-    base = edition == 'Base'
-    folder = root/EDITED/edition.lower()/name
+    require(edition == 'Base', 'expected Base campaign')
+    folder = root/EDITED/'base'/name
     folder.mkdir(parents=True, exist_ok=True)
-    level = root/(DISC if base else BUILT)/f'{name}.LVL'
+    level = root/DISC/f'{name}.LVL'
     copyfile(level, folder/level.name)
-    mission = root/BUILT/f'{name}.MIS'
-    if not base:
-        copyfile(mission, folder/mission.name)
-    pair = checksum(level.read_bytes()) + ' ' + checksum(b'' if base else mission.read_bytes())
+    pair = checksum(level.read_bytes()) + ' ' + checksum(b'')
     # The editor compares the exact receipt bytes, including LF on Windows.
     (folder/'source.txt').write_bytes(
         f'{edition} {name}\nSource {pair}\nEdited {pair}\n'.encode('ascii'))
+    return folder
 
 
-def run(root, edition, tick, mode, view=()):
+def run(root, tick, mode, view=()):
     env = benchmark_env()
     env.update(TPM_MOVER_TRACE=f'1:{tick}:1,2,4', TPM_SURFACE_TRACE=PROBES, TPM_DIALOG_TRACE='1')
     env['WSLENV'] += ':TPM_MOVER_TRACE/w:TPM_SURFACE_TRACE/w:TPM_DIALOG_TRACE/w'
-    args = ['GARDEN'] + (['--original'] if edition == 'Base' else [])
+    args = ['GARDEN', '--original']
     args += ['--route', ROUTE.as_posix(), '--route-frame', str(tick), *view]
     if mode == 'replay':
         args = ['--test-load']
@@ -76,11 +73,11 @@ def run(root, edition, tick, mode, view=()):
     proc = subprocess.run([str((root/EXE).resolve()), *args], cwd=root, env=env,
                           capture_output=True, text=True, errors='replace', timeout=120)
     log = proc.stdout + proc.stderr
-    require(proc.returncode == 0, f'{edition} {args}: exit {proc.returncode}\n{log[-900:]}')
+    require(proc.returncode == 0, f'Base {args}: exit {proc.returncode}\n{log[-900:]}')
     require(not (root/'PhantomMenaceNative').exists(), 'unexpected ordinary save directory')
-    require(('Mission GARDEN:' in log) == (edition == 'Expanded'), 'wrong campaign')
+    require('Mission GARDEN:' not in log, 'unexpected mission')
     marker = {'save': f'Saved route at tick {tick}', 'replay': f'Restored {tick} ticks:',
-              'editor': f'Playing edited {edition} GARDEN'}[mode]
+              'editor': 'Playing edited Base GARDEN'}[mode]
     require(marker in log and 'EU disc image unavailable' not in log, f'{marker} or speech missing')
     return [s for s in log.splitlines() if s.startswith(('Control ', 'Mover ', 'Deck ', 'Speech '))]
 
@@ -124,24 +121,25 @@ def verify(trace):
 
 def check(root, frames=None):
     print('level.exe SHA256:', sha256(root/EXE), flush=True)
-    for edition in ('Base', 'Expanded'):
-        editor_copy(root, edition)
-        trace = run(root, edition, LAST, 'save')
-        drops = verify(trace)
-        saved = (root/SAVE).read_bytes()
-        require(run(root, edition, LAST, 'replay') == trace and (root/SAVE).read_bytes() == saved,
-                f'{edition}: replay differs')
-        require(run(root, edition, LAST, 'editor') == trace, f'{edition}: editor differs')
-        print(f'{edition}: #1 614–839, #2 669–789; ground {drops}; replay and editor match', flush=True)
-        if frames:
-            from PIL import Image
-            frames.mkdir(parents=True, exist_ok=True)
-            for tick, view in ((610, ()), (650, SIDE), (700, SIDE), (760, SIDE), (850, SIDE), (690, ())):
-                part = run(root, edition, tick, 'editor', view)
-                require(part == trace[:len(part)] and any(s.startswith(f'Control {tick} ') for s in part),
-                        f'capture diverged at {tick}')
-                with Image.open(root/'native/build/level.bmp') as image:
-                    image.save(frames/f'{edition}-{tick}.png')
+    folder = editor_copy(root, 'Base')
+    require(controller(root/DISC) == controller(folder), 'editor changed bridge controller')
+    trace = run(root, LAST, 'save')
+    drops = verify(trace)
+    saved = (root/SAVE).read_bytes()
+    require(unpack_from('<5I', saved) == (0x504d0002, 3, 1, 0, LAST), 'expected Base GARDEN save')
+    require(run(root, LAST, 'replay') == trace and (root/SAVE).read_bytes() == saved,
+            'Base: replay differs')
+    require(run(root, LAST, 'editor') == trace, 'Base: editor differs')
+    print(f'Base: #1 614–839, #2 669–789; ground {drops}; replay and editor match', flush=True)
+    if frames:
+        from PIL import Image
+        frames.mkdir(parents=True, exist_ok=True)
+        for tick, view in ((610, ()), (650, SIDE), (700, SIDE), (760, SIDE), (850, SIDE), (690, ())):
+            part = run(root, tick, 'editor', view)
+            require(part == trace[:len(part)] and any(s.startswith(f'Control {tick} ') for s in part),
+                    f'capture diverged at {tick}')
+            with Image.open(root/'native/build/level.bmp') as image:
+                image.save(frames/f'Base-{tick}.png')
 
 
 if __name__ == '__main__':

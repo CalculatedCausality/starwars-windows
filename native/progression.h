@@ -3,17 +3,6 @@
 
 #include "levels.h"
 static int menuBattle,customExit;
-// These two short battles run outside the campaign save. The winning
-// level stays open until the player returns, so its inventory and time
-// remain the only ones passed to the next mission or the credits.
-enum { coruscantLevel=8, PLAINS_RETRY=42 };
-static int storyPlains,testStoryBattle;
-static int offerStoryBattle(HWND hwnd,int plains);
-static void plainsResult(HWND hwnd,int won);
-/* The race uses the unmodified arena, including when entered via Expanded.
-   It has no save ID: a story detour carries the next level's entry through. */
-enum { arenaLevel=6, afterArena=arenaLevel+1 };
-static int testRaceDetour;
 static int originalFilesReady(const char *const files[]){
     for(unsigned i=0;files[i];i++){
         char path[64];
@@ -148,8 +137,9 @@ static DWORD restartGame(int original,int battle){
         if(!customLevelReady(battle))return ERROR_FILE_NOT_FOUND;
         return launchGame(customLevelName(battle),0,transitionTest?" --capture":"");
     }
+    CHECK(original);
     CampaignRating history=resultRating(0);
-    return launchWithCarry(campaignLevels[D_800B6AD4],original,
+    return launchWithCarry(campaignLevels[D_800B6AD4],1,
                            transitionTest?(initialCarry.level?" --capture --test-restart":" --capture"):"",
                            initialCarry.level?&initialCarry:NULL,&history);
 }
@@ -182,10 +172,6 @@ static void offerCustomLevel(HWND hwnd,int next){
 
 /* After runTick in interactive play: true means leave via viewer cleanup. */
 static int progressionAfterTick(HWND hwnd,int original){
-    if(storyPlains){
-        if(levelFailed() || D_800B6AD8==3)plainsResult(hwnd,D_800B6AD8==3);
-        return 0;
-    }
     if(playEdited){
         if(!levelFailed() && D_800B6AD8!=3)return 0;
         MessageBoxA(hwnd,levelFailed()?"Mission failed.":"Level complete.","Playtest",MB_OK|MB_ICONINFORMATION);
@@ -213,9 +199,6 @@ static int progressionAfterTick(HWND hwnd,int original){
         MessageBoxA(hwnd,"Relay defence complete!","Bonus Games",MB_OK|MB_ICONINFORMATION);
         return 1;
     }
-    if(campaignMap && !original && !restoring && (D_800B6AD4==coruscantLevel || D_800B6AD4==campaignCount-1)){
-        if(!offerStoryBattle(hwnd,D_800B6AD4==coruscantLevel))return 1;
-    }
     if(campaignMap && D_800B6AD4==campaignCount-1){
         if(!transitionTest){
             if(device)waveOutReset(device);
@@ -224,7 +207,7 @@ static int progressionAfterTick(HWND hwnd,int original){
         // The title always owns a fresh FEDSHIP. New game must never
         // resume the final level, inherit its items or replay the logos.
         CampaignRating history=resultRating(1);
-        DWORD error=launchWithCarry("",original,transitionTest?" --credits --test-cinema":" --credits",
+        DWORD error=launchWithCarry("",1,transitionTest?" --credits --test-cinema":" --credits",
                                     NULL,&history);
         if(error){
             CHECK(!transitionTest);
@@ -250,34 +233,18 @@ static int progressionAfterTick(HWND hwnd,int original){
         D_800B7D0C[121]=0xff; // two active firing turns and six neighbouring flags
         D_800B7D0C[1249]=0x52;
     }
-    CampaignCarry carry=captureCarry(D_800B6AD4+1,original);
+    CHECK(original);
+    CampaignCarry carry=captureCarry(D_800B6AD4+1);
     if(scenario==FINISH){
-        CHECK(D_800B7D0C[121]==0xff && carry.flags[121]==(original?0xff:0xf3));
+        CHECK(D_800B7D0C[121]==0xff && carry.flags[121]==0xff);
     }
     CampaignRating history=resultRating(1);
     CHECK(validCarry(&carry,D_800B6AD4+1));
-    int race=0;
-    if(!original && D_800B6AD4==arenaLevel && podRaceReady()){
-        if(transitionTest)race=testRaceDetour;
-        else{
-            if(device)waveOutPause(device);
-            race=MessageBoxA(hwnd,"Drive three laps at Mos Espa before continuing the story?\n\n"
-                             "Choose No to go straight to Encounter in the Desert.",
-                             "Podrace",MB_YESNO|MB_ICONQUESTION)==IDYES;
-        }
-    }
+    const char *option=scenario==FINISH?" --capture --test-carry":transitionTest?" --test-menu":"";
     for(;;){
-        const char *option=race?(transitionTest?" --test-podrace":" --podrace"):
-                           scenario==FINISH?" --capture --test-carry":transitionTest?" --test-menu":"";
-        DWORD error=launchWithCarry(next,original,option,&carry,&history);
+        DWORD error=launchWithCarry(next,1,option,&carry,&history);
         if(!error)return 1;
         CHECK(scenario!=FINISH && !transitionTest);
-        if(race){
-            MessageBoxA(hwnd,"Windows could not start the race. The story will continue.",
-                        "Podrace",MB_OK|MB_ICONWARNING);
-            race=0;
-            continue;
-        }
         char message[160];
         snprintf(message,sizeof message,"Could not start %s (Windows error %lu).\nRetry or cancel to exit.",
                  next,(unsigned long)error);

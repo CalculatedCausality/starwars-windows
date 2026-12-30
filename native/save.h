@@ -61,13 +61,13 @@ static int replayEffect(u8 bit){
     if(recording)inputs[ticks].combo|=bit;
     return 1;
 }
-// Frame zero owns the rating tag and precedes any rifle turn. Later frames
-// used to write zero here. Preserve those decisions when an old game is
-// resumed and saved again; neither the block nor the combo byte changes.
-static int keepRifleBurst(void){
+// Frame zero owns the rating tag and precedes any rifle turn or casualty.
+// Preserve each decision when an older recording is resumed and resaved.
+enum { KEEP_BURST=1, BREAK_RIFLE=2 };
+static int replayRifle(u8 bit){
     if(!ticks)return 0;
-    if(restoring)return inputs[ticks].pad==1;
-    if(recording)inputs[ticks].pad=1;
+    if(restoring)return (inputs[ticks].pad&bit)!=0;
+    if(recording)inputs[ticks].pad|=bit;
     return 1;
 }
 // Keep the same handle across both renames. A second game must not truncate
@@ -124,7 +124,12 @@ static int readSaveChecked(int load,const CampaignCarry *expected){
     InputFrame *data=ok?malloc(h.count*sizeof *data):NULL;
     ok=data && fread(data,sizeof *data,h.count,f)==h.count && fread(&check,sizeof check,1,f)==1 &&
         fgetc(f)==EOF && check==(fingerprint((u8*)data,h.count*sizeof *data)^fingerprint((u8*)&h,headerBytes));
-    // Keep overwrite confirmation for a missing pack or retired slot. Neither can launch.
+    // Keep overwrite confirmation for an archived campaign or missing bonus
+    // map. An Expanded input stream cannot be replayed on a Base level.
+    if(ok && !h.battle && !h.original){
+        missingSaveFiles=2;
+        if(load)ok=0;
+    }
     if(ok && h.battle && !customLevelReady(h.battle)){
         missingSaveFiles=1;
         if(load)ok=0;
@@ -161,7 +166,7 @@ static void testCampaignTransition(HWND hwnd,int original){
         puts("Campaign ending returned to title");
         return;
     }
-    CampaignCarry expected=captureCarry(D_800B6AD4+1,original);
+    CampaignCarry expected=captureCarry(D_800B6AD4+1);
     saveTest=1;
     saveLocation();
     CHECK(progressionAfterTick(hwnd,original));

@@ -6,9 +6,10 @@ import subprocess
 import sys
 import tempfile
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from level_names import BATTLE_VARIANTS, CAMPAIGN, CUSTOM
+
 ROOT = Path(__file__).resolve().parents[1]
-ORIGINAL = "FEDSHIP SWAMP GUNGA GARDEN QUEEN ESPA RACE MAUL BIGCITY ASSAULT FINAL"
-PACK = "FEDSHIP SWAMP GARDEN QUEEN ASSAULT FINAL BATTLE BATTLE512 BATTLE1024 BATTLE2048 CANYON RELAY"
 PLAYERS = {"obiwan.baf", "quigon.baf", "panaka.baf", "queen.baf"}
 
 
@@ -113,8 +114,8 @@ def inspect(data, kind):
 
 def main():
     totals, changed, players = Counter(), set(), Counter()
-    for folder, levels in (("extracted", ORIGINAL), ("built", PACK)):
-        for level in levels.split():
+    for folder, levels in (("extracted", CAMPAIGN), ("built", CUSTOM + BATTLE_VARIANTS)):
+        for level in levels:
             path = ROOT / folder / (level + ".LVL")
             data = path.read_bytes()
             count, table = unpack_from("<II", data, 24)
@@ -133,7 +134,7 @@ def main():
                     if name in PLAYERS:
                         players[name] += 1
     assert set(players) == PLAYERS
-    print(len(ORIGINAL.split()) + len(PACK.split()), "LVLs:", totals)
+    print(len(CAMPAIGN + CUSTOM + BATTLE_VARIANTS), "LVLs:", totals)
     print(len(changed), "distinct changed names; player changes:", players)
 
 

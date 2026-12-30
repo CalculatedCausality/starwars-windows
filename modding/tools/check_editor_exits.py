@@ -31,7 +31,7 @@ def check():
         validate(linked + extra)
         validate(base, original=linked)
         validate(extra, 'BATTLE', '')
-        validate(base, 'GARDEN')
+        reject(validate, base, 'GARDEN')
         old = base.replace('30 win', '1 win\r\ndo 4 say Done')
         validate(old, original=old)
         for bad in ('do 1 dust 0 0 0 32\r\ndo 0 win', 'do 0 win\r\ndo 0 dust 0 0 0 32'):
