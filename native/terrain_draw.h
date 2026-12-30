@@ -55,6 +55,7 @@ static void faceTexture(unsigned first,unsigned count,unsigned tex){
     }
 }
 static void animateTerrain(void){
+    fadeWeaponLights();
     if(!animations.count || !worldAnimationsTick(&animations,D_8009A9A0->time))return;
     for(unsigned i=0;i<animCount;i++){
         const AnimatedFace *f=animFaces+i;

@@ -180,6 +180,7 @@ static void block(int x,int y,int z,u32 b,unsigned a,unsigned blocks,int layer){
     u8 *p=D_8009A998+delta;
     Vec points[32]={0};
     unsigned colors[32]={0};
+    u8 corner[32]={0,1,2,3,4,5,6,7,8};
     if(!battlefield)worldColors(colors,D_8009A998,D_8009A990-D_8009A998,
                                D_8009A99C,512,a,b,layer);
     for(int i=0;i<8;i++) points[i+1]=point(x,y,z,b,(i&1)*256,(i&2)*128,(i&4)*64);
@@ -192,6 +193,7 @@ static void block(int x,int y,int z,u32 b,unsigned a,unsigned blocks,int layer){
             if(w&0x80000)ripples|=1u<<(w>>27);
             points[w>>27]=point(x,y,z,b,((w>>3)&255)*2,((w>>11)&255)*2,256-((w>>20)&127)*4);
             colors[w>>27]=colors[1+(w&7)];
+            corner[w>>27]=1+(w&7);
         }
         for(int i=(head>>6)&63;i>=0;i--){
             unsigned w=take(&p),kind=w&4095;
@@ -204,6 +206,11 @@ static void block(int x,int y,int z,u32 b,unsigned a,unsigned blocks,int layer){
             // Dressing is visual only, including for unfiltered sight rays.
             if(battlefield && face->flags==0x80000000u)face=NULL;
             terrainPolygon(points,ids,kind,(Contact){face,0,-1,.tag=b&255},worldWinding(b),battlefield?NULL:colors);
+            // Extra points inherit a corner's light, even on a sloping face.
+            if(weaponLight.enabled)for(unsigned j=first;j<vertices;j++){
+                Vec at=points[corner[ids[triangleOrder[j-first]]]];
+                lightVertex(j,capacity,(int)at.x/256,(int)at.y/256,(int)at.z/256,terrainDraw.color[j]);
+            }
             terrainFadeRegister(first,vertices-first,word(D_8009A994+8*kind+4),blocks);
             if(ripples){
                 for(unsigned j=first;j<vertices;j++)
@@ -214,6 +221,7 @@ static void block(int x,int y,int z,u32 b,unsigned a,unsigned blocks,int layer){
 }
 static void cells(void){
     terrainFadeClear();
+    resetLightMap(!battlefield);
     cityRuns=0;
     waveCount=0;
     terrainDraw.count=animCount=0;
@@ -1085,6 +1093,7 @@ int main(int argc,char **argv){
             drawCity(haze,sky);
             ripple();
             if(battle){drawHorizon(battle,ticks);horizonFog(battle);}
+            applyWeaponLights(terrainDraw.color);
             worldBegin(&terrainDraw,mesh,eye,yaw,pitch,!battle);
             if(!battle)cityDrawRuns(fixedVertices,haze.bottom/256-128);
             else worldOpaque(&terrainDraw,mesh,0,fixedVertices);
@@ -1095,6 +1104,7 @@ int main(int argc,char **argv){
             if(battle)glDisable(GL_FOG);
             drawModels();
             worldTransparent(&terrainDraw,mesh,!battle);
+            restoreWeaponLights(terrainDraw.color);
             sceneryDraw(1);
             overlay(frame.w,frame.h);
             worldProjectionEnd(cinematicBars);
@@ -1175,6 +1185,7 @@ done:
     if(menuTexture)glDeleteTextures(1,&menuTexture);
     if(stepTexture)glDeleteTextures(1,&stepTexture);
     terrainFadeFinish();
+    freeWeaponLights();
     worldFree(&terrainDraw);
     free(animFaces);free(cityMesh);
     sceneryFree();

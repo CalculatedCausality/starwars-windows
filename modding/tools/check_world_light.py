@@ -9,8 +9,57 @@ root = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(root / 'modding/tools'))
 from map import World
 
-wrapper = '''
+wrapper = r'''
+#include <assert.h>
+#include <stdint.h>
+#include <stdlib.h>
+#include <string.h>
+#define CHECK assert
+typedef struct {short x,y,z,pad;} SVec;
 #include "world_light.h"
+#include "weapon_light.h"
+void exercise(const unsigned char *falloff){
+    memcpy(weaponLight.falloff,falloff,64);
+    assert(falloff[0]==128 && falloff[16]==64 && falloff[63]==1);
+    unsigned c[]={0xff302010,0xff302010,0xff302010,0xff302010,0xffffffff,0xff302010};
+    unsigned base[6];memcpy(base,c,sizeof c);
+    SVec at={-256,256,-24576,0};
+    resetLightMap(1);
+    lightVertex(0,2,-1,1,-96,c[0]);
+    lightVertex(1,2,0,1,-96,c[1]);
+    lightVertex(2,6,1,1,-96,c[2]);
+    lightVertex(3,6,255,1,-96,c[3]); // same bucket as -1
+    lightVertex(4,6,-1,1,-96,c[4]);  // raw page
+    lightVertex(5,6,-1,1,100,c[5]);  // other storey, beyond signed square
+    addWorldLight(&at,0x80,4096,0);
+    addWorldLight(&at,0x3f1000,4096,1500);
+    for(int repaint=0;repaint<2;repaint++){
+        applyWeaponLights(c);
+        assert(c[0]==0xffff4080 && c[1]==0xffb43048);
+        assert(!memcmp(c+2,base+2,4*sizeof *c));
+        restoreWeaponLights(c);
+        assert(!memcmp(c,base,sizeof c));
+    }
+    fadeWeaponLights();
+    assert(weaponLight.count==1 && weaponLight.source[0].bright==3960);
+    applyWeaponLights(c);
+    assert(c[0]==0xff303c7c);
+    restoreWeaponLights(c);
+    for(int i=0;i<30;i++)fadeWeaponLights();
+    assert(!weaponLight.count);
+    for(int i=0;i<65;i++)addWorldLight(&at,0x4000,4096,0);
+    assert(weaponLight.count==65);
+    applyWeaponLights(c);assert(c[0]==0xff30ff10);
+    restoreWeaponLights(c);
+    resetLightMap(1);
+    lightVertex(1,6,-1,1,-96,c[1]);
+    applyWeaponLights(c);assert(c[1]==0xff30ff10 && c[0]==base[0]);
+    restoreWeaponLights(c);
+    fadeWeaponLights();assert(!weaponLight.count);
+    resetLightMap(0);
+    addWorldLight(&at,0x80,4096,0);assert(!weaponLight.count);
+    freeWeaponLights();
+}
 void decode(unsigned *out, const unsigned char *world, size_t n,
             const unsigned char *lights, size_t m, unsigned a, unsigned b, int layer){
     worldColors(out,world,n,lights,m,a,b,layer);
@@ -117,7 +166,12 @@ with TemporaryDirectory() as tmp:
     lib = Path(tmp) / 'light.so'
     subprocess.run(['cc', '-std=c99', '-Wall', '-Wextra', '-Werror', '-shared', '-fPIC',
                     '-I', root/'native', '-x', 'c', '-', '-o', lib], input=wrapper.encode(), check=True)
-    decode = ct.CDLL(str(lib)).decode
+    test = ct.CDLL(str(lib))
+    test.exercise.argtypes = [ct.c_char_p]
+    test.exercise.restype = None
+    test.exercise((root/'disc/SLES_020.34').read_bytes()[0x72f00:0x72f40])
+    print('Weapon lights: overlap, falloff, saturation, cell rebuild, fades and redraw passed')
+    decode = test.decode
     decode.restype = None
     decode.argtypes = [ct.POINTER(ct.c_uint), ct.c_char_p, ct.c_size_t, ct.c_char_p,
                        ct.c_size_t, ct.c_uint, ct.c_uint, ct.c_int]

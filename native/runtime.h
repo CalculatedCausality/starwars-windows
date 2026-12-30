@@ -20,7 +20,7 @@ SVec D_8007A238,D_8007A240,D_8007A248,D_8007A250;
 s32 D_8007788C,D_80077890,D_80077894,D_80077898,D_8007789C[28],D_8007790C;
 s32 D_8007A6F8[4],D_8007AC48,D_80086374,D_800B6AC8,D_800B6AD0=FAR_AWAY,D_800B6AE4;
 s16 D_8008897C,D_80088A10,D_80088A0C=32;
-s32 D_800B6F90,D_800B6F98[10][3],D_800B8614,D_800B8624,D_800B8894;
+s32 D_800B8614,D_800B8624,D_800B8894;
 char *D_8007A708[]={"obiwan.baf","quigon.baf","panaka.baf","queen.baf"};
 static int stickX,stickY;
 int readStickAxis(int axis){return axis==1?stickX:stickY;}
@@ -402,7 +402,6 @@ int isLastHudMessageItem(int n);
 void spawnOrQueueExplosion(SVec *at,int size,int speed,int delay,int kind);
 void stopLightningBoltsByMask(int n){}
 int spawnFlyer(int k,SVec *at,u32 a,u32 b,int c,int d,int e,int f,SVec *v,SVec *w,void *fn){return -1;}
-void spawnShotLight(int c,SVec *v){}
 void spawnImpactEffectAtCoords(int n,int x,int y,int z,int what);
 int spawnImpactEffectAtPoint(int n,SVec *v,int what);
 void spawnTriggeredEffect(SVec *v,int what);

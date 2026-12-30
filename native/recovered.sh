@@ -112,7 +112,7 @@ roots+=,notifyBodyOfContact,getBoneBoundingSphere,resolveShotImpact
 roots+=,updatePlayerMovementEffects,updateEffectTriggers
 # Keep camera, effects and linked-list storage on the Windows side.
 host=()
-for f in spawnShotLight setCameraTarget overrideLevelCamera clearLevelCameraOverride configureLevelCamera switchPlayerInventory releaseObjectList copyListCursor prependListItem firstListItem nextListItem removeListItem spawnImpactEffectAtCoords spawnTriggeredEffect spawnImpactEffectAtPoint updateActorGroundLighting slideAlongWall rotateVectorByTranspose rotateByTransposeAndTranslate buildEulerTransformMatrix; do
+for f in addWorldLight setCameraTarget overrideLevelCamera clearLevelCameraOverride configureLevelCamera switchPlayerInventory releaseObjectList copyListCursor prependListItem firstListItem nextListItem removeListItem spawnImpactEffectAtCoords spawnTriggeredEffect spawnImpactEffectAtPoint updateActorGroundLighting slideAlongWall rotateVectorByTranspose rotateByTransposeAndTranslate buildEulerTransformMatrix; do
     host+=("--func=$f")
 done
 nice -n 10 llvm-extract-14 --delete "${host[@]}" build/all.bc -o build/logic.bc

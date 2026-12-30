@@ -1,3 +1,4 @@
+#include "weapon_light.h"
 // hand1.c: the level owns 128 palette entries followed by a byte count
 // and pairs of words. Keep the switches and phases in that same storage.
 static u8 glowCurve[128];
@@ -38,6 +39,7 @@ static void loadLights(void){
     CHECK(art);
     table(art,0x79328-0xf800,D_800792FC,11*sizeof D_800792FC[0]);
     table(art,0x82480-0xf800,glowCurve,sizeof glowCurve);
+    table(art,0x72f00,weaponLight.falloff,sizeof weaponLight.falloff);
     fclose(art);
     u32 end=word(D_8009A998-4),start=word(D_8009A998-8);
     CHECK(end<=length-(D_8009A998-file) && end>=start+516);
