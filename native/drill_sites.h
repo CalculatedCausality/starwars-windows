@@ -119,7 +119,10 @@ static int drillFit(DrillSpace *d,int x,int y,SVec *at,int leader){
     // field.py also builds hills outside the invisible perimeter.
     if(battlefield==1 && (x-r<=-44*256 || x+r>=20*256 || y-r<=-64*256 || y+r>=-16*256))return 0;
     float dx=x-hero.x,dy=y-hero.y;
-    if(dx*dx+dy*dy<512*512 || (d->ahead && dx*d->fx+dy*d->fy<320+r))return 0;
+    // The follow camera can orbit independently of the player's heading.
+    // Leave its full arm and the new hull clear, including for flank slots.
+    float gap=fmaxf(512,cameraDistance+r);
+    if(dx*dx+dy*dy<gap*gap || (d->ahead && dx*d->fx+dy*d->fy<320+r))return 0;
     SVec p={x,y,at->z};
     if(!drillFloor(&p,leader?(d->ahead?2560:65535):56) || drillOccupied(d,p) ||
        !drillClear(p,r,d->height))return 0;

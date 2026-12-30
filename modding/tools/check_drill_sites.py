@@ -40,6 +40,7 @@ static struct { ListNode *first; int count; } bodies;
 static Player player,*D_8007A7A8=&player;
 static Level level,*D_8009A9A0=&level;
 static int battlefield;
+static float cameraDistance=480;
 static unsigned vertices,capacity;
 static struct { Vec p; } mesh[600000];
 static Face faces[200000];
@@ -67,6 +68,19 @@ static void hazards(void){
     player.at=(SVec){-1024,-1024,0};
     SVec p={0};
     assert(drillFit(d,256,256,&p,1));
+    // A good floor can still put a spawn inside the battlefield camera.
+    // The original 512-unit gap misses this position behind the player.
+    player.at=(SVec){1116,256,0};
+    assert(drillFit(d,256,256,&p,1));
+    cameraDistance=950;
+    assert(!drillFit(d,256,256,&p,1));
+    // The centre clears the camera at 1000, but the hull still clips it.
+    player.at.x=256+1000;
+    assert(!drillFit(d,256,256,&p,0));
+    player.at.x=256+1025;
+    assert(drillFit(d,256,256,&p,0));
+    player.at=(SVec){-1024,-1024,0};
+    assert(drillFit(d,256,256,&p,1));
     assert(!drillFit(d,40,256,&p,1));
     unsigned flags[]={FACE_FALL,FACE_WATER,14u<<26,FACE_BUTTON,FACE_MOVES,FACE_BELT};
     for(unsigned i=0;i<sizeof flags/sizeof *flags;i++){
@@ -87,6 +101,7 @@ static void hazards(void){
 int main(void){
     hazards();
     readData(&battlefield,4);readData(&player,sizeof player);
+    cameraDistance=battlefield?950:480;
     readData(&level.spawnCount,4);
     level.spawns=calloc(level.spawnCount,sizeof(Spawn*));
     for(int i=0;i<level.spawnCount;i++){
@@ -118,6 +133,7 @@ int main(void){
             if(out[i].group!=group){assert(size);group++;size=0;}
             assert(out[i].group==group && ++size<=8);
             assert(out[i].angle==out[i+1-size].angle);
+            assert(hypotf(a.x-player.at.x,a.y-player.at.y)>=cameraDistance+r);
             if(ahead){
                 float t=player.around/651.89865f;
                 assert((a.y-player.at.y)*cosf(t)-(a.x-player.at.x)*sinf(t)>320);
