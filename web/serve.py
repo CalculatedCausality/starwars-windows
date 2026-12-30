@@ -46,11 +46,6 @@ def program():
              ("main.js", "worker.js", "gpu.js", "audio.js", "editor.js", "editor_actions.js",
               "editor.css", "editor_actions.css", "touch.js", "touch.css", "main.css")}
     files["/"] = WEB / "index.html"
-    # Read-only EU data records used by the native engine. No console CPU
-    # code or disc sector headers are included in a deployed site.
-    for name, path in record_files().items():
-        if path.is_file():
-            files["/" + name] = path
     sums = (BUILD / "program.sha256").read_text().splitlines()
     for name in ("game.js", "game.wasm"):
         path = BUILD / name
