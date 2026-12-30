@@ -4,16 +4,37 @@ import {readFile} from "node:fs/promises";
 const {chromium} = await import(process.argv[2] || "playwright-core");
 
 async function run() {
-    importScripts("/gpu.js");
-    let device;
-    const request = GPUAdapter.prototype.requestDevice;
-    GPUAdapter.prototype.requestDevice = async function(...args) {
-        device = await request.apply(this,args);
-        device.pushErrorScope("validation");
-        return device;
-    };
+    const backend = new URL(location.href).searchParams.get("backend");
     const canvas = new OffscreenCanvas(16,16);
-    const gpu = await createTPMGPU(canvas);
+    let device, gl, gpu;
+    if (backend === "WebGPU") {
+        importScripts("/gpu.js");
+        const request = GPUAdapter.prototype.requestDevice;
+        GPUAdapter.prototype.requestDevice = async function(...args) {
+            device = await request.apply(this,args);
+            device.pushErrorScope("validation");
+            return device;
+        };
+        gpu = await createTPMGPU(canvas);
+    } else {
+        importScripts("/gl.js");
+        const getContext = canvas.getContext.bind(canvas);
+        canvas.getContext = (type, ...args) => {
+            if (backend === "WebGL 1" && type === "webgl2") return null;
+            const context = getContext(type,...args);
+            if (context && type.includes("webgl")) gl = context;
+            return context;
+        };
+        gpu = createTPMWebGL(canvas);
+        if (!gl || gpu.info.backend !== backend)
+            throw Error(`Unexpected context: ${gpu.info.backend}`);
+        checkGL("initialization");
+    }
+    function checkGL(stage) {
+        if (!gl) return;
+        const error = gl.getError();
+        if (error !== gl.NO_ERROR) throw Error(`${stage}: gl.getError() = 0x${error.toString(16)}`);
+    }
     const check = new OffscreenCanvas(16,16).getContext("2d", {willReadFrequently: true});
     const heap = new Uint8Array(16384);
     const dp = 512;
@@ -39,15 +60,23 @@ async function run() {
         for (let j=0;j<16;j+=5) f[28+j] = f[44+j] = 1;
         f[63] = 1;
         f[66] = -1;
+        f[67] = 1;
         return {u,f};
     }
     function submit() {
         gpu.submit(heap,0,4,dp,length);
+        checkGL("submit");
         length = 0;
     }
     async function present() {
         submit();
         gpu.present();
+        if (gl) {
+            // The next frame copies from this one. Transferring would reset it.
+            check.drawImage(canvas,0,0);
+            checkGL("present and readback");
+            return;
+        }
         const error = await device.popErrorScope();
         if (error) throw Error(error.message);
         device.pushErrorScope("validation");
@@ -151,7 +180,8 @@ async function run() {
     return gpu.info;
 }
 
-const source = await readFile(new URL("./gpu.js",import.meta.url),"utf8");
+const [source, glSource] = await Promise.all(["gpu.js","gl.js"].map(file =>
+    readFile(new URL(file,import.meta.url),"utf8")));
 const browser = await chromium.launch({args: ["--enable-unsafe-webgpu", "--use-angle=vulkan",
     "--enable-features=Vulkan", "--disable-vulkan-surface", "--use-vulkan=swiftshader",
     "--enable-unsafe-swiftshader"]});
@@ -167,18 +197,26 @@ try {
     await page.route("**/*", route => {
         const path = new URL(route.request().url()).pathname;
         if (path === "/") return route.fulfill({contentType:"text/html",body:"<!doctype html>"});
-        return route.fulfill({contentType:"text/javascript",body:path === "/gpu.js" ? source :
+        return route.fulfill({contentType:"text/javascript",body:path === "/gpu.js" ? source : path === "/gl.js" ? glSource :
             `(${run})().then(info=>postMessage({info}),e=>postMessage({error:String(e)}))`});
     });
     await page.goto("https://gpu.invalid/");
-    const result = await page.evaluate(() => new Promise((resolve,reject) => {
-        const worker = new Worker("/test.js");
-        worker.onmessage = e => resolve(e.data);
-        worker.onerror = e => reject(Error(e.message));
-        setTimeout(() => reject(Error("WebGPU worker timeout")),15000);
-    }));
-    if (result.error || errors.length) throw new Error(result.error || errors.join("\n"));
-    console.log("WebGPU pixel checks passed",result.info);
+    for (const backend of ["WebGPU","WebGL 2","WebGL 1"]) {
+        const result = await page.evaluate(name => new Promise(resolve => {
+            const worker = new Worker(`/test.js?backend=${encodeURIComponent(name)}`);
+            const timer = setTimeout(() => finish({error:"worker timeout"}),15000);
+            function finish(data) {
+                clearTimeout(timer);
+                worker.terminate();
+                resolve(data);
+            }
+            worker.onmessage = e => finish(e.data);
+            worker.onerror = e => finish({error:e.message});
+        }),backend);
+        if (result.error || errors.length)
+            throw new Error(`${backend}: ${[result.error,...errors].filter(Boolean).join("\n")}`);
+        console.log(`${backend} pixel checks passed`,result.info);
+    }
 } finally {
     await browser.close();
 }
