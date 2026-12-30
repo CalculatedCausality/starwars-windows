@@ -143,6 +143,41 @@ static void combat(void) {
     CHECK(m.post[at].jam && m.enemy[0].attack);
 }
 
+/* Miss uphill so every shot can fly its full lifetime. Alternate the aim
+   and check that refiring preserves all earlier rounds and their courses. */
+static void overlap(void) {
+    int at = tdCell(0, 1);
+    for (int type = TD_GUN; type <= TD_ION; ++type) {
+        TdMatch m;
+        tdReset(&m, TD_SHAFT);
+        CHECK(tdPlace(&m, at, type, 1) == TD_OK && tdStart(&m));
+        int interval = tdKit[type].cooldown;
+        for (int t = 0; t <= 140; ++t) {
+            ++m.tick;
+            tdFlight(&m);
+            if (t <= 72 && t % interval == 0) {
+                m.enemy[0] = enemy(TD_RIFLE, tdCell((t / interval) % 2 ? -1 : 1, 3));
+                m.enemy[0].stun = 30;
+            }
+            tdDefend(&m, at);
+            m.enemy[0].hp = 0;
+            int active = 0;
+            for (int i = 0; i < TD_ROUNDS; ++i) active += !!m.round[i].power;
+            for (int launch = 0; launch <= t && launch <= 72; launch += interval) {
+                if (t - launch >= 68) continue;
+                const TdRound *r = NULL;
+                for (int i = 0; i < TD_ROUNDS; ++i)
+                    if (m.round[i].power && m.round[i].age / 136 == t - launch)
+                        r = &m.round[i];
+                CHECK(r && r->type == type && r->power == tdKit[type].power);
+                CHECK((launch / interval) % 2 ? r->dir.x < 0 : r->dir.x > 0);
+                --active;
+            }
+            CHECK(!active);
+        }
+    }
+}
+
 static void mounted(void) {
     for (int gun = 0; gun < 2; ++gun) {
         TdMatch m;
@@ -152,7 +187,7 @@ static void mounted(void) {
         tdAim(&m, gun);
         CHECK(m.gun == gun && tdSight(&m) == -1);
         tdStep(&m, 1);
-        TdRound *pair = m.round + TD_CELLS;
+        TdRound *pair = m.round + TD_AUTO_ROUNDS;
         CHECK(m.fire && m.wait >= 4 && m.wait <= 9 && m.volley == 1);
         CHECK(pair[0].power + pair[1].power == 27 && pair[0].at.x != pair[1].at.x);
         CHECK(spaceLength(spaceSub(pair[0].dir, pair[1].dir)) == 0);
@@ -354,6 +389,7 @@ int main(void) {
     tdTripod.barrel[1] = (SpaceVec){.3843f, 1.2973f, -.6306f};
     building();
     combat();
+    overlap();
     mounted();
     limits();
     shaft();

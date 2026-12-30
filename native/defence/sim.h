@@ -15,13 +15,14 @@ enum { TD_RIFLE,TD_RUNNER,TD_ROLLER,TD_HEAVY,TD_MAUL,TD_OBI,TD_QUI,
 enum { TD_EMPTY,TD_WALL,TD_GUN,TD_ION,TD_KNIGHT,TD_MASTER,TD_MARKSMAN,TD_CAPTAIN,TD_TYPES };
 enum { TD_PLAN,TD_WAVE,TD_LOST };
 enum { TD_OK,TD_RESERVED,TD_TAKEN,TD_RECRUITED,TD_BLOCKED,TD_FUNDS,TD_LOCKED,TD_MAX };
+enum { TD_GUN_INTERVAL=12 };
 static const struct {
     const char *name;
     int price,kind,cooldown,power;
     float range;
 } tdKit[TD_TYPES]={
     {"",0,-1,0,0,0},{"Barricade",10,-1,0,0,0},
-    {"Blaster",45,TD_TRIPOD,12,12,8.4f},{"Ion cannon",55,TD_TRIPOD,27,14,9},
+    {"Blaster",45,TD_TRIPOD,TD_GUN_INTERVAL,12,8.4f},{"Ion cannon",55,TD_TRIPOD,27,14,9},
     {"Obi-Wan",80,TD_OBI,11,37,4.1f},{"Qui-Gon",95,TD_QUI,26,42,4.6f},
     {"Amidala",85,TD_QUEEN,24,39,15},{"Panaka",90,TD_PANAKA,6,12,10.5f}
 };
@@ -37,9 +38,11 @@ typedef struct {
     int life,kill,parry;
     float x,y;
 } TdSpark;
-/* Shot 22 lasts 2.25 seconds. Even at the shortest four-tick interval,
-   18 pairs cover the mounted gun. Each automatic post has its own slot. */
-enum { TD_SHOT=22, TD_UNITS=100, TD_PAIRS=18, TD_ROUNDS=TD_CELLS+2*TD_PAIRS };
+/* The loader caps shot life at 18 mounted pairs spaced four ticks apart.
+   Flight runs before firing, so six slots per cell cover even the blaster. */
+enum { TD_SHOT=22, TD_UNITS=100, TD_PAIRS=18,
+       TD_PER_POST=(TD_PAIRS*4+TD_GUN_INTERVAL-1)/TD_GUN_INTERVAL,
+       TD_AUTO_ROUNDS=TD_CELLS*TD_PER_POST, TD_ROUNDS=TD_AUTO_ROUNDS+2*TD_PAIRS };
 typedef struct {
     SpaceVec at,dir;
     int age,power,type;
@@ -377,7 +380,10 @@ static void tdDefend(TdMatch *m,int cell){
         SpaceVec from={tdX(cell),tdY(cell),tdZ(m,tdY(cell))+1.37f};
         SpaceVec dir=spaceSub(tdLead(m,e,from),from);
         p->yaw=atan2f(dir.x,dir.y);
-        m->round[cell]=(TdRound){from,spaceScale(dir,1/spaceLength(dir)),0,damage,type};
+        for(int i=cell;i<TD_AUTO_ROUNDS;i+=TD_CELLS)if(!m->round[i].power){
+            m->round[i]=(TdRound){from,spaceScale(dir,1/spaceLength(dir)),0,damage,type};
+            break;
+        }
         return;
     }
     tdDamage(m,e,damage,type);
@@ -416,7 +422,7 @@ static void tdShoot(TdMatch *m){
     unsigned roll=((m->volley+1)*2654435761u)>>20;
     int wait=409+((roll*614)>>12);
     m->wait=1+(wait*30+4095)/4096;m->fire=4;
-    TdRound *pair=m->round+TD_CELLS+2*(m->volley++%TD_PAIRS);
+    TdRound *pair=m->round+TD_AUTO_ROUNDS+2*(m->volley++%TD_PAIRS);
     for(int i=0;i<2;i++){
         SpaceVec b=tdTripod.barrel[i];
         SpaceVec at=spaceAdd(eye,spaceAdd(spaceScale(dir,b.y),

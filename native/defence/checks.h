@@ -103,7 +103,7 @@ static void tdChecks(HWND hwnd,HDC dc){
         tdPress(hwnd,VK_TAB);CHECK(!m->gun);
         tdClick(hwnd,640,360);CHECK(td.fire);
         tdTick(td.fire);td.fire=0;
-        const TdRound *pair=m->round+TD_CELLS;
+        const TdRound *pair=m->round+TD_AUTO_ROUNDS;
         CHECK(m->fire==4 && pair[0].power==14 && pair[1].power==13);
         CHECK(fabsf(tdTripod.barrel[0].x-tdTripod.barrel[1].x)>.1f);
         for(int j=0;j<2;j++){
