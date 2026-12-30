@@ -14,18 +14,48 @@ static void checkWeaponPicture(int slot,int flight){
     Player *p=D_8007A7A8;
     float a=p->around/651.89865f,x=-sinf(a),y=cosf(a);
     float along=flight?-130:174,side=flight?335:250,front=flight?140:45;
-    int height=flight?194:163;
+    int height=flight?194:163,aim=116;
     if(flight && slot==WEAPON_SCATTER){along=-220;side=260;height=355;}
+    if(flight==2){along=250;side=410;front=445;height=232;aim=192;}
     CameraView view={{p->at.x+along*x+side*y,p->at.y+along*y-side*x,p->at.z+height},
         atan2f((front-along)*x-side*y,(front-along)*y+side*x),
-        atan2f(116-height,hypotf(front-along,side))};
+        atan2f(aim-height,hypotf(front-along,side))};
     unsigned before=fingerprint((u8*)terrainDraw.color,fixedVertices*sizeof *terrainDraw.color);
     drawFrame(1280,720,0,0,&view);
     CHECK(!weaponLight.changed && before==fingerprint((u8*)terrainDraw.color,fixedVertices*sizeof *terrainDraw.color));
     char path[64];
-    snprintf(path,sizeof path,"native/build/weapon-%d-%s.bmp",slot,flight?"fire":"held");
+    snprintf(path,sizeof path,"native/build/weapon-%d-%s.bmp",slot,flight==2?"powered":flight?"fire":"held");
     captureTo(path,1280,720);
     CHECK(glGetError()==GL_NO_ERROR);
+}
+static void checkMissileTrail(void){
+    // The close-range encounter can end before ignition. Fire a second
+    // missile above the target, with the same heading and full flight logic.
+    CHECK(fxMissile.count==20);
+    for(int i=0;i<20;i++)CHECK((fxMissile.faces[i]>>31)==(i>=16));
+    Player *p=D_8007A7A8;
+    SVec at=p->at;
+    at.z+=192;
+    D_800B7790=&bolts;
+    Shot *s=fireShot(SHOT_MISSILE,&at,0,p->around,BODY_PLAYER);
+    CHECK(s && s->kind==SHOT_MISSILE_2);
+    for(int t=1;t<=22;t++){
+        D_800B7780=D_800B6B94=136+((ticks%15)*8%15>=7);
+        updateShotFlight();
+        CHECK(D_800B6DDC==s);
+        trackShots();
+        MissileSmoke *batch=missileSmoke+ticks%SMOKE_FRAMES;
+        CHECK(!!(s->flags&SHOT_ACTS)==(t<15));
+        if(t<15)CHECK(!batch->count || batch->born!=ticks);
+        else{
+            CHECK(batch->born==ticks && batch->count==3);
+            CHECK(batch->points[0].x==(t==15?s->at.x:s->body->lastX));
+        }
+        ticks++;
+    }
+    checkWeaponPicture(4,2);
+    destroyShot(s);
+    puts("Weapon 4: EU missile mesh, ignition at tick 15 and powered flight passed");
 }
 static void checkWeaponModel(int slot){
     Player *p=D_8007A7A8;
@@ -168,6 +198,7 @@ static void checkWeapons(int slot){
         if(!launched)CHECK(a->health==hp);
         D_800B7790=&bolts;
         updateShotFlight();
+        trackShots();
         poses(D_800B7780);
         processBodyContacts();
         dispatchShotFrameEvents();
@@ -221,5 +252,6 @@ static void checkWeapons(int slot){
         checkWeaponSwitch(ACTION_LAST_WEAPON,WEAPON_SABER);
         checkWeaponSwitch(ACTION_NEXT_WEAPON,0);
     }
+    if(slot==4)checkMissileTrail();
     printf("Weapon %d passed\n",slot);
 }

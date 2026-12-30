@@ -37,6 +37,25 @@ def prepare(root, exe):
         copyfile(path, root / path)
 
 
+def check_missile_picture(image, moment):
+    if moment == 'powered':
+        # The trail crosses the first droid. Missing sprites leave a tan
+        # wall here; unbounded additive blending turns the area white.
+        pixels = list(image.crop((490, 300, 650, 430)).convert('RGB').getdata())
+        trail = sum(r >= 210 and b >= 190 and r > g + 5 and b >= g - 5 for r, g, b in pixels)
+        white = sum(min(p) > 248 for p in pixels)
+        if trail < 1000 or white > 1000:
+            raise ValueError(f'Unexpected missile exhaust: {trail} tinted pixels, {white} white')
+        return
+    # Fixed GARDEN camera, five ticks into the shot. The dark body must
+    # be visible against the wall, with no red stripes or red fin tips.
+    pixels = list(image.crop((714, 250, 808, 312)).convert('RGB').getdata())
+    grey = sum(max(p) < 72 and max(p) - min(p) < 6 for p in pixels)
+    red = sum(r > 145 and r > g + 60 for r, g, b in pixels)
+    if grey < 600 or red > 30:
+        raise ValueError(f'Unexpected proton missile: {grey} dark grey pixels, {red} red')
+
+
 def check(root, pictures, slots):
     env = benchmark_env()
     if pictures:
@@ -56,12 +75,15 @@ def check(root, pictures, slots):
         for line in log.splitlines():
             if line.startswith(('Held ', 'Weapon ', 'Scatter:')):
                 print(line, flush=True)
-        for moment in ('held', 'fire'):
+        moments = ('held', 'fire', 'powered') if slot == 4 else ('held', 'fire')
+        for moment in moments:
             path = root / EXE.with_name(f'weapon-{slot}-{moment}.bmp')
             with Image.open(path) as im:
                 low, high = im.convert('L').getextrema()
                 if im.size != (1280, 720) or low == high:
                     raise ValueError(f'Invalid capture: {path}')
+                if slot == 4 and moment != 'held':
+                    check_missile_picture(im, moment)
                 if pictures:
                     im.save(pictures / (path.stem + '.png'))
     if any(root.rglob('*.sav')) or (root / 'PhantomMenaceNative').exists():

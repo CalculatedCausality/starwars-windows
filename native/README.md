@@ -147,9 +147,12 @@ before rolling back to `0227396`; that version may miss the extra shots
 in a newer replay.
 
 BATTLE riflemen try alternate headings before taking a step into a squadmate.
-The carrier uses a generated armour detail layer over the disc paint. The tank
-round and missiles use a new finned mesh with the disc model's +Y axis and
-100-unit length; the original has 16 untextured body triangles and four fins.
+The carrier uses a generated armour detail layer over the disc paint. Tank
+rounds and proton missiles use the EU disc model and its vertex colours.
+Proton missiles coast for half a second before leaving a trail. The port
+uses the disc's smoke frames and softens overlapping highlights. Tanks
+keep their muzzle flash and smoke from the barrel. To restore the previous
+missile artwork, rebuild `89508eb`. No save or pack changes are needed.
 `FEDSHIP --test-shields` stages the added patrol
 and calls the player pickup handler with item 10. Both capture `native/build/level.bmp`.
 The renderer uses picture 6 and fades actor bubbles with health. Actor
@@ -213,6 +216,7 @@ blaster to get charges. Base keeps the original weapons.
 `nice -n 10 python3 -IB modding/tools/check_weapons.py` runs a separate
 Windows encounter for each ranged weapon with the EU disc mix. Add
 `--pictures DIR` to keep a view of each weapon in hand and in flight.
+Slot 4 also captures a second missile after the motor starts.
 For one encounter run `native/build/level.exe --test-weapons 8` with the
 Expanded pack installed, or use slots 2 to 7 and 9 to 11 for Base.
 `modding/tools/check_guard.py` covers the lightsaber. Back up your save

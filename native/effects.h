@@ -253,8 +253,8 @@ static void fxShot(const Shot *s){
     case 5:case SHOT_THERMAL:case SHOT_BALL:fxPicture(s,p);break;
     case SHOT_STAKE:case SHOT_MISSILE:case SHOT_MISSILE_2:case SHOT_TANK:
         if(fxDepth(p)>8 && fxDepth(p)<1024){
-            if(s->kind==SHOT_STAKE)fxModel(&fxStake,&m);
-            else drawMissile(&m,s);
+            fxModel(s->kind==SHOT_STAKE?&fxStake:&fxMissile,&m);
+            if(s->kind==SHOT_TANK)tankExhaust(s,transform(&m,0,-60,0));
         }
         break;
     case SHOT_SPIN:{
@@ -438,6 +438,7 @@ static void drawEffects(void){
         }
     }
     for(Shot *s=D_800B6DDC;s;s=s->next)if(!(s->flags&SHOT_GONE))fxShot(s);
+    drawMissileSmoke();
     fxParticles();
     fxShocks();
     for(int i=0;i<haloCapacity;i++){

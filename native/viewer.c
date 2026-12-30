@@ -1205,6 +1205,8 @@ done:
     freeStatusArt();
     if(menuTexture)glDeleteTextures(1,&menuTexture);
     if(stepTexture)glDeleteTextures(1,&stepTexture);
+    if(fxPictures[0])glDeleteTextures(FX_SMOKE+SMOKE_FRAMES,fxPictures);
+    for(int i=0;i<SMOKE_FRAMES;i++)free(missileSmoke[i].points);
     terrainFadeFinish();
     freeWeaponLights();
     worldFree(&terrainDraw);

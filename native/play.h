@@ -229,6 +229,13 @@ static void objectiveLine(int w,int y,const char *line){
 #include "breakup.h"
 #include "domes.h"
 #include "launchers.h"
+static void trackShots(void){
+    for(Shot *s=D_800B6DDC;s;s=s->next){
+        if(s->kind==SHOT_BALL && s->body->side==1)balls=1;
+        if(s->body->side==2)opposing=1;
+        if(s->kind==SHOT_MISSILE || s->kind==SHOT_MISSILE_2)emitMissileSmoke(s);
+    }
+}
 // A frame that starts falling may end standing, with the last gap applied
 // by both land() and grounded movement. Stop at the surface actually crossed
 // under the new XY. Never create ground where there is a pit.
@@ -372,10 +379,7 @@ static void runTick(int keys,int walk,int fight){
     updateCratePhysics();
     D_800B7790=&bolts;updateShotFlight();
     if(battlefield==1){domeTick();launcherTick(use);}
-    for(Shot *s=D_800B6DDC;s;s=s->next){
-        if(s->kind==SHOT_BALL && s->body->side==1)balls=1;
-        if(s->body->side==2)opposing=1;
-    }
+    trackShots();
     poses(D_800B7780);
     processBodyContacts();
     dispatchShotFrameEvents();

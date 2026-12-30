@@ -4,8 +4,12 @@ typedef struct {
     u32 colors[32],faces[64];
     unsigned count;
 } FxMesh;
-static FxMesh fxStake;
-static GLuint fxPictures[7];
+static FxMesh fxStake,fxMissile;
+enum {FX_SMOKE=7,SMOKE_FRAMES=16};
+static GLuint fxPictures[FX_SMOKE+SMOKE_FRAMES];
+static u32 smokeColors[2];
+static s16 smokeSine[8];
+static u16 smokeSize;
 static int fxCurve[9];
 
 static void fxReadMesh(FILE *f,long address,FxMesh *mesh){
@@ -29,30 +33,39 @@ static void fxLoadArt(void){
     FILE *f=fopen("disc/SLES_020.34","rb");
     CHECK(f);
     fxReadMesh(f,0x79f98,&fxStake);
+    // The last fin vertex uses the low 24 bits of the word immediately
+    // after the 14 palette entries, just as drawShotModel does.
+    fxReadMesh(f,0x7a070,&fxMissile);
+    // EU missile particles: three samples per tick, life 255, aging 16.
+    // Each sample turns both sway angles by 32 (one eighth of a turn).
+    long smoke=0x78a90-0xf800;
+    table(f,smoke+0x40,&smokeSize,sizeof smokeSize);
+    table(f,smoke+0x48,smokeColors,sizeof smokeColors);
+    for(int i=0;i<8;i++)table(f,0x7b068-0xf800+128*i,&smokeSine[i],sizeof(s16));
     table(f,0x7a084-0xf800,fxCurve,sizeof fxCurve);
     unsigned size;
     u8 *page=readFile(useBuilt?"TPAGE1":"modding/extracted/TPAGE1","BTP",&size);
     CHECK(size==32768);
-    glGenTextures(7,fxPictures);
+    glGenTextures(FX_SMOKE+SMOKE_FRAMES,fxPictures);
     int index=0;
-    const int ids[]={13,14,15,6};
-    for(int j=0;j<4;j++){
+    const int ids[]={13,14,15,6,7};
+    for(unsigned j=0;j<sizeof ids/sizeof *ids;j++){
         int id=ids[j],side=id==6?16:32;
         u16 pic[10];
         table(f,0x79018-0xf800+24*id,pic,sizeof pic);
-        int rows=id==13?4:1;
-        CHECK(pic[8]==rows && pic[9]==1 && !pic[6] && pic[7]==(id==6?2:0));
-        CHECK(pic[2]==side && pic[3]==side*rows && pic[0]+side<=256 && pic[1]+pic[3]<=256);
+        int rows=id==13 || id==7?4:1,cols=id==7?4:1;
+        CHECK(pic[8]==rows && pic[9]==cols && !pic[6] && pic[7]==(id==6 || id==7?2:0));
+        CHECK(pic[2]==side*cols && pic[3]==side*rows && pic[0]+pic[2]<=256 && pic[1]+pic[3]<=256);
         CHECK(pic[4]<=192 && !(pic[4]&63) && pic[5]<256);
         const u16 *palette=(const u16*)(page+128*pic[5]+pic[4]/2);
-        for(int row=0;row<rows;row++){
+        for(int row=0;row<rows;row++)for(int col=0;col<cols;col++){
             u8 pixels[32*32][4];
             for(int y=0;y<side;y++)for(int x=0;x<side;x++){
-                int u=pic[0]+x,v=pic[1]+row*side+y;
+                int u=pic[0]+col*side+x,v=pic[1]+row*side+y;
                 u16 color=palette[(page[128*v+u/2]>>(4*(u&1)))&15];
                 u8 *pixel=pixels[y*side+x];
                 for(int k=0;k<3;k++)pixel[k]=((color>>(5*k))&31)*255/31;
-                pixel[3]=!color?0:id==6?255:(color&0x8000)?128:255;
+                pixel[3]=!color?0:pic[7]==2?255:(color&0x8000)?128:255;
             }
             glBindTexture(GL_TEXTURE_2D,fxPictures[index++]);
             glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_NEAREST);
