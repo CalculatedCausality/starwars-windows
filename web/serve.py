@@ -13,9 +13,19 @@ ROOT = WEB.parent
 BUILD = ROOT / "native/build/web"
 
 
+def record_files():
+    return {
+        "refs/EU.DAT": ROOT / "disc/SLES_020.34",
+        "refs/FILE.001": ROOT / "refs/FILE.001",
+        "refs/FILE.000": ROOT / "refs/FILE.000",
+        "refs/FILE.002": ROOT / "refs/FILE.002",
+    }
+
+
 def assets():
-    files = [ROOT / "disc/SLES_020.34",
-             ROOT / "disc/Star Wars - Episode I - The Phantom Menace (Europe).bin"]
+    records = {name: path for name, path in record_files().items()
+               if path.is_file() and path.resolve() == path and not path.is_symlink()}
+    files = []
     for folder, formats in (
         ("modding/extracted", r"[A-Z0-9_]+\.(LVL|VRM|VRJ|BTP)"),
         ("modding/built", r"[A-Z0-9_]+\.(LVL|VRM|VRJ|MIS|TPD|TRIPOD\.VRM)|[a-z]+\.unit"),
@@ -25,8 +35,10 @@ def assets():
         directory = ROOT / folder
         if directory.is_dir():
             files.extend(sorted(p for p in directory.iterdir() if re.fullmatch(formats, p.name)))
-    return {p.relative_to(ROOT).as_posix(): p for p in files
-            if p.is_file() and p.resolve() == p and not p.is_symlink()}
+    result = {p.relative_to(ROOT).as_posix(): p for p in files
+              if p.is_file() and p.resolve() == p and not p.is_symlink()}
+    result.update(records)
+    return result
 
 
 def program():
@@ -34,6 +46,11 @@ def program():
              ("main.js", "worker.js", "gpu.js", "audio.js", "editor.js", "editor_actions.js",
               "editor.css", "editor_actions.css", "touch.js", "touch.css", "main.css")}
     files["/"] = WEB / "index.html"
+    # Read-only EU data records used by the native engine. No console CPU
+    # code or disc sector headers are included in a deployed site.
+    for name, path in record_files().items():
+        if path.is_file():
+            files["/" + name] = path
     sums = (BUILD / "program.sha256").read_text().splitlines()
     for name in ("game.js", "game.wasm"):
         path = BUILD / name
@@ -51,11 +68,13 @@ class Game(BaseHTTPRequestHandler):
         host = self.headers.get("Host")
         if (host not in self.server.hosts or self.headers.get_all("Host") != [host] or
                 self.headers.get("Sec-Fetch-Site") not in (None, "none", "same-origin") or
-                self.headers.get("Origin") not in (None, "http://" + host)):
+                self.headers.get("Origin") not in (None, "https://" + host, "http://" + host)):
             return self.send_error(403)
         path = urlsplit(self.path).path
         if path == "/assets":
             return self.send_bytes(self.server.manifest, "application/json")
+        if path == "/healthz":
+            return self.send_bytes(b"ok", "text/plain")
         if path == "/favicon.ico":
             return self.send_bytes(b"", "image/x-icon")
         file = self.server.files.get(path)
@@ -106,13 +125,14 @@ class Game(BaseHTTPRequestHandler):
 def open_server(port):
     files = program()
     resources = assets()
-    for name in ("disc/SLES_020.34", "modding/extracted/ETITLE.VRM", "modding/extracted/FEDSHIP.LVL"):
+    for name in ("refs/EU.DAT", "refs/FILE.001", "modding/extracted/ETITLE.VRM",
+                 "modding/extracted/FEDSHIP.LVL"):
         if name not in resources:
             raise FileNotFoundError(f"Missing {name}. Prepare the disc files first (README.md).")
     manifest = {}
     for i, (name, path) in enumerate(resources.items()):
-        url = f"/data/{i}"
-        files[url] = path
+        url = f"data/{i}"
+        files["/" + url] = path
         manifest[name] = [url, path.stat().st_size]
     server = ThreadingHTTPServer(("127.0.0.1", port), Game)
     server.files = files

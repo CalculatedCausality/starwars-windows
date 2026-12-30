@@ -301,6 +301,9 @@ static void runTick(int keys,int walk,int fight){
     }
     int buttons=keys?(down(VK_UP)*BUTTON_UP | down(VK_DOWN)*BUTTON_DOWN |
         down(VK_RETURN)*BUTTON_CROSS | down('8')*BUTTON_SCATTER):0;
+#ifdef __EMSCRIPTEN__
+    if(keys)EM_ASM({self.touchTaps.clear();});
+#endif
     if(route)routeInput(p,&actions,&buttons,&block);
     if(p->dead || D_800B84F4.asks || p->mode!=PLAYER_PLAYS)resetMouse();
     else if(keys || scenario==MOUSE || scenario==GUARD || routeWindow){
@@ -382,7 +385,7 @@ static void runTick(int keys,int walk,int fight){
     tankThink();
     if(drillStarted)drillThink(p);
     battleTargetPass=battlefield==1;
-    D_800B7790=&enemies;updateActors();
+    D_800B7790=&enemies;updateMovingActors();
     battleTargetPass=0;
     if(spider.trace)spiderTrace(p);
     packedSides=0;

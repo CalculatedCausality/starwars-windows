@@ -15,7 +15,7 @@ const run = (...args) => execFileSync("python3", ["-IB", "web/portable.py", ...a
     {cwd:root, stdio:"pipe"});
 let browser;
 try {
-    for (const folder of ["web","native/build/web","disc","modding/extracted","modding/movies"])
+    for (const folder of ["web","native/build/web","refs","modding/extracted","modding/movies"])
         await mkdir(join(root, folder), {recursive:true});
     for (const name of ["portable.py","portable.js","serve.py","index.html"])
         await copyFile(new URL(name, import.meta.url), join(root,"web",name));
@@ -31,7 +31,7 @@ try {
     await writeFile(join(root,"web/gpu.js"), 'const marker = "</script>";');
     await writeFile(join(root,"web/worker.js"), `importScripts("gpu.js", "game.js");
         self.onmessage = ({data}) => {
-            const [disc] = data["disc/SLES_020.34"];
+            const [disc] = data["refs/EU.DAT"];
             const [level] = data["modding/extracted/FEDSHIP.LVL"];
             let bounded = false;
             try { tpmReadFile(level, 0, 1048576); } catch { bounded = true; }
@@ -50,8 +50,9 @@ try {
     await writeFile(join(root,"native/build/web/program.sha256"), receipt);
     const html = join(dir,"player.html"), pack = join(dir,"private.tpm");
     run("program", html); // Works with no game data present.
-    await writeFile(join(root,"disc/SLES_020.34"), "A");
-    await writeFile(join(root,"disc/save.sav"), "excluded");
+    await writeFile(join(root,"refs/EU.DAT"), "A");
+    await writeFile(join(root,"refs/FILE.000"), "excluded");
+    await writeFile(join(root,"refs/FILE.001"), Buffer.from([66]).subarray(0));
     await writeFile(join(root,"modding/extracted/ETITLE.VRM"), "title");
     await writeFile(join(root,"modding/extracted/FEDSHIP.LVL"), Buffer.alloc(1048578, 42));
     await writeFile(join(root,"modding/movies/movie00.fmv"), "optional");

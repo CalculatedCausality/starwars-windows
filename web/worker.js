@@ -5,6 +5,8 @@ importScripts("gpu.js", "game.js");
 
 self.active = true;
 self.keys = new Set();
+self.touchHeld = new Set();
+self.touchTaps = new Set();
 self.inputs = [];
 self.frames = self.dx = self.dy = 0;
 let answering, started, finished, lastError;
@@ -22,19 +24,22 @@ function mount(FS, manifest) {
     const chunks = new Map(), block = 1024 * 1024;
     let used = 0;
     function get(url, start, size) {
-        const key = url + ":" + start;
+        const key = (Array.isArray(url) ? url[1] + ":" + url[0] : url) + ":" + start;
         let bytes = chunks.get(key);
         if (bytes) chunks.delete(key);
         else {
             const end = Math.min(start + block, size) - 1;
-            const req = new XMLHttpRequest();
-            req.open("GET", url, false); // Dedicated worker only.
-            req.responseType = "arraybuffer";
-            req.setRequestHeader("Range", `bytes=${start}-${end}`);
-            req.send();
-            if (req.status !== 206 || req.response.byteLength !== end - start + 1)
+            if (self.tpmReadFile) bytes = self.tpmReadFile(url,start,end);
+            else {
+                const req = new XMLHttpRequest();
+                req.open("GET", new URL(url, self.location.href).href, false); // Dedicated worker only.
+                req.responseType = "arraybuffer";
+                req.setRequestHeader("Range", `bytes=${start}-${end}`);
+                req.send();
+                if (req.status === 206) bytes = new Uint8Array(req.response);
+            }
+            if (bytes?.byteLength !== end - start + 1)
                 throw new Error("Could not read the local game files. Restart the server and reload.");
-            bytes = new Uint8Array(req.response);
             used += bytes.length;
             while (used > 32 * block) {
                 const oldest = chunks.keys().next().value;
@@ -45,12 +50,16 @@ function mount(FS, manifest) {
         chunks.set(key, bytes);
         return bytes;
     }
-    for (const dir of ["disc","modding/built","modding/extracted","modding/movies",
+    for (const dir of ["disc","refs","modding/built","modding/extracted","modding/movies",
                         "native/build","native/routes","PhantomMenaceNative"]) FS.mkdirTree("/" + dir);
+    // The same data record answers the engine's original filenames. This
+    // keeps the gameplay code shared and avoids shipping raw disc images.
+    const records = {
+        "refs/EU.DAT": "disc/SLES_020.34",
+        "refs/FILE.001": "disc/Star Wars - Episode I - The Phantom Menace (Europe).bin"
+    };
     for (const [path, [url, size]] of Object.entries(manifest)) {
-        const node = FS.create("/" + path, 0o444);
-        node.usedBytes = size;
-        node.stream_ops = {...node.stream_ops, read(stream, out, offset, length, pos) {
+        const stream_ops = {read(stream, out, offset, length, pos) {
             const count = Math.max(0, Math.min(length, size - pos));
             for (let n = 0; n < count;) {
                 const at = (pos + n) % block;
@@ -61,6 +70,11 @@ function mount(FS, manifest) {
             }
             return count;
         }};
+        for (const name of [path, records[path]].filter(Boolean)) {
+            const node = FS.create("/" + name, 0o444);
+            node.usedBytes = size;
+            node.stream_ops = {...node.stream_ops, ...stream_ops};
+        }
     }
 }
 
@@ -92,14 +106,25 @@ async function readSlot(FS) {
     try {
         db = await new Promise((resolve, reject) => {
             const open = indexedDB.open("tpm-campaign", 1);
+            let blocked = false;
             open.onupgradeneeded = () => open.result.createObjectStore("games");
-            open.onerror = open.onblocked = () => reject(open.error);
-            open.onsuccess = () => resolve(open.result);
+            open.onerror = () => reject(open.error);
+            open.onblocked = () => {
+                blocked = true;
+                reject(new Error("Close the other game tab and reload to enable saves."));
+            };
+            open.onsuccess = () => {
+                const connection = open.result;
+                if (blocked) return connection.close();
+                connection.onversionchange = () => connection.close();
+                resolve(connection);
+            };
         });
         previous = await transaction();
         version = previous?.version || 0;
         restoreFiles(FS, previous);
     } catch (error) {
+        db?.close();
         db = null;
         console.warn("Browser saves unavailable", error);
     }
@@ -125,6 +150,7 @@ self.ask = (text, title, flags) => new Promise(resolve => {
 async function start({canvas, args, manifest}) {
     const gpu = args.includes("--editor") ? null : createTPMGPU(canvas);
     const [module, device] = await Promise.all([createTPM({
+        ...self.tpmModuleOptions,
         noInitialRun:true,
         onExit:code => finish(code),
         onAbort:reason => finish(1, new Error(String(reason || "The game stopped."))),
@@ -139,6 +165,8 @@ async function start({canvas, args, manifest}) {
 }
 function clearKeys() {
     self.keys.clear();
+    self.touchHeld.clear();
+    self.touchTaps.clear();
     self.inputs.length = 0;
     self.padState = null;
     self.dx = self.dy = 0;
@@ -155,12 +183,19 @@ self.onmessage = ({data}) => {
         if (!data.active) {
             clearKeys();
             self.inputs.push([8,0,0]); // WM_KILLFOCUS
+            if (data.pause) self.inputs.push([256,27,0],[257,27,0]);
         }
         break;
     case "input": {
         const [msg,key] = data.event;
-        if (msg === 256) self.keys.add(key);
-        if (msg === 257) self.keys.delete(key);
+        const held = data.touch ? self.touchHeld : self.keys;
+        if (msg === 256) {
+            held.add(key);
+            // Campaign buttons are sampled at 30 Hz. A quick tap can begin
+            // and end between two ticks, especially on a slower phone.
+            if (data.latch) self.touchTaps.add(key);
+        }
+        if (msg === 257) held.delete(key);
         if (msg === 512) {
             self.dx += data.dx;
             self.dy += data.dy;

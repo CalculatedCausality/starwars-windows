@@ -84,6 +84,9 @@ static void checkDrill(HWND hwnd,HDC dc){
     CHECK(QueryPerformanceCounter(&after) && steps>0);
     printf("Drill: %d simulation ticks, %.3f ms/tick including audio, no drawing\n",
         steps,1000.0*(after.QuadPart-before.QuadPart)/freq.QuadPart/steps);
+    printf("Drill projectiles: rifle %u, destroyer %u, Vulture %u\n",
+           drill->shots[DR_RIFLE],drill->shots[DR_ROLLER],drill->shots[DR_VULTURE]);
+    if(battlefield==1)for(int i=0;i<DR_TYPES;i++)CHECK(drill->shots[i]>0);
     drillCheckRanks(0);
     follow();
     drawFrame(MENU_W,MENU_HEIGHT,battlefield,0,NULL);
@@ -94,6 +97,7 @@ static void checkDrill(HWND hwnd,HDC dc){
     clickMenuRow(hwnd,DR_CLEAR);
     CHECK(!drill->count && D_8009A9A0->spawnCount==spawns && !recording);
     for(ListNode *n=actors.first;n;n=n->next)CHECK(((Actor*)(n+1))->script!=&nativeDrillScript);
+    for(Shot *s=D_800B6DDC;s;s=s->next)CHECK(s->body->unk80<spawns);
     clickMenuRow(hwnd,DR_BACK);
     CHECK(menuRow==pauseDrillRow);
     cinemaKey(hwnd,VK_ESCAPE);

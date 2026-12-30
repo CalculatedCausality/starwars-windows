@@ -18,7 +18,7 @@ static void editorActionsState(EdDoc *d){
     const uint8_t *actor=edSpawn(&d->now,actionActor(d));
     EM_ASM({
         const e=self.tpmMap;
-        e.actions={token:(e.actions?e.actions.token:0)+1,actor:$0,home:$1,movers:$2};
+        e.actions=({token:(e.actions?e.actions.token:0)+1,actor:$0,home:$1,movers:$2});
     },actionActor(d),actor?actor[64]:-1,d->terrain.movers);
 }
 
@@ -104,8 +104,8 @@ enum { PANEL_LINKS,PANEL_SCRIPT,PANEL_DIALOGUE,PANEL_SWITCHES,PANEL_RULES,PANEL_
 static int actionPanel(EdDoc *d,int panel,char error[160]){
     EdVersion *v=&d->now;
     EM_ASM({
-        self.tpmMap.panel={links:[],scripts:[],actors:[],lines:[],talks:[],switches:[],
-            items:[],messages:[],buttons:[],platforms:[]};
+        self.tpmMap.panel=({links:[],scripts:[],actors:[],lines:[],talks:[],switches:[],
+            items:[],messages:[],buttons:[],platforms:[]});
     });
     if(panel==PANEL_ITEMS || panel==PANEL_SCRIPT){
         for(int i=ITEM_FIRST_FLAG;i<=ITEM_LAST_FLAG;i++)

@@ -113,6 +113,11 @@ static const char *menuText(int i){
     if(menuPage==DEFENCE_MAPS)return defenceOptions[i];
     return titleScreen?titleOptions[i]:pauseOptions[i];
 }
+static int menuDisabled(int i){
+    if(!hasSave && !playEdited && ((menuPage==ROOT_MENU && i==loadRow()) ||
+       (menuPage==LOSS_MENU && !i)))return 1;
+    return drillStarted && menuPage==ROOT_MENU && i==1;
+}
 static void menuShow(int page){
     menuPage=page;selectRow(0,0);
     if(page && drill){

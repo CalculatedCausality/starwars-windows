@@ -56,7 +56,8 @@ def program():
 def data(out, movies):
     files = {name: path for name, path in serve.assets().items()
              if movies or not name.startswith("modding/movies/")}
-    for name in ("disc/SLES_020.34", "modding/extracted/ETITLE.VRM", "modding/extracted/FEDSHIP.LVL"):
+    for name in ("refs/EU.DAT", "refs/FILE.001", "modding/extracted/ETITLE.VRM",
+                 "modding/extracted/FEDSHIP.LVL"):
         if name not in files:
             raise ValueError(f"Missing {name}. Prepare the disc files first (README.md).")
     sizes = {name: path.stat().st_size for name, path in files.items()}

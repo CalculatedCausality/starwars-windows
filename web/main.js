@@ -4,7 +4,9 @@ const host = document.querySelector("#game");
 const notice = document.querySelector("#notice");
 const dialog = document.querySelector("dialog");
 const gameTitle = document.title;
+const sound = document.querySelector("#sound");
 let manifest, current, context, controller;
+const touch = createTouchControls(host, document.querySelector("#touch"), () => playing() && current.worker);
 
 function showNotice(text, stopped = false) {
     notice.querySelector("p").textContent = text;
@@ -36,16 +38,18 @@ function audioForLevel() {
 }
 
 function enableAudio() {
+    sound.hidden = true;
     context ??= new AudioContext();
     if (context.state !== "running") context.resume().catch(console.warn);
     for (let level = current; level; level = level.parent) {
-        if (level.editor || level.audio) continue;
+        if (level.audio) continue;
         level.audio = audioForLevel();
         level.audio.mute(!level.active);
         for (const message of level.pending) level.audio.receive(message);
         level.pending.length = 0;
     }
 }
+sound.addEventListener("click", enableAudio);
 window.addEventListener("keydown", enableAudio, true);
 window.addEventListener("pointerdown", enableAudio, true);
 window.addEventListener("pointerup", enableAudio, true);
@@ -56,8 +60,10 @@ function syncFocus() {
     if (active === current.active) return;
     current.active = active;
     current.audio?.mute(!active);
-    current.worker.postMessage({type:"focus", active});
+    const pause = !active && !dialog.open && touch.playing();
+    current.worker.postMessage({type:"focus", active, pause});
     if (!active) {
+        touch.cancel();
         current.pad = null;
         releasePointer();
         rumble(0, 0);
@@ -68,6 +74,8 @@ window.addEventListener("blur", syncFocus);
 document.addEventListener("visibilitychange", syncFocus);
 
 function activate(level) {
+    touch.show(null);
+    sound.hidden = true;
     if (current) {
         releasePointer();
         rumble(0, 0);
@@ -83,6 +91,7 @@ function activate(level) {
     document.title = level.title;
     notice.hidden = level.painted;
     if (!level.painted) showNotice(level.loading);
+    else if (!level.editor) touch.show(level.controls);
     level.view.focus({preventScroll:true});
     syncFocus();
 }
@@ -146,7 +155,7 @@ function ask(level, {title, text, flags}) {
 }
 
 function waitsForChild(args) {
-    return ["--editor","--load","--plains","--control-ship","--return-ship"]
+    return ["--editor","--play-edited","--load","--plains","--control-ship","--return-ship"]
         .some(option => args.includes(option));
 }
 
@@ -169,6 +178,10 @@ function receive(level, data) {
     }
     if (level !== current) return;
     switch (data.type) {
+    case "controls":
+        level.controls = data;
+        if (level.painted) touch.show(data);
+        break;
     case "gpu": console.info("WebGPU", data.info); break;
     case "title": document.title = level.title = data.title; break;
     case "editor":
@@ -181,6 +194,7 @@ function receive(level, data) {
     case "paint":
         level.painted = true;
         notice.hidden = true;
+        if (!level.editor) touch.show(level.controls);
         break;
     case "ask": ask(level, data); break;
     case "aim":
@@ -210,12 +224,11 @@ function receive(level, data) {
 function launch(args) {
     const editor = args.includes("--editor");
     const load = args.includes("--load");
-    // web/editor.c exits on successful playtest launch. The playtest
-    // inherits its return destination, just like any replacement level.
+    // A playtest returns to the same editor document and undo history.
     const nested = waitsForChild(args);
     const previous = current;
     const level = {
-        worker: new Worker("worker.js"),
+        worker: globalThis.tpmPortable ? tpmPortable.worker() : new Worker("worker.js"),
         pending: [],
         fromEditor: editor || args.includes("--play-edited"),
         parent: nested ? previous : previous?.parent,
@@ -255,12 +268,18 @@ function input(msg, key, param = 0, dx = 0, dy = 0) {
 }
 
 function keyboard(e) {
-    if (!playing() || e.metaKey || e.altKey || e.keyCode >= 112 && e.keyCode <= 123) return;
+    if (!playing()) return;
     // The native handlers use Windows virtual key codes and bit 30 for repeats.
     const key = e.keyCode;
     if (!key || key > 255) return;
-    e.preventDefault();
-    input(e.type === "keydown" ? 256 : 257, key, e.repeat ? 1 << 30 : 0);
+    const down = e.type === "keydown";
+    // Alt is sidestep. Leave browser shortcuts alone, but always forward
+    // releases, including a key released after another modifier was pressed.
+    const reserved = e.metaKey || (key >= 112 && key <= 123) ||
+        (e.altKey && ![16,17,18,65,68,83,87].includes(key));
+    if (down && reserved) return;
+    if (!reserved) e.preventDefault();
+    input(down ? 256 : 257, key, e.repeat ? 1 << 30 : 0);
 }
 window.addEventListener("keydown", keyboard);
 window.addEventListener("keyup", keyboard);
@@ -285,6 +304,7 @@ document.addEventListener("pointerlockchange", () => {
 });
 
 function mouse(e) {
+    if (e.sourceCapabilities?.firesTouchEvents) return;
     if (e.type === "mousedown") syncFocus();
     if (!playing()) return;
     const canvas = current.view;
@@ -327,7 +347,8 @@ function pollPad() {
         const trigger = i => Math.round(255 * (buttons[i]?.value || 0));
         const axis = i => Math.round(32767 * (axes[i] || 0));
         state = [mask, trigger(6), trigger(7), axis(0), -axis(1), axis(2), -axis(3)];
-    }
+        if (mask && context?.state !== "running") sound.hidden = false;
+    } else sound.hidden = true;
     if (state?.every((n, i) => n === current.pad?.[i]) || (!state && !current.pad)) return;
     current.pad = state;
     current.worker.postMessage({type:"pad", state});
@@ -342,9 +363,14 @@ function rumble(strong, weak) {
 }
 
 async function start() {
-    const response = await fetch("/assets");
-    if (!response.ok) throw new Error("Could not read the game files. Restart the local server and reload.");
-    manifest = await response.json();
+    if (!navigator.gpu || !HTMLCanvasElement.prototype.transferControlToOffscreen)
+        throw new Error("This game needs WebGPU and OffscreenCanvas. Open it in an up-to-date browser on a supported device.");
+    if (globalThis.tpmPortable) manifest = await tpmPortable.files(notice);
+    else {
+        const response = await fetch("assets");
+        if (!response.ok) throw new Error("Could not read the game files. Restart the local server and reload.");
+        manifest = await response.json();
+    }
     const query = new URLSearchParams(location.search);
     const base = query.has("base") || query.get("edition") === "base";
     launch(base ? ["--title","--original"] : ["--title"]);

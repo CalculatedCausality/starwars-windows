@@ -8,8 +8,13 @@ static int discRead(int archive,unsigned offset,void *dst,unsigned bytes){
     if(offset>size || bytes>size-offset)return 0;
     while(bytes){
         unsigned start=offset%2048,n=min(bytes,2048-start);
+#ifdef __EMSCRIPTEN__
+        // Publish the original Mode-2 payloads, not CD headers, BIOS or code.
+        if(fseek(discImage,offset,SEEK_SET) || fread(dst,1,n,discImage)!=n)return 0;
+#else
         if(fseek(discImage,(sector[archive]+offset/2048)*2352+24+start,SEEK_SET)
            || fread(dst,1,n,discImage)!=n)return 0;
+#endif
         offset+=n;dst=(u8*)dst+n;bytes-=n;
     }
     return 1;

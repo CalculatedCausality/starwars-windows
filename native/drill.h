@@ -11,13 +11,13 @@ static const struct {
 } drillTypes[DR_TYPES]={
     [DR_RIFLE]  ={55,20,470,1,4,0,1},
     [DR_ROLLER] ={105,55,905,2,1,1,SHOT_DEST},
-    [DR_VULTURE]={168,60,439,3,2,8,13}
+    [DR_VULTURE]={168,60,439,3,2,8,8} // SHOOT 8 resolves spawn.shots[0].
 };
 typedef struct {
     Spawn post;
     int kind,first,leader,next;
     unsigned ready,blocked;
-    int folded,transform;
+    int folded,transform,detour;
 } DrillUnit;
 
 // Reverse breadth-first search from the player. One shared route field per
@@ -34,7 +34,7 @@ static struct {
     DrillUnit units[DR_LIMIT];
     int head[128][128],count;
     DrillRoute route[DR_TYPES];
-    unsigned serial,frames,elapsed,updated;
+    unsigned serial,frames,elapsed,updated,shots[DR_TYPES];
     float fps;
 } *drill;
 
@@ -101,6 +101,7 @@ static int drillWaypoint(int kind,SVec from,SVec *goal){
     *goal=r->pos[next];
     return 1;
 }
+#include "drill_routes.h"
 
 static int drillAlive(const DrillUnit *u){
     const Actor *a=u->post.actor;
@@ -121,7 +122,7 @@ static void drillThink(Player *p){
         Actor *a=u->post.actor;
         int *head=&drill->head[cell(a->at.y)][cell(a->at.x)];
         u->next=*head;*head=i;
-        if(squadNeighbour(a->at,p->at,3800))kinds|=1u<<u->kind;
+        if(!battlefield && squadNeighbour(a->at,p->at,3800))kinds|=1u<<u->kind;
     }
     for(int k=0;k<DR_TYPES;k++)if(kinds&(1u<<k))
         drillExpand(drill->route+k,p->at,drillTypes[k].radius);
@@ -157,8 +158,13 @@ static int drillMove(Actor *a,DrillUnit *u,SVec goal){
         int vx=lroundf((x*c-y*s)*scale),vy=lroundf((x*s+y*c)*scale);
         int dx=vx*D_800B7780>>12,dy=vy*D_800B7780>>12;
         SVec to;
-        if(!drillRoom(a,dx,dy) || !drillPoint(a->at,dx,dy,&to) || !drillFooting(&to) ||
-           !drillPath(a->at,to,radius))continue;
+        if(!drillRoom(a,dx,dy))continue;
+        if(!drillPoint(a->at,dx,dy,&to) || !drillFooting(&to) || !drillPath(a->at,to,radius)){
+            // A squad can slide along a wall for ever without actually
+            // stopping. Start a search when its *forward* lane is cut off.
+            if(!i)u->detour=1;
+            continue;
+        }
         a->angleTo=tankAngle(-vx,vy)&4095;
         a->v.x=vx;a->v.y=vy;a->walks=1;
         a->animNext=drillTypes[u->kind].walk;
@@ -214,20 +220,38 @@ void drillAct(Actor *a){
             goal=b->at;
             if(!drillPath(a->at,goal,a->body->radius))drillWaypoint(kind,a->at,&goal);
         }
-    }else if(!clear && !battlefield && squadNeighbour(a->at,target,3800)){
-        if(!drillWaypoint(kind,a->at,&goal) && !drillPath(a->at,target,a->body->radius))goal=a->at;
+    }else if(!wantsShot){
+        // Player-relative waypoints cannot guide a squad attacking a
+        // different soldier. Share longer routes by destination instead.
+        int local=!battlefield && squadNeighbour(a->at,target,3800);
+        if(local && !clear && drillWaypoint(kind,a->at,&goal))u->detour=0;
+        else{
+            if(clear && drillPath(a->at,target,a->body->radius))u->detour=0;
+            if(u->detour || u->blocked>=5 || (local && !clear))
+                drillDetour(kind,u->first,a->at,&goal);
+        }
     }
     int move=!wantsShot && !squadNeighbour(a->at,goal,32);
     if(kind==DR_ROLLER){
         if(drillRoll(a,u,move))return;
-    }else a->animNext=drillTypes[kind].rest;
+    }
     if(move && drillMove(a,u,goal))return;
-    if(!clear || ticks<u->ready || u->folded)return;
+    if(!clear || ticks<u->ready || u->folded){
+        if(kind!=DR_ROLLER)a->animNext=drillTypes[kind].rest;
+        return;
+    }
     a->angleTo=tankAngle(a->at.x-target.x,target.y-a->at.y)&4095;
     // Stagger volleys. Retain the real bone aim, fire key, projectiles,
     // blocking, contact damage and death handling.
-    if((ticks+a->number*13)%90<54)
+    if((ticks+a->number*13)%90<54){
+        // Aiming starts the clip on the first tick. Leave it selected until
+        // the firing mark passes. Count only newly linked bolts, not flares.
+        Shot *before=D_800B6DDC;
         aimAndFireActorWeapon(a,drillTypes[kind].shot,0,whom,drillTypes[kind].fire);
+        for(Shot *s=D_800B6DDC;s && s!=before;s=s->next)
+            if(s->body->unk80==a->number && s->kind==(kind==DR_VULTURE?13:drillTypes[kind].shot))
+                drill->shots[kind]++;
+    }else a->animNext=drillTypes[kind].rest;
 }
 
 static int drillAdd(int kind,int want,int ahead){
@@ -253,6 +277,7 @@ static int drillAdd(int kind,int want,int ahead){
             .flags=ACTOR_KNOWS_DEATH|ACTOR_KNOWS_HIT|ACTOR_NOT_ROUND|(kind?ACTOR_FIRM:0),
             .unk6=drillTypes[kind].hp,.unkA=kind?2304:256,.unkC=kind==DR_VULTURE?16:55,
             .unkE=1536,.speed=drillTypes[kind].speed,.made=1};
+        if(kind==DR_VULTURE)u->post.shots[0]=13;
         Actor *a=createActorWithKind(&u->post,base+count+i,255,model,&nativeDrillScript);
         if(!a)break;
         Body *b=a->body;
@@ -273,6 +298,13 @@ static int drillAdd(int kind,int want,int ahead){
 }
 static void drillRemoveAll(void){
     if(!drill)return;
+    drillForgetRoutes();
+    // Clear live test bolts too, before another batch can reuse their IDs.
+    for(Shot *s=D_800B6DDC,*next;s;s=next){
+        next=s->next;
+        int id=s->body->unk80-D_8009A9A0->spawnCount;
+        if((unsigned)id<(unsigned)drill->count)destroyShot(s);
+    }
     // A dead actor may no longer own its spawn but still own falling parts.
     // The native despawn path frees the skeleton, shocks, halos and sounds.
     for(ListNode *n=actors.first,*next;n;n=next){
@@ -281,6 +313,8 @@ static void drillRemoveAll(void){
         if(a->script==&nativeDrillScript)despawnActor(a,1);
     }
     drill->count=0;
+    memset(drill->shots,0,sizeof drill->shots);
+    memset(drill->route,0,sizeof drill->route);
     drill->fps=0;
 }
 static void drillFrame(void){

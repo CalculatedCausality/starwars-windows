@@ -94,9 +94,7 @@ static void drawOptions(void){
     float sx=listPage()?2.65f:3.35f;
     float sy=listPage()?1.86f:2.7f;
     for(int i=0;i<menuRows();i++){
-        int disabled=!hasSave && !playEdited && ((menuPage==ROOT_MENU && i==loadRow()) || (menuPage==LOSS_MENU && !i));
-        if(drillStarted && menuPage==ROOT_MENU && i==1)disabled=1;
-        unsigned ink=disabled?0x9698a5:i==menuRow && !offset?0xffef26:0xf7f4e9;
+        unsigned ink=menuDisabled(i)?0x9698a5:i==menuRow && !offset?0xffef26:0xf7f4e9;
         frontLine(menuText(i),MENU_MID,first+i*step,sx,sy,368,FONT_BIG,ink);
     }
     if(title && !menuNotice){

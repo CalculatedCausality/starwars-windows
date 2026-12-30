@@ -31,7 +31,9 @@ EM_JS(HWND,GetForegroundWindow,(void),{return self.active?1:0;});
 HWND GetCapture(void){return capture;}
 HWND SetCapture(HWND w){HWND old=capture;capture=w;return old;}
 int ReleaseCapture(void){capture=NULL;return 1;}
-EM_JS(int,GetAsyncKeyState,(int key),{return self.keys.has(key)?32768:0;});
+EM_JS(int,GetAsyncKeyState,(int key),{
+    return self.keys.has(key) || self.touchHeld.has(key) || self.touchTaps.has(key) ? 32768 : 0;
+});
 EM_JS(int,GetCursorPos,(POINT *p),{
     HEAP32[p>>2]=640+self.dx;HEAP32[(p>>2)+1]=360+self.dy;
     return 1;
@@ -65,8 +67,10 @@ int PostMessageA(HWND w,UINT msg,WPARAM key,LPARAM data){
     return 1;
 }
 void PostQuitMessage(int code){PostMessageA(window,WM_QUIT,code,0);}
+void webControls(void);
 int SwapBuffers(HDC dc){
     webPresent();
+    webControls();
     EM_ASM({
         if(!self.frames++)self.postMessage({type:'paint'});
     });

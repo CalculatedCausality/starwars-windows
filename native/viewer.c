@@ -474,6 +474,9 @@ static void drawFrame(int w,int h,int battle,int shieldTest,const CameraView *in
 #include "weapon_checks.h"
 #include "story_battles.h"
 #include "drill_checks.h"
+#ifdef __EMSCRIPTEN__
+#include "../web/touch.h"
+#endif
 
 DWORD editorPlayStart(const char *base,int original,HANDLE *process){
     return launchProcess(base,original," --play-edited",NULL,NULL,NULL,process);
@@ -1275,9 +1278,12 @@ int main(int argc,char **argv){
             /* Expose the last normal camera frame to browser diagnostics. */
             EM_ASM({
                 self.gameFrame=({tick:$0,x:$1,y:$2,z:$3,hp:$4,actors:$5,level:$6,battle:$7,
-                    attack:$8,block:$9,speech:$10,droids:$11});
+                    attack:$8,block:$9,speech:$10,droids:$11,control:$12,
+                    shots:$13?Array.from(HEAPU32.subarray($13>>2,($13>>2)+3)):[0,0,0],actions:$14});
             },ticks,D_8007A7A8->at.x,D_8007A7A8->at.y,D_8007A7A8->at.z,D_800B2F10->health,
-              actors.count,D_800B6AD4,deployment,mouse.left,mouse.right,startsAudio[SPEECH_BUS],drill?drill->count:0);
+              actors.count,D_800B6AD4,deployment,mouse.left,mouse.right,startsAudio[SPEECH_BUS],drill?drill->count:0,
+              D_8007A7A8->mode==PLAYER_PLAYS && D_8007774C!=INPUT_TALK && !D_800B84F4.on,
+              drill?drill->shots:NULL,D_80086814);
 #endif
             if(renderFrames){
                 if(renderBenchmarkSwap(dc,w,h,renderFrames))break;
@@ -1364,6 +1370,7 @@ done:
     free(cityRun);
     free(waves);freeCrates();free(active);freeModels();free(mesh);free(contacts);freeSurfaces();free(file);
     drillModelsFree();
+    drillForgetRoutes();
     free(drill);
     free(shocks);free(halos);free(squad);free(tankPilots);free(mission.states);free(mission.spawns);
     free(spider.spawns);free(spider.scripts);
