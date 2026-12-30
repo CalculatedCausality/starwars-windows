@@ -88,7 +88,7 @@ def level_names():
 
 # No builder owns a sidecar on these maps. Treat even an empty one as
 # the author's file. Never generate, replace or remove it during a rebuild.
-BLANK_MAPS = set(level_names()).difference(AUTHORS, {'BATTLE', 'CANYON', 'RELAY', 'GEONOSIS'})
+BLANK_MAPS = set(level_names()).difference(AUTHORS, {'BATTLE', 'CANYON', 'RELAY'})
 # These maps used to accept standalone exports. Only replace a script if the
 # last pack build wrote it, even if --keep has since staged another edit.
 PROMOTED_MAPS = set(AUTHORS).difference({'FEDSHIP', 'GARDEN', 'SWAMP'}) | {'BATTLE'}

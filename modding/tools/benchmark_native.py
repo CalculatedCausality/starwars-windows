@@ -7,14 +7,13 @@ import hashlib
 import json
 import math
 from pathlib import Path
-import re
 from statistics import median
 import subprocess
 import sys
 
 if __name__ == '__main__':
     sys.path.insert(0, str(Path(__file__).resolve().parent))
-from level_names import BATTLE_VARIANTS, EXTRACTED_CAMPAIGN
+from level_names import BATTLE_VARIANTS, CAMPAIGN, CUSTOM, EXTRACTED_CAMPAIGN
 
 ROOT = Path(__file__).resolve().parents[2]
 EXE = ROOT / "native/build/level.exe"
@@ -39,8 +38,6 @@ def pack_files(level):
             yield built / name
         elif ext != "MIS" and (extracted / name).is_file():
             yield extracted / name
-    if custom and shared != 'BATTLE':
-        yield from sorted(built.glob("*.unit"))
 
 
 def parse_result(stdout, ticks, *, disc_audio=True):
@@ -70,13 +67,11 @@ def git(*args):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("levels", nargs="+", type=str.upper)
+    parser.add_argument("levels", nargs="+", type=str.upper, choices=CAMPAIGN + CUSTOM + BATTLE_VARIANTS)
     parser.add_argument("--ticks", type=int, default=600, help="measured ticks per run")
     parser.add_argument("--runs", type=int, default=3)
     parser.add_argument("--out", required=True, type=Path, help="new JSON report")
     args = parser.parse_args()
-    if not all(re.fullmatch("[A-Z0-9_]+", name) for name in args.levels):
-        parser.error("use bare level names")
     if args.runs < 1 or not 1 <= args.ticks <= 180000:
         parser.error("use positive runs and 1–180000 ticks")
 

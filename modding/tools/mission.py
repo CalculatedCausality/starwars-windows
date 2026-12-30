@@ -1,7 +1,7 @@
 """The level editor: describe moving pieces and the rules that drive them.
 
 A Mission writes NAME.MIS, which native/mission.h runs for any level, disc levels
-included, and draws a top-down map of the layout for checking it.
+included.
 
 Rules read as `when(conditions..., then=[actions...])`. Conditions are `start()`,
 `enter(box)`, `press(piece)`, `sequence(first, second, ticks)`, `dead(group)`,
@@ -296,27 +296,3 @@ class Mission:
             if self._retained and i == rules:
                 out.append('endretain')
         return '\n'.join(out)+'\n'
-
-    def draw(self, path, floors, spawns):
-        """floors: (x, y, depth) of each 256 cell; spawns: (x, y, group)."""
-        from PIL import Image, ImageDraw
-        scale = 1/24
-        x0 = min(x for x, _, _ in floors)
-        y1 = max(y for _, y, _ in floors)+256
-        width = int((max(x for x, _, _ in floors)+256-x0)*scale)+1
-        height = int((y1-min(y for _, y, _ in floors))*scale)+1
-        image = Image.new('RGB', (width, height), '#14161a')
-        pen = ImageDraw.Draw(image)
-
-        def box(a, b, c, d):
-            return [(a-x0)*scale, (y1-d)*scale, (b-x0)*scale, (y1-c)*scale]
-
-        for x, y, depth in floors:
-            pen.rectangle(box(x, x+256, y, y+256), fill='#7a2a10' if depth else '#8a6a50')
-        for name, area in self.pieces.items():
-            pen.rectangle(box(*area), outline='#ffffff', fill='#4a78a8')
-            pen.text(box(*area)[:2], name, fill='#ffffff')
-        for x, y, group in spawns:
-            colour = '#60e060' if group == 'clones' else '#ffd030'
-            pen.ellipse(box(x-90, x+90, y-90, y+90), fill=colour)
-        image.save(path)

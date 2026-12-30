@@ -1,7 +1,7 @@
 """Record a native Windows route or standalone tour with its original game mix.
 
 Run from the repository root in WSL. Ticks start at 1 and include both ends.
-Example: python3 -IB modding/tools/record_route.py GEONOSIS native/routes/GEONOSIS.txt 3407 4507 native/build/pens.mp4
+Example: python3 -IB modding/tools/record_route.py CANYON native/routes/CANYON.txt 1 300 native/build/canyon.mp4
 Use --original for a fresh Base campaign start, or --entry FILE from
 check_story.py --entries for a connected pack campaign.
 Standalone: (--podrace | --defence | --hangar | --catwalks | --space [--debris] [--federation] [--assault]) FIRST LAST OUTPUT.mp4

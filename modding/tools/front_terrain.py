@@ -45,7 +45,7 @@ class Paint:
         return pack('<H2s', self.stride, b'JM') + self.pixels
 
 
-def palette(relay, red=False):
+def palette(relay):
     paint = Paint()
     rng = Random(283)
 
@@ -87,23 +87,20 @@ def palette(relay, red=False):
                 ripple = sin(.56*v+2*sin(.13*u+i)+.11*u)
                 grit = rng.gauss(0, 1.1) - 5*(rng.random() < .018)
                 return 8 + fade*(1.6*ripple + 2.6*sin(.1*v+.08*u+i)) + grit
-            paint.tile(f'sand{i}', (105, 40, 24) if red else (147, 76, 40),
-                       (224, 128, 76) if red else (255, 206, 130), sand)
+            paint.tile(f'sand{i}', (147, 76, 40), (255, 206, 130), sand)
         for i, (lo, hi) in enumerate((
                 ((61, 25, 26), (160, 69, 42)), ((98, 35, 24), (209, 97, 51)),
                 ((130, 49, 29), (242, 145, 74)), ((157, 73, 37), (255, 188, 103)))):
             def strata(u, v):
                 seam = v + 2*sin(.098*u) + sin(.196*u+.12*v)
                 return 8 + 2*sin(.65*seam) + 2*cos(.17*seam) - 5*(seam%21 < 2) + rng.gauss(0, 1.4)
-            if red:
-                lo, hi = (lo[0], lo[1]*3//4, lo[2]*3//4), (hi[0]*7//8, hi[1]*2//3, hi[2]*2//3)
             paint.tile(f'rock{i}', lo, hi, strata)
     return paint
 
 
 class Scene:
-    def __init__(self, relay, red=False):
-        self.paint = palette(relay, red)
+    def __init__(self, relay):
+        self.paint = palette(relay)
         self.cells = defaultdict(lambda: defaultdict(list))
 
     def shell(self, relay):

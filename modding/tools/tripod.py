@@ -17,14 +17,13 @@ Update LVL header at 0 with P,P+F-V; at 24 and 32 with incremented counts
 and new table offsets. No actor edits. Place actor separately (ASSAULT 120).
 """
 from pathlib import Path
-from struct import pack_into, Struct, unpack_from
+from struct import pack, pack_into, Struct, unpack_from
 
-from creatures import _animations, _geometry, _materials
-from models import kinds, word
+from models import kinds, pages, word
 from script_compiler import compile_script
 
 
-MAPS = ('CANYON', 'RELAY', 'BATTLE', 'GEONOSIS')
+MAPS = ('CANYON', 'RELAY', 'BATTLE')
 HEADER = Struct('<4s11I')
 KIND, PARTS, BONES, ANIM, SCRIPT, SIZE = 2248, 2364, 2532, 2724, 2784, 2832
 RELOC = {KIND+60: ANIM, KIND+68: PARTS, KIND+80: BONES,
@@ -50,6 +49,99 @@ def pool_end(level):
             x, n, _, y, polygons, quads = unpack_from('<HBBHBB', level, at)
             end = max(end, v+4*x+((6*n+3) & ~3), f+4*y+12*polygons+4*quads)
     return end
+
+
+def _materials(vrm, donor, ids):
+    """Copy just the pages addressed by the selected textures and their palettes."""
+    src = pages(donor)
+    pages_dst = pages(vrm)
+    free = iter(x for x in range(960, -1, -64) if x not in pages_dst)
+    mapped = {}
+    data = bytearray()
+
+    def page(old):
+        if old not in mapped:
+            # Native readMaterials has its own 16 slots, independent of screen VRAM.
+            x = next(free, None)
+            if x is None:
+                raise ValueError('No free native VRM page')
+            start = src[old * 64]
+            data.extend(pack('<II', x, 256))
+            data.extend(donor[start:start + 32768])
+            mapped[old] = x // 64
+        return mapped[old]
+
+    end = 4 + word(vrm, 0)
+    out = bytearray(vrm[:end])
+    indices = {}
+    for i in sorted(ids):
+        assert 8 * i < word(donor, 0)
+        clut, tex, window = unpack_from('<HHI', donor, 4 + 8 * i)
+        assert 256 <= clut >> 6 < 512 and 16 <= tex < 32
+        clut = (clut & ~60) | (page((clut >> 2) & 15) << 2)
+        tex = (tex & ~15) | page(tex & 15)
+        indices[i] = (len(out) - 4) // 8
+        assert indices[i] < 1024
+        out.extend(pack('<HHI', clut, tex, window))
+    pack_into('<I', out, 0, len(out) - 4)
+    out.extend(pack('<I', len(pages_dst) + len(mapped)))
+    out.extend(vrm[end + 4:])
+    out.extend(data)
+    return bytes(out), indices
+
+
+def _geometry(src, parts, points, faces):
+    """Append ordinary textured parts. Pool references are unsigned word offsets."""
+    vertices, polygons = unpack_from('<II', src)
+    materials = {}
+    for p in range(0, len(parts), 24):
+        x, n, base, f, count, quads, shiny = unpack_from('<HBBHBB6xH', parts, p)
+        assert not shiny and base == 2 and n and count
+        pack_into('<H', parts, p, len(points) // 4)
+        pack_into('<H', parts, p + 4, len(faces) // 4)
+        start = vertices + 4 * x
+        end = start + ((6 * n + 3) & ~3)
+        assert end <= polygons
+        points.extend(src[start:end])
+        at = polygons + 4 * f
+        for _ in range(count):
+            what = word(src, at)
+            quad = what >> 31
+            assert not what & 0x20000000
+            assert all(base <= i < base + n for i in src[at + 4:at + 7 + quad])
+            materials[len(faces)] = (what >> 16) & 1023
+            size = 12 + 4 * quad
+            faces.extend(src[at:at + size])
+            at += size
+            quads -= quad
+        assert quads == 0
+    return materials
+
+
+def _animations(src, anim, count, bones, out):
+    """Keep track metadata and relative bone keys; omit all donor sound records."""
+    table = len(out)
+    out.extend(src[anim:anim + 36 * count])
+    for i in range(count):
+        a = anim + 36 * i
+        seq = word(src, a + 32)
+        end = word(src, a + 36 + 28) if i + 1 < count else anim
+        assert seq == word(src, a + 28) + 28 * word(src, a + 20)
+        assert seq < end <= anim and src[seq] == bones
+        mask = word(src, seq + 4)
+        assert 0 < mask < 1 << bones
+        n = mask.bit_count()
+        cursor = seq + 12 + 4 * ((n + 1) // 2)
+        for offset in unpack_from(f'<{n}H', src, seq + 12):
+            assert seq + offset * 4 == cursor <= end - 8
+            times = src[cursor] & 127
+            assert times
+            cursor += 8 + 4 * (times - 1) * (src[cursor + 4] >> 6).bit_count()
+        assert cursor == end
+        # load.c relocates both pointers even with zero sound events.
+        pack_into('<4I', out, table + i * 36 + 20, 0, 0, len(out), len(out))
+        out.extend(src[seq:end])
+    return table
 
 
 def supplement(level, vrm, src, textures):

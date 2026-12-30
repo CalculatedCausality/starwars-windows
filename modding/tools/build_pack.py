@@ -15,8 +15,6 @@ import field
 import formations
 import gungans
 import fronts
-import geonosis
-import units
 import edit_mission
 import campaign_missions
 
@@ -123,8 +121,6 @@ def build_levels():
     for name in campaign_missions.AUTHORS.keys() - set(PACKED_CAMPAIGN):
         campaign_script(name, Level((ext / f'{name}.LVL').read_bytes()), out)
     fronts.build(ext, pack, out, brain)
-    geonosis.build(ext, pack, out, brain)
-    units.build(out)
     build_tripod(ext, out)
 
 
