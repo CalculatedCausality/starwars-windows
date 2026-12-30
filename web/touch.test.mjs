@@ -14,6 +14,17 @@ const browser = await chromium.launch({args:["--enable-unsafe-webgpu","--use-ang
 try {
     const portrait = {width:390,height:844}, landscape = {width:844,height:390};
     const page = await browser.newPage({viewport:portrait,isMobile:true,hasTouch:true});
+    await page.addInitScript(() => {
+        const start=AudioBufferSourceNode.prototype.start;
+        window.nonSilent=false;
+        AudioBufferSourceNode.prototype.start=function(...args) {
+            const result=start.apply(this,args);
+            if (!window.nonSilent && this.buffer?.getChannelData(0).some(x=>Math.abs(x)>.0001))
+                window.nonSilent=true;
+            return result;
+        };
+    });
+    const audio = () => page.waitForFunction(()=>window.nonSilent && context.state==="running");
     const cdp = await page.context().newCDPSession(page);
     const errors = [];
     let worker;
@@ -48,7 +59,8 @@ try {
                 const f=self.gameFrame;
                 if (self.frames>=first+2 && !self.inputs.length &&
                     (until==="ready" || (until==="control" && f?.control) ||
-                    (until==="attack" && f?.attack && Math.hypot(f.x-origin.x,f.y-origin.y)>64)))
+                    (until==="attack" && f?.attack && f.strikes>origin.strikes && f.blade>0 &&
+                        Math.hypot(f.x-origin.x,f.y-origin.y)>64)))
                     return resolve(f);
                 if (performance.now()>deadline) return reject(Error(`${until}: ${JSON.stringify(f)}`));
                 requestAnimationFrame(check);
@@ -72,6 +84,12 @@ try {
     await title();
     await shot("title");
     await tap("Bonus Games");
+    await button("Gungan battle").waitFor();
+    assert.deepEqual(await page.locator("#touch .rows button").allTextContents(),[
+        "Gungan battle","Canyon assault","Relay defence","Podrace","Space battle",
+        "Tower defence","Hangar guns","Map editor","Back"
+    ]);
+    await shot("bonus");
     await tap("Gungan battle");
     await button("Standard (271)").waitFor();
     await page.setViewportSize(landscape);
@@ -90,6 +108,7 @@ try {
     await touch("touchMove",stick);
     await touch("touchStart",stick,attack);
     const moved=await frame("attack",origin);
+    console.log("Gungan strike",moved.tick,moved.strikes,"blade",moved.blade);
     await shot("battle");
     await touch("touchEnd");
     await released();
@@ -102,7 +121,10 @@ try {
     await shot("pause");
     await tap("Back");
     await mode("walk");
-    assert.ok((await frame("control")).tick>moved.tick);
+    const resumed=await frame("control");
+    assert.ok(resumed.tick>moved.tick);
+    assert.ok(resumed.audible[0]>0,"Missing battle music");
+    await audio();
     console.log("Passed: portrait, rotation, movement with attack, release, cancel, pause and resume");
 
     await title();
@@ -141,6 +163,8 @@ try {
         scene=await frame();
     }
     assert.ok(uses && scene.control && scene.speech>1,"Opening dialogue did not return control");
+    assert.ok(scene.audible[1]>0,"Missing ship speech audio");
+    await audio();
     console.log("Passed: ship dialogue and return to play",scene.speech,"speech starts");
     await shot("ship");
     assert.deepEqual(errors,[]);
