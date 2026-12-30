@@ -1,71 +1,70 @@
-# Star Wars: The Phantom Menace for Windows
+# Star Wars: Episode I · The Phantom Menace
 
-Play all eleven missions of the European PlayStation game natively on Windows.
-Follow the original story, investigate a missing shipment or defend the
-generator on Naboo. You need your own **SLES-02034** disc. No emulator or BIOS is required.
+**[Play Expanded](https://calculatedcausality.github.io/starwars-windows/)** · **[Play Base](https://calculatedcausality.github.io/starwars-windows/?base)** · [Build for Windows](#windows)
+
+Play all eleven missions of the European game in your browser or on Windows.
+Start aboard the Trade Federation ship, race through Mos Espa or join the
+Gungans on the plains of Naboo.
 
 ![Sparks fly as Obi-Wan and Darth Maul duel at the end of a walkway in The Final Battle](docs/images/duel.jpg)
 
-[Build and play](#build-and-play) · [Controls](#campaign-controls) · [Bonus Games](#bonus-games) · [Tower defence](#defend-the-generator) · [Editors](#editors) · [Saves](#saves-and-backups)
+[Controls](#campaign-controls) · [Bonus Games](#bonus-games) · [Tower defence](#defend-the-generator) · [Performance Test](#performance-test) · [Editors](#editors) · [Saves](#saves-and-backups) · [Build](#build-and-play)
 
-## Build and play
+## Play in a browser
 
-<details>
-<summary><strong>First time here?</strong> Build the Windows game from your disc</summary>
+[Expanded](https://calculatedcausality.github.io/starwars-windows/) opens by
+default. Choose **New Game** to start the story. The game loads its levels,
+recorded dialogue, music and movies as you play. You can start without a disc
+or an install.
 
-Clone the repository to a Windows drive. Keep LF line endings for the shell
-scripts and C sources. Open the repository root in WSL with Windows executable
-support enabled.
+- **Expanded** adds squad tactics, a scatter blaster and optional routes.
+  Race after Mos Espa Arena, join the Gungans after Coruscant or attack the
+  droid control ship after the final duel. You can skip each detour.
+- **[Base](https://calculatedcausality.github.io/starwars-windows/?base)**
+  follows the disc missions directly. Look out for the two extra
+  [spider droids](native/README.md#base-campaign-spider-droids) on the ship
+  and in the Gardens of Theed.
 
-1. In WSL, install Python 3.10 or newer with Pillow, Clang 14 and LLVM 14. On Ubuntu:
-   `sudo apt install python3 python3-pil clang-14 llvm-14`
-2. Unpack the **Windows LLVM-MinGW** distribution into `toolchain/` so
-   `toolchain/bin/i686-w64-mingw32-clang.exe` exists.
-3. Create `disc/` and put these two unmodified files from your European disc there:
-   - `SLES_020.34`, the program from the root of the disc.
-   - `Star Wars - Episode I - The Phantom Menace (Europe).bin`, the raw disc image
-     with 2,352 bytes per sector. Keep this filename for music, speech and effects.
-4. From the repository root in WSL, extract the assets, build the Expanded pack
-   and compile the Windows executable:
+On the title and pause menus, **Campaign Levels** lists the story missions
+in order. **Bonus Games** opens the standalone battles, race and map editor.
+Choose **Movies** on the title screen to replay a scene.
 
-```bash
-mkdir -p modding/extracted
-image='disc/Star Wars - Episode I - The Phantom Menace (Europe).bin'
-python3 -IB modding/tools/extract.py "$image" disc/SLES_020.34 modding/extracted
-python3 -IB modding/tools/build_pack.py
-PATH="/usr/lib/llvm-14/bin:$PATH" bash native/build.sh
-```
+Use a browser with WebAssembly and hardware acceleration enabled. The game
+tries WebGPU, then WebGL 2 or WebGL 1. If a movie starts silently, choose
+**Tap for sound**. If the page still asks for WebGPU, reload to get the
+current version.
 
-Keep the executable in place. Both editions use the level files (`.LVL`, `.VRJ`,
-`.VRM`) and menu artwork (`FRONT.VRM`, `ETITLE.VRM`, `TPAGE1.BTP`) in
-`modding/extracted/`. Expanded also reads `modding/built/`.
+### Phone controls
 
-</details>
+In portrait, tap a menu choice below the picture. Turn your phone sideways
+for a larger view. Drag the left stick to move and turn. Push it all the way
+forward to run. Keep moving while you tap **Attack** or hold **Block**.
 
-<details>
-<summary>Optional: prepare the movies or export the dialogue</summary>
+Tap **Use** at a switch or to talk. Choose a response with the arrows and
+tap **Reply**. The buttons change when you board a fighter, race a pod or
+take a gun. In the gun view, drag to aim and hold **Fire**.
 
-The movies need about 4 GB and FFmpeg with `psxstr` support in WSL.
-Run either command from the repository root:
+### Campaign controls
 
-```bash
-python3 -IB modding/tools/movies.py "disc/Star Wars - Episode I - The Phantom Menace (Europe).bin" modding/movies --native
-python3 -IB modding/tools/dialogue.py modding/extracted modding/dialogue.tsv
-```
+| Action | Keyboard and mouse |
+| --- | --- |
+| Move and turn | **W/S** to move, **A/D** to turn, **Alt + A/D** to sidestep |
+| Run or jump | Hold **Shift** to run, **Space** to jump |
+| Attack | Left click or **Ctrl** |
+| Block with the lightsaber | Hold the right mouse button or **B** |
+| Force Push | **Q** |
+| Change weapons | **Z/X** to cycle, **8** for the Expanded scatter blaster |
+| Talk or use a switch | **E**. Release it, select a reply with **↑/↓**, then press **E** or **Enter**. |
+| Check items and records | **I** for [Inventory](native/README.md#keycards-and-quest-items), **J** for the Expanded ship log |
+| Pause or go back | **Esc** |
 
-</details>
+**Lightsaber:** Tap to chain strikes or hold for a sustained attack. Face
+the attacker and raise your guard just before a bolt arrives to send it
+back. Release Block and click to counterattack. During a conversation,
+wait until you regain control before attacking.
 
-Once built, double-click one of these files in Windows:
-
-- **Base** · `Play Base.cmd` loads the disc levels with extra spider droids
-  on the ship and in the Gardens of Theed.
-- **Expanded** · `native/build/level.exe` adds squad tactics, a scatter
-  blaster and optional routes through the campaign.
-
-Choose **New Game** to start aboard the Trade Federation ship. On the title
-and pause menus, **Campaign Levels** lists the eleven story missions in order.
-**Bonus Games** has the extra battles, race and editors. Click a choice or
-use the arrow keys and Enter. **Esc** takes you back one menu.
+In menus, use the arrows and **Enter** or click a choice.
+[Controller bindings](native/README.md#campaign-controls)
 
 ### Optional routes in Expanded
 
@@ -86,20 +85,6 @@ on the way back.
 When the transmitter slides down, press **E** at the second hand to take the
 hangar guns. **Esc → Return to ship** puts you back at the recorder.
 You can [skip either detour](native/README.md#expanded-freight-and-flight-control).
-
-### Campaign controls
-
-| Action | Keyboard and mouse |
-| --- | --- |
-| Move and turn | **W/S** to move, **A/D** to turn |
-| Run or jump | Hold **Shift** to run, **Space** to jump |
-| Attack | Left click or **Ctrl** |
-| Block with the saber | Hold right click or **B** |
-| Force Push | **Q** |
-| Change weapons | **X** or **Z** to cycle, **8** for the Expanded scatter blaster |
-| Talk or use a switch | **E**. Release it, choose a reply with **↑/↓**, then press **E** or **Enter**. |
-| Check items and records | **I** for [Inventory](native/README.md#keycards-and-quest-items), **J** for the Expanded ship log |
-| Pause, save or go back | **Esc** |
 
 ## Bonus Games
 
@@ -149,7 +134,7 @@ droids will go. **Lower hangar** has a smaller 13 × 9 deck with two doors.
 <tr><th width="50%">Generator catwalks</th><th width="50%">Hangar guns</th></tr>
 <tr>
 <td><img src="docs/images/catwalks.jpg" alt="Qui-Gon intercepts Darth Maul on the centre walkway in wave five"></td>
-<td><img src="docs/images/hangar-guns.jpg" alt="The left gun fires two blue bolts at a droid in the hangar doorway"></td>
+<td><img src="docs/images/hangar-guns.jpg" alt="Two battle droids enter the hangar as seen from the left gun"></td>
 </tr>
 <tr>
 <td>Left-click to build or upgrade. Keep a path open from both doors. <strong>Space</strong> starts the wave.</td>
@@ -187,7 +172,7 @@ For endless waves at the guns, choose **Bonus Games → Hangar guns**.
 Hold right click to zoom. The next wave starts automatically while the
 generator is still standing.
 
-### Gungan battle and Clone Wars missions
+### Ground battles
 
 ![Gungans advance under fire towards the droid carrier](docs/images/gungan-battle.jpg)
 
@@ -195,16 +180,23 @@ generator is still standing.
 then mark the carrier from between the rocks. The four army sizes range from
 271 to 2,048 placements, including reserves inside the carrier.
 
-| Geonosis: foundry gate | Geonosis: arena |
-| --- | --- |
-| ![Two shielded destroyer droids flank Obi-Wan at the foundry gate](docs/images/foundry.jpg) | ![Obi-Wan closes in on the AT-AT’s feet in the arena](docs/images/walker.jpg) |
+**Canyon assault:** Fight alongside six droid escorts. Use the north
+switch to lower the gate, find the south switch and cross the lit exit pad.
+Continue to **Relay defence** or start it from **Bonus Games**. Hold the
+uplink for three waves. Each cleared wave lights another signal bar.
 
-In **Geonosis**, fight through the ambush, dodge the crushers and take the lift
-from the holding pens to the AT-AT. The other [Clone Wars missions](native/README.md#custom-missions)
-are **Canyon assault**, where you must open both gates, and **Relay defence**,
-where you hold out for three waves.
+## Performance Test
 
-### How NPCs and battles work
+**Save first.** Adding test droids disables saving for the rest of that
+run. Restart the level or load a save to record your progress again.
+
+1. Pause a ground mission and choose **Performance Test**.
+2. Tap or click **Batch size** to cycle from 8 to 4,096. Choose **Ahead
+   of me** for a fight nearby or **Across level** for a wider battle.
+3. Add battle droids, droidekas, Vultures or **mixed squads**. The menu
+   reports how many fit. Choose **Resume** to fight them.
+4. Reopen the test to check the frame rate and surviving squads.
+   **Clear test droids** removes the extra units.
 
 The game runs actor scripts at 30 ticks per second. Scripts control dialogue,
 escorts and weapon fire. Expanded riflemen share last sightings, but only a
@@ -218,39 +210,167 @@ and sound mix approximate the PlayStation presentation.
 
 ## Editors
 
-![The 3D map editor with the player start selected aboard the Trade Federation ship](docs/images/editor.jpg)
+![The browser map editor showing the player start and its coordinates aboard the Trade Federation ship](docs/images/editor.jpg)
 
-**Bonus Games → Map editor:** Select **Player start**, drag an axis and press
-**F5** to save and playtest a copy. Playtests leave your campaign save alone.
-You can also change dialogue and link switches to platforms. On custom maps
-you can place mounted guns.
-Open **Model viewer** from **Bonus Games** to inspect units and animations.
+Open **Bonus Games → Map editor**. Select a level and **Player start**,
+change a coordinate and choose **Apply**. Choose **Save & playtest** in
+the browser or press **F5** in the [Windows editor](native/README.md#level-editor).
+Use **Esc → End playtest** to return to your changes. Playtests leave
+your campaign save alone.
+
+Switch between the overhead map and 3D view to check a route. You can
+also listen to dialogue, change replies, link switches to platforms and
+place mounted guns on custom maps.
 
 For the [offline mission editors](native/README.md#offline-mission-editors),
 run `python3 -IB modding/tools/edit_mission.py modding/built --all` after
-building the pack. Open `modding/built/GEONOSIS.html` to try one.
+building the Windows pack. Open `modding/built/CANYON.html` to try one.
 
 ## Saves and backups
 
-**Both editions share one save slot.** Choose **Esc → Save Game**. Loading
-restores the edition and replays your inputs from the start of the level.
-Longer sessions take longer to restore.
+Choose **Pause → Save Game**. Base and Expanded share one slot on each
+platform. Loading restores the edition and replays your inputs from the
+start of the level. Longer sessions take longer to restore.
 
-- Copy `game.sav` and `game.sav.rating` together from `%LOCALAPPDATA%\PhantomMenaceNative\`.
+- **Browser:** The campaign and edited maps stay in this browser's site
+  data (IndexedDB). Use the same browser profile and site to resume.
+  Clearing site data can erase both. Saves do not sync to another device.
+- **Windows:** Copy `game.sav` and `game.sav.rating` together from `%LOCALAPPDATA%\PhantomMenaceNative\`.
   Keep the matching game version, levels and mission scripts for replay.
-- Back up `modding/edited/`, `modding/mission-overrides/` and any separate
+  Back up `modding/edited/`, `modding/mission-overrides/` and any separate
   mission exports. Keep `saves/` if you have memory cards from an older build.
 - Keep your disc files private. You can regenerate the extracted assets,
   unmodified pack, movies and executable from the same disc and source revision.
 
+## Build and play
+
+The browser and Windows builds share the C gameplay in [`native/`](native/).
+Emscripten compiles it to WebAssembly. The [browser code](web/) handles
+drawing, audio, input, file access, saves and the editor interface.
+Neither build requires an emulator or BIOS.
+
+### Prepare the game files
+
+For a local build, start with the European **SLES-02034** disc. Run the
+commands from the repository root on Linux or in WSL, with LF line endings.
+For Windows, keep the checkout on a Windows drive and enable Windows
+executable support in WSL.
+
+Use Python 3.10 or newer with Pillow, Clang 14 and LLVM 14. On Ubuntu:
+
+```bash
+sudo apt install python3 python3-pil \
+  clang-14 llvm-14
+```
+
+Put these two files in `disc/`:
+
+- `SLES_020.34` from the disc root.
+- `Star Wars - Episode I - The Phantom Menace (Europe).bin`, the raw image
+  with 2,352 bytes per sector. Keep this exact name for audio and leave
+  only this one `.bin` in the directory.
+
+```bash
+mkdir -p modding/extracted
+python3 -IB modding/tools/extract.py \
+  disc/*.bin disc/SLES_020.34 \
+  modding/extracted
+```
+
+### WebAssembly
+
+Install and activate [Emscripten](https://emscripten.org/docs/getting_started/downloads.html)
+3.1.74 so that `emcc` is on your path. Build the player, prepare the EU
+tables, sound archives and a clean Expanded pack, then start the local server:
+
+```bash
+bash web/build.sh
+python3 -IB web/records.py
+python3 -IB web/serve.py
+```
+
+Open `http://127.0.0.1:8234/`. When you're done, press **Ctrl+C** in the
+terminal to stop the server. After changing pack sources, run `web/records.py`
+again to rebuild `native/build/web/pack/`. This leaves the Windows pack
+and your edits alone.
+
+<details>
+<summary>Prepare the twelve movies or export dialogue</summary>
+
+Allow about 4 GB for the native movies. Use FFmpeg with `psxstr` support.
+The Pages conversion also needs `ffprobe`, `libx264` and AAC.
+
+```bash
+python3 -IB modding/tools/movies.py \
+  disc/*.bin modding/movies --native
+python3 -IB web/movies.py
+```
+
+Windows and the local server use the native movies. The second command
+converts them to MP4 for Pages. To export the dialogue separately:
+
+```bash
+python3 -IB modding/tools/dialogue.py \
+  modding/extracted \
+  modding/dialogue.tsv
+```
+
+</details>
+
+<details>
+<summary>Export a static site or a private offline player</summary>
+
+After the WebAssembly build, choose a fresh output directory outside the
+repository. For a static site with the converted MP4 movies, run:
+
+```bash
+python3 -IB web/pages.py \
+  ../phantom-site --movies
+```
+
+Serve the contents of `../phantom-site/` together over HTTPS or on localhost.
+The site contains the versioned program, a manifest and the required game
+assets. It excludes the raw image, console executable, saves and editor
+overrides. Omit `--movies` to build without the clips.
+
+For offline play, export the player and its data separately:
+
+```bash
+python3 -IB web/portable.py program \
+  ../phantom.html
+python3 -IB web/portable.py data \
+  ../private.tpm
+```
+
+Open `phantom.html` and select `private.tpm`. Keep the data file private.
+To include prepared native movies, add `--movies` to the `data` command.
+Choose new filenames for each export.
+
+</details>
+
+### Windows
+
+Unpack [LLVM-MinGW for Windows](https://github.com/mstorsjo/llvm-mingw/releases)
+into `toolchain/` so `toolchain/bin/i686-w64-mingw32-clang.exe` exists.
+After [extracting the disc](#prepare-the-game-files), run in WSL:
+
+```bash
+python3 -IB modding/tools/build_pack.py
+PATH="/usr/lib/llvm-14/bin:$PATH" \
+  bash native/build.sh
+```
+
+Double-click `native/build/level.exe` for Expanded or `Play Base.cmd` for
+Base. Keep the executable in place so it can find the game files.
+
 ## Source and credits
 
-The [Windows port](native/README.md) uses recovered C from esp-cpp’s
+The [shared gameplay](native/README.md) uses recovered C from esp-cpp’s
 **tpm-decomp** (US Rev 1, [pinned revision](native/README.md#native-windows-gameplay-port))
 under the [MIT licence](native/LICENSE). The European disc supplies the game
-data. Disc files are excluded from this repository.
+data. The source branch excludes the disc files.
 
-The screenshots show the installed Windows game and its 3D editor.
-The arena screenshot shows the updated walker in the next Windows build.
+The gameplay screenshots use the Windows player camera and HUD. The editor
+screenshot shows the browser build.
 You can [record gameplay with sound](native/README.md#record-gameplay-with-sound)
 from the [included routes](native/routes).
