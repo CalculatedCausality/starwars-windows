@@ -30,7 +30,7 @@ static struct {Viewer view;int active,fixed,actorTarget,groundBlend,framed,leftF
 static Player player,*D_8007A7A8=&player;
 static Vec eye;
 static float yaw=.7f,pitch=-.44f;
-static int following=1,mission,battlefield,sweeps;
+static int following=1,mission,battlefield,sweeps,D_800B6AD4;
 static int missionActive(void){return mission;}
 static int crateVisible(int id){return id==0;}
 static SVec nativeContact;
@@ -285,6 +285,23 @@ int main(void){
     assert(eye.z==-21792 && pitch<0 && pitch>-.3f);
     cameraEnd(beamView);
     player.at.y=11600;check(eye);
+
+    // Base and Expanded share the same entrance. Cover an orbit back
+    // towards it, a low manual view, the drop and an unrelated level.
+    shipViewCount=0;
+    player.at=(Vec){4980,11904,-22016};
+    for(int side=-1;side<=1;side+=2){
+        yaw=side*bearing/2;pitch=-.44f;follow();
+        CameraView saved=cameraBegin();
+        assert(eye.z==-21792 && eye.x==saved.eye.x && yaw==saved.yaw);
+        assert(fabsf(pitch-atan2f(-99,fabsf(eye.x-4980)))<.001f);
+        cameraEnd(saved);
+        assert(eye.z==saved.eye.z && pitch==-.44f);
+    }
+    D_800B6AD4=1;check(eye);D_800B6AD4=0;
+    shotCamera.active=1;check(high);shotCamera.active=0;
+    player.at.z-=32;follow();check(eye);
+    player.at.z+=32;pitch=-.1f;follow();check(eye);
 }
 '''
 

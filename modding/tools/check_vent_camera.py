@@ -27,6 +27,27 @@ def play(root, flags, end):
     return proc.stdout.splitlines()
 
 
+def check_duct(views):
+    # Both routes pass the same lintel and four decorative ribs before
+    # reaching the grate. They extend across the duct down to Z -21760.
+    # Check the whole sight line, including the blend out of ground slot 4.
+    covered = set()
+    for v in views:
+        x, y, z = map(int, v[3:6])
+        if z != -22016 or not 11776 <= y < 12032 or not 4226 <= x < 6144:
+            continue
+        ex, ey, ez, yaw, pitch = map(float, v[11:16])
+        ahead = (x-ex)*math.sin(yaw) + (y-ey)*math.cos(yaw)
+        if (ez >= -21760 or ahead < 200 or
+                abs(pitch - math.atan2(z+125-ez, ahead)) > .001):
+            raise ValueError(f'Obstructed duct view: {" ".join(v)}')
+        for rib in (4352, 4738, 5250, 5506, 5762):
+            if ex <= rib <= x:
+                covered.add(rib)
+    if len(covered) != 5:
+        raise ValueError(f'Incomplete duct approach: {sorted(covered)}')
+
+
 def verify(lines):
     # Discover the start after dialogue and combat, independently for each route.
     drop = next((int(s.split()[1]) for s in lines
@@ -34,6 +55,7 @@ def verify(lines):
     if drop is None:
         raise ValueError('No #41 approach signal')
     views = {int(s.split()[1]): s for s in lines if s.startswith('View ')}
+    check_duct(s.split() for s in views.values())
     crossed = []
     for tick in range(drop + 1, drop + 112):
         fields = views[tick].split()

@@ -17,6 +17,7 @@ from check_campaign_missions import verify, verify_astromech, verify_relay
 from check_menu_load import fingerprint
 from check_population import EXE, benchmark_env
 from check_story import DEFEATS, defeat_args, verify_defeat
+from check_vent_camera import check_duct
 
 OLD = 'b475b0393e3a254a991eb2d355d54f0ec62d63b03347e7c644ad434f9dda11bd'
 FREIGHT = '57e5689596377b1b2807ca56987a76b961ee6e83806b3d7884e73207494c7e95'
@@ -57,7 +58,7 @@ UPPER = """\
 3884 11072 164 120 ET
 0 0 0 60 ET
 3850 11894 48 100 RT
-5500 11900 70 300 RT
+5500 11900 70 300 RTI
 7400 11900 70 300 RTI
 8312 11895 40 210 RTI
 8560 11904 158 95 ET
@@ -93,6 +94,7 @@ def records(log):
 
 def check_bridge(log):
     views = [line.split() for line in log.splitlines() if line.startswith('View ')]
+    check_duct(views)
     # The view reports X after the step; ground height follows the previous X.
     crossing = [v for prev, v in zip(views, views[1:])
                 if 6400 <= int(prev[3]) < 6912 and prev[2] == v[2] == '36']

@@ -336,22 +336,30 @@ static void cameraFreight(Vec target,Vec *want){
         pitch=atan2f(-arm.z,hypotf(arm.x,arm.y));
         return;
     }
-    // Two decorative beams across the ship's inspection duct (X 7264-7584)
-    // are drawn but have no contact surface. Dip below their bottom edge as
-    // the eye passes, leaving the original descent and directed shots alone.
-    if(target.y>=11776 && target.y<12032 && target.z>=-21891 && target.z<-21792 &&
-       fabsf(want->x-7424)<768){
-        float cap=-21792+.4f*fmaxf(0,fabsf(want->x-7424)-256);
-        if(want->z>cap){
-            want->z=cap;
-            pitch=atan2f(target.z-cap,hypotf(want->x-target.x,want->y-target.y));
-        }
-    }
+}
+
+// FEDSHIP's lintels and decorative ribs reach down to -21760. The ribs
+// have no contact surface. Lower the eye before the player enters either
+// run and keep it low until the whole sight line clears the last rib.
+static float cameraDuctHeight(Vec target,Vec want){
+    if(!campaignMap || D_800B6AD4!=0 || target.y<11776 || target.y>=12032 ||
+       target.z< -21891 || target.z>=-21792)return want.z;
+    float left=fminf(target.x,want.x),right=fmaxf(target.x,want.x);
+    float entry=fmaxf(4226-right,left-5792);
+    float exitGap=fmaxf(6912-right,left-7584);
+    float gap=fminf(entry,exitGap);
+    if(gap>=512)return want.z;
+    return fminf(want.z,-21792+.4f*fmaxf(0,gap-96));
 }
 static void cameraClipFollow(void){
     const Player *p=D_8007A7A8;
     Vec target={p->at.x,p->at.y,p->at.z+125},want=eye;
     if(shipViewCount)cameraFreight(target,&want);
+    float height=cameraDuctHeight(target,want);
+    if(height<want.z){
+        want.z=height;
+        pitch=atan2f(target.z-height,hypotf(want.x-target.x,want.y-target.y));
+    }
     const Surface *hit=NULL;
     eye=cameraTraceArm(target,want,&hit,0);
     // A steep manual view also has little horizontal reach. Leave it alone
@@ -436,6 +444,8 @@ static CameraView cameraBegin(void){
                 eye=addScaled(savedView.eye,sub(eye,savedView.eye),mix);
                 yaw=savedView.yaw+remainderf(yaw-savedView.yaw,6.28318531f)*mix;
             }
+            // The floor camera blends into ordinary follow at the duct door.
+            eye.z=cameraDuctHeight(head,eye);
             Vec raw=eye;
             cameraBelowRoof(v);
             Vec want=eye;
