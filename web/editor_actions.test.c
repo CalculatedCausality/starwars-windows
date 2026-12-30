@@ -1,0 +1,116 @@
+/* Host-only, in-memory command checks. Run from the repository root with
+   cc web/editor_actions.test.c -lm -o /tmp/editor-actions && /tmp/editor-actions
+   after extracting and building the game assets. No game process or saves. */
+#include <assert.h>
+#include "../native/editor/records.h"
+#include "../native/editor/spatial.h"
+#define EM_ASM(...) ((void)0)
+#define EM_JS(type,name,args,...) static type name args;
+typedef struct { EdCamera camera; } EdViewport;
+typedef struct {
+    struct {struct {int texture;} draw;} mesh;
+    unsigned serial;
+    EdViewport view;
+} WebScene;
+typedef struct { EdDoc doc;WebScene scene; } WebMap;
+#define ED_SNAPPED 1
+#define edViewFloor(...) 0
+static int editorRecordingStop(void){return 1;}
+static int editorRecordingDone(void){return 1;}
+static int preview=-1;
+static const char *editorRecordingPlay(int speech,int offline){preview=speech;return NULL;}
+#include "editor_actions.h"
+static const char *source;
+static int actionMissionBytes(char *dest,int limit){
+    assert(strlen(source)<=limit);
+    if(dest)strcpy(dest,source);
+    return strlen(source);
+}
+static void actionText(int id,int speech,const char *src,int len){}
+static int actionRead(int *values,int *length){return -1;}
+
+static char error[160];
+static EdDoc map;
+static void *readBytes(const char *path,size_t *len){
+    FILE *f=fopen(path,"rb");
+    assert(f && !fseek(f,0,SEEK_END));
+    *len=ftell(f);
+    rewind(f);
+    char *data=malloc(*len+1);
+    assert(data && fread(data,1,*len,f)==*len);
+    data[*len]=0;
+    fclose(f);
+    return data;
+}
+static void load(const char *name,const char *lvl,const char *mis){
+    size_t len;
+    map=(EdDoc){.name=name};
+    map.now.lvl=readBytes(lvl,&map.now.size);
+    map.now.mis=readBytes(mis,&len);
+    map.now.selected=(EdRef){ED_ACTOR,0,0};
+    assert(edViewVersion(&map,&map.now,error));
+    for(int i=PANEL_LINKS;i<=PANEL_MOTION;i++)assert(actionPanel(&map,i,error));
+}
+static void undo(void){
+    assert(map.cursor==1 && edHistory(&map,1,error) && map.now.serial==0);
+}
+int main(void){
+    load("ESPA","modding/extracted/ESPA.LVL","modding/built/ESPA.MIS");
+    int a[16]={0};
+    EdTalk *talks;
+    int n=edTalks(&map.now,33,&talks,error),i=0;
+    while(i<n && talks[i].text!=227)i++;
+    assert(i<n && talks[i].count>=2);
+    EdTalk t=talks[i];
+    free(talks);
+    a[0]=33;a[1]=t.step;a[2]=227;
+    for(int j=0;j<t.count;j++)a[3+j]=t.replies[j].text;
+    a[3]=a[4];
+    assert(!actionRun(&map,3,a,t.count+3,error) && !map.cursor);
+    a[4]=t.replies[0].text;
+    assert(actionRun(&map,3,a,t.count+3,error));
+    assert(edTalkLinesIntact(&map.history[0],&map.now));
+    undo();
+    assert(actionRun(&map,8,a+2,1,error) && preview>=0 && !map.cursor);
+    EdStep *steps;
+    n=edStepsRead(map.now.lvl,map.now.size,33,&steps);
+    for(i=1;i<n && !steps[i].editable;i++);
+    assert(i<n);
+    a[1]=i;
+    for(int j=0;j<steps[i].count;j++){
+        a[j+2]=steps[i].args[j];
+        if(steps[i].editable&(1u<<j))a[j+2]+=a[j+2]<steps[i].high[j]?1:-1;
+    }
+    assert(actionRun(&map,2,a,steps[i].count+2,error));
+    free(steps);
+    undo();
+    int link[]={ED_DEATH,0,1};
+    assert(actionRun(&map,1,link,3,error));
+    undo();
+    source="not a mission";
+    assert(!actionRun(&map,5,a,0,error) && !map.cursor);
+    char *mis=malloc(strlen(map.now.mis)+2);
+    sprintf(mis,"%s\n",map.now.mis);source=mis;
+    assert(actionRun(&map,5,a,0,error));
+    free(mis);
+    undo();
+    int motion[]={ED_MOTION_STAND,2,-1,0,0,0,0,0,0,0,0,19,0};
+    assert(actionRun(&map,7,motion,13,error) && strstr(map.now.mis,"do 0 fall catwalk 19"));
+    undo();
+    int item[]={79,-1,1,-4300,-8800,-25032};
+    assert(actionRun(&map,6,item,6,error) && edItemPlaced(&map,79));
+    assert(!actionRun(&map,6,item,6,error));
+    undo();
+    edDocumentFree(&map);
+    load("FEDSHIP","modding/built/FEDSHIP.LVL","modding/built/FEDSHIP.MIS");
+    EdMechanism *rows;
+    n=edMechanisms(&map,&rows,error);
+    for(i=0;i<n && (rows[i].slot!=9545 || rows[i].kind!=975);i++);
+    assert(i<n && rows[i].target[1]==41);
+    int change[]={i,1,20};
+    assert(actionRun(&map,4,change,3,error) && map.now.lvl[rows[i].offset+1]==20);
+    free(rows);
+    undo();
+    edDocumentFree(&map);
+    puts("Editor action commands and undo passed.");
+}
