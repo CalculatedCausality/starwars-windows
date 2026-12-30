@@ -1,0 +1,45 @@
+floor -24576
+piece north -1088 -960 576 704 -24576 -24416 16 12 0 0 0
+button north
+piece northleft -384 -128 512 3072 -24576 -23040 36 32 0 0 0
+piece northright -384 -128 -3072 -512 -24576 -23040 36 32 0 0 0
+piece northgate -384 -128 -512 512 -24576 -23552 14 8 0 0 0
+smoke -416 -512 -24536 22 96 506884
+embers -400 -512 -24320 30 0 1070ff
+smoke -416 512 -24536 22 96 506884
+embers -400 512 -24320 30 0 1070ff
+piece south 1728 1856 -704 -576 -24576 -24416 16 12 0 0 0
+button south
+piece southleft 2944 3200 512 3072 -24576 -23040 36 32 0 0 0
+piece southright 2944 3200 -3072 -512 -24576 -23040 36 32 0 0 0
+piece southgate 2944 3200 -512 512 -24576 -23552 14 8 0 0 0
+smoke 2912 -512 -24536 22 96 506884
+embers 2928 -512 -24320 30 0 1070ff
+smoke 2912 512 -24536 22 96 506884
+embers 2928 512 -24320 30 0 1070ff
+piece exit 3328 3840 -256 256 -24576 -24564 12 4 0 0 0
+smoke -3100 560 -24552 42 210 506884
+smoke -1920 -960 -24552 42 210 506884
+smoke 640 960 -24552 42 210 506884
+smoke 2016 -1320 -24552 42 210 506884
+when
+if start
+do 0 say Use the north gate switch
+when
+if press north
+do 0 move north 0 0 -176 12
+do 0 shake 8
+do 0 move northgate 0 0 -1012 36
+do 0 say Cross to the south gate switch
+when
+if press south
+do 0 move south 0 0 -176 12
+do 0 shake 8
+do 0 move southgate 0 0 -1012 36
+do 0 say Reach the lit exit pad
+when
+if press north
+if press south
+if stand exit
+do 0 say Pass secured
+do 0 win

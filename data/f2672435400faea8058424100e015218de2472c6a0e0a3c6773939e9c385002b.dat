@@ -1,0 +1,14 @@
+piece east -5264 -5136 20352 20480 -21760 -21600 549 596 0 0 0
+button east
+piece north -5584 -5456 20832 20960 -21760 -21600 549 596 0 0 0
+button north
+piece locker -5616 -5440 20328 20504 -21760 -21616 3136 3520 0 0 0
+group supplies 302 303
+when
+if sequence east north 150
+do 0 move east 0 0 -168 14
+do 15 hide east
+do 6 move locker 0 0 -152 14
+do 21 hide locker
+do 22 wake supplies
+do 0 camera -5320 20110 -21260 -5368 20572 -21685 55

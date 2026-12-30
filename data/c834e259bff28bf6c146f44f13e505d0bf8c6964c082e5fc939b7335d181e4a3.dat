@@ -1,0 +1,33 @@
+floor -24576
+group wave1 6 7 8 9 10 11
+group wave2 12 13 14 15 16 17
+group wave3 18 19 20 21 22 23
+piece signal1 -256 -128 -1920 -1792 -25088 -24544 4 12 0 0 0
+piece signal2 -64 64 -1920 -1792 -25088 -24544 4 12 0 0 0
+piece signal3 128 256 -1920 -1792 -25088 -24544 4 12 0 0 0
+smoke -1152 1920 -24560 18 124 989080
+embers -1152 1920 -24528 26 0 1070ff
+smoke 1152 1920 -24560 18 124 989080
+embers 1152 1920 -24528 26 0 1070ff
+smoke 2176 -640 -24560 18 124 989080
+embers 2176 -640 -24528 26 0 1070ff
+smoke 2176 640 -24560 18 124 989080
+embers 2176 640 -24528 26 0 1070ff
+when
+if start
+do 0 say Defend the uplink: wave 1 of 3
+when
+if dead wave1
+do 0 move signal1 0 0 128 24
+do 0 say Defend the uplink: wave 2 of 3
+do 60 wake wave2
+when
+if dead wave2
+do 0 move signal2 0 0 256 24
+do 0 say Defend the uplink: wave 3 of 3
+do 60 wake wave3
+when
+if dead wave3
+do 0 move signal3 0 0 384 24
+do 0 say Uplink secure
+do 30 win

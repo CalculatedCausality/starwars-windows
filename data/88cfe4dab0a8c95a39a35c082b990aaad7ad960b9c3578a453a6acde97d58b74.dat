@@ -1,0 +1,224 @@
+overlay
+retain
+piece security -2544 -2416 9072 9200 -22016 -21856 1693 1968 0 0 0
+button security
+piece bay0 -3808 -3600 9232 9440 -22016 -21760 1693 108 0 0 0
+piece bay1 -3328 -3120 9232 9440 -22016 -21760 1693 108 0 0 0
+group securityTeam 161 162
+keep securityTeam -3832 -3080 8720 9464
+piece locker -3560 -3368 9232 9440 -22016 -21872 1968 108 0 0 0
+group bacta 163
+piece sill -3840 -3564 8352 8440 -22016 -21892 1693 108 0 0 0
+piece powerLift -3912 -3564 8440 8704 -22116 -21992 1968 108 0 0 0
+piece breaker -3824 -3696 8208 8336 -21892 -21732 1693 1968 0 0 0
+button breaker
+piece relayCover -3464 -3336 8544 8704 -21892 -21700 1693 108 0 0 0
+piece relay -3464 -3336 8560 8688 -22184 -22024 1693 1968 0 0 0
+button relay
+group rockets 164
+endretain
+piece freight 3856 3912 11132 11136 -21862 -21806 47 1968 0 0 0
+button freight
+piece freightOff 3856 3912 11132 11136 -21862 -21806 47 330 1 0 0
+piece freightPlate 3778 3976 11124 11132 -21908 -21772 47 2638 0 0 0
+piece freightBase 3776 3984 11056 11124 -22016 -21772 47 647 0 0 0
+piece freightDisplay 3774 3986 11108 11120 -21772 -21652 47 706 0 0 0
+piece freightHousing 3768 3992 11056 11108 -21772 -21644 307 647 0 0 0
+piece bridgeColumn 3770 3998 10940 11056 -22016 -21632 114 595 0 0 0
+piece blastScreen 3780 4096 11620 11660 -22280 -22020 114 108 0 0 0
+piece leaf0 6136 6408 11792 12016 -22030 -22004 250 114 1 0 0
+piece edge0 6136 6408 11776 11792 -22030 -22004 307 114 1 0 0
+piece rim0 6136 6408 12016 12032 -22030 -22004 307 114 1 0 0
+piece leaf1 6932 7204 11792 12016 -22030 -22004 250 114 1 0 0
+piece edge1 6932 7204 11776 11792 -22030 -22004 307 114 1 0 0
+piece rim1 6932 7204 12016 12032 -22030 -22004 307 114 1 0 0
+piece manifest 8496 8500 11876 11932 -21862 -21806 47 1968 0 0 0
+button manifest
+piece manifestOff 8496 8500 11876 11932 -21862 -21806 47 330 1 0 0
+piece manifestPlate 8500 8508 11798 11996 -21908 -21772 47 2638 0 0 0
+piece manifestBase 8508 8640 11796 12004 -22016 -21772 47 647 0 0 0
+piece manifestDisplay 8512 8524 11794 12006 -21772 -21652 47 706 0 0 0
+piece manifestHousing 8524 8640 11788 12012 -21772 -21644 307 647 0 0 0
+piece bulkhead 8640 8704 11520 12288 -22016 -21504 114 595 0 0 0
+piece rail 8496 8640 11520 12288 -21644 -21572 114 307 0 0 0
+piece cargo0 8336 8496 11776 11904 -22016 -21760 307 317 0 0 0
+piece seal0 8328 8336 11776 11904 -21910 -21856 47 706 0 0 0
+piece grip0 8360 8480 11784 11896 -21760 -21732 114 1693 0 0 0
+piece ram0 8400 8456 11814 11866 -21732 -21644 47 307 0 0 0
+piece trolley0 8360 8496 11780 11900 -21644 -21572 114 647 0 0 0
+piece hoist0 8448 8640 11520 11600 -22016 -21644 114 647 0 0 0
+piece lamp0 8424 8448 11520 11600 -21750 -21674 114 2044 0 0 0
+piece cargo1 8336 8496 11904 12032 -22016 -21760 307 317 0 0 0
+piece seal1 8328 8336 11904 12032 -21910 -21856 47 706 0 0 0
+piece grip1 8360 8480 11912 12024 -21760 -21732 114 1693 0 0 0
+piece ram1 8400 8456 11942 11994 -21732 -21644 47 307 0 0 0
+piece trolley1 8360 8496 11908 12028 -21644 -21572 114 647 0 0 0
+piece hoist1 8448 8640 12208 12288 -22016 -21644 114 647 0 0 0
+piece lamp1 8424 8448 12208 12288 -21750 -21674 114 2044 0 0 0
+pickup 165 118 8080 11904 -22004
+group medicine 165
+piece iris0 3584 3840 1152 1220 -24064 -23808 114 307 0 0 0
+piece bolt0 3600 3824 1140 1152 -23852 -23808 114 706 0 0 0
+piece iris1 3584 3840 1152 1220 -23808 -23552 114 307 0 0 0
+piece bolt1 3600 3824 1140 1152 -23808 -23764 114 706 0 0 0
+piece transmitter 3684 3740 2020 2024 -23910 -23854 47 1968 0 0 0
+button transmitter
+piece transmitterOff 3684 3740 2020 2024 -23910 -23854 47 330 1 0 0
+piece transmitterPlate 3620 3818 2024 2032 -23956 -23820 47 2638 0 0 0
+piece transmitterBase 3612 3820 2032 2148 -24064 -23820 47 647 0 0 0
+piece transmitterDisplay 3610 3822 2036 2048 -23820 -23700 47 706 0 0 0
+piece transmitterHousing 3604 3828 2048 2148 -23820 -23692 307 647 0 0 0
+piece array 3596 3828 2148 2212 -24064 -23632 114 595 0 0 0
+piece conduit 3596 3828 2212 2400 -24064 -23584 47 647 0 0 0
+pickup 166 54 3712 2084 -24052
+group ordnance 166
+piece hangarGuns 3684 3740 2136 2140 -23910 -23854 47 1968 1 0 0
+button hangarGuns
+piece gunSocket 3620 3818 2140 2148 -23956 -23820 47 2638 1 0 0
+pickup 167 123 3712 928 -24052
+group reserve 167
+retain
+when
+if press security
+do 0 blast -3704 9220 -21836
+do 0 move bay0 0 0 -264 18
+do 19 hide bay0
+do 10 blast -3224 9220 -21836
+do 10 move bay1 0 0 -264 18
+do 29 hide bay1
+do 30 wake securityTeam
+when
+if dead securityTeam
+do 0 move locker 0 0 -152 15
+do 16 hide locker
+do 16 wake bacta
+when
+if stand powerLift
+do 0 move powerLift 0 0 100 20
+when
+if stand powerLift
+if press breaker
+do 0 move breaker 0 0 -168 14
+do 15 hide breaker
+do 6 move relayCover 0 0 208 18
+do 25 hide relayCover
+do 12 move relay 0 0 292 20
+when
+if press breaker
+if press relay
+do 0 move relay 0 0 0 14
+do 15 hide relay
+do 16 wake rockets
+endretain
+when
+if enter -2300 -1280 8750 9390
+do 0 log Customs seizure 314|Consignee: Theed infirmary. Six|cases of bacta. Duty paid in|full. A second stamp on the|docket reads: Held for|inspection by ship security.||Receipt copy: west security|office.
+when
+if dead securityTeam
+do 0 log Two sets of seals|The case in the locker has two|seals. The one underneath|belongs to the infirmary. The|one on top is for a droid|transport bound for Naboo.||Forwarded to freight inspection|at the steam shaft.
+when
+if press breaker
+if press relay
+do 0 log Gunnery circuit|The hangar guns drew power from|this relay while the Republic|cruiser was still docked. A copy|of the firing order went to the|lower deck.||Backup: berth recorder, east of|the lower lift.
+when
+if enter 3550 4096 11408 12800
+do 0 log Inspection bay|A freight droid took consignment|314 across the steam shaft. The|overload alarm sounded on the|outward trip. The droid came|back empty.||Bridge control: south wall, at|the bend in the vent.
+when
+if enter 3640 4050 11136 11370
+do 0 move blastScreen 0 0 264 8
+do 82 move blastScreen 0 0 0 12
+when
+if press freight
+do 0 hide freight
+do 0 show freightOff
+do 0 signal 41
+do 0 show leaf0
+do 0 move leaf0 260 0 0 32
+do 0 show edge0
+do 0 move edge0 260 0 0 32
+do 0 show rim0
+do 0 move rim0 260 0 0 32
+do 0 show leaf1
+do 0 move leaf1 -260 0 0 32
+do 0 show edge1
+do 0 move edge1 -260 0 0 32
+do 0 show rim1
+do 0 move rim1 -260 0 0 32
+do 0 camera 6130 11904 -21796 6690 11904 -21988 38
+do 0 log Bridge extended|Service crossing authorised. The|freight doors on the far side|will open for the next|inspection. The two spans|retract as soon as the load is|clear.|Below the grating: access to the|service tunnels.
+when
+if press freight
+if enter 7240 7712 11740 12064
+do 0 move leaf0 0 0 0 24
+do 25 hide leaf0
+do 0 move edge0 0 0 0 24
+do 25 hide edge0
+do 0 move rim0 0 0 0 24
+do 25 hide rim0
+do 0 move leaf1 0 0 0 24
+do 25 hide leaf1
+do 0 move edge1 0 0 0 24
+do 25 hide edge1
+do 0 move rim1 0 0 0 24
+do 25 hide rim1
+when
+if enter 7490 8312 11520 12288
+do 0 move cargo0 0 -172 0 25
+do 0 move seal0 0 -172 0 25
+do 0 move grip0 0 -172 0 25
+do 0 move ram0 0 -172 0 25
+do 0 move trolley0 0 -172 0 25
+do 0 move cargo1 0 172 0 25
+do 0 move seal1 0 172 0 25
+do 0 move grip1 0 172 0 25
+do 0 move ram1 0 172 0 25
+do 0 move trolley1 0 172 0 25
+do 0 log A false bottom|The label gives the weight of|six cases of bacta. The scale|reads nearly four times that. A|second scan shows folded battle|droids under the trays.||Declared contents: medical|supplies only.
+when
+if press manifest
+do 0 hide manifest
+do 0 show manifestOff
+do 0 move cargo0 0 -172 84 20
+do 0 move seal0 0 -172 84 20
+do 0 move grip0 0 -172 84 20
+do 0 move ram0 0 -172 84 20
+do 0 move cargo1 0 172 84 20
+do 0 move seal1 0 172 84 20
+do 0 move grip1 0 172 84 20
+do 0 move ram1 0 172 84 20
+do 0 wake medicine
+do 0 log Loading order amended|The loader has sent the droids|back to stores. The infirmary|shuttle has its bacta, but the|hangar still lists the flight as|impounded.||Release pending clearance from|the lower hangar.
+when
+if enter 2340 3040 -3080 -2850
+do 0 log Departure register|The Republic cruiser appears|twice. Flight control cleared it|to leave. The salvage crew|weighed the wreckage in the same|berth.||Flight control: north end of the|eastern catwalk.
+when
+if enter 3584 3840 440 1136
+do 0 move iris0 0 0 -264 22
+do 23 hide iris0
+do 0 move bolt0 0 0 -264 22
+do 23 hide bolt0
+do 0 move iris1 0 0 264 22
+do 23 hide iris1
+do 0 move bolt1 0 0 264 22
+do 23 hide bolt1
+do 0 log Berth recorder|The forward clamps were still|locked when the guns fired.|Flight control marked the|cruiser clear of the hangar|eleven seconds later.||Last transmission: docking|clearance, Republic cruiser.
+when
+if press transmitter
+do 0 hide transmitter
+do 0 show transmitterOff
+do 0 move transmitterOff 0 0 -248 15
+do 16 hide transmitterOff
+do 0 move transmitterPlate 0 0 -248 15
+do 16 hide transmitterPlate
+do 0 move transmitterBase 0 0 -248 15
+do 16 hide transmitterBase
+do 17 wake ordnance
+do 17 show hangarGuns
+do 17 show gunSocket
+do 0 log Firing record sent|A copy of the gun log reached|Theed before the channel closed.|The entry for the cruiser still|bears the seal of the Trade|Federation.||Lower hangar guns switched to|local control.
+when
+if press transmitter
+if press manifest
+do 0 log Flight control check|The cargo weight on the amended|manifest matches the load aboard|the infirmary shuttle. The|impound order has been struck|from the register.||Flight 314: cleared for|departure.
+do 24 wake reserve
+do 24 log Flight 314 is clear|The clamps opened. A single|medical shuttle left the hangar.|Its first transmission to Theed|lists six cases of bacta and no|other cargo.||Destination: Theed. Escort:|none.

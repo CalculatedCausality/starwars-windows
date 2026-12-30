@@ -1,0 +1,38 @@
+overlay
+group northTank 260
+group southTank 259
+group carrier 17
+piece north -4944 -4560 -9904 -9520 -24576 -24560 884 883 0 0 0
+piece south -4944 -4560 -10960 -10576 -24576 -24560 884 883 0 0 0
+piece forward -3376 -2928 -10464 -10016 -24576 -24560 884 883 0 0 0
+when
+if start
+do 0 say Stand on either gold plate to target a tank
+when
+if hold north 36
+do 0 bombard northTank
+do 0 say Tank marked. Stand on the other gold plate
+when
+if hold south 36
+do 0 bombard southTank
+do 0 say Tank marked. Stand on the other gold plate
+when
+if marked northTank
+if marked southTank
+do 0 say Mark the carrier from the plate between the rocks
+when
+if marked northTank
+if marked southTank
+if hold forward 60
+do 0 bombard carrier
+do 0 say Catapults firing. Fall back under the shields
+do 30 camera -2420 -12010 -23666 -690 -10240 -23976 42
+when
+if marked carrier
+if dead northTank
+if dead southTank
+if dead carrier
+do 0 say Both tanks and the carrier destroyed
+do 0 shake 12
+do 0 camera -3050 -8130 -23456 -510 -10240 -23946 60
+do 60 win
