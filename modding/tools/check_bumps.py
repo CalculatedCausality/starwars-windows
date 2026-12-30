@@ -18,6 +18,8 @@ def movement(text, name):
 
 HEAD = r"""
 #include <stdio.h>
+#include <stdlib.h>
+#include <stdint.h>
 #include <string.h>
 #include <assert.h>
 #include <time.h>
@@ -30,6 +32,7 @@ void *nextListItem(List *);
 """
 
 SERVICES = r"""
+#include "body_grid.h"
 List bodies, *D_8007A094 = &bodies;
 Touch D_800B77C4;
 Process *D_800B7790, proc;
@@ -59,6 +62,7 @@ static ListNode *order[1025];
 static Move run;
 static int mode;
 static unsigned draw(void) { return s.rng = 1664525*s.rng + 1013904223; }
+static void unknown(void) {}
 static void callback(void) {
     Touch t = D_800B77C4;
     assert(D_800B7790 == &proc && t.what == BODY_BUMP);
@@ -104,6 +108,8 @@ static void callback(void) {
     }
 }
 static void setup(int n, int m, unsigned seed) {
+    stopMovementIndex();
+    moves.actorTouch = m>=STOP && m<=SHORTEN ? unknown : callback;
     mode = m;
     memset(&s, 0, sizeof s);
     memset(&bodies, 0, sizeof bodies);
@@ -144,9 +150,11 @@ static void setup(int n, int m, unsigned seed) {
                 if (i%17 == 0) b->kind = NULL;
                 if (i%4 == 0) b->process = NULL;
             }
+        } else if (i>=6 && (m==MUTATE || m==STOP || m==SHORTEN || m==REPLACE)) {
+            /* Exercise callback fallback from an indexed, sparse walk. */
+            b->x=20000;
         } else if (m == WRAP) {
-            /* Both axes differ by 32768: their squared sum wraps to INT_MIN.
-             * Other rejection checks must still apply when distance passes. */
+            /* Both axes differ by 32768. These must never bump. */
             b->x = -32763;
             b->y = 32761;
             if (i%4 == 2) b->kind = NULL;
@@ -177,14 +185,15 @@ static void check(Move f, int n, int m, unsigned seed) {
         s.result += run(b,&to);
         b->x = to.x;
         b->y = to.y;
+        refreshMover(b);
     }
     s.list = bodies;
     s.last = D_800B77C4;
     assert(!D_800B7790);
     if (m == STOP && n>=2) assert(s.calls == 2 &&
         bodies.at == (n==2 ? bodies.first : s.e[2].node.next));
-    if (m == EDGE && n==6) assert(s.calls == 6);
-    if (m == WRAP) assert(s.calls == 2*((n+2)/4));
+    if (m == EDGE && n==6) assert(s.calls == 4);
+    if (m == WRAP) assert(!s.calls);
     if (m == NEST && n>=2) assert(s.calls == 4*(n-1)+2);
     if (n>=6 && (m == REPLACE || m == SHORTEN)) assert(s.calls == 4);
     if (n>=6 && m == REDIRECT) assert(s.calls == 2*(n-3));
@@ -193,14 +202,85 @@ static double bench(Move f, int m, int seed, int n) {
     setup(n,m,seed);
     int rounds = n == 271 ? 64 : 5;
     clock_t begin = clock();
-    for (int r=0; r<rounds; r++) for (int i=0; i<n; i++) {
+    for (int r=0; r<rounds; r++) {
+      moves.count=0;
+      for (int i=0; i<n; i++) {
         Body *b = &s.e[i].b;
         SVec to = {b->x+3,b->y-7,b->z};
         f(b,&to);
+        refreshMover(b);
+      }
     }
     return 1000.*(clock()-begin)/CLOCKS_PER_SEC/rounds;
 }
+static void crossing(void) {
+    setup(1024,WALKERS,12);
+    for(int i=1;i<1024;i++) s.e[i].b.x=32767;
+    Body *a=&s.e[0].b, *b=&s.e[17].b, *p=&s.e[32].b;
+    moves.player=p;
+    SVec to={-32768,0,0};
+    a->x=to.x;
+    assert(!candidate(a,&to) && moves.count==1024);
+    b->x=to.x+12;
+    b->y=0;
+    refreshMover(b);
+    assert(candidate(a,&to) && s.calls==2 && a->bumpedInto==b);
+    b->x=to.x+3000;
+    b->radius=3500;
+    refreshMover(b);
+    assert(candidate(a,&to) && s.calls==4);
+    b->radius=64;
+    refreshMover(b);
+    p->x=to.x;
+    p->y=0;
+    assert(candidate(a,&to) && s.calls==6 && a->bumpedInto==p);
+    Entry *fresh=&s.e[1024];
+    fresh->b=*p;
+    fresh->node.next=bodies.first;
+    bodies.first=order[bodies.count++]=&fresh->node;
+    assert(candidate(a,&to) && s.calls==10 && a->bumpedInto==p);
+    stopMovementIndex();
+}
+static void formation(Move f) {
+    enum { N=4096 };
+    static Entry line[N];
+    static ListNode *nodes[N];
+    setup(0,WALKERS,42);
+    bodies.count=bodies.capacity=N;
+    bodies.nodes=nodes;
+    bodies.first=&line[N-1].node;
+    for(int i=0;i<N;i++){
+        nodes[i]=&line[i].node;
+        nodes[i]->next=i?nodes[i-1]:NULL;
+        line[i].b=s.e[0].b;
+        line[i].b.x=(i%64-32)*160;
+        line[i].b.y=(i/64-32)*160;
+    }
+    clock_t start=clock();
+    for(int i=N-1;i>=0;i--){
+        Body *b=&line[i].b;
+        SVec to={b->x+31,b->y,0};
+        assert(!f(b,&to));
+        b->x=to.x;
+        refreshMover(b);
+    }
+    double elapsed=1000.*(clock()-start)/CLOCKS_PER_SEC;
+    if(f==candidate)assert(moves.count==N);
+    /* Pick one from each page, across cell and block boundaries. */
+    for(int i=31;i<N;i+=1024){
+        line[i].b.x=10000;
+        line[i].b.y=0;
+        refreshMover(&line[i].b);
+    }
+    SVec to={10000,0,0};
+    assert(f(&s.e[0].b,&to) && s.calls==8 && s.e[0].b.bumpedInto==&line[31].b);
+    printf("4096 formation moves %s %.3f ms\n",f==candidate?"indexed":"reference",elapsed);
+    stopMovementIndex();
+}
 int main(void) {
+    crossing();
+    formation(baseline);
+    formation(candidate);
     int sizes[] = {0,1,2,3,6,31,257,1024};
     int tests = 0;
     for (int m=0;m<MODES;m++) for (int seed=0;seed<64;seed++) {
@@ -244,7 +324,10 @@ def main():
     runtime = (ROOT/"native/runtime.h").read_text()
     cursors = runtime[runtime.index("void *firstListItem"):runtime.index("List *copyListCursor")]
     helpers = text[text.index("static inline s32 tell("):text.index("/* how far it reaches")]
-    apart = next(line for line in text.splitlines() if line.startswith("#define APART_2"))
+    apart = text[text.index("#define SQUARE_WIDE"):text.index("#define OVERLAP_XY")]
+    # Keep the reference traversal, correcting only its overflow.
+    old = old.replace("(radius + other->radius) * (radius + other->radius)",
+                      "1LL * (radius + other->radius) * (radius + other->radius)")
     code = (HEAD + SERVICES + helpers + apart + "\n" + movement(old, "baseline")
             + movement(text, "candidate") + TEST)
     TEMP.mkdir(parents=True, exist_ok=True)

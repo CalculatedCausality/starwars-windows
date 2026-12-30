@@ -593,18 +593,24 @@ static inline s32 model_radius(Body* b) {
     return r;
 }
 #define HITS(B) ((B)->part != 0 && (B)->partWhat != 0)
-#define APART_2(A, B) (((A).x - (B).x) * ((A).x - (B).x) + ((A).y - (B).y) * ((A).y - (B).y))
-#define APART_3(A, B) (APART_2(A, B) + ((A).z - (B).z) * ((A).z - (B).z))
-#define OVERLAP_XY(A, B) (APART_2(*(A), *(B)) < ((A)->radius + (B)->radius) * ((A)->radius + (B)->radius))
+#define SQUARE_WIDE(X) (1LL * (X) * (X))
+#define APART_2(A, B) (SQUARE_WIDE((A).x - (B).x) + SQUARE_WIDE((A).y - (B).y))
+#define APART_3(A, B) (APART_2(A, B) + SQUARE_WIDE((A).z - (B).z))
+/* Opposite signed-short coordinates can differ by 65535. Reject on
+ * either axis before multiplying; the sum may need more than 32 bits. */
+static inline __attribute__((always_inline)) s32 withinBodyXY(s32 dx, s32 dy, s32 radius) {
+    s32 r = ABS(radius);
+    return ABS(dx) < r && ABS(dy) < r && SQUARE_WIDE(dx) + SQUARE_WIDE(dy) < SQUARE_WIDE(r);
+}
+#define OVERLAP_XY(A, B) withinBodyXY((A)->x - (B)->x, (A)->y - (B)->y, (A)->radius + (B)->radius)
 #ifdef TPM_PORT
-/* One bit per list position. Within this square even the longest diagonal
- * fits in signed squared distance. Outside it, wrapped misses can be hits.
- * Always visit striking parts, even on a miss, for the bone queries. */
+/* One bit per list position. Always visit striking parts, even on a miss,
+ * for the bone queries. */
 extern void* calloc(__SIZE_TYPE__, __SIZE_TYPE__);
 extern void free(void*);
 typedef struct {
     ListNode* node[32];
-    u32 x[32], y[32], special, balls, team[4];
+    u32 x[64], y[64], special, balls, team[4];
 } ContactBlock;
 
 /* The swept test first compares distance from lastX/Y with the square of
@@ -620,7 +626,7 @@ static inline s32 contactCenter(Body* b, s32* x, s32* y) {
         *y = b->lastY;
         if (ABS(b->x - *x) + ABS(b->y - *y) + ABS(b->radius) > 384) return 0;
     } else if ((u32)(b->radius + 128) > 256) return 0;
-    return (u32)(*x + 16384) < 32768 && (u32)(*y + 16384) < 32768;
+    return 1;
 }
 
 /* Expand each interval by 512, half a cell in either direction.
@@ -643,12 +649,12 @@ static u32 indexContacts(ContactBlock* blocks, ListNode* node, u32 capacity) {
             block->special |= bit;
             continue;
         }
-        x = (x + 16384 + 512) >> 10;
-        y = (y + 16384 + 512) >> 10;
-        block->x[x & 31] |= bit;
-        block->x[(x - 1) & 31] |= bit;
-        block->y[y & 31] |= bit;
-        block->y[(y - 1) & 31] |= bit;
+        x = (x + 32768 + 512) >> 10;
+        y = (y + 32768 + 512) >> 10;
+        block->x[x & 63] |= bit;
+        block->x[(x - 1) & 63] |= bit;
+        block->y[y & 63] |= bit;
+        block->y[(y - 1) & 63] |= bit;
     }
     return (i + 31) >> 5;
 }
@@ -743,8 +749,8 @@ s32 processBodyContacts(void) {
             scan.block = blocks + (start >> 5);
             scan.end = blocks + count;
             scan.ball = a->kind == BODY_BALL ? ~0u : 0;
-            scan.x = (x + 16384) >> 10;
-            scan.y = (y + 16384) >> 10;
+            scan.x = (x + 32768) >> 10;
+            scan.y = (y + 32768) >> 10;
             scan.team = a->what == 1 || a->what == 2 ? a->what : 0;
             if (a->what >= BODY_SHOT && a->what < BODY_SHOTS_END && a->what != BODY_FORCE)
                 scan.team = 3;
@@ -754,7 +760,7 @@ s32 processBodyContacts(void) {
         for (ListNode* node = scanning ? nextContact(&scan) : rest->at; node != NULL;
              node = scanning ? nextContact(&scan) : next) {
             /* Keep the plain walk tight after invalidation. For ordinary
-             * bodies a wrapped XY miss cannot touch or move either body. */
+             * bodies an XY miss cannot touch or move either body. */
             if (!scanning && !hits && a->kind != BODY_BALL) {
                 while (node) {
                     b = (Body*)(node + 1);
@@ -817,7 +823,7 @@ s32 processBodyContacts(void) {
             }
             if (hits) {
                 s32 near = model_radius(a) + model_radius(b);
-                if (near * near < APART_2(*a, *b)) {
+                if (SQUARE_WIDE(near) < APART_2(*a, *b)) {
                     continue;
                 }
                 if (b->partWhat != 0 && b->part != 0) {
@@ -825,12 +831,12 @@ s32 processBodyContacts(void) {
                     if (b->reach > 0) {
                         radiusB = b->reach;
                     }
-                    if (radiusB > 0 && APART_3(partA, partB) < (radiusA + radiusB) * (radiusA + radiusB)) {
+                    if (radiusB > 0 && APART_3(partA, partB) < SQUARE_WIDE(radiusA + radiusB)) {
                         CONTACT(b, a, b->partWhat, 1, 1);
                         CONTACT(a, b, a->partWhat, 1, 1);
                     }
                 }
-                if (APART_2(partA, *b) < (radiusA + b->radius) * (radiusA + b->radius)) {
+                if (withinBodyXY(partA.x - b->x, partA.y - b->y, radiusA + b->radius)) {
                     D_800B77C4.unk18 = 0;
                     CONTACT(b, a, b->what, 0, 1);
                     D_800B77C4.unk18 = 0;
@@ -838,7 +844,7 @@ s32 processBodyContacts(void) {
                 }
             }
             if (b->partWhat != 0 && b->part != 0 &&
-                APART_2(partB, *a) < (radiusB + a->radius) * (radiusB + a->radius)) {
+                withinBodyXY(partB.x - a->x, partB.y - a->y, radiusB + a->radius)) {
                 D_800B77C4.unk18 = 0;
                 CONTACT(b, a, b->partWhat, 1, 0);
                 D_800B77C4.unk18 = 0;
@@ -1132,6 +1138,12 @@ Body* createBodyFromSave(BodySave* save, BodyKind* kind) {
 INCLUDE_ASM("asm/us/nonmatchings/body", resolveBodyMovementCollisions);
 #else
 #define WALKS(B) ((B)->what > 0 && (B)->what < BODY_WALKS_END)
+#ifdef TPM_PORT
+int movementCandidates(List* list, SVec* to, int radius);
+ListNode* nextMovementCandidate(List* list);
+int movementBumpSafe(void (*fn)(void));
+void stopMovementIndex(void);
+#endif
 /* does it walk into others, on its way to a place? They push each other aside, the heavier one less. */
 s32 resolveBodyMovementCollisions(Body* b, SVec* to) {
     SVec step;
@@ -1149,36 +1161,16 @@ s32 resolveBodyMovementCollisions(Body* b, SVec* to) {
     radius = b->radius;
     firstListItem(D_8007A094);
 #ifdef TPM_PORT
-    /* Mirror runtime.h's nextListItem, including the extra advance when
-     * bumps stops and the rewind on NULL. Rejected bodies call no code
-     * that can observe the cursor, so publish it only on a hit or exit. */
-    s32 remaining = D_8007A094->count;
-    ListNode* next = NULL;
+    s32 indexed = b->bumps && movementCandidates(D_8007A094, to, radius);
     for (;;) {
-        if (remaining && b->bumps) {
-            /* Skip distant bodies in index order until the first possible
-             * contact. The last node still supplies the live tail link. */
-            while (remaining > 1) {
-                ListNode* node = D_8007A094->nodes[remaining - 1];
-                if (!node) break;
-                other = (Body*)(node + 1);
-                s32 reach = radius + other->radius;
-                if (APART_2(*to, *other) < reach * reach) break;
-                --remaining;
-            }
-        }
-        ListNode* node = remaining ? D_8007A094->nodes[--remaining] : next;
+        /* Publish the same cursor as nextListItem, including one extra
+         * advance on stop and the rewind on exhaustion. */
+        ListNode* node = indexed && b->bumps ? nextMovementCandidate(D_8007A094) : D_8007A094->at;
+        D_8007A094->at = node ? node->next : D_8007A094->first;
         if (!node || !b->bumps) {
-            D_8007A094->at = node ? node->next : D_8007A094->first;
             break;
         }
-        if (!remaining) next = node->next;
         other = (Body*)(node + 1);
-        /* Most bodies are far away. Test the exact wrapped distance before
-         * branching on kind, walking status and vertical overlap. */
-        if (APART_2(*to, *other) >= (radius + other->radius) * (radius + other->radius)) {
-            continue;
-        }
 #else
     while ((other = nextListItem(D_8007A094)) != NULL && b->bumps) {
 #endif
@@ -1190,12 +1182,17 @@ s32 resolveBodyMovementCollisions(Body* b, SVec* to) {
         if (other->z + other->height < z || top < other->z) {
             continue;
         }
-#ifndef TPM_PORT
-        if (APART_2(*to, *other) >= (radius + other->radius) * (radius + other->radius)) {
+        if (!withinBodyXY(to->x - other->x, to->y - other->y, radius + other->radius)) {
             continue;
         }
-#else
-        D_8007A094->at = node->next;
+#ifdef TPM_PORT
+        /* Arbitrary callbacks may move any body, replace the list, change
+         * the destination or nest a walk. Resume from the live cursor. */
+        if ((b->process && !movementBumpSafe(b->process->touched)) ||
+            (other->process && other->process != b->process && !movementBumpSafe(other->process->touched))) {
+            indexed = 0;
+            stopMovementIndex();
+        }
 #endif
         weight = b->weight;
         weight2 = other->weight;
@@ -1224,16 +1221,6 @@ s32 resolveBodyMovementCollisions(Body* b, SVec* to) {
         touch(b, other, BODY_BUMP, 0, 0);
         touches = 1;
         b->bumpedInto = other;
-#ifdef TPM_PORT
-        /* Rejoin the live index only if its slot still names the cursor.
-         * A callback can replace the array, unlink bodies or move the
-         * cursor. Fall back to the linked walk on any mismatch. */
-        next = D_8007A094->at;
-        if (remaining && (remaining > D_8007A094->count ||
-                          D_8007A094->nodes[remaining - 1] != next)) {
-            remaining = 0;
-        }
-#endif
     }
     b->bumped = b->bumps;
     return touches;
@@ -1288,7 +1275,7 @@ s32 doesMoveApproachNearbyBody(s32 height, s32 unused, SVec* from, SVec* to, Bod
         if (b->z + b->height < z || top < b->z) {
             continue;
         }
-        if (APART_2(*to, *b) < (b->radius + 128) * (b->radius + 128) && APART_3(*to, *b) < APART_3(*from, *b)) {
+        if (withinBodyXY(to->x - b->x, to->y - b->y, b->radius + 128) && APART_3(*to, *b) < APART_3(*from, *b)) {
             return 1;
         }
     }
@@ -1316,7 +1303,7 @@ s32 checkBodyPairContact(Body* a, Body* b) {
     if (ball) {
         s32 radius = a->radius;
         s32 radius2 = b->radius;
-        SVec step;
+        s32 dx, dy;
         s32 reach;
         if (b->z + b->height < a->z - radius) {
             return -1;
@@ -1324,27 +1311,20 @@ s32 checkBodyPairContact(Body* a, Body* b) {
         if (a->z + radius < b->z) {
             return -1;
         }
-        step.x = a->x - a->lastX;
-        step.y = a->y - a->lastY;
-        reach = ABS(step.x) + ABS(step.y) + radius + radius2;
-        if ((a->lastX - b->x) * (a->lastX - b->x) + (a->lastY - b->y) * (a->lastY - b->y) < reach * reach) {
-            s32 length = normalizeVectorAndGetLength(step.x, step.y, 0, &step);
-            SVec to, nearest;
-            s32 along;
-            to.x = b->x - a->lastX;
-            to.y = b->y - a->lastY;
-            along = (step.x * to.x >> 12) + (step.y * to.y >> 12);
+        dx = a->x - a->lastX;
+        dy = a->y - a->lastY;
+        reach = ABS(dx) + ABS(dy) + radius + radius2;
+        if (withinBodyXY(a->lastX - b->x, a->lastY - b->y, reach)) {
+            SVec step;
+            s32 length = normalizeVectorAndGetLength(dx, dy, 0, &step);
+            s32 along = (step.x * (b->x - a->lastX) >> 12) + (step.y * (b->y - a->lastY) >> 12);
             if (along >= 0) {
-                s32 near = (radius + radius2) * (radius + radius2);
-                s32 apart;
+                s32 x = a->x, y = a->y;
                 if (length >= along) {
-                    nearest.x = a->lastX + (step.x * along >> 12);
-                    nearest.y = a->lastY + (step.y * along >> 12);
-                    apart = APART_2(nearest, *b);
-                } else {
-                    apart = APART_2(*a, *b);
+                    x = a->lastX + (step.x * along >> 12);
+                    y = a->lastY + (step.y * along >> 12);
                 }
-                if (apart < near) {
+                if (withinBodyXY(x - b->x, y - b->y, radius + radius2)) {
                     if (a->what != BODY_FORCE) {
                         a->x = b->x;
                         a->y = b->y;

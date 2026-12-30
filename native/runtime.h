@@ -178,6 +178,7 @@ void *prependListItem(List *l){
     if(l==&actors)invalidateActorTargets();
     return n+1;
 }
+#include "body_grid.h"
 // Only cache side membership, in the same oldest-first order as actors.nodes.
 // A script can change another actor's side between two searches.
 static unsigned validTargets;
@@ -229,6 +230,7 @@ static void packTarget(BattleSide *s,int i,SVec p){
 // self). Publish after grounding, before the next script. Halted and unbound
 // actors can be skipped. Side changes, insertion and removal clear packedSides.
 void refreshBattleTarget(Actor *a){
+    refreshMover(a->body);
 #ifdef __SSE2__
     if(!battleTargetPass || !packedSides)return;
     int k=a->what==9?0:a->what-1;
@@ -308,6 +310,7 @@ void removeListItem(List *l,void *p){
             memmove(l->nodes+i,l->nodes+i+1,(l->count-i-1)*sizeof *l->nodes);
         }
         if(l==&actors)invalidateActorTargets();
+        if(l==&bodies)moves.count=0;
         if(l==&actors || l==&bodies)
             for(int i=0;i<haloCapacity;i++)
                 if(halos[i].body==p || halos[i].owner==p)removeBodyHalo(i);
@@ -375,6 +378,13 @@ int handleActorTouch(void),handlePlayerTouch(void),handleShotTouch(void);
 void updatePlayerShotBlock(void),updatePlayerMeleeBlock(void);
 static void enemyTouch(void){handleActorTouch();}
 static void playerTouch(void){handlePlayerTouch();}
+static void updateMovingActors(void){
+    moves.player=D_8007A7A8->body;
+    moves.actorTouch=enemyTouch;
+    moves.playerTouch=playerTouch;
+    updateActors();
+    stopMovementIndex();
+}
 static void shotTouch(void){handleShotTouch();}
 void *nativeFunction(u32 address){
     switch(address){

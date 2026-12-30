@@ -1,5 +1,6 @@
-"""Check against 06f27d0 and time against 2889258. Requires clang and git history."""
+"""Check against 06f27d0 with wide geometry and time against 2889258."""
 import os
+import re
 from pathlib import Path
 import subprocess
 import sys
@@ -15,6 +16,19 @@ def contacts(source, name):
     end = source.index("\n}\n#endif", source.index("s32 processBodyContacts(void) {", start))
     pair = source.index("s32 checkBodyPairContact(Body* a, Body* b) {")
     text = source[start:end+2] + "\n" + source[pair:source.index("\n}\n#endif", pair)+2]
+    if name == "baseline":
+        # Retain the old, unfiltered list walk as an independent oracle.
+        # Widen its products and temporary points, including long sweeps.
+        text = re.sub(r"(\([^()\n]+\)|reach|near) \* \1", r"1LL * \1 * \1", text)
+        text = "\n".join(line.replace(" * ", " * 1LL * ") if line.startswith("#define APART_")
+                         else line for line in text.splitlines())
+        text = text.replace("s32 near = 1LL", "long long near = 1LL")
+        text = text.replace("s32 apart;", "long long apart;")
+        text = text.replace("SVec to, nearest;", "struct {int x,y;} to, nearest;")
+        text = text.replace("step.x = a->x", "int dx = a->x").replace("step.y = a->y", "int dy = a->y")
+        text = text.replace("ABS(step.x) + ABS(step.y)", "ABS(dx) + ABS(dy)")
+        text = text.replace("Length(step.x, step.y", "Length(dx, dy")
+        text = text.replace("((A)->radius + (B)->radius) *", "1LL * ((A)->radius + (B)->radius) *")
     if "--sanitize" in sys.argv:
         text = text.replace("D_800B77C4.by = by;", """
             trace = trace*31337 + by->unk80*8192 + who->unk80;
@@ -24,7 +38,7 @@ def contacts(source, name):
     for symbol in ("tell(", "touch(", "model_radius(", "checkBodyPairContact",
                    "ContactBlock", "ContactScan", "contactCenter", "indexContacts", "contactMask", "nextContact"):
         text = text.replace(symbol, name + symbol)
-    return text.replace("processBodyContacts", name) + "\n"
+    return text.replace("processBodyContacts", name) + "\n#undef APART_2\n#undef APART_3\n#undef OVERLAP_XY\n"
 
 
 PRELUDE = r"""
@@ -180,7 +194,8 @@ void compare(int size, int scenario, int seed) {
     int before = shots;
     baseline();
     if ((scenario == BATTLE || scenario == FORMATION) && size == 1536) CHECK(shots > before);
-    if (scenario == WRAP || scenario == SWEEP) CHECK(D_800B77C4.by);
+    if (scenario == WRAP) CHECK(!D_800B77C4.by);
+    if (scenario == SWEEP) CHECK(D_800B77C4.by);
     if (scenario == SWEEP) CHECK(e[seed%2].b.x == (seed & 2 ? 1540 : 1000));
     memcpy(saved,e,(n+1)*sizeof(*e));
     Touch t = D_800B77C4;
@@ -224,6 +239,16 @@ void bench(int scenario) {
            times[0][3],times[1][3],times[0][3]/times[1][3]);
 }
 int main(void) {
+    Body shot = {.kind=BODY_BALL,.what=BODY_SHOT,.radius=12,.lastX=-32768,.x=-32600};
+    Body target = {.x=32767,.radius=64,.height=100};
+    CHECK(!candidatecheckBodyPairContact(&shot,&target));
+    CHECK(!candidatecheckBodyPairContact(&target,&shot));
+    shot.kind=NULL;
+    CHECK(!candidatecheckBodyPairContact(&shot,&target));
+    shot.kind=BODY_BALL;
+    shot.x=32760;
+    target.x=30000;
+    CHECK(candidatecheckBodyPairContact(&shot,&target)==1 && shot.x==target.x);
     int sizes[] = {0,1,2,31,32,64,95,96,97,127,128,129,257,513};
     int tests = 0;
     for (int m=0;m<MODES;m++) for (int seed=0;seed<56;seed++) {
