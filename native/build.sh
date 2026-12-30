@@ -21,14 +21,13 @@ if [[ ${1:-} == --status ]]; then
 fi
 mkdir -p build
 # Invalidate the previous receipt even if compilation fails before linking.
-: >build/level.exe.sha256
+if [[ ${1:-} != --includes ]]; then
+    : >build/level.exe.sha256
+fi
 {
     sed -n '415,417p;428,449p;768,810p;843,851p;857,861p;869,877p;883,888p' src/sound.c
     sed -n '248,276p' src/body.c
 } >build/audio.inc
-export TMPDIR="$PWD/build" TEMP="$(wslpath -w "$PWD/build")"
-export TMP="$TEMP"
-cc=../toolchain/bin/i686-w64-mingw32-clang.exe
 # Select only the relocation routines, leaving CD, sound and GPU calls out.
 sed -n '1,4p;67p;161,263p;286,308p' src/load.c >build/relocate.inc
 sed -n '90,118p;124,131p;137,150p;156,161p' src/sound.c >build/ground.inc
@@ -49,7 +48,6 @@ EOF
     sed -n '11,27p;33,43p' src/sound.c | sed 's/D_8009A9A4\[/((u32*)D_8009A9A4)[/g;s/(what\[0\] \& 0xFFFFFF)/what[0]/;s/ADDR24(what\[0\])/(u32*)what[0]/'
 } >build/moving.inc
 status_code >build/status.inc
-bash recovered.sh
 # Animation timing, key interpolation and bone composition. Keep the full
 # native model pointer, and avoid deriving keys from inactive null tracks.
 {
@@ -57,9 +55,14 @@ bash recovered.sh
     sed -n '332,361p' src/anim.c
     sed -n '294,309p;315,472p;473s/anim->keys/anim ? anim->keys : NULL/p;474,505p;506s/ADDR24(s->model)/(Model*)s->model/p;507,520p;541,545p;551,575p;581,607p;613,629p' src/game_57738.c
 } >build/animation.inc
+if [[ ${1:-} == --includes ]]; then exit 0; fi
+export TMPDIR="$PWD/build" TEMP="$(wslpath -w "$PWD/build")"
+export TMP="$TEMP"
+cc=../toolchain/bin/i686-w64-mingw32-clang.exe
+bash recovered.sh
 export WSLENV="TEMP:TMP:${WSLENV:-}"
 flags=(-O2 -std=gnu11 -fwrapv -fno-strict-aliasing -ffunction-sections -fdata-sections -Iinclude -I. -DNON_MATCHING -DTPM_PORT)
 nice -n 10 "$cc" "${flags[@]}" -c viewer.c -o build/viewer.o
 nice -n 10 "$cc" "${flags[@]}" -c editor/main.c -o build/editor.o
-nice -n 10 "$cc" build/viewer.o build/editor.o build/game.o -o build/level.exe -lopengl32 -lgdi32 -luser32 -lwinmm -lws2_32 -Wl,--gc-sections,-Map,build/level.map
+nice -n 10 "$cc" build/viewer.o build/editor.o build/game.o -o build/level.exe -lopengl32 -lgdi32 -luser32 -lwinmm -Wl,--gc-sections,-Map,build/level.map
 sha256sum build/level.exe >build/level.exe.sha256

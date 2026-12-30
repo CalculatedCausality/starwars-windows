@@ -98,6 +98,9 @@ static int saveGame(unsigned count,int original,int battle){
     HANDLE lock=lockSaveSlot();
     if(lock==INVALID_HANDLE_VALUE)return 0;
     int ok=writeSave(count,original,battle);
+#ifdef __EMSCRIPTEN__
+    if(ok && !saveTest)ok=webPersist();
+#endif
     CloseHandle(lock);
     return ok;
 }

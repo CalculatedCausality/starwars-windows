@@ -79,7 +79,9 @@ static int missionRetained(const char *line){
     return !strcmp(line,"retain\n") || !strcmp(line,"retain\r\n");
 }
 enum { MISSION_FULL, MISSION_RETAINED, MISSION_FREIGHT_1CDBD94 };
-#ifdef _WIN32
+#ifdef __EMSCRIPTEN__
+#define missionGunOverlay webFreight
+#elif defined(_WIN32)
 // Only the pinned gun overlay has the record layout used below. Verify
 // its exact bytes on the already locked stream before translating an old save.
 static int missionGunOverlay(FILE *f){

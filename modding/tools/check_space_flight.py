@@ -153,7 +153,7 @@ static void battle(int map){
                 assert(spaceLength(d)>=24);
                 if(!before.ship[i].hp || !before.ship[j].hp)continue;
                 /* Check the entire interval: fast jets cannot swap sides by
-                   passing through one another between host samples. */
+                   passing through one another between simulation ticks. */
                 SpaceVec a=spaceSub(before.ship[i].pos,before.ship[j].pos);
                 SpaceVec v=spaceSub(d,a);
                 float t=fminf(1,fmaxf(0,-spaceDot(a,v)/fmaxf(.000001f,spaceDot(v,v))));

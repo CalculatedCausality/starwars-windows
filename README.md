@@ -133,17 +133,7 @@ or destroying the flagship.
 Destroy [all three systems](native/README.md#board-a-flagship) and you have
 20 seconds to escape. Find your gold pad, press **E** to board and **W** to launch.
 
-<details>
-<summary>Host or join a space battle on a private LAN</summary>
-
-Up to eight people, including the host, can play
-on the same private IPv4 subnet with matching builds. Choose **Host on LAN**
-and share the displayed address. Other pilots choose **Join on LAN**, enter
-the address and select **Connect**. The host selects **Launch**. Computer pilots
-fill empty seats. The battle continues while menus are open. Use a trusted
-network: TCP port `37642` has no password check.
-
-</details>
+Choose either side. Computer pilots fly the other 23 fighters. **Esc** pauses the battle.
 
 ### Defend the generator
 

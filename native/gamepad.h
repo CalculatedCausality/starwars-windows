@@ -75,6 +75,8 @@ static int gamepadPoll(int enabled,int menu,DWORD now){
     if(!enabled){gamepadDeactivate();return 0;}
 #ifdef _WIN32
     padLoad();
+#elif defined(__EMSCRIPTEN__)
+    padGet=webPadGet;padSet=webPadSet;
 #endif
     if(!padGet)return 0;
     XINPUT_STATE state;

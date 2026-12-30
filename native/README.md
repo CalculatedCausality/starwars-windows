@@ -397,12 +397,11 @@ and both story paths with the original speech.
 
 Choose **Bonus Games → Space battle** for **Flagship assault**. Pick Naboo
 or the Trade Federation, then **Naboo orbit** for open space or **Debris
-field** for asteroid cover. Select **Fly solo**, host or join. To start
+field** for asteroid cover. Computer pilots fly the other 23 fighters. To start
 with fighters already in space, change the third row to **Dogfight**.
 The command-line equivalents are `level.exe --space --assault` and
 `level.exe --space`. Add `--federation` or `--debris` to either.
-Both modes load the hangar textures from `modding/extracted/FEDSHIP.VRJ`
-so you can switch modes or join an assault from the same lobby.
+Both modes load the hangar textures from `modding/extracted/FEDSHIP.VRJ`.
 
 ### Board a flagship
 
@@ -451,29 +450,13 @@ if the hangar is full. Launch protection lasts two seconds.
 | Lock on and fire a missile | Keep the target in sight and hold right click or F | Hold left trigger |
 | Show scores | Hold Tab | Hold Y |
 
-**Play on a private LAN:** use the same build on each PC on the same
-private IPv4 subnet. One player selects **Host on LAN** and shares the
-address shown in the lobby. Other players choose **Join on LAN**, type
-that address and select **Connect**. The host chooses **Launch**. The
-host runs the simulation at 30 ticks per second. Up to eight people can
-fly, including the host. Computer pilots take the remaining seats and
-take over when someone leaves. Pilots can join a match in progress.
-
-Esc pauses solo play. On a LAN, opening the menu leaves the battle running.
-The host can **Reopen lobby** for a rematch or **Close lobby** to disconnect
-everyone. Hosting uses TCP port 37642 on the displayed local interface.
-There is no account or password check. Host only on a trusted network.
-
-The boarding update uses protocol 2. To undo the update, rebuild
-`d586bb3` on every PC. No campaign files need changing.
+Press **Esc** to pause, restart or return to the hangar.
 
 `check_space_flight.py` covers separation, weapons and respawns.
 `check_space_hulls.py`, `check_space_docking.py` and `check_space_deck.py`
 exercise the collision surfaces, flight paths, blasters and sabotage.
 `check_space_assault.py` plays both maps, including delayed launches and
-the return trip between every pad and system. `check_space_lan.py` checks
-eight seats and split messages on Windows loopback. `check_space_assault_lan.py`
-compares the guest's view with the host at each tick on both maps.
+the return trip between every pad and system.
 `check_space_play.py --pictures DIR` keeps Windows captures from the
 menus, flight, boarding, evacuation and results. All checks run locally.
 

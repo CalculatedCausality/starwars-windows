@@ -1,0 +1,134 @@
+"""Serve the browser program and read-only local game files on loopback."""
+import argparse
+import hashlib
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import json
+from pathlib import Path
+import re
+import sys
+from urllib.parse import urlsplit
+
+WEB = Path(__file__).resolve().parent
+ROOT = WEB.parent
+BUILD = ROOT / "native/build/web"
+
+
+def assets():
+    files = [ROOT / "disc/SLES_020.34",
+             ROOT / "disc/Star Wars - Episode I - The Phantom Menace (Europe).bin"]
+    for folder, formats in (
+        ("modding/extracted", r"[A-Z0-9_]+\.(LVL|VRM|VRJ|BTP)"),
+        ("modding/built", r"[A-Z0-9_]+\.(LVL|VRM|VRJ|MIS)|[a-z]+\.unit"),
+        ("modding/movies", r"movie(0[0-9]|1[01])\.fmv"),
+        ("native/routes", r"[\w-]+\.txt"),
+    ):
+        directory = ROOT / folder
+        if directory.is_dir():
+            files.extend(sorted(p for p in directory.iterdir() if re.fullmatch(formats, p.name)))
+    return {p.relative_to(ROOT).as_posix(): p for p in files
+            if p.is_file() and p.resolve() == p and not p.is_symlink()}
+
+
+def program():
+    files = {"/" + name: WEB / name for name in
+             ("main.js", "worker.js", "gpu.js", "audio.js", "editor.js", "editor.css", "main.css")}
+    files["/"] = WEB / "index.html"
+    sums = (BUILD / "program.sha256").read_text().splitlines()
+    for name in ("game.js", "game.wasm"):
+        path = BUILD / name
+        digest = hashlib.sha256(path.read_bytes()).hexdigest()
+        if f"{digest}  native/build/web/{name}" not in sums:
+            raise ValueError(f"Rebuild {name} with bash web/build.sh")
+        files["/" + name] = path
+    return files
+
+
+class Game(BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+
+    def do_GET(self):
+        host = self.headers.get("Host")
+        if (host not in self.server.hosts or self.headers.get_all("Host") != [host] or
+                self.headers.get("Sec-Fetch-Site") not in (None, "none", "same-origin") or
+                self.headers.get("Origin") not in (None, "http://" + host)):
+            return self.send_error(403)
+        path = urlsplit(self.path).path
+        if path == "/assets":
+            return self.send_bytes(self.server.manifest, "application/json")
+        if path == "/favicon.ico":
+            return self.send_bytes(b"", "image/x-icon")
+        file = self.server.files.get(path)
+        if not file or file.resolve() != file or not file.is_file():
+            return self.send_error(404)
+        mime = {".js": "text/javascript", ".css": "text/css", ".html": "text/html",
+                ".wasm": "application/wasm"}.get(file.suffix, "application/octet-stream")
+        size = file.stat().st_size
+        header = self.headers.get("Range")
+        start, end = 0, size - 1
+        if header:
+            match = re.fullmatch(r"bytes=(\d{1,10})-(\d{1,10})", header)
+            if not match:
+                return self.send_error(416)
+            start, end = map(int, match.groups())
+            if not 0 <= start <= end < size:
+                return self.send_error(416)
+        if path.startswith("/data/") and end - start >= 2**20:
+            return self.send_error(416)
+        with file.open("rb") as stream:
+            stream.seek(start)
+            self.send_bytes(stream.read(end - start + 1), mime,
+                            f"bytes {start}-{end}/{size}" if header else None)
+
+    def send_bytes(self, data, mime, span=None):
+        self.send_response(206 if span else 200)
+        if span:
+            self.send_header("Content-Range", span)
+        self.send_header("Content-Type", mime)
+        self.send_header("Content-Length", str(len(data)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Cross-Origin-Resource-Policy", "same-origin")
+        self.send_header("Content-Security-Policy",
+                         "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; "
+                         "style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; object-src 'none'")
+        self.end_headers()
+        try:
+            self.wfile.write(data)
+        except (BrokenPipeError, ConnectionResetError):
+            self.close_connection = True
+
+    def log_request(self, code="-", size="-"):
+        if isinstance(code, int) and code >= 400:
+            super().log_request(code, size)
+
+
+def open_server(port):
+    files = program()
+    resources = assets()
+    for name in ("disc/SLES_020.34", "modding/extracted/ETITLE.VRM", "modding/extracted/FEDSHIP.LVL"):
+        if name not in resources:
+            raise FileNotFoundError(f"Missing {name}. Prepare the disc files first (README.md).")
+    manifest = {}
+    for i, (name, path) in enumerate(resources.items()):
+        url = f"/data/{i}"
+        files[url] = path
+        manifest[name] = [url, path.stat().st_size]
+    server = ThreadingHTTPServer(("127.0.0.1", port), Game)
+    server.files = files
+    server.hosts = {f"{h}:{server.server_port}" for h in ("127.0.0.1", "localhost")}
+    server.manifest = json.dumps(manifest).encode()
+    return server
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--port", type=int, default=8234)
+    args = parser.parse_args()
+    try:
+        with open_server(args.port) as http:
+            print(f"Open http://127.0.0.1:{http.server_port}/   Ctrl+C to close.", flush=True)
+            http.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    except (OSError, ValueError) as error:
+        sys.exit(str(error))

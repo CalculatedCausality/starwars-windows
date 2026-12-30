@@ -21,19 +21,27 @@ if [[ ${1:-} == --level-effects ]]; then
     level_effects <src/level.c
     exit
 fi
-mkdir -p build
-export TMPDIR="$PWD/build"
+build=build
+target=i686-w64-mingw32
+extra=()
+if [[ ${1:-} == --web ]]; then
+    build=build/web
+    target=wasm32-unknown-emscripten
+    extra=(-Drand=tpmRand -Dsrand=tpmSrand)
+fi
+mkdir -p "$build"
+export TMPDIR="$PWD/$build"
 units=(actor{1..6} body task level hud object2 object1 main game_57738)
 objects=()
 for unit in "${units[@]}"; do
-    out="build/$unit.bc"
+    out="$build/$unit.bc"
     if [[ ! -f "$out" || src/$unit.c -nt "$out" || recovered.sh -nt "$out" || bridge.h -nt "$out" || rt_gte.h -nt "$out" || -n $(find include -name '*.h' -newer "$out" -print -quit) ]]; then
         source=src/$unit.c
         if [[ $unit == main ]]; then
             # The original reads a freed shot after leaving the world.
             sed -e '495s/destroyShot(s);.*/destroyShot(s); s = NULL;/' \
-                -e '687i\        extern void saberReturn(void*,void*); saberReturn(s,by);' "$source" > build/main-native.c
-            source=build/main-native.c
+                -e '687i\        extern void saberReturn(void*,void*); saberReturn(s,by);' "$source" > "$build/main-native.c"
+            source="$build/main-native.c"
         elif [[ $unit == actor6 ]]; then
             # Keep collision, motion, landing and animation setup in the game.
             sed -e '294,332c\    extern int saberNext(int); int strike=saberNext(0); if(strike<0)return 0; startPlayerMeleeStrike(strike);' \
@@ -42,22 +50,24 @@ for unit in "${units[@]}"; do
         extern int saberNext(int); int strike=saberNext(1);\
         if(strike>=0)startPlayerMeleeStrike(strike); else then=ENDS;\
     }' -e '1287s/PLAYER_WAITS/PLAYER_WAITS || p->mode == PLAYER_FADES/' \
-                -e '1445c\    return \&D_8007A7A8->hero;' "$source" >build/actor6-native.c
-            source=build/actor6-native.c
+                -e '1445c\    return \&D_8007A7A8->hero;' "$source" >"$build/actor6-native.c"
+            source="$build/actor6-native.c"
         elif [[ $unit == actor3 ]]; then
             # Reserve the unused body word for the shooter's spawn index.
             sed -E -e '/if \(actor->spawn->what == WHAT_TANK\) \{/a\        extern int nativeTankControls(Actor*); if(nativeTankControls(actor)) return;' \
-                -e 's/setBodyTarget\((actor->shot|s)->body, actor->target\);/\1->body->unk80=actor->number; &/' "$source" >build/actor3-native.c
-            source=build/actor3-native.c
+                -e 's/setBodyTarget\((actor->shot|s)->body, actor->target\);/\1->body->unk80=actor->number; &/' "$source" >"$build/actor3-native.c"
+            source="$build/actor3-native.c"
         elif [[ $unit == actor2 ]]; then
-            sed '/actor->health -= damage;/i\    extern int saberDamage(void*,void*,int); damage=saberDamage(actor,by,damage);' "$source" >build/actor2-native.c
-            source=build/actor2-native.c
+            sed '/actor->health -= damage;/i\    extern int saberDamage(void*,void*,int); damage=saberDamage(actor,by,damage);' "$source" >"$build/actor2-native.c"
+            source="$build/actor2-native.c"
         elif [[ $unit == level ]]; then
             # One slot per possible live spawn. Guard indices before forming
             # pointers; the original tests the slot past the end when full.
             # A fall used to attach to slot 2 unconditionally (unset register).
             # Use the actual floor hit. NULL requests all visible collision faces.
-            sed -e '975,976c\
+            # Wasm imports are typed. Both recovered units ignore the return
+            # value, so use the viewer's actual void particle declarations.
+            sed -e 's/^void\* spawnSparkBurst(/void spawnSparkBurst(/' -e '975,976c\
 static u32 CRATES;\
 static Crate *D_800B897C;\
 void nativeCrateStorage(void *slots, u32 count) { D_800B897C = slots; CRATES = count; }' \
@@ -74,30 +84,31 @@ s32 crateVisible(s32 n) {\
             Crate* other = &D_800B897C[index];' \
                 -e '1334,1337c\    if (hit.face && (FACE_FLAGS(hit.face) & FACE_CRATE)) c->lands[0] = hit.crate;' \
                 -e '1355i\    if ((u32)n >= (u32)D_8007AC48) return 0;' \
-                "$source" | level_effects >build/level-native.c
-            source=build/level-native.c
+                "$source" | level_effects >"$build/level-native.c"
+            source="$build/level-native.c"
         elif [[ $unit == object1 ]]; then
             # OpenGL replaces ACT_FRAME packet writes. Preserve homing before
             # the lightning draw, use a local grenade vector and wrap trail indices.
-            sed -e '/^    s->body->side = side;$/a\    s->body->unk80=-1;' \
+            sed -e 's/^s32 stopParticleSource(/void stopParticleSource(/' \
+                -e '/^    s->body->side = side;$/a\    s->body->unk80=-1;' \
                 -e '/^s32 aimAndDrawHomingLightningShot(/,/^}/ { /loadCachedWorldViewMatrix();/,/^        }/d; }' \
                 -e '/^s32 handleGrenadeShot(/,/^}/s/SVec\* const v = SCRATCH(0);/SVec scatter, *v = \&scatter;/' \
                 -e 's/own\.trail\.at\[count\]/own.trail.at[count \& 7]/' \
                 -e '/^s32 handleGrenadeShot(/,/^s32 drawSingleBoltShot(/{ /^s32 \w*(Shot\* s, s32 what) {/a\    if (what == ACT_FRAME) return 0;
-                }' "$source" >build/shots-native.c
-            source=build/shots-native.c
+                }' "$source" >"$build/shots-native.c"
+            source="$build/shots-native.c"
         elif [[ $unit == game_57738 ]]; then
             # Record the same winner as the original ledge face, including ties.
-            sed '/D_80057734 = f->face;/a\                extern unsigned char nativeLedgeTag; nativeLedgeTag = f->corners[0].pad;' "$source" >build/game_57738-native.c
-            source=build/game_57738-native.c
+            sed '/D_80057734 = f->face;/a\                extern unsigned char nativeLedgeTag; nativeLedgeTag = f->corners[0].pad;' "$source" >"$build/game_57738-native.c"
+            source="$build/game_57738-native.c"
         fi
-        nice -n 10 clang --target=i686-w64-mingw32 -std=gnu11 -ffreestanding -O1 \
+        nice -n 10 clang --target="$target" "${extra[@]}" -std=gnu11 -ffreestanding -O1 \
             -fno-strict-aliasing -fwrapv -fno-inline -DTPM_PORT -DNON_MATCHING \
             -Iinclude -I. -include bridge.h -emit-llvm -c "$source" -o "$out"
     fi
     objects+=("$out")
 done
-nice -n 10 llvm-link-14 "${objects[@]}" -o build/all.bc
+nice -n 10 llvm-link-14 "${objects[@]}" -o "$build/all.bc"
 roots=runActorScript,updateActors,spawnNearbyActors,createActorFromSpawn,tryBeginPlayerSaberAttack,updatePlayerSaberAttack,beginPlayerJediJump,updatePlayerJediJump,updatePlayerStandWalkRun,updatePlayerShotBlock,processBodyContacts,checkBodyPairContact
 roots+=,updatePlayerProcess,spawnPlayer,equipPendingPlayerWeapon
 roots+=,applyLevelScriptEffect,requestPlayerCharacterChange,decreasePlayerHealth
@@ -116,7 +127,7 @@ host=()
 for f in addWorldLight setCameraTarget overrideLevelCamera clearLevelCameraOverride configureLevelCamera switchPlayerInventory releaseObjectList copyListCursor prependListItem firstListItem nextListItem removeListItem spawnImpactEffectAtCoords spawnTriggeredEffect spawnImpactEffectAtPoint updateActorGroundLighting slideAlongWall rotateVectorByTranspose rotateByTransposeAndTranslate buildEulerTransformMatrix; do
     host+=("--func=$f")
 done
-nice -n 10 llvm-extract-14 --delete "${host[@]}" build/all.bc -o build/logic.bc
-nice -n 10 opt-14 -internalize -internalize-public-api-list="$roots" -globaldce build/logic.bc -o build/game.bc
-nice -n 10 llvm-nm-14 -u build/game.bc >build/needs.txt
-nice -n 10 clang --target=i686-w64-mingw32 -O2 -c build/game.bc -o build/game.o
+nice -n 10 llvm-extract-14 --delete "${host[@]}" "$build/all.bc" -o "$build/logic.bc"
+nice -n 10 opt-14 -internalize -internalize-public-api-list="$roots" -globaldce "$build/logic.bc" -o "$build/game.bc"
+nice -n 10 llvm-nm-14 -u "$build/game.bc" >"$build/needs.txt"
+nice -n 10 clang --target="$target" -O2 -c "$build/game.bc" -o "$build/game.o"

@@ -405,6 +405,12 @@ static void menuImage(void){
     menuDirty=0;
     if(backdrop>=0 && previous==backdrop)return;
     previous=backdrop;
+#ifdef __EMSCRIPTEN__
+    HDC dc=wglGetCurrentDC();
+    void *pixels=malloc(MENU_W*MENU_HEIGHT*4);
+    CHECK(pixels);
+    if(backdrop<0)webCreditsBegin();
+#else
     BITMAPINFO bi={0};
     bi.bmiHeader.biSize=sizeof(BITMAPINFOHEADER);
     bi.bmiHeader.biWidth=MENU_W;bi.bmiHeader.biHeight=-MENU_HEIGHT;
@@ -414,6 +420,7 @@ static void menuImage(void){
     HBITMAP image=CreateDIBSection(dc,&bi,DIB_RGB_COLORS,&pixels,NULL,0);
     CHECK(dc && image && pixels);
     HGDIOBJ old=SelectObject(dc,image);
+#endif
     static u16 art[240][320];
     if(!menuTexture){
         FILE *f=fopen("modding/extracted/ETITLE.VRM","rb");
@@ -423,13 +430,21 @@ static void menuImage(void){
     if(menuPage==CREDITS)drawCredits(dc,pixels,art);
     else if(menuPage==RATING)drawRating(dc,pixels,art);
     else titleBackdrop(pixels,art,title);
+#ifdef __EMSCRIPTEN__
+    if(backdrop<0)webCreditsEnd(pixels);
+#else
     GdiFlush();
+#endif
     glBindTexture(GL_TEXTURE_2D,menuTexture);
     glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_LINEAR);
     glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_LINEAR);
     glTexImage2D(GL_TEXTURE_2D,0,GL_RGB,MENU_W,MENU_HEIGHT,0,GL_BGRA_EXT,GL_UNSIGNED_BYTE,pixels);
+#ifdef __EMSCRIPTEN__
+    free(pixels);
+#else
     SelectObject(dc,old);
     DeleteObject(image);DeleteDC(dc);
+#endif
 }
 static void drawMenu(HWND hwnd,HDC dc){
     RECT r=menuBounds(hwnd),client;

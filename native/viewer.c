@@ -1,18 +1,24 @@
+#ifdef __EMSCRIPTEN__
+#include "../web/platform.h"
+#include "../web/draw.h"
+#include "../web/text.h"
+#include "../web/audio.h"
+#include "../web/pad.h"
+#else
 #define WIN32_LEAN_AND_MEAN
-#include <winsock2.h>
-#include <ws2tcpip.h>
 #include <windows.h>
 #include <mmsystem.h>
 #include <GL/gl.h>
+#include <io.h>
+#include <share.h>
+#endif
 #include <stdio.h>
 #include <math.h>
 #include <stdlib.h>
 #include <stdint.h>
 #include <limits.h>
-#include <io.h>
 #include <fcntl.h>
 #include <errno.h>
-#include <share.h>
 #undef near
 #undef far
 #include "build/relocate.inc"
@@ -264,6 +270,10 @@ static void cells(void){
     fflush(stdout);
 }
 static void captureTo(const char *name,int w,int h){
+#ifdef __EMSCRIPTEN__
+    /* A window capture is taken from the presented browser canvas. */
+    printf("Canvas capture %s %d x %d\n",name,w,h);
+#else
     BITMAPFILEHEADER header={0};
     BITMAPINFOHEADER info={0};
     info.biSize=sizeof info;info.biWidth=w;info.biHeight=h;info.biPlanes=1;info.biBitCount=24;
@@ -277,6 +287,7 @@ static void captureTo(const char *name,int w,int h){
     CHECK(fwrite(&header,sizeof header,1,f)==1 && fwrite(&info,sizeof info,1,f)==1 &&
           fwrite(rgb,1,bytes,f)==bytes && !fclose(f));
     free(rgb);
+#endif
 }
 static void capture(int w,int h){captureTo("native/build/level.bmp",w,h);}
 #include "carrier.h"
@@ -473,13 +484,18 @@ static int builtLevelPath(const char *name,const char *base){
 }
 int main(int argc,char **argv){
     setvbuf(stdout,NULL,_IONBF,0);
+#ifndef __EMSCRIPTEN__
     // Explorer starts in native/build. Locate the assets relative to this exe.
     WCHAR root[MAX_PATH];
     DWORD len=GetModuleFileNameW(NULL,root,MAX_PATH);
     CHECK(len && len<MAX_PATH);
     *wcsrchr(root,L'\\')=0;
     CHECK(SetCurrentDirectoryW(root) && SetCurrentDirectoryW(L"..\\.."));
+#endif
     int title=argc==1,load=0,testCarry=0,testTransition=0,testResume=0,declineExit=0;
+#ifdef __EMSCRIPTEN__
+    if(argc==2 && !strcmp(argv[1],"--original"))title=1;
+#endif
     int endCredits=0,cinemaTest=0,returnTitle=0,failureTest=0,editor=0,podrace=0;
     int spaceMode=0,spaceMap=0,spaceTeam=0,spaceAssault=0,controlShip=0,testPlains=0;
     int defence=0,defenceMap=TD_HANGAR,returnShip=0;
@@ -491,10 +507,12 @@ int main(int argc,char **argv){
     int inspectView=0;
     int tour=0;
     unsigned tourFrames=0;
+#ifndef __EMSCRIPTEN__
     if(title){
         DWORD ids[2];
         if(GetConsoleProcessList(ids,2)==1)ShowWindow(GetConsoleWindow(),SW_HIDE);
     }
+#endif
     const char *name=NULL;
     int original=0,battle=0,walkProof=0,fight=0,captureProof=0,exitProof=0,shieldTest=0;
     int weaponTest=0;
@@ -801,6 +819,11 @@ int main(int argc,char **argv){
     battlefield=battle;
     CHECK(!exitProof || (useBuilt && !_stricmp(base,"FEDSHIP")));
     CHECK(!fight || garden || !_stricmp(base,"FEDSHIP"));
+#ifdef __EMSCRIPTEN__
+    HWND hwnd=webWindow(defence?tdProc:spaceMode?spaceProc:podrace?podProc:proc);
+    HDC dc=wglGetCurrentDC();
+    int fixedSize=0;
+#else
     WNDCLASSA wc={0};
     wc.style=CS_OWNDC;wc.hInstance=GetModuleHandle(NULL);
     wc.lpfnWndProc=defence?tdProc:spaceMode?spaceProc:podrace?podProc:(renderFrames || tour)?benchmarkProc:proc;
@@ -823,6 +846,7 @@ int main(int argc,char **argv){
     CHECK(index && SetPixelFormat(dc,index,&pf));
     HGLRC rc=wglCreateContext(dc);
     CHECK(rc && wglMakeCurrent(dc,rc));
+#endif
     fprintf(modelReel?stderr:stdout,"%s %s\n",glGetString(GL_VERSION),glGetString(GL_RENDERER));
     int exitCode=0;
     if(defence){
@@ -1040,6 +1064,9 @@ int main(int argc,char **argv){
     if(load){
         for(unsigned i=0;i<saved.count;i++){
             if(!(i%120)){
+#ifdef __EMSCRIPTEN__
+                emscripten_sleep(0);
+#endif
                 MSG msg;
                 while(PeekMessageA(&msg,NULL,0,0,PM_REMOVE)){
                     if(msg.message==WM_QUIT)goto done;
@@ -1234,6 +1261,14 @@ int main(int argc,char **argv){
         if(tour)CHECK(w==1280 && h==720);
         if(w && h){
             drawFrame(w,h,battle,shieldTest,inspectView?&routeView:NULL);
+#ifdef __EMSCRIPTEN__
+            /* Expose the last normal camera frame to browser diagnostics. */
+            EM_ASM({
+                self.gameFrame=({tick:$0,x:$1,y:$2,z:$3,hp:$4,actors:$5,level:$6,battle:$7,
+                    attack:$8,block:$9,speech:$10});
+            },ticks,D_8007A7A8->at.x,D_8007A7A8->at.y,D_8007A7A8->at.z,D_800B2F10->health,
+              actors.count,D_800B6AD4,deployment,mouse.left,mouse.right,startsAudio[SPEECH_BUS]);
+#endif
             if(renderFrames){
                 if(renderBenchmarkSwap(dc,w,h,renderFrames))break;
                 continue;
@@ -1322,6 +1357,8 @@ done:
     assaultReset();
 cleanupWindow:
     freeUnits();
+#ifndef __EMSCRIPTEN__
     wglMakeCurrent(NULL,NULL);wglDeleteContext(rc);ReleaseDC(hwnd,dc);DestroyWindow(hwnd);
+#endif
     return plainsRetry?PLAINS_RETRY:exitCode;
 }

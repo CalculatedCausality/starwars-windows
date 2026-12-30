@@ -8,24 +8,8 @@ source = r'''
 #include <assert.h>
 #include <stdio.h>
 #include "space/flight.h"
-#include "space/wire.h"
 
-/* The match consists entirely of the frame's 32-bit fields, without the
-   header and seat. Don't compare padding if either layout changes. */
-_Static_assert(sizeof(SpaceMatch)==SL_SIZE-8,"review match comparison");
 _Static_assert(SPACE_SEATS==24,"expected two full squadrons");
-
-static void snapshots(SpaceMatch *host){
-    for(int seat=0;seat<2;seat++){
-        uint8_t packet[SL_SIZE];
-        SpaceMatch guest;
-        int id=seat;
-        assert(slFrame(packet,host,&id,0));
-        id=-1;
-        assert(slFrame(packet,&guest,&id,1));
-        assert(id==seat && !memcmp(host,&guest,sizeof guest));
-    }
-}
 
 /* Isolate navigation from the fuse clock. A defender in a full hangar
    must reach the only charged component, disarm it and board again. */
@@ -54,7 +38,7 @@ static void route(int base,int pad,int part){
 
 /* A pilot who takes a few seconds to launch should have a chance to
    intervene before the first raider has finished off the home ship.
-   Use the normal host simulation and the same controls as the tour. */
+   Use the normal simulation and the same controls as the tour. */
 static void scramble(int map,int seat){
     SpaceMatch m;
     spaceNewMatch(&m,map,1);
@@ -82,28 +66,17 @@ static void raid(int map){
     spaceNewMatch(&m,map,1);
     spaceNewMatch(&replay,map,1);
     m.humans=replay.humans=3;
-    SpaceInput inputs[SPACE_SEATS]={{0}},received[SPACE_SEATS]={{0}};
+    SpaceInput inputs[SPACE_SEATS]={{0}};
     unsigned launched=0,down=0,returned=0;
     int landed=0,walked=0,kills=0,respawns=0,escaped=0;
     int planted[2]={0},lost[2]={0};
-    snapshots(&m);
     for(int step=0;step<25000 && m.winner==-1;step++){
         SpaceMatch old=m;
-        for(int i=0;i<2;i++){
-            SpaceInput in=inputs[i]=spaceBot(&m,i);
-            uint8_t packet[SL_SMALL];
-            slHeader(packet,SL_INPUT);
-            packet[4]=100+in.turn;
-            packet[5]=100+in.climb;
-            packet[6]=100+in.throttle;
-            packet[7]=in.buttons;
-            assert(slControls(packet,received+i));
-        }
+        for(int i=0;i<2;i++)inputs[i]=spaceBot(&m,i);
         spaceStep(&m,inputs);
-        spaceStep(&replay,received);
+        spaceStep(&replay,inputs);
         assert(!memcmp(&m,&replay,sizeof m));
         assert(m.tick==step+1 && m.map==map && m.assault && m.humans==3);
-        if(!(m.tick%30) || m.winner!=-1)snapshots(&m);
 
         int boarding=0;
         for(int i=0;i<SPACE_SEATS;i++){

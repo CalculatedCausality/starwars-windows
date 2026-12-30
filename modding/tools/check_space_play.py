@@ -1,4 +1,4 @@
-"""Exercise both Windows flight modes and the loopback lobby in a private copy.
+"""Exercise both Windows flight modes in a private copy.
 
 Run from the repository root with the EU disc image, after native/build.sh.
 Pass --pictures DIR to keep the actual 720p game frames.
@@ -34,8 +34,7 @@ def check(root, pictures):
             held.rename(path)
     copyfile(DISC, root / DISC)
     log = run(root, '--test-space')
-    for marker in ('Space battle: 24 fighters, 8 pilots, 60 reinforcements per side',
-                   'Space LAN lobby, guest controls, rematch, disconnect and late join passed',
+    for marker in ('Space battle: 24 fighters, 60 reinforcements per side',
                    'Space controls, both teams, respawns, scores and exit passed',
                    'Fresh FEDSHIP title and first tick passed',
                    'Campaign child passed:  --title --test-cinema'):
@@ -53,13 +52,10 @@ def check(root, pictures):
         phases = list(map(int, raid.groups()))
         assert 0 < phases[0] and all(a < b for a, b in zip(phases, phases[1:])), phases
         print(raid[0])
-    lan = re.search(r'^Space LAN host and guest agreed at tick ([1-9]\d*), tickets (\d+):(\d+)$', log, re.M)
-    assert lan and '0' in lan.groups()[1:]
-    print(lan[0])
     if pictures:
         pictures.mkdir(parents=True, exist_ok=True)
     frames = set()
-    stills = ('hangar droid battle field host join launch loss pause result scores captured control '
+    stills = ('hangar droid battle field launch loss pause result scores captured control '
               'breaking blast fragments wreckage raid-score pad-help pad-launch line-up release').split()
     stills.extend(f'{stage}-{side}' for stage in ('dock', 'approach', 'landing', 'gunner', 'charge', 'escape')
                   for side in ('nab', 'fed'))
@@ -73,7 +69,7 @@ def check(root, pictures):
         digest = sha256(path)
         assert digest not in frames, name
         frames.add(digest)
-    print('Space battle, lobby, title return, original audio and distinct frames passed')
+    print('Space battle, title return, original audio and distinct frames passed')
 
 
 if __name__ == '__main__':

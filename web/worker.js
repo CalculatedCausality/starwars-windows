@@ -1,0 +1,182 @@
+/* A game instance has one Wasm heap, one GPU and one virtual filesystem.
+   Assets are read only from this computer. */
+"use strict";
+importScripts("gpu.js", "game.js");
+
+self.active = true;
+self.keys = new Set();
+self.inputs = [];
+self.frames = self.dx = self.dy = 0;
+let answering, started, finished, lastError;
+
+function finish(code, error) {
+    if (finished) return;
+    finished = true;
+    if (error) console.error(error);
+    postMessage({type:"exit", code, error:error?.message || (code === 1 && lastError)});
+}
+
+// C reads the disc in 2,048-byte sectors and seeks to movie frames. Keep a
+// bounded working set of chunks, never materialise the disc or reels in Wasm.
+function mount(FS, manifest) {
+    const chunks = new Map(), block = 1024 * 1024;
+    let used = 0;
+    function get(url, start, size) {
+        const key = url + ":" + start;
+        let bytes = chunks.get(key);
+        if (bytes) chunks.delete(key);
+        else {
+            const end = Math.min(start + block, size) - 1;
+            const req = new XMLHttpRequest();
+            req.open("GET", url, false); // Dedicated worker only.
+            req.responseType = "arraybuffer";
+            req.setRequestHeader("Range", `bytes=${start}-${end}`);
+            req.send();
+            if (req.status !== 206 || req.response.byteLength !== end - start + 1)
+                throw new Error("Could not read the local game files. Restart the server and reload.");
+            bytes = new Uint8Array(req.response);
+            used += bytes.length;
+            while (used > 32 * block) {
+                const oldest = chunks.keys().next().value;
+                used -= chunks.get(oldest).length;
+                chunks.delete(oldest);
+            }
+        }
+        chunks.set(key, bytes);
+        return bytes;
+    }
+    for (const dir of ["disc","modding/built","modding/extracted","modding/movies",
+                        "native/build","native/routes","PhantomMenaceNative"]) FS.mkdirTree("/" + dir);
+    for (const [path, [url, size]] of Object.entries(manifest)) {
+        const node = FS.create("/" + path, 0o444);
+        node.usedBytes = size;
+        node.stream_ops = {...node.stream_ops, read(stream, out, offset, length, pos) {
+            const count = Math.max(0, Math.min(length, size - pos));
+            for (let n = 0; n < count;) {
+                const at = (pos + n) % block;
+                const chunk = get(url, pos + n - at, size);
+                const take = Math.min(count - n, chunk.length - at);
+                out.set(chunk.subarray(at, at + take), offset + n);
+                n += take;
+            }
+            return count;
+        }};
+    }
+}
+
+// The replay and its optional rating must commit together. Refuse to
+// overwrite a newer game saved by another tab since this level was opened.
+const slot = "/PhantomMenaceNative/game.sav";
+let db, version = 0, previous;
+function transaction(next) {
+    return new Promise((resolve, reject) => {
+        const tx = db.transaction("games", next ? "readwrite" : "readonly");
+        const store = tx.objectStore("games");
+        const req = store.get("slot");
+        tx.onabort = () => reject(tx.error || new Error("Another tab has saved a newer game."));
+        req.onsuccess = () => {
+            if (!next) return;
+            if ((req.result?.version || 0) !== version) return tx.abort();
+            store.put(next, "slot");
+        };
+        tx.oncomplete = () => resolve(next || req.result);
+    });
+}
+function restoreFiles(FS, record) {
+    for (const [suffix, data] of [["", record?.replay], [".rating", record?.rating]]) {
+        if (data) FS.writeFile(slot + suffix, data);
+        else if (FS.analyzePath(slot + suffix).exists) FS.unlink(slot + suffix);
+    }
+}
+async function readSlot(FS) {
+    try {
+        db = await new Promise((resolve, reject) => {
+            const open = indexedDB.open("tpm-campaign", 1);
+            open.onupgradeneeded = () => open.result.createObjectStore("games");
+            open.onerror = open.onblocked = () => reject(open.error);
+            open.onsuccess = () => resolve(open.result);
+        });
+        previous = await transaction();
+        version = previous?.version || 0;
+        restoreFiles(FS, previous);
+    } catch (error) {
+        db = null;
+        console.warn("Browser saves unavailable", error);
+    }
+}
+self.storeSlot = async FS => {
+    try {
+        const replay = FS.readFile(slot);
+        const rating = FS.analyzePath(slot + ".rating").exists ? FS.readFile(slot + ".rating") : null;
+        previous = await transaction({replay, rating, version:version+1});
+        version++;
+        return 1;
+    } catch (error) {
+        console.warn("Save failed", error);
+        restoreFiles(FS, previous);
+        return 0;
+    }
+};
+self.ask = (text, title, flags) => new Promise(resolve => {
+    answering = resolve;
+    postMessage({type:"ask", text, title, flags});
+});
+
+async function start({canvas, args, manifest}) {
+    const gpu = args.includes("--editor") ? null : createTPMGPU(canvas);
+    const [module, device] = await Promise.all([createTPM({
+        noInitialRun:true,
+        onExit:code => finish(code),
+        onAbort:reason => finish(1, new Error(String(reason || "The game stopped."))),
+        print:line => console.log(line),
+        printErr:line => { lastError = line; console.error(line); }
+    }), gpu]);
+    self.tpmGPU = device;
+    if (device) postMessage({type:"gpu", info:device.info});
+    mount(module.FS, manifest);
+    await readSlot(module.FS);
+    module.callMain(args);
+}
+function clearKeys() {
+    self.keys.clear();
+    self.inputs.length = 0;
+    self.padState = null;
+    self.dx = self.dy = 0;
+}
+self.onmessage = ({data}) => {
+    switch (data.type) {
+    case "start":
+        if (started) return;
+        started = true;
+        start(data).catch(e => finish(1,e));
+        break;
+    case "focus":
+        self.active = data.active;
+        if (!data.active) {
+            clearKeys();
+            self.inputs.push([8,0,0]); // WM_KILLFOCUS
+        }
+        break;
+    case "input": {
+        const [msg,key] = data.event;
+        if (msg === 256) self.keys.add(key);
+        if (msg === 257) self.keys.delete(key);
+        if (msg === 512) {
+            self.dx += data.dx;
+            self.dy += data.dy;
+            if (self.inputs.at(-1)?.[0] === msg) self.inputs.pop();
+        }
+        if (self.inputs.length >= 512) {
+            clearKeys();
+            self.inputs.push([8,0,0]);
+        }
+        self.inputs.push(data.event);
+        break;
+    }
+    case "pad": self.padState = data.state; break;
+    case "answer": clearKeys(); answering?.(data.value); answering = null; break;
+    case "restored": self.child.ready = true; break;
+    case "returned": clearKeys(); self.child.exit = data.code; break;
+    }
+};
+self.addEventListener("unhandledrejection", e => finish(1,e.reason));

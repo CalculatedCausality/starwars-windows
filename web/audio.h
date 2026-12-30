@@ -124,7 +124,7 @@ static inline UINT waveOutClose(HWAVEOUT d){
 
 /* WaitForSingleObject: -1 for unrelated handles, otherwise WAIT_OBJECT_0
    or WAIT_TIMEOUT. Yield so the worker can receive real completion events. */
-static inline int webAudioWait(HANDLE event,DWORD ms){
+int webAudioWait(HANDLE event,DWORD ms){
     for(UINT i=0;i<sizeof webWaves/sizeof *webWaves;i++){
         HWAVEOUT d=webWaves+i;
         if(!event || d->event!=event)continue;

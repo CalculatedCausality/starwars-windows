@@ -78,10 +78,12 @@ static int transitionTest;
 static DWORD launchProcess(const char *next,int original,const char *option,const CampaignCarry *carry,
                            const CampaignRating *history,HANDLE ready,HANDLE *process){
     enum { capacity=96+carryChars+sizeof(" --rating=")+ratingChars };
+#ifndef __EMSCRIPTEN__
     WCHAR exe[MAX_PATH],command[capacity];
     DWORD n=GetModuleFileNameW(NULL,exe,MAX_PATH);
     if(!n)return GetLastError();
     if(n>=MAX_PATH)return ERROR_FILENAME_EXCED_RANGE;
+#endif
     char args[capacity];
     int len=snprintf(args,96,"level.exe %s%s%s%s",next,original?" --original":"",
                      option,carry?" --carry=":"");
@@ -91,6 +93,9 @@ static DWORD launchProcess(const char *next,int original,const char *option,cons
         strcat(args," --rating=");
         encodeState(args+strlen(args),history,sizeof *history);
     }
+#ifdef __EMSCRIPTEN__
+    webLaunch(args,ready,process);
+#else
     if(!MultiByteToWideChar(CP_UTF8,0,args,-1,command,capacity))return GetLastError();
     STARTUPINFOEXW startup={0};
     PROCESS_INFORMATION child={0};
@@ -119,6 +124,7 @@ static DWORD launchProcess(const char *next,int original,const char *option,cons
     if(error)return error;
     CloseHandle(child.hThread);
     *process=child.hProcess;
+#endif
     return ERROR_SUCCESS;
 }
 static DWORD launchWithCarry(const char *next,int original,const char *option,

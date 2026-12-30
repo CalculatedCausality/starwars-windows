@@ -85,6 +85,9 @@ static void startGame(HDC dc,int encounter,int battle,int exitProof){
     spawnPlayer(l->who,&start,angle);
     commitPlayerBodyTransform();
     yaw=-angle/651.89865f;pitch=scenario==DOOR?-.15f:battle?-.29f:-.44f;follow();
+#ifdef __EMSCRIPTEN__
+    font=webFont(22,1,glyphWidth);
+#else
     font=glGenLists(256);
     HFONT face=CreateFontA(-22,0,0,0,FW_BOLD,0,0,0,ANSI_CHARSET,0,0,0,0,"Arial");
     HGDIOBJ old=SelectObject(dc,face);
@@ -92,6 +95,7 @@ static void startGame(HDC dc,int encounter,int battle,int exitProof){
     if(!GetCharWidth32A(dc,0,255,glyphWidth))
         for(int i=0;i<256;i++)glyphWidth[i]=10;
     SelectObject(dc,old);DeleteObject(face);
+#endif
     printf("Start %s at %d %d %d angle %d encounter %d\n",D_8007A7A8->kind->name,start.x,start.y,start.z,angle,encounter);
 }
 #include "sidestep.h"
@@ -203,7 +207,11 @@ static void checkRanks(void){
 }
 #include "saber.h"
 static void text(int x,int y,const char *s){
+#ifdef __EMSCRIPTEN__
+    webText(font,x,y,s);
+#else
     glRasterPos2i(x,y);glListBase(font);glCallLists(strlen(s),GL_UNSIGNED_BYTE,s);
+#endif
 }
 #include "captions.h"
 #include "hud_text.h"

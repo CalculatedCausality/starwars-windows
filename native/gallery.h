@@ -68,14 +68,22 @@ static int galleryInput(HWND hwnd,UINT msg,WPARAM w,LPARAM l){
 }
 static void galleryFont(HDC dc,int index,int height,const char *type){
     if(galleryFonts[index])return;
+#ifdef __EMSCRIPTEN__
+    galleryFonts[index]=webFont(height,!index,NULL);
+#else
     HFONT face=CreateFontA(-height,0,0,0,index?FW_NORMAL:FW_BOLD,0,0,0,ANSI_CHARSET,0,0,0,0,type);
     HGDIOBJ old=SelectObject(dc,face);
     galleryFonts[index]=glGenLists(128);
     CHECK(galleryFonts[index] && wglUseFontBitmapsA(dc,0,128,galleryFonts[index]));
     SelectObject(dc,old);DeleteObject(face);
+#endif
 }
 static void galleryText(int x,int y,int small,const char *s){
+#ifdef __EMSCRIPTEN__
+    webText(galleryFonts[small],x,y,s);
+#else
     glRasterPos2i(x,y);glListBase(galleryFonts[small]);glCallLists(strlen(s),GL_UNSIGNED_BYTE,s);
+#endif
 }
 static void galleryLabels(int w,int h,int presentation){
     if(gallery.clean)return;
