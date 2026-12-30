@@ -53,8 +53,20 @@ def check(root):
             assert s[376][4] > 8 and s[376][1][2] == -21600
             assert s[376][2] < 1 < s[391][2] and s[436][2] < 0
             assert s[646][3] < 0 and s[646][1][2] < s[376][1][2]
-            pos = re.search(r'Battle position (-?\d+) (-?\d+) (-?\d+) ground 0', log)
-            assert pos and tuple(map(int, pos.groups())) != s[729][1]
+            pos = re.search(r'Battle position (-?\d+) (-?\d+) (-?\d+) ground (-?\d+)', log)
+            x, y, z, ground = map(int, pos.groups())
+            # Walk uphill from the dismount. The ground distance is in whole units.
+            dx, dy, dz = s[729][1]
+            assert x < dx-100 and y > dy+100 and dz < z < dz+30 and abs(ground) <= 1
+
+    # Face the closer loaded catapult inside both Use ranges. Once it has
+    # fired, pressing Use again at the same spot should board the fighter.
+    (root / 'cradle.txt').write_text(
+        '-5510 -10900 40 160 R\n-5170 -10900 235 75 -\n0 0 0 25 -\n'
+        '0 0 0 1 O\n0 0 0 9 -\n0 0 0 1 O\n0 0 0 8 -\n')
+    log = run('BATTLE', '--route', 'cradle.txt', '--route-frame', '118')
+    assert 'Manual sling 0 at tick 102' in log and log.count('Manual sling ') == 1
+    assert trace(log)[0].startswith('Fighter 113 mode 1 ')
 
     for level in ('BATTLE', '--plains'):
         log = run(level, '--route', 'FIGHTER-siege.txt', *witnesses(*DEFEATS))

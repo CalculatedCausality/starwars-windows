@@ -123,6 +123,13 @@ static void slingImpact(FieldSling *s){
     }
     s->landed++;
 }
+// The player must face a loaded cradle to trigger it with Use.
+static int slingInReach(const FieldSling *s,const Player *p,float limit){
+    if(p->dead || p->mode!=PLAYER_PLAYS || D_800B84F4.on ||
+       s->wait<=4 || s->wait>48 || fabsf(s->base.z-p->at.z)>=320)return 0;
+    float x=s->base.x-p->at.x,y=s->base.y-p->at.y,d=hypotf(x,y);
+    return d<limit && -x*lookupFixedSine(p->around)+y*lookupFixedCosine(p->around)>=2048*d;
+}
 static void launcherTick(int use){
     Player *p=D_8007A7A8;
     static const int lanes[]={-660,1930,660,-1930};
@@ -138,15 +145,11 @@ static void launcherTick(int use){
                 slingPeak=fmaxf(slingPeak,rise);
             }
         }
-        // Interaction ranges do not overlap. Face the cradle to trigger
-        // a loaded sling early, keeping the three-frame snap forward.
-        float x=s->base.x-p->at.x,y=s->base.y-p->at.y;
-        if(use && !p->dead && p->mode==PLAYER_PLAYS && !D_800B84F4.on &&
-           s->wait>4 && s->wait<=48 &&
-           fabsf(s->base.z-p->at.z)<320 && x*x+y*y<520*520 &&
-           (-x*lookupFixedSine(p->around)+y*lookupFixedCosine(p->around))>=2048*hypotf(x,y)){
+        // Keep the three-frame snap forward on a manual release.
+        if(use && slingInReach(s,p,520)){
             s->wait=4;
             slingManual++;
+            printf("Manual sling %d at tick %u\n",i,ticks);
         }
         if(s->wait>4)s->wait--;
         else if(s->wait<4 || slingAim(s))s->wait--;

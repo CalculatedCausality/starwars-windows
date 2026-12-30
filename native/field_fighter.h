@@ -293,7 +293,11 @@ static int fieldPilot(Player *p,int use,int buttons){
     if(before==SPACE_FOOT){
         if(!use || (restoring && !(buttons&BUTTON_SELECT)) || p->state!=STATE_STAND || p->dead ||
            p->mode!=PLAYER_PLAYS || D_800B84F4.on || p->action || p->who!=OBI_WAN ||
-           fabsf(p->at.z-s->pos.z)>230 || hypotf(p->at.x-s->pos.x,p->at.y-s->pos.y)>520)return 0;
+           fabsf(p->at.z-s->pos.z)>230)return 0;
+        float distance=hypotf(p->at.x-s->pos.x,p->at.y-s->pos.y);
+        if(distance>520)return 0;
+        if(!restoring)for(int i=0;i<4;i++)
+            if(slingInReach(&slings[i],p,distance))return 0;
         // Older saves could use a sling near this spot. Only a successful
         // boarding in a new recording sets this previously unused bit.
         if(recording && !restoring)inputs[ticks].buttons|=BUTTON_SELECT;
