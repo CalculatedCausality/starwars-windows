@@ -96,6 +96,66 @@ static void checkInventoryInput(HWND hwnd,HDC dc){
     CHECK(ticks==100 && D_800B2F10==D_800B8630+who);
     puts("Inventory: 34 slots, grid, paging, mouse, character switch, empty and playtest passed");
 }
+static void checkShipLog(HWND hwnd,HDC dc){
+    if(!traceItems || !mission.logs)return;
+    CHECK(saveTest==3 && !IsWindowVisible(hwnd) && !titleScreen && !device);
+    CHECK(menuPage==INVENTORY_MENU && !inventory.direct && !inventory.logFocus);
+    int enabled=menuEnabled,edited=playEdited,dirty=menuDirty;
+    int selected=inventory.selected,first=inventory.first,n=mission.logs;
+    unsigned frame=ticks;
+    menuEnabled=1;
+    menuTestClick(hwnd,300,210);
+    CHECK(menuPage==SHIP_LOG && !logPage && shipLogEntry()==mission.log[n-1]);
+    cinemaCapture="native/build/ship-log.bmp";
+    drawMenu(hwnd,dc);
+    CHECK(!cinemaCapture);
+    cinemaKey(hwnd,VK_RIGHT);
+    CHECK(logPage==(n>1));
+    SendMessageA(hwnd,WM_MOUSEWHEEL,MAKEWPARAM(0,WHEEL_DELTA),0);
+    CHECK(!logPage);
+    if(n>1){
+        menuTestClick(hwnd,426,525);
+        CHECK(shipLogEntry()==mission.log[n-2]);
+        menuTestClick(hwnd,174,525);
+        CHECK(!logPage);
+    }
+    cinemaKey(hwnd,VK_END);
+    CHECK(shipLogEntry()==mission.log[0]);
+    cinemaKey(hwnd,VK_ESCAPE);
+    CHECK(menuPage==INVENTORY_MENU && inventory.selected==selected && inventory.first==first);
+    cinemaKey(hwnd,VK_HOME);
+    cinemaKey(hwnd,VK_UP);
+    cinemaKey(hwnd,VK_RETURN);
+    CHECK(menuPage==SHIP_LOG && !logPage);
+    menuTestClick(hwnd,300,624);
+    CHECK(menuPage==INVENTORY_MENU && inventory.logFocus);
+    cinemaKey(hwnd,VK_DOWN);
+    cinemaKey(hwnd,VK_TAB);
+    CHECK(menuPage==SHIP_LOG);
+    cinemaKey(hwnd,VK_TAB);
+    CHECK(menuPage==INVENTORY_MENU);
+    // A playtest pause never opens the save slot.
+    playEdited=1;
+    cinemaKey(hwnd,VK_ESCAPE);
+    CHECK(menuPage==ROOT_MENU && menuRow==1);
+    cinemaKey(hwnd,'J');
+    CHECK(menuPage==SHIP_LOG);
+    cinemaKey(hwnd,VK_ESCAPE);
+    CHECK(menuPage==ROOT_MENU && menuRow==1);
+    cinemaKey(hwnd,VK_ESCAPE);
+    CHECK(menuPage==PLAYING);
+    cinemaKey(hwnd,'J');
+    CHECK(menuPage==SHIP_LOG && !logPage);
+    SendMessageA(hwnd,WM_KEYDOWN,'J',1L<<30);
+    CHECK(menuPage==SHIP_LOG);
+    menuTestClick(hwnd,300,624);
+    CHECK(menuPage==PLAYING && !mouse.left && !mouse.clicks && ticks==frame && mission.logs==n);
+    playEdited=edited;
+    menuShow(INVENTORY_MENU);
+    inventory.selected=selected;inventory.first=first;
+    menuEnabled=enabled;menuDirty=dirty;
+    puts("Ship log: newest first, paging, inventory, pause and resume passed");
+}
 static void checkFreshTitle(HWND hwnd,HDC dc){
     CHECK(!IsWindowVisible(hwnd) && !ticks && !savePath[0] && !device && !restoring);
     CHECK(titleScreen && menuPage==ROOT_MENU && !menuRow && D_800B2F10->health==100);

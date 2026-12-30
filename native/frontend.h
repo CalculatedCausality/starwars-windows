@@ -1,6 +1,6 @@
 // A paused game and the title share one menu. Keep a fixed aspect ratio so
 // the disc artwork, text and mouse hit targets use the same coordinates.
-enum { PLAYING, ROOT_MENU, LEVELS, ARMIES, LOADING, MOVIES, CREDITS, LOSS_MENU, RATING, INVENTORY_MENU };
+enum { PLAYING, ROOT_MENU, LEVELS, ARMIES, LOADING, MOVIES, CREDITS, LOSS_MENU, RATING, INVENTORY_MENU, SHIP_LOG };
 enum { MENU_W=1280,MENU_HEIGHT=720, MENU_MID=MENU_W/2, MENU_HALF=198 };
 static int menuPage,menuRow,menuEnabled,titleScreen,menuOriginal,saveSuccess;
 static int menuDirty,hasSave;
@@ -256,15 +256,24 @@ static int menuPoint(HWND hwnd,LPARAM l,int *x,int *y){
     *y=((short)HIWORD(l)-r.top)*MENU_HEIGHT/(r.bottom-r.top);
     return *x>=0 && *x<MENU_W && *y>=0 && *y<MENU_HEIGHT;
 }
+#include "ship_log.h"
 static int menuInput(HWND hwnd,UINT msg,WPARAM key,LPARAM l){
     if(!menuEnabled)return 0;
     if(loadWait[0] || openMovie>=0 || openEditor)return msg==WM_KEYDOWN || msg==WM_LBUTTONDOWN || msg==WM_RBUTTONDOWN;
     if(menuPage==CREDITS)return creditsInput(msg,key,l);
     if(menuPage==RATING)return ratingInput(msg,key,l);
+    if(menuPage==SHIP_LOG)return shipLogInput(hwnd,msg,key,l);
+    if(msg==WM_KEYDOWN && key=='J' && mission.logs>0 && !titleScreen &&
+       (menuPage==PLAYING || menuPage==ROOT_MENU || menuPage==INVENTORY_MENU)){
+        if(!(l&(1L<<30)))openShipLog();
+        return 1;
+    }
     if(menuPage==INVENTORY_MENU){
         int x,y;
         if(msg==WM_KEYDOWN){
-            if(key==VK_ESCAPE || key=='I' || key==VK_RETURN){
+            if(mission.logs>0 && (key==VK_TAB || (key==VK_RETURN && inventory.logFocus))){
+                if(!(l&(1L<<30)))openShipLog();
+            }else if(key==VK_ESCAPE || key=='I' || key==VK_RETURN){
                 if(!(l&(1L<<30)))closeInventory();
             }else inventoryMove(key);
         }else if(msg==WM_RBUTTONDOWN)closeInventory();
@@ -359,6 +368,7 @@ static void drawMenu(HWND hwnd,HDC dc){
     glClearColor(0,0,0,1);glClear(GL_COLOR_BUFFER_BIT);
     glScalef(1,240.f/MENU_HEIGHT,1);
     if(menuPage==INVENTORY_MENU)drawInventory();
+    else if(menuPage==SHIP_LOG)drawShipLog();
     else{
         if(menuDirty)menuImage();
         glEnable(GL_TEXTURE_2D);

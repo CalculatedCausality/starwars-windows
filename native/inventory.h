@@ -3,8 +3,9 @@
 enum { BAG_COLS=4, BAG_ROWS=4, BAG_CELLS=BAG_COLS*BAG_ROWS,
        BAG_X=300, BAG_SCALE=3, BAG_LEFT=119, BAG_TOP=24, BAG_DX=46, BAG_DY=29 };
 static struct {
-    int flags[ITEM_COUNT],count,selected,first,direct;
+    int flags[ITEM_COUNT],count,selected,first,direct,logFocus;
 } inventory;
+static void openShipLog(void);
 
 static int inventoryRow(void){return menuRows()-2;}
 static void openInventory(int direct){
@@ -12,7 +13,7 @@ static void openInventory(int direct){
     menuShow(INVENTORY_MENU);
     inventory.direct=direct;
     inventory.count=carriedItems(inventory.flags);
-    inventory.first=inventory.selected=0;
+    inventory.first=inventory.selected=inventory.logFocus=0;
 }
 static void closeInventory(void){
     if(inventory.direct)resumeGame();
@@ -23,6 +24,7 @@ static void closeInventory(void){
 }
 static void inventorySelect(int index){
     if(index<0 || index>=inventory.count)return;
+    inventory.logFocus=0;
     inventory.selected=index;
     if(index<inventory.first)inventory.first=index/BAG_COLS*BAG_COLS;
     if(index>=inventory.first+BAG_CELLS)
@@ -30,6 +32,14 @@ static void inventorySelect(int index){
 }
 static void inventoryMove(int key){
     int n=inventory.count,i=inventory.selected,start=i-i%BAG_COLS;
+    if(mission.logs>0 && !start && (key==VK_UP || key=='W')){
+        inventory.logFocus=1;
+        return;
+    }
+    if(inventory.logFocus && (key==VK_DOWN || key=='S')){
+        inventory.logFocus=0;
+        return;
+    }
     if(!n)return;
     int cols=min(BAG_COLS,n-start);
     switch(key){
@@ -44,6 +54,10 @@ static void inventoryMove(int key){
     inventorySelect(i);
 }
 static void inventoryMouse(int x,int y,int click){
+    if(mission.logs>0 && x>=158 && x<442 && y>=179 && y<241){
+        if(click)openShipLog();
+        return;
+    }
     if(x>=158 && x<442 && y>=593 && y<655){
         if(click)closeInventory();
         return;
@@ -105,15 +119,32 @@ static void inventoryFrame(int y,int h,int tint){
         y+=heights[row];
     }
 }
-static void drawInventory(void){
+static void inventoryPortrait(const char *title,int resume,const char *controls){
     frontPicture(0,0,0,600,360,0x8000,20);
     frontPicture(1,0,360,600,360,0x8000,20);
-    frontLine("Inventory",300,78,4,3.55f,510,FONT_BIG,HUD_GOLD);
+    frontLine(title,300,78,4,3.55f,510,FONT_BIG,HUD_GOLD);
     const char *level=currentLevelName();
     if(level)frontLine(level,300,142,2.25f,2.25f,510,FONT_SMALL,HUD_ICE);
     frontPicture(7,158,597,284,54,0,10);
-    frontLine(inventory.direct?"Resume":"Back",300,624,3,2.6f,260,FONT_BIG,0xffff42);
-    frontLine("Arrows to browse     Esc to exit",300,675,2,2,530,FONT_SMALL,HUD_ICE);
+    frontLine(resume?"Resume":"Back",300,624,3,2.6f,260,FONT_BIG,0xffff42);
+    frontLine(controls,300,675,2,2,530,FONT_SMALL,HUD_ICE);
+}
+static void inventoryFocus(int x,int y,int w,int h){
+    glDisable(GL_TEXTURE_2D);glDisable(GL_BLEND);glDisable(GL_ALPHA_TEST);
+    glColor3ub(255,0,0);
+    for(int k=0;k<2;k++){
+        int a=x-k,b=y-k,r=x+w+k,d=y+h+k;
+        glRecti(a,b,r+1,b+1);glRecti(a,d,r+1,d+1);
+        glRecti(a,b,a+1,d);glRecti(r,b,r+1,d);
+    }
+}
+static void drawInventory(void){
+    inventoryPortrait("Inventory",inventory.direct,"Arrows to browse     Esc to exit");
+    if(mission.logs>0){
+        frontPicture(7,158,183,284,54,0,10);
+        frontLine("Ship log (J)",300,210,3,2.6f,260,FONT_BIG,inventory.logFocus?0xffff42:HUD_ICE);
+        if(inventory.logFocus)inventoryFocus(158,183,284,54);
+    }
     glPushMatrix();
     glTranslatef(BAG_X,0,0);glScalef(BAG_SCALE,BAG_SCALE,1);
     inventoryFrame(16,127,14);
@@ -129,13 +160,7 @@ static void drawInventory(void){
             int id=inventory.flags[inventory.first+i]-ITEM_FIRST_FLAG;
             frontPicture(itemArt[id].picture,x,y,24,24,0x8000,20);
             if(inventory.first+i!=inventory.selected)continue;
-            glDisable(GL_TEXTURE_2D);glDisable(GL_BLEND);glDisable(GL_ALPHA_TEST);
-            glColor3ub(255,0,0);
-            for(int k=0;k<2;k++){
-                int a=x-k,b=y-k,r=x+24+k,d=y+24+k;
-                glRecti(a,b,r+1,b+1);glRecti(a,d,r+1,d+1);
-                glRecti(a,b,a+1,d);glRecti(r,b,r+1,d);
-            }
+            if(!inventory.logFocus)inventoryFocus(x,y,24,24);
             char description[sizeof itemArt[id].description];
             strcpy(description,itemArt[id].description);
             int line=0;
