@@ -166,6 +166,10 @@ try {
     assert.equal(origin.battle,1);
     const stick=await point(page.locator("#touch .stick"),1);
     const attack=await point(button("Attack"),2);
+    const block=await button("Block").boundingBox(), strike=await button("Attack").boundingBox();
+    assert.ok(block.width===strike.width && block.height===strike.height &&
+        block.width>=2*block.height && block.x===strike.x && block.y+block.height<strike.y,
+        "Block and Attack should have matching wide targets");
     const pad=await page.locator("#touch .stick").boundingBox();
     assert.ok(pad.y+pad.height<landscape.height*.86,"Stick obscures health bar");
     await touch("touchStart",stick);

@@ -69,7 +69,14 @@
 #touch .directions { left: 0; bottom: 0; grid-template-columns: auto }
 #touch .buttons { right: 0; bottom: 0 }
 #touch .buttons button:only-child { grid-column: 1/-1; border-radius: 10px }
-#touch .buttons button.primary:last-child:nth-child(odd) { grid-column: 1/-1; border-radius: 35px }
+#touch .buttons button.primary:where(:last-child:nth-child(odd)) { grid-column: 1/-1; border-radius: 35px }
+/* Keep Use and Push above the two wide combat targets. Jump sits beside Block. */
+#touch[data-mode="walk"] .buttons { grid-template-columns: repeat(3,auto) }
+#touch[data-mode="walk"] .buttons button:first-child { grid-column: 2 }
+#touch[data-mode="walk"] .buttons button:nth-last-child(-n+2) {
+    grid-column: 2/-1;
+    border-radius: 35px;
+}
 #touch .stick {
     position: absolute;
     left: 6px;
