@@ -124,7 +124,8 @@ def historical(data, legacy=True):
     frames = bytearray(data[HEADER_SIZE:-4])
     struct.pack_into('<3h', header, 24, 3712, 10823 if legacy else 12913, -22016)
     struct.pack_into('<i', header, 36, 13 if legacy else 16)
-    clear = 8 | (16 if legacy else 0)
+    # Both old versions also predate the Expanded starting ammo grant.
+    clear = 4 | 8 | (16 if legacy else 0)
     frames[6::8] = bytes(b & ~clear for b in frames[6::8])
     return header + frames + struct.pack('<I', fingerprint(header) ^ fingerprint(frames))
 
@@ -168,6 +169,8 @@ def timed_replay(root, last):
             struct.unpack_from('<5I', data) != (0x504d0002, 0, 0, 0, last)):
         raise ValueError('Unexpected v2 save')
     combo = data[HEADER_SIZE+6:-4:8]
+    if [t for t, b in enumerate(combo, 1) if b & 4] != [1]:
+        raise ValueError('Expected starting scatter ammo only on the first frame')
     if [t for t, b in enumerate(combo, 1) if b & 8] != [START]:
         raise ValueError('COMBO_FADE must mark only the transition at 928')
     marked = [t for t, b in enumerate(combo, 1) if b & 16]
@@ -207,6 +210,9 @@ def replay(root, legacy_exe):
                                   (672, old, 10823, 13)):
         slot.write_bytes(raw)
         log = run(root, '--test-load')
+        weapon = next(line for line in log.splitlines() if line.startswith('Weapon '))
+        if int(weapon.split()[10]) != 0:
+            raise ValueError('An older save gained scatter ammo on load')
         rows = ownership(log, LAST, legacy=start == 672)
         transfer(log, rows, start, False)
         if start == START and any(rows[t] != recorded[t] for t in range(1, start+1)):

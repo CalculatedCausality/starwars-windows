@@ -33,6 +33,7 @@ enum {
     XINPUT_GAMEPAD_DPAD_UP=1,XINPUT_GAMEPAD_DPAD_DOWN=2,
     XINPUT_GAMEPAD_DPAD_LEFT=4,XINPUT_GAMEPAD_DPAD_RIGHT=8,
     XINPUT_GAMEPAD_START=16,XINPUT_GAMEPAD_BACK=32,XINPUT_GAMEPAD_LEFT_THUMB=64,
+    XINPUT_GAMEPAD_RIGHT_THUMB=128,
     XINPUT_GAMEPAD_LEFT_SHOULDER=256,XINPUT_GAMEPAD_RIGHT_SHOULDER=512,
     XINPUT_GAMEPAD_A=4096,XINPUT_GAMEPAD_B=8192,
     XINPUT_GAMEPAD_X=16384,XINPUT_GAMEPAD_Y=32768
@@ -155,6 +156,12 @@ int main(void){
     assert(!gamepadPoll(1,0,499) && reads==4);
     g.sThumbLX=-9216;g.sThumbLY=9216;g.bLeftTrigger=30;
     assert(!gamepadPoll(1,0,500) && reads==7);
+    frame(0,0,0,0,0);
+    g=(XINPUT_GAMEPAD){.wButtons=XINPUT_GAMEPAD_RIGHT_THUMB};
+    gamepadPoll(1,0,500);
+    g.wButtons=0;
+    gamepadPoll(1,0,500);
+    frame(0,0,0,BUTTON_SCATTER,0);
     frame(0,0,0,0,0);
     g=(XINPUT_GAMEPAD){.sThumbLX=-32768,.sThumbLY=32767,.wButtons=0x4040};
     gamepadPoll(1,0,501);

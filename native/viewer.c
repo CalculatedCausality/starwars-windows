@@ -376,6 +376,48 @@ static unsigned ticks;
 #include "render_benchmark.h"
 #include "pods/play.h"
 #include "space/play.h"
+#include "scatter.h"
+
+static void drawFrame(int w,int h,int battle,int shieldTest,const CameraView *inspect){
+    CameraView view=cameraBegin();
+    missionView();
+    if(inspect)cameraEnd(*inspect);
+    if(shieldTest && battle){
+        eye=(Vec){-2260,-10560,-24170};yaw=1.93f;pitch=-.22f;
+        checkRanks();
+    }
+    WorldHaze haze=hazeAt(D_800B6AD4,(int)eye.x,(int)eye.y,(int)eye.z,
+                          (s8)D_8009A998[-28],(s8)D_8009A998[-27]);
+    GLfloat sky[]={(haze.color&255)/255.f,((haze.color>>8)&255)/255.f,
+                   ((haze.color>>16)&255)/255.f,1};
+    if(!battle)glClearColor(sky[0],sky[1],sky[2],1);
+    WorldFrame frame=worldProjection(w,h,cinematicBars);
+    glRotatef(-90-pitch*57.29578f,1,0,0);glRotatef(yaw*57.29578f,0,0,1);
+    glTranslatef(-eye.x,-eye.y,-eye.z);
+    glBindTexture(GL_TEXTURE_2D,terrainDraw.texture);
+    drawCity(haze,sky);
+    ripple();
+    if(battle){drawHorizon(battle,ticks);horizonFog(battle);}
+    applyWeaponLights(terrainDraw.color);
+    worldBegin(&terrainDraw,mesh,eye,yaw,pitch,!battle);
+    if(!battle)cityDrawRuns(fixedVertices,haze.bottom/256-128);
+    else worldOpaque(&terrainDraw,mesh,0,fixedVertices);
+    glDisable(GL_CULL_FACE);
+    worldOpaque(&terrainDraw,mesh,fixedVertices,movingVertices-fixedVertices);
+    worldEnd();
+    sceneryDraw(0);
+    if(battle)glDisable(GL_FOG);
+    drawModels();
+    drawScatter();
+    worldTransparent(&terrainDraw,mesh,!battle);
+    restoreWeaponLights(terrainDraw.color);
+    sceneryDraw(1);
+    overlay(frame.w,frame.h);
+    worldProjectionEnd(cinematicBars);
+    terrainFadeCapture(frame.x,frame.y,frame.w,frame.h);
+    cameraEnd(view);
+}
+#include "weapon_checks.h"
 
 DWORD editorPlayStart(const char *base,int original,HANDLE *process){
     return launchProcess(base,original," --play-edited",NULL,NULL,NULL,process);
@@ -416,6 +458,7 @@ int main(int argc,char **argv){
     }
     const char *name=NULL;
     int original=0,battle=0,walkProof=0,fight=0,captureProof=0,exitProof=0,shieldTest=0;
+    int weaponTest=0;
     for(int i=1;i<argc;i++){
         int test=1;
         while(test<=FINISH && strcmp(argv[i],starts[test].option))test++;
@@ -450,6 +493,16 @@ int main(int argc,char **argv){
         else if(!strcmp(argv[i],"--credits"))endCredits=1;
         else if(!strcmp(argv[i],"--title"))returnTitle=1;
         else if(!strcmp(argv[i],"--test-cinema"))cinemaTest=1;
+        else if(!strcmp(argv[i],"--test-weapons")){
+            CHECK(argc==3 && i==1);
+            char *end;
+            long slot=strtol(argv[++i],&end,10);
+            CHECK(!*end && slot>=2 && slot<=11);
+            weaponTest=(int)slot;
+            original=weaponTest!=WEAPON_SCATTER;
+            name=weaponTest==9?"FINAL":"GARDEN";
+            captureProof=1;
+        }
         else if(!strcmp(argv[i],"--movie") && i+1<argc){
             CHECK(argc==3);
             movie=routeNumber(argv[++i]);
@@ -602,7 +655,7 @@ int main(int argc,char **argv){
     CHECK(!modelsOnly || !(name || route || load || saveTest || original || battle || scenario ||
                            walkProof || fight || initialCarry.level || exitProof || movie>=0));
     CHECK(!tour || spaceMode || podrace || (route && !routeFrame && !testTransition && !load && !saveTest));
-    if(!spaceMode && !podrace && !playEdited && !modelsOnly && !tour && movie<0 && !cinemaTest)saveLocation();
+    if(!spaceMode && !podrace && !playEdited && !modelsOnly && !tour && movie<0 && !cinemaTest && !weaponTest)saveLocation();
     if(tour)tourOpen();
     if(load){
         if(!readSave(1)){
@@ -671,7 +724,7 @@ int main(int argc,char **argv){
     wc.lpfnWndProc=spaceMode?spaceProc:podrace?podProc:(renderFrames || tour)?benchmarkProc:proc;
     wc.hCursor=LoadCursor(NULL,IDC_ARROW);wc.lpszClassName="LevelView";
     CHECK(RegisterClassA(&wc));
-    int fixedSize=tour || spaceMode==2 || podrace==2 || renderFrames || (modelsOnly && (captureProof || modelReel));
+    int fixedSize=tour || weaponTest || spaceMode==2 || podrace==2 || renderFrames || (modelsOnly && (captureProof || modelReel));
     HWND hwnd=CreateWindowExA(renderBench.visible?WS_EX_NOACTIVATE:0,wc.lpszClassName,"Star Wars Episode I: The Phantom Menace",
         fixedSize?WS_POPUP:WS_OVERLAPPEDWINDOW,CW_USEDEFAULT,CW_USEDEFAULT,1280,fixedSize?720:800,NULL,NULL,wc.hInstance,NULL);
     CHECK(hwnd);
@@ -768,7 +821,9 @@ int main(int argc,char **argv){
     srand(1);
     breakTrace=getenv("TPM_BREAK_TRACE")!=NULL;
     if(shieldTest)CHECK(useBuilt && (battle==1 || !_stricmp(base,"FEDSHIP")) && !scenario && !fight && !exitProof);
-    startGame(dc,shieldTest&&!battle?131:fight?(garden?10:15):-1,battle,exitProof);
+    scatterEnabled=!original && (campaignMap || battle);
+    if(weaponTest)D_8009A9A0->who=weaponPlayer(weaponTest);
+    startGame(dc,weaponTest?weaponEncounter(weaponTest):shieldTest&&!battle?131:fight?(garden?10:15):-1,battle,exitProof);
     if(shieldTest && !battle){
         extern void handlePlayerItemPickup(int,Body*);
         static Body item;
@@ -781,6 +836,7 @@ int main(int argc,char **argv){
     glEnable(GL_ALPHA_TEST);glAlphaFunc(GL_GREATER,.45f);
     glEnableClientState(GL_VERTEX_ARRAY);glEnableClientState(GL_TEXTURE_COORD_ARRAY);
     glClearColor(.42f,.64f,.83f,1);
+    if(weaponTest){checkWeapons(weaponTest);goto done;}
     if(!proof && !saveTest && !cinemaTest)ShowWindow(hwnd,SW_SHOW);
     if(renderBench.visible)ShowWindow(hwnd,SW_SHOWNOACTIVATE);
     if(renderFrames)checkBenchmarkWindow(hwnd);
@@ -1074,42 +1130,7 @@ int main(int argc,char **argv){
         }
         if(tour)CHECK(w==1280 && h==720);
         if(w && h){
-            CameraView view=cameraBegin();
-            missionView();
-            if(inspectView)cameraEnd(routeView);
-            if(shieldTest && battle){
-                eye=(Vec){-2260,-10560,-24170};yaw=1.93f;pitch=-.22f;
-                checkRanks();
-            }
-            WorldHaze haze=hazeAt(D_800B6AD4,(int)eye.x,(int)eye.y,(int)eye.z,
-                                  (s8)D_8009A998[-28],(s8)D_8009A998[-27]);
-            GLfloat sky[]={(haze.color&255)/255.f,((haze.color>>8)&255)/255.f,
-                           ((haze.color>>16)&255)/255.f,1};
-            if(!battle)glClearColor(sky[0],sky[1],sky[2],1);
-            WorldFrame frame=worldProjection(w,h,cinematicBars);
-            glRotatef(-90-pitch*57.29578f,1,0,0);glRotatef(yaw*57.29578f,0,0,1);
-            glTranslatef(-eye.x,-eye.y,-eye.z);
-            glBindTexture(GL_TEXTURE_2D,terrainDraw.texture);
-            drawCity(haze,sky);
-            ripple();
-            if(battle){drawHorizon(battle,ticks);horizonFog(battle);}
-            applyWeaponLights(terrainDraw.color);
-            worldBegin(&terrainDraw,mesh,eye,yaw,pitch,!battle);
-            if(!battle)cityDrawRuns(fixedVertices,haze.bottom/256-128);
-            else worldOpaque(&terrainDraw,mesh,0,fixedVertices);
-            glDisable(GL_CULL_FACE);
-            worldOpaque(&terrainDraw,mesh,fixedVertices,movingVertices-fixedVertices);
-            worldEnd();
-            sceneryDraw(0);
-            if(battle)glDisable(GL_FOG);
-            drawModels();
-            worldTransparent(&terrainDraw,mesh,!battle);
-            restoreWeaponLights(terrainDraw.color);
-            sceneryDraw(1);
-            overlay(frame.w,frame.h);
-            worldProjectionEnd(cinematicBars);
-            terrainFadeCapture(frame.x,frame.y,frame.w,frame.h);
-            cameraEnd(view);
+            drawFrame(w,h,battle,shieldTest,inspectView?&routeView:NULL);
             if(renderFrames){
                 if(renderBenchmarkSwap(dc,w,h,renderFrames))break;
                 continue;

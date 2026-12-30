@@ -106,6 +106,9 @@ enum {
 extern s32 D_80086368, D_80086408; /* the buttons, new and down */
 extern s32 D_80077B64;             /* those that count again and again while they are down */
 extern u8 D_80077B6A;              /* start and select were held: all pages go back to the title */
+#ifdef TPM_PORT
+#define BUTTON_SCATTER 2
+#endif
 #define BUTTON_L1 4
 #define BUTTON_TRIANGLE 0x10
 #define BUTTON_CROSS 0x40

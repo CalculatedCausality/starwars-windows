@@ -126,7 +126,8 @@ static int gamepadPoll(int enabled,int menu,DWORD now){
     }
     padPlaying=1;
     b&=~padIgnore;
-    padTaps|=edge&(XINPUT_GAMEPAD_A|XINPUT_GAMEPAD_B|XINPUT_GAMEPAD_X|XINPUT_GAMEPAD_Y|PAD_LT|PAD_RT);
+    padTaps|=edge&(XINPUT_GAMEPAD_A|XINPUT_GAMEPAD_B|XINPUT_GAMEPAD_X|XINPUT_GAMEPAD_Y|
+                   XINPUT_GAMEPAD_RIGHT_THUMB|PAD_LT|PAD_RT);
     padX=!!(b&XINPUT_GAMEPAD_DPAD_LEFT)-!!(b&XINPUT_GAMEPAD_DPAD_RIGHT);
     if(b&PAD_SIDE)padX=g.sThumbRX<0?1:-1;
     padY=!!(b&XINPUT_GAMEPAD_DPAD_UP)-!!(b&XINPUT_GAMEPAD_DPAD_DOWN);
@@ -151,6 +152,7 @@ static void gamepadInput(int *x,int *y,int *actions,int *buttons,int *block){
     if(b&XINPUT_GAMEPAD_A)*actions|=ACTION_JUMP;
     if(b&XINPUT_GAMEPAD_X)*actions|=ACTION_ATTACK;
     if(b&XINPUT_GAMEPAD_LEFT_THUMB)*block=1;
+    if(b&XINPUT_GAMEPAD_RIGHT_THUMB)*buttons|=BUTTON_SCATTER;
     if(b&XINPUT_GAMEPAD_DPAD_UP)*buttons|=BUTTON_UP;
     if(b&XINPUT_GAMEPAD_DPAD_DOWN)*buttons|=BUTTON_DOWN;
     // B is Use. Keep its edge independent of A when answering a question.

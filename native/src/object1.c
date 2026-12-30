@@ -40,7 +40,7 @@ extern s32 D_800BBCC0;      /* whose turn it is of these places: */
 extern SVec D_80079EDC[6];
 /* a sound at `at`, heard so far away */
 #define SOUND_AT(SOUND, AT, RANGE) (setCustomSoundParameter(3, RANGE), playCustomSoundEffect(0, SOUND, NULL, &(AT)->x, 0x822))
-Shot* fireShot(s32 kind, SVec* at, s32 up, s32 around, s32 side) {
+static Shot* launchShot(s32 kind, SVec* at, s32 up, s32 around, s32 side, s32 muzzle) {
     ShotKind* k;
     Body* b;
     Shot* s;
@@ -191,10 +191,10 @@ Shot* fireShot(s32 kind, SVec* at, s32 up, s32 around, s32 side) {
     s->time = 0;
     s->age = 0;
     s->bounces = 0;
-    if (s->flags & SHOT_LIGHT) {
+    if (muzzle && (s->flags & SHOT_LIGHT)) {
         spawnShotLight(0, &s->at);
     }
-    if (s->flags & SHOT_FLASH) {
+    if (muzzle && (s->flags & SHOT_FLASH)) {
         fireShot(SHOT_FLARE, &flash, up, around, 0);
     }
     s->unk51 = 255;
@@ -206,7 +206,7 @@ Shot* fireShot(s32 kind, SVec* at, s32 up, s32 around, s32 side) {
             sound++;
         }
     }
-    if (sound >= 0) {
+    if (muzzle && sound >= 0) {
         SOUND_AT(sound, &s->at, 0x1000);
     }
     if (D_80079354[s->kind].act != NULL) {
@@ -214,6 +214,22 @@ Shot* fireShot(s32 kind, SVec* at, s32 up, s32 around, s32 side) {
     }
     return s;
 }
+Shot* fireShot(s32 kind, SVec* at, s32 up, s32 around, s32 side) {
+    return launchShot(kind, at, up, around, side, 1);
+}
+#ifdef TPM_PORT
+/* One flash and one report at the muzzle. Each bolt has its own flight,
+ * impact and light, with a maximum flight time of half a second. */
+void fireScatter(SVec* at, s32 up, s32 around) {
+    for (int i = -2; i <= 2; i++) {
+        Shot* bolt = launchShot(SHOT_SMALL, at, up, (around + i * 72) & 0xFFF, BODY_PLAYER, i == 0);
+        if (bolt) {
+            bolt->scatter = 1;
+            if (bolt->lives > 2048) bolt->lives = 2048;
+        }
+    }
+}
+#endif
 #endif
 
 #ifndef NON_MATCHING

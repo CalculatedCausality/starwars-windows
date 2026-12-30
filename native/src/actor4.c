@@ -1247,6 +1247,12 @@ void handlePlayerItemPickup(s32 what, Body* by) {
         taken = tryCollectHealth(what);
     } else if (what >= ITEM_WEAPONS && what < 28) {
         taken = collectWeaponAmmo(what);
+#ifdef TPM_PORT
+        if (taken && (what == ITEM_WEAPONS || what == ITEM_WEAPONS + 1)) {
+            extern void nativeScatterRefill(void);
+            nativeScatterRefill();
+        }
+#endif
         if (D_8007A7A8->weapon == 0) {
             selectPlayerWeapon(2, what - 15);
         }

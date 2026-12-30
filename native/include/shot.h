@@ -47,7 +47,7 @@ typedef struct Shot {
     /* 0x4A */ u16 age, lives; /* (4096: a second) */
     /* 0x4E */ s16 width; /* a wave's */
     /* 0x50 */ u8 kind, unk51;
-    /* 0x52 */ u8 bounces, unk53;
+    /* 0x52 */ u8 bounces, scatter; /* native: shares the small bolt's flight */
     /* 0x54 */ union { /* (a smaller block of the heap for most: allocateShot) */
         s32 size;    /* SHOT_FORCE, SHOT_EVIL_FORCE: of 4096 */
         SVec* smoke; /* missiles: where it comes from, from ACT_TIME on */
@@ -117,5 +117,8 @@ void destroyShot(Shot* s);
 /* one is fired: its kind, from where, its angles, whose it is (1: the player's). 0: none, or an explosion (`up` is how
  * far it reaches) */
 Shot* fireShot(s32 kind, SVec* at, s32 up, s32 around, s32 side);
+#ifdef TPM_PORT
+void fireScatter(SVec* at, s32 up, s32 around);
+#endif
 
 #endif

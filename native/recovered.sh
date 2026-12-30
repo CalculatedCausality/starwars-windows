@@ -79,10 +79,11 @@ s32 crateVisible(s32 n) {\
         elif [[ $unit == object1 ]]; then
             # OpenGL replaces ACT_FRAME packet writes. Preserve homing before
             # the lightning draw, use a local grenade vector and wrap trail indices.
-            sed -e '143a\    s->body->unk80=-1;' \
-                -e '353,360d' -e '387c\    SVec scatter, *v = \&scatter;' \
-                -e '457s/at\[count\]/at[count \& 7]/' \
-                -e '386,1100{ /^s32 \w*(Shot\* s, s32 what) {/a\    if (what == ACT_FRAME) return 0;
+            sed -e '/^    s->body->side = side;$/a\    s->body->unk80=-1;' \
+                -e '/^s32 aimAndDrawHomingLightningShot(/,/^}/ { /loadCachedWorldViewMatrix();/,/^        }/d; }' \
+                -e '/^s32 handleGrenadeShot(/,/^}/s/SVec\* const v = SCRATCH(0);/SVec scatter, *v = \&scatter;/' \
+                -e 's/own\.trail\.at\[count\]/own.trail.at[count \& 7]/' \
+                -e '/^s32 handleGrenadeShot(/,/^s32 drawSingleBoltShot(/{ /^s32 \w*(Shot\* s, s32 what) {/a\    if (what == ACT_FRAME) return 0;
                 }' "$source" >build/shots-native.c
             source=build/shots-native.c
         elif [[ $unit == game_57738 ]]; then

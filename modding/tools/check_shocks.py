@@ -17,12 +17,16 @@ def events(log):
     return [line for line in log.splitlines() if line.startswith('Shock ')]
 
 
-def verify_markers(data, rows, count):
+def verify_markers(data, rows, count, *, fresh_start):
     assert len(data) == HEADER_SIZE + 8*count + 4
     assert unpack_from('<5I', data) == (0x504d0002, 3, 0, 1, count)
     assert unpack_from('<I', data, len(data)-4)[0] == fingerprint(data[:HEADER_SIZE]) ^ fingerprint(data[HEADER_SIZE:-4])
     flags = data[HEADER_SIZE+6:-4:8]
-    assert all(not flag & ~(1 | 64 | 128) for flag in flags)
+    # Only a fresh Expanded start grants scatter ammo and records the
+    # opening squad shout. A legacy prefix must keep both fields clear.
+    assert all(not flag & ~(1 | 4 | 32 | 64 | 128) for flag in flags)
+    assert [i for i, flag in enumerate(flags) if flag & 4] == ([0] if fresh_start else [])
+    assert any(flag & 32 for flag in flags[:100]) == fresh_start
     starts = {int(row.split()[1]) for row in rows if ' start ' in row}
     assert starts == {tick for tick, flag in enumerate(flags) if flag & 128}
     return starts
@@ -52,7 +56,7 @@ def check_battle(root, earlier=None):
     slot = root / EXE.with_name('menu-test.sav')
     fresh = events(run('BATTLE', '--test-menu'))
     new = slot.read_bytes()
-    starts = verify_markers(new, fresh, 100)
+    starts = verify_markers(new, fresh, 100, fresh_start=True)
     assert min(starts) > 0 and len(starts) > 16
     first = min(starts)
     for t in range(first, 100, 15):
@@ -74,7 +78,7 @@ def check_battle(root, earlier=None):
         assert events(before) == original and 'Resaved 200 ticks' in after
         both = slot.read_bytes()
         assert both[HEADER_SIZE:HEADER_SIZE+800] == seed[HEADER_SIZE:-4]
-        marked = verify_markers(both, events(continued), 200)
+        marked = verify_markers(both, events(continued), 200, fresh_start=bool(original))
         assert any(t >= 100 for t in marked)
         assert any(t < 100 for t in marked) == bool(original)
         if original:
@@ -112,33 +116,38 @@ def check_breakup(root):
     def pieces(log):
         return [line for line in log.splitlines() if line.startswith('Break ')]
 
-    live = run(*cmd, '2118')
-    assert 'Frame 2118 ' in live and 'EU disc image unavailable' not in live
+    # On this EU route actor 48 falls intact. Save while parts from both
+    # neighbouring droids are in flight.
+    live = run(*cmd, '2174')
+    assert 'Frame 2174 ' in live and 'EU disc image unavailable' not in live
     assert re.search(r'^Actor 48 .* health 1 state ', live, re.M)
-    assert 'Break 2009 actor 48 baron.baf parts 19 sound 8116 ' in live
-    assert 'Break 2017 from 2009 flat 0/19 moving 1 ' in live
-    assert 'Break 2039 from 2009 flat 19/19 moving 1 ' in live
-    assert re.search(r'^Break \d+ from 2009 flat 19/19 moving 0 ', live, re.M)
-    poses = [row.rsplit(' ', 1)[1] for row in pieces(live) if 'from 2009 ' in row]
-    assert len(set(poses)) == 3
+    for actor, start in ((49, 2054), (88, 2065)):
+        assert re.search(rf'^Actor {actor} .* health [1-9]\d* state ', live, re.M)
+        assert f'Break {start} actor {actor} baron.baf parts 19 sound 8116 ' in live
+        assert f'Break {start+8} from {start} flat 0/19 moving 1 ' in live
+        assert f'Break {start+30} from {start} flat 19/19 moving 1 ' in live
+        assert f'Break {start+89} from {start} flat 19/19 moving 0 ' in live
+        poses = [row.rsplit(' ', 1)[1] for row in pieces(live) if f'from {start} ' in row]
+        assert len(poses) == len(set(poses)) == 3
 
-    flight = run(*cmd, '2018', '--test-route-save')
-    assert 'Saved route at tick 2018' in flight
+    flight = run(*cmd, '2074', '--test-route-save')
+    assert 'Saved route at tick 2074' in flight
+    assert pieces(flight) == pieces(live)[:4]
     saved = slot.read_bytes()
-    assert unpack_from('<5I', saved) == (0x504d0002, 9, 0, 0, 2018)
-    assert unpack_from('<3h', saved, 24) == (-17818, -7640, -22016)
-    assert unpack_from('<3i', saved, 32) == (90, 20, 0)
+    assert unpack_from('<5I', saved) == (0x504d0002, 9, 0, 0, 2074)
+    assert unpack_from('<3h', saved, 24) == (-17781, -7680, -22016)
+    assert unpack_from('<3i', saved, 32) == (70, 20, 0)
     continued = run('--test-resume')
-    before, after = continued.split('Restored 2018 ticks:')
-    assert pieces(before) == pieces(flight) and 'Resaved 2118 ticks' in after
+    before, after = continued.split('Restored 2074 ticks:')
+    assert pieces(before) == pieces(flight) and 'Resaved 2174 ticks' in after
     assert pieces(continued) == pieces(live)
     both = slot.read_bytes()
     # Only the rating tag at byte 7 in the first frame can change on save.
     assert both[HEADER_SIZE:HEADER_SIZE+7] == saved[HEADER_SIZE:HEADER_SIZE+7]
     assert both[HEADER_SIZE+8:len(saved)-4] == saved[HEADER_SIZE+8:-4]
-    restored, _ = run('--test-load').split('Restored 2118 ticks:')
+    restored, _ = run('--test-load').split('Restored 2174 ticks:')
     assert pieces(restored) == pieces(live) and slot.read_bytes() == both
-    print('ASSAULT: all 19 droid parts matched through launch, save, bounce and rest')
+    print('ASSAULT: both sets of 19 droid parts matched through launch, save, bounce and rest')
 
 
 if __name__ == '__main__':

@@ -10,6 +10,22 @@ static int glyphWidth[256];
 static s32 D_800B85FC,D_800B8604,D_800B8600,D_800B8628,D_800B861C;
 static u8 D_8007AB1C[4][4];
 static s16 D_8007AB04[12];
+static int scatterEnabled;
+static void startScatterAmmo(void){
+    // Keep the exact old loadout when replaying a pre-scatter save.
+    // A campaign handoff already has a balance, which may be zero.
+    if(scatterEnabled && !initialCarry.level && replayEffect(COMBO_SCATTER))
+        for(int i=0;i<4;i++)D_800B8630[i].ammo[WEAPON_SCATTER]=12;
+}
+void nativeScatterRefill(void){
+    if(scatterEnabled && replayEffect(COMBO_SCATTER) &&
+       D_800B2F10->ammo[WEAPON_SCATTER]<=INT_MAX-6)
+        D_800B2F10->ammo[WEAPON_SCATTER]+=6;
+}
+static int scatterAction(int buttons){
+    return scatterEnabled && (buttons&BUTTON_SCATTER) &&
+           D_800B2F10->ammo[WEAPON_SCATTER]>0 ? ACTION_SCATTER : 0;
+}
 #include "build/status.inc"
 static unsigned parries,jumped,spoke,swings;
 static int traceDialogue;
@@ -33,6 +49,11 @@ static void startGame(HDC dc,int encounter,int battle,int exitProof){
     loadItemArt(art);
     loadBarColours(art);
     table(art,0x7ab30-0xf800,D_8007AB04,sizeof D_8007AB04);
+    if(scatterEnabled){
+        D_8007A258[WEAPON_SCATTER]=D_8007A258[3];
+        D_8007A258[WEAPON_SCATTER].wait=3072;
+        D_8007AB04[WEAPON_SCATTER]=D_8007AB04[3];
+    }
     table(art,0x82740-0xf800,heights,sizeof heights);
     stepsLoad(art);
     CHECK(hazeLoad(art));
@@ -262,7 +283,7 @@ static void runTick(int keys,int walk,int fight){
         block=down('B');
     }
     int buttons=keys?(down(VK_UP)*BUTTON_UP | down(VK_DOWN)*BUTTON_DOWN |
-        down(VK_RETURN)*BUTTON_CROSS):0;
+        down(VK_RETURN)*BUTTON_CROSS | down('8')*BUTTON_SCATTER):0;
     if(route)routeInput(p,&actions,&buttons,&block);
     if(p->dead || D_800B84F4.asks || p->mode!=PLAYER_PLAYS)resetMouse();
     else if(keys || scenario==MOUSE || scenario==GUARD || routeWindow){
@@ -290,6 +311,8 @@ static void runTick(int keys,int walk,int fight){
     if(scenario==CRATE && ticks>=2 && ticks<16){stickY=4096;actions|=ACTION_USE;}
     if(keys && !restoring && !route)gamepadInput(&stickX,&stickY,&actions,&buttons,&block);
     recordInput(ticks,&actions,&buttons,&block,p);
+    if(!ticks)startScatterAmmo();
+    actions|=scatterAction(buttons);
     int use=(actions&~D_80086814&ACTION_USE)!=0;
     D_80086374=D_80086814&~actions;D_80086814=actions;
     D_800B7780=D_800B6B94=136+((ticks%15)*8%15>=7);
@@ -478,6 +501,14 @@ static void overlay(int w,int h){
     glMatrixMode(GL_PROJECTION);glPushMatrix();glLoadIdentity();glOrtho(0,320,240,0,-1,1);
     glMatrixMode(GL_MODELVIEW);glPushMatrix();glLoadIdentity();
     if(!cinematicBars)statusDraw();
+    // Captions can fill the rows down to 209. Keep the name below the
+    // original ammo display and fade it with the weapon icon.
+    if(!cinematicBars && scatterEnabled && D_800B2F10->weapon==WEAPON_SCATTER && D_800B8600>0){
+        hudBegin(320);
+        unsigned light=min(D_800B8600,BRIGHT)*255/BRIGHT;
+        hudLabel("Scatter blaster",294,236,1,88,FONT_SMALL,light*0x010101);
+        hudEnd();
+    }
     worldOverlayProjection(w,h,0);
     glColor3f(1,1,1);
     noticeDraw(w,h);

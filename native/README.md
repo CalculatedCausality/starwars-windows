@@ -178,7 +178,7 @@ The parts are visual only. Saving in mid-air and loading recreates their
 motion from the same inputs. `TPM_BREAK_TRACE=1` logs each breakup.
 
 `check_shocks.py` also saves during the firefight in `ASSAULT-crossfire.txt`,
-resumes and checks that all 19 parts land as they did in uninterrupted play.
+resumes and checks that all 19 parts of each droid land as they did in uninterrupted play.
 `nice -n 10 python3 -IB modding/tools/check_model_batch.py` compares the
 triangles and textures across redraws. Rebuild `3475129` to remove the
 breakup effects. The save format and level pack are unchanged.
@@ -198,6 +198,26 @@ use Up and Down to choose, then E or Enter to answer. On a controller use
 the D-pad and B or A. Release the button you used to start the conversation
 before answering. F toggles free flight
 (WASD, Q/E, arrows). Free flight leaves the game running. Use Esc then Quit to exit.
+
+**Scatter blaster (Expanded).** Press **8** or click the right stick to
+equip it. Left click or press X on the controller to fire five short-range
+bolts in a fan. Each shot uses one charge. Press **X/Z** on the keyboard
+or use the triggers to return to the original weapon cycle.
+
+Each character starts a new campaign or ground battle with 12 charges.
+Blaster and repeating blaster pickups add six charges along with their
+usual ammunition. You keep your remaining charges between missions.
+An older save keeps its recorded loadout. After resuming, pick up either
+blaster to get charges. Base keeps the original weapons.
+
+`nice -n 10 python3 -IB modding/tools/check_weapons.py` runs a separate
+Windows encounter for each ranged weapon with the EU disc mix. Add
+`--pictures DIR` to keep a view of each weapon in hand and in flight.
+For one encounter run `native/build/level.exe --test-weapons 8` with the
+Expanded pack installed, or use slots 2 to 7 and 9 to 11 for Base.
+`modding/tools/check_guard.py` covers the lightsaber. Back up your save
+and rating together before rolling back to `468e829`. Use a pre-scatter
+save with that version, which cannot replay scatter shots.
 
 The follow camera keeps the left/right arrow orbit when you cross into a
 room with a different camera. `modding/tools/check_follow_camera.py` tests

@@ -147,6 +147,7 @@ static void routeInput(Player *p,int *actions,int *buttons,int *block){
     if(strchr(keys,'F'))*actions|=ACTION_FORCE;
     if(strchr(keys,'X'))*actions|=ACTION_NEXT_WEAPON;
     if(strchr(keys,'Z'))*actions|=ACTION_LAST_WEAPON;
+    if(strchr(keys,'8'))*buttons|=BUTTON_SCATTER;
     if(strchr(keys,'B'))*block=1;
     if(strchr(keys,'W'))stickY=4096;
     if(strchr(keys,'S'))stickY=-4096;

@@ -33,7 +33,7 @@ static int saberPop(void){
 }
 static void saberInput(Player *p,int block){
     if(p->dead || !IS_JEDI(p) || p->mode!=PLAYER_PLAYS || D_800B84F4.asks ||
-       p->weapon!=WEAPON_SABER || (D_80086814&(ACTION_NEXT_WEAPON|ACTION_LAST_WEAPON))){
+       p->weapon!=WEAPON_SABER || (D_80086814&(ACTION_NEXT_WEAPON|ACTION_LAST_WEAPON|ACTION_SCATTER))){
         memset(&saber,0,sizeof saber);
         return;
     }

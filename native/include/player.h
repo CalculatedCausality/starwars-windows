@@ -228,6 +228,9 @@ typedef struct {
     /* 0x14 */ s32 aims;   /* it does by itself: 1: up and down, 2: to the sides, too */
 } PlayerWeapon; /* size = 0x18 */
 #define WEAPON_SABER 1
+#ifdef TPM_PORT
+#define WEAPON_SCATTER 8
+#endif
 extern PlayerWeapon D_8007A258[12];
 /* what each has at the start */
 typedef struct {
@@ -244,6 +247,10 @@ extern FirstWeapon D_8007A748[4];
 #define ACTION_FORCE 0x20
 #define ACTION_LAST_WEAPON 0x40
 #define ACTION_NEXT_WEAPON 0x80
+#ifdef TPM_PORT
+/* Derived after replay decodes the eight original action bits. */
+#define ACTION_SCATTER 0x100
+#endif
 extern s32 D_80086814, D_80086374; /* those that are down; those that were let go in this frame */
 
 #endif

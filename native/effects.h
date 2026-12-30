@@ -122,6 +122,7 @@ static void fxBolt(const Shot *s,const Matrix *m){
     float fade=max(0,512-max(0,depth-(small?32:16)))/512.f;
     u32 color=0x1ff01f,tail=0x104008;
     if(twin){color=0xbf2000;tail=0x602000;}
+    else if(s->scatter){grey=0x83eaff;tail=0x104aff;}
     else if(small){color=0xffffff;tail=0xf0b070;}
     else if(s->kind==SHOT_DEST)tail=0x806030;
     else if(s->kind==1 || s->kind==SHOT_SMALL_2){color=0x2020ff;tail=0x201030;}
@@ -133,6 +134,7 @@ static void fxBolt(const Shot *s,const Matrix *m){
     for(int x=twin?16:0;x>=-16;x-=32){
         Vec a=transform(m,x,0,0),b=transform(m,x,core,0),c=transform(m,x,length,0);
         float sa=fxPixel(a),sb=fxPixel(b),sc=fxPixel(c);
+        if(s->scatter)fxBeam(a,b,5,0x0844ff,fade,.15f*fade);
         for(int i=0;i<lines;i++){
             Vec head=a,mid=b;
             if(i){

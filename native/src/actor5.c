@@ -608,6 +608,12 @@ void beginPanakaUnarmedAttack(void); /* Panaka does, without a weapon */
 void handlePlayerWeaponInput(void) {
     Player* p = D_8007A7A8;
     if (p->falls != FALLS_TOO_FAR) {
+#ifdef TPM_PORT
+        if ((D_80086814 & ACTION_SCATTER) && p->weapon != WEAPON_SCATTER) {
+            selectPlayerWeapon(TAKE_THIS, WEAPON_SCATTER);
+            return;
+        }
+#endif
         if (D_80086814 & ACTION_LAST_WEAPON) {
             selectPlayerWeapon(TAKE_LAST, 0);
         }
@@ -651,6 +657,11 @@ void handlePlayerWeaponInput(void) {
                 }
                 break;
             case 8:
+#ifdef TPM_PORT
+                if (p->wait <= 0 && D_800B2F10->ammo[WEAPON_SCATTER] > 0) {
+                    beginPlayerWeaponFire();
+                }
+#endif
                 break;
             }
         }
@@ -687,6 +698,10 @@ void selectPlayerWeapon(s32 how, s32 weapon) {
         weapon = p->weapon;
         do {
             weapon++;
+#ifdef TPM_PORT
+            /* The shortcut must not change the order of the original weapons. */
+            if (weapon == WEAPON_SCATTER) weapon++;
+#endif
             if (weapon > 12) {
                 weapon = 0;
             }
@@ -695,6 +710,9 @@ void selectPlayerWeapon(s32 how, s32 weapon) {
         weapon = p->weapon;
         do {
             weapon--;
+#ifdef TPM_PORT
+            if (weapon == WEAPON_SCATTER) weapon--;
+#endif
             if (weapon < 0) {
                 weapon = 12;
             }
@@ -774,14 +792,15 @@ void equipPendingPlayerWeapon(void) {
     case 9:
     case 10:
     case 11:
+#ifdef TPM_PORT
+    case WEAPON_SCATTER:
+#endif
         playNonPositionalSound(0x8139, 0x200);
         break;
     case 5:
     case 6:
     case 7:
         playNonPositionalSound(0x813A, 0x200);
-        break;
-    case 8:
         break;
     }
     if (anims != p->anims) {
@@ -873,7 +892,14 @@ void updatePlayerWeaponFire(void) {
             p->wait += (rand() & 0xFFF) * 819 >> 12;
         }
         D_800B88A0.shots++;
-        fireShot(D_8007A258[p->weapon].shot, &at, p->aim, (p->around + p->aimAside) & 0xFFF, 1);
+#ifdef TPM_PORT
+        if (p->weapon == WEAPON_SCATTER) {
+            fireScatter(&at, p->aim, p->around + p->aimAside);
+        } else
+#endif
+        {
+            fireShot(D_8007A258[p->weapon].shot, &at, p->aim, (p->around + p->aimAside) & 0xFFF, BODY_PLAYER);
+        }
         if (p->aimAside != 0) {
             setBoneRotationOffsetY(p->body, p->backBone, 0);
             p->aimAside = 0;
