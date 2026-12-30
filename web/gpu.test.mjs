@@ -5,6 +5,13 @@ const {chromium} = await import(process.argv[2] || "playwright-core");
 
 async function run() {
     importScripts("/gpu.js");
+    let device;
+    const request = GPUAdapter.prototype.requestDevice;
+    GPUAdapter.prototype.requestDevice = async function(...args) {
+        device = await request.apply(this,args);
+        device.pushErrorScope("validation");
+        return device;
+    };
     const canvas = new OffscreenCanvas(16,16);
     const gpu = await createTPMGPU(canvas);
     const check = new OffscreenCanvas(16,16).getContext("2d", {willReadFrequently: true});
@@ -38,9 +45,13 @@ async function run() {
         gpu.submit(heap,0,4,dp,length);
         length = 0;
     }
-    function present() {
+    async function present() {
         submit();
         gpu.present();
+        const error = await device.popErrorScope();
+        if (error) throw Error(error.message);
+        device.pushErrorScope("validation");
+        await device.queue.onSubmittedWorkDone();
         const image = canvas.transferToImageBitmap();
         check.drawImage(image,0,0);
         image.close();
@@ -60,7 +71,7 @@ async function run() {
     const rect = packet(1,7);
     rect.u.set([0,0,16,8],24);
     rect.f[62] = 1;
-    present();
+    await present();
     expect("depth / winding",2,1,red);
     expect("GL bottom-left scissor",2,14,blue);
 
@@ -71,7 +82,7 @@ async function run() {
     const star = packet(0,1);
     star.u.set([3,1,0],1);
     star.f[67] = 4;
-    present();
+    await present();
     expect("projective copy top",1,1,red);
     expect("projective copy bottom",1,14,blue);
     expect("point size",9,9,white);
@@ -89,7 +100,7 @@ async function run() {
     packet(0,3,2).u.set([8,0,8,16],20);
     submit();
     gpu.remove(2);
-    present();
+    await present();
     expect("blend before replacement",1,1,[0,128,0,255]);
     expect("upload before deletion",14,1,blue);
 
@@ -102,7 +113,7 @@ async function run() {
         shadow.f[69] = -2;
         if (i) shadow.f[61] = 0;
     }
-    present();
+    await present();
     expect("fog and stencil",1,1,green);
 
     heap.fill(0,128,128+16);
@@ -115,7 +126,7 @@ async function run() {
     mip.u.set([0,0,1,1],20);
     const cutoff = packet(0,3,3);
     cutoff.f[66] = 0;
-    present();
+    await present();
     expect("mip selection",0,15,blue);
     expect("discard transparent texel",8,8,black);
     gpu.remove(3);
@@ -133,7 +144,7 @@ async function run() {
     subtract.u.set([1,1,0x800b,2],12);
     subtract.u.set([0,0,8,2],24);
     subtract.f.set([0,1,0,1,-1,0],60);
-    present();
+    await present();
     expect("reverse subtract and green mask",1,14,blue);
     expect("even tile",8,14,blue);
     expect("odd tile",9,14,[0,255,255,255]);
@@ -141,8 +152,9 @@ async function run() {
 }
 
 const source = await readFile(new URL("./gpu.js",import.meta.url),"utf8");
-const browser = await chromium.launch({args: ["--enable-unsafe-webgpu", "--use-angle=swiftshader",
-    "--enable-unsafe-swiftshader", "--use-vulkan=swiftshader"]});
+const browser = await chromium.launch({args: ["--enable-unsafe-webgpu", "--use-angle=vulkan",
+    "--enable-features=Vulkan", "--disable-vulkan-surface", "--use-vulkan=swiftshader",
+    "--enable-unsafe-swiftshader"]});
 try {
     const page = await browser.newPage();
     const errors = [];
