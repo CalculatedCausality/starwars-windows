@@ -1,6 +1,7 @@
 // Classic script for both window and worker. Packet offsets are words (gpu.h).
 function createTPMWebGL(canvas) {
-    const options = {alpha:false, antialias:false, depth:false, stencil:false};
+    // The editor samples the last presented canvas after the compositor runs.
+    const options = {alpha:false, antialias:false, depth:false, stencil:false, preserveDrawingBuffer:true};
     const gl2 = canvas.getContext("webgl2",options);
     const gl = gl2 || canvas.getContext("webgl",options);
     if (!gl) throw new Error("This browser could not create a WebGL 2 or WebGL 1 context");

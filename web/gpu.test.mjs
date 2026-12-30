@@ -72,7 +72,8 @@ async function run() {
         submit();
         gpu.present();
         if (gl) {
-            // The next frame copies from this one. Transferring would reset it.
+            if (!gl.getContextAttributes().preserveDrawingBuffer)
+                throw Error("Editor readback needs the presented drawing buffer");
             check.drawImage(canvas,0,0);
             checkGL("present and readback");
             return;
@@ -177,15 +178,24 @@ async function run() {
     expect("reverse subtract and green mask",1,14,blue);
     expect("even tile",8,14,blue);
     expect("odd tile",9,14,[0,255,255,255]);
+    if (gl) {
+        gpu.dispose();
+        checkGL("dispose");
+    }
     return gpu.info;
 }
 
 const [source, glSource] = await Promise.all(["gpu.js","gl.js"].map(file =>
     readFile(new URL(file,import.meta.url),"utf8")));
-const browser = await chromium.launch({args: ["--enable-unsafe-webgpu", "--use-angle=vulkan",
-    "--enable-features=Vulkan", "--disable-vulkan-surface", "--use-vulkan=swiftshader",
-    "--enable-unsafe-swiftshader"]});
-try {
+async function checkBackends(args,backends) {
+    const browser = await chromium.launch({args});
+    try {
+        await checkWorkers(browser,backends);
+    } finally {
+        await browser.close();
+    }
+}
+async function checkWorkers(browser,backends) {
     const page = await browser.newPage();
     const errors = [];
     page.on("console", msg => {
@@ -201,7 +211,7 @@ try {
             `(${run})().then(info=>postMessage({info}),e=>postMessage({error:String(e)}))`});
     });
     await page.goto("https://gpu.invalid/");
-    for (const backend of ["WebGPU","WebGL 2","WebGL 1"]) {
+    for (const backend of backends) {
         const result = await page.evaluate(name => new Promise(resolve => {
             const worker = new Worker(`/test.js?backend=${encodeURIComponent(name)}`);
             const timer = setTimeout(() => finish({error:"worker timeout"}),15000);
@@ -217,6 +227,10 @@ try {
             throw new Error(`${backend}: ${[result.error,...errors].filter(Boolean).join("\n")}`);
         console.log(`${backend} pixel checks passed`,result.info);
     }
-} finally {
-    await browser.close();
 }
+
+// Forcing Vulkan for WebGPU can disable WebGL 2 in headless Chromium.
+await checkBackends(["--enable-unsafe-webgpu", "--use-angle=vulkan",
+    "--enable-features=Vulkan", "--disable-vulkan-surface", "--use-vulkan=swiftshader",
+    "--enable-unsafe-swiftshader"],["WebGPU"]);
+await checkBackends(["--use-angle=swiftshader","--enable-unsafe-swiftshader"],["WebGL 2","WebGL 1"]);
