@@ -1,7 +1,7 @@
 #ifndef NATIVE_SPACE_BOARDING_H
 #define NATIVE_SPACE_BOARDING_H
 
-/* Host simulation. Airborne positions, pilots and beam endpoints stay in
+/* Airborne positions, pilots and beam endpoints stay in
    the same world. Only the deck layout and approach rules use local axes. */
 static float sbAngle(float a){return remainderf(a,6.28318531f);}
 static float sbRange(SpaceVec a,SpaceVec b){return hypotf(a.x-b.x,a.y-b.y);}
@@ -89,8 +89,7 @@ static void sbFlightLine(SpaceShip *s){
         p.y-=(p.y+88)*a*a;
         if(!--s->phase)s->mode=SPACE_FLYING;
     }else{
-        /* Align outside, clear both rows of fighters, turn, then settle.
-           Interpolating the remaining delta needs no hidden guest state. */
+        /* Align outside, clear both rows of fighters, turn, then settle. */
         int left=s->phase;
         if(left>42){
             SpaceVec at=spaceLocal(base,s->pos),gate=scV(p.x,-27,19);

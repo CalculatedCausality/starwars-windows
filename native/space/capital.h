@@ -4,7 +4,7 @@
 #include "shipyard.h"
 #include "federation.h"
 
-/* Index only armour, once per process. Renderers and headless hosts use the
+/* Index only armour, once per process. Rendering and collision tests use the
    same triangles; both sides of the ring and the space inside it matter. */
 typedef struct {
     SpaceDeckBox box;

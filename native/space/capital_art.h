@@ -252,8 +252,7 @@ static int spaceWreck(const SpaceMatch *m){
     return -1;
 }
 
-/* The simulation has ended. Use local display ticks so no extra match
-   snapshots or input delays are needed before a LAN rematch. */
+/* Animate the wreckage on display ticks while the match stays frozen. */
 static void spaceBreakup(int team,SpaceVec camera,int tick){
     if(tick>=SPACE_BREAKUP)return;
     const SpaceVec centre={TF_AXIS,1000,226};

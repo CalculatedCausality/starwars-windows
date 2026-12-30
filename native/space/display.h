@@ -207,63 +207,22 @@ static void spaceHelp(int mid){
 static void spaceBriefing(int width){
     int mid=width/2,team=sortie.seat&1;
     int assault=sortie.match.assault;
-    char text[64];
     const char *model=assault?(team?"Droid control ship":"Captured battleship"):spaceCraft[team];
     hudLabel(model,mid+79,176,0,min(width-166,178),FONT_BIG,HUD_GOLD);
-    if(sortie.page==SB_SETUP){
-        hudLabel("Space battle",20,23,-1,160,FONT_BIG,HUD_BLUE);
-        spaceOption(width,SB_TEAM,spaceTeams[team]);
-        spaceOption(width,SB_MAP,spaceMaps[sortie.map]);
-        spaceOption(width,SB_MODE,spaceRules[assault]);
-        spaceOption(width,SB_START,"Fly solo");
-        spaceOption(width,SB_CREATE,"Host on LAN");
-        spaceOption(width,SB_CONNECT,"Join on LAN");
-        spaceOption(width,SB_BACK,"Back to title");
-        if(assault && sortie.row==SB_TEAM)
-            hudLabel("Naboo holds a captured Federation battleship.",mid,193,0,300,FONT_SMALL,HUD_BLUE);
-        else if(sortie.row==SB_MAP)
-            hudLabel(sortie.map?"Use the asteroids as cover.":"Fight in open space above Naboo.",
-                     mid,193,0,300,FONT_SMALL,HUD_BLUE);
-        else if(sortie.row==SB_CREATE || sortie.row==SB_CONNECT)
-            hudLabel("Up to 8 pilots on the same local network",mid,193,0,300,FONT_SMALL,HUD_BLUE);
-        else if(assault)hudLabel("Board the enemy ship and destroy all three systems.",
-                                 mid,193,0,300,FONT_SMALL,HUD_BLUE);
-        else hudLabel("12 a side. Destroy 60 enemy fighters to win.",mid,193,0,300,FONT_SMALL,HUD_BLUE);
-    }else if(sortie.page==SB_ADDRESS){
-        hudLabel("Join on LAN",20,28,-1,155,FONT_BIG,HUD_BLUE);
-#ifdef __EMSCRIPTEN__
-        hudLabel("Enter the 8-digit room number",20,63,-1,145,FONT_SMALL,HUD_ICE);
-#else
-        hudLabel("Enter the host's address",20,63,-1,145,FONT_SMALL,HUD_ICE);
-#endif
-        snprintf(text,sizeof text,"%s%s",sortie.address,sortie.preview%30<19?"|":"");
-        hudLabel(text,20,89,-1,145,FONT_BIG,HUD_GOLD);
-        spaceOption(width,0,"Connect");
-        spaceOption(width,1,"Back");
-        hudLabel("Backspace to correct     Delete to clear",mid,193,0,295,FONT_SMALL,HUD_BLUE);
-    }else{
-        int host=sortie.role==SB_HOST;
-        hudLabel(host?"Host on LAN":"Join on LAN",20,28,-1,155,FONT_BIG,HUD_BLUE);
-#ifdef __EMSCRIPTEN__
-        hudLabel(host?"Share this room number":"Room number",20,51,-1,150,FONT_SMALL,HUD_ICE);
-#else
-        hudLabel(host?"Share this address":"Host address",20,51,-1,150,FONT_SMALL,HUD_ICE);
-#endif
-        hudLabel(host?sortie.net.address:sortie.address,20,73,-1,145,FONT_BIG,HUD_GOLD);
-        if(sortie.net.seat<0)hudLabel("Connecting...",20,103,-1,145,FONT_BIG,HUD_BLUE);
-        else{
-            hudLabel(spaceRules[assault],20,92,-1,145,FONT_BIG,HUD_ICE);
-            hudLabel(spaceMaps[sortie.match.map],20,105,-1,145,FONT_SMALL,HUD_ICE);
-            int pilots=0;
-            for(uint32_t bits=sortie.match.humans;bits;bits&=bits-1)pilots++;
-            snprintf(text,sizeof text,"%d pilots   %d computer",pilots,SPACE_SEATS-pilots);
-            hudLabel(text,20,117,-1,145,FONT_SMALL,HUD_BLUE);
-        }
-        if(host)spaceOption(width,0,"Launch");
-        spaceOption(width,host,host?"Close lobby":"Leave lobby");
-        hudLabel(host?"Pilots can join during the battle.":sortie.net.seat<0?
-                 "Esc to cancel":"Waiting for the host to launch",mid,193,0,300,FONT_SMALL,HUD_BLUE);
-    }
+    hudLabel("Space battle",20,23,-1,160,FONT_BIG,HUD_BLUE);
+    spaceOption(width,SB_TEAM,spaceTeams[team]);
+    spaceOption(width,SB_MAP,spaceMaps[sortie.map]);
+    spaceOption(width,SB_MODE,spaceRules[assault]);
+    spaceOption(width,SB_START,"Fly solo");
+    spaceOption(width,SB_BACK,"Back to title");
+    if(assault && sortie.row==SB_TEAM)
+        hudLabel("Naboo holds a captured Federation battleship.",mid,193,0,300,FONT_SMALL,HUD_BLUE);
+    else if(sortie.row==SB_MAP)
+        hudLabel(sortie.map?"Use the asteroids as cover.":"Fight in open space above Naboo.",
+                 mid,193,0,300,FONT_SMALL,HUD_BLUE);
+    else if(assault)hudLabel("Board the enemy ship and destroy all three systems.",
+                             mid,193,0,300,FONT_SMALL,HUD_BLUE);
+    else hudLabel("12 a side. Destroy 60 enemy fighters to win.",mid,193,0,300,FONT_SMALL,HUD_BLUE);
     if(*sortie.error){
         hudLabel(sortie.error,mid,212,0,width-20,FONT_SMALL,HUD_FIRE);
         hudLabel("Esc to go back",mid,227,0,220,FONT_SMALL,HUD_ICE);
@@ -289,9 +248,8 @@ static void spaceScoreboard(const SpaceMatch *m,int width){
         for(int i=team;i<SPACE_SEATS;i+=2){
             int y=65+11*(i/2);
             const SpaceShip *s=m->ship+i;
-            int human=!!(m->humans&(1u<<i));
-            unsigned ink=i==sortie.seat?HUD_GOLD:human?HUD_GREEN:HUD_BLUE;
-            snprintf(text,sizeof text,"%s %02d",i==sortie.seat?"You":human?"Pilot":"AI",i/2+1);
+            unsigned ink=i==sortie.seat?HUD_GOLD:HUD_BLUE;
+            snprintf(text,sizeof text,"%s %02d",i==sortie.seat?"You":"AI",i/2+1);
             hudLabel(text,x,y,-1,62,FONT_SMALL,ink);
             snprintf(text,sizeof text,"%d",s->kills);
             hudLabel(text,x+kills,y,1,28,FONT_SMALL,ink);
@@ -306,22 +264,17 @@ static void spaceScoreboard(const SpaceMatch *m,int width){
     if(!done)hudLabel(spacePadPrompts()?"Release Y to return":"Release Tab to return",
                       mid,219,0,220,FONT_SMALL,HUD_ICE);
     else{
-        if(sortie.role!=SB_GUEST)spaceOption(width,0,sortie.role==SB_HOST?"Reopen lobby":"Fly again");
-        spaceOption(width,sortie.role!=SB_GUEST,sortie.role==SB_HOST?"Close lobby":"Back to hangar");
-        if(sortie.role==SB_GUEST)
-            hudLabel("Stay for a rematch if the host restarts.",mid,228,0,width-20,FONT_SMALL,HUD_BLUE);
+        spaceOption(width,0,"Fly again");
+        spaceOption(width,1,"Back to hangar");
     }
 }
 static void spaceMenu(int width){
     int mid=width/2;
     spaceShade(width,.75f);
-    hudLabel(sortie.role==SB_SOLO?"Paused":"Battle in progress",mid,43,0,255,FONT_BIG,HUD_BLUE);
-    if(sortie.role!=SB_SOLO)
-        hudLabel(sortie.role==SB_HOST?sortie.net.address:sortie.address,mid,60,0,188,FONT_SMALL,HUD_ICE);
+    hudLabel("Paused",mid,43,0,255,FONT_BIG,HUD_BLUE);
     spaceOption(width,0,"Resume");
-    if(sortie.role==SB_SOLO)spaceOption(width,1,"Restart battle");
-    spaceOption(width,spaceRows()-1,sortie.story?"Continue story":
-                sortie.role==SB_HOST?"End LAN battle":"Leave battle");
+    spaceOption(width,1,"Restart battle");
+    spaceOption(width,2,sortie.story?"Continue story":"Leave battle");
     if(sortie.story){
         hudLabel(sortie.match.breach[1]?"Fly clear of the control ship.":
                  "Silence both guns. Fire into the hangar and turn away.",
@@ -331,8 +284,6 @@ static void spaceMenu(int width){
                  mid,211,0,300,FONT_SMALL,HUD_ICE);
         return;
     }
-    if(sortie.role==SB_HOST)
-        hudLabel("Ending the battle disconnects all pilots.",mid,154,0,300,FONT_SMALL,HUD_FIRE);
     hudLabel(sortie.match.assault?"Destroy three systems or exhaust enemy reserves.":
              spacePadPrompts()?"Start  Resume":"Ctrl  Fire     Hold F  Missile     Esc  Resume",
              mid,190,0,300,FONT_SMALL,HUD_BLUE);
@@ -343,7 +294,7 @@ static void spaceMenu(int width){
 
 static void spaceDraw(int w,int h){
     const SpaceMatch *m=&sortie.match;
-    int width=hudWidth(w,h),hangar=sortie.page<=SB_WAIT;
+    int width=hudWidth(w,h),hangar=sortie.page==SB_SETUP;
     const SpaceShip *p=m->ship+sortie.seat;
     int wreck=sortie.page==SB_RESULTS?spaceWreck(m):-1;
     SpaceView view=wreck>=0?spaceLastView(wreck,width):spaceView(m,p,hangar);

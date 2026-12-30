@@ -1,8 +1,7 @@
 #ifndef NATIVE_SPACE_SOUND_H
 #define NATIVE_SPACE_SOUND_H
 
-/* Direct FEDSHIP.PCV tones. Keep the listener and event history local to
-   this pilot; the network can deliver the same simulation tick repeatedly. */
+/* Direct FEDSHIP.PCV tones. Track events from the pilot's perspective. */
 static struct {
     SpaceShip previous[SPACE_SEATS];
     SpaceSystem system[2][SPACE_SYSTEMS];
@@ -70,7 +69,7 @@ static void spaceDeckEvents(const SpaceMatch *m,int seat,int elapsed){
                 if(!s->hp)spaceAt(p,at,84,.29f,420,.82f);
                 else spaceAt(p,at,223,.13f,j<SPACE_PORT?50:240,.92f);
             }
-            /* Cross countdown boundaries even when the LAN skips a tick. */
+            /* Sound the charge once per second. */
             if(aboard && s->charge>0 && (!old->charge ||
                (s->charge-1)/SPACE_HZ!=(old->charge-1)/SPACE_HZ))
                 spaceAt(p,at,111,.15f,65,1.5f-.6f*s->charge/SPACE_CHARGE);
@@ -138,7 +137,7 @@ static void spaceEvents(const SpaceMatch *m,int seat){
             }
             if(s->mode!=SPACE_FLYING)continue;
         }
-        /* Compare to the cooldown expected after skipped snapshots. */
+        /* A fresh shot resets the cooldown. */
         if(s->missile>0 && s->missile>old->missile-elapsed)
             spaceCue(224,i==seat?.20f:exterior*.09f/(1+d*d/160000.f),pan,.89f);
         if(s->laser<=0 || s->laser<=old->laser-elapsed)continue;

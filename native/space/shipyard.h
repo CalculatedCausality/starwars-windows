@@ -5,7 +5,7 @@
 
 /* Each ship is built once in metres, looking IN from the flight deck:
    x right, y aft, z up. The forward lip of the hangar floor is (0,0,0).
-   Solid triangles serve both the renderer and the host's collision tests.
+   Solid triangles serve both the renderer and collision tests.
    Recesses, stripes, lights and other trim can share the underlying armour. */
 enum { SC_DETAIL=0x1000000, SC_LIT=0x3000000, SC_PLAIN=-1 };
 typedef struct {

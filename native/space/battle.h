@@ -6,9 +6,9 @@
 #include <string.h>
 
 /* A standalone 30 Hz match. Even seats fly for Naboo, odd seats for the
-   Federation. The host owns every ship; a pilot supplies controls only. */
+   Federation. */
 enum {
-    SPACE_HZ=30, SPACE_SEATS=24, SPACE_PLAYERS=8, SPACE_SHOTS=128,
+    SPACE_HZ=30, SPACE_SEATS=24, SPACE_SHOTS=128,
     SPACE_MAPS=2, SPACE_LIVES=60, SPACE_RESPAWN=90, SPACE_SHIELD=60,
     SPACE_LOCK=18, SPACE_RELOAD=105, SPACE_RADIUS=1800,
     SPACE_FIRE=1, SPACE_MISSILE=2, SPACE_BOOST=4, SPACE_USE=8,

@@ -6,23 +6,20 @@
 static int spaceRows(void){
     switch(sortie.page){
     case SB_SETUP:return SB_BACK+1;
-    case SB_ADDRESS:return 2;
-    case SB_WAIT:case SB_RESULTS:return sortie.role==SB_GUEST?1:2;
-    case SB_MENU:return sortie.role==SB_SOLO?3:2;
+    case SB_RESULTS:return 2;
+    case SB_MENU:return 3;
     default:return 0;
     }
 }
 static int spaceRowY(int row){
     switch(sortie.page){
-    case SB_SETUP:return 47+row*19+(row>=SB_START?7:0);
-    case SB_ADDRESS:return 122+row*23;
-    case SB_WAIT:return 134+row*22;
+    case SB_SETUP:return 53+row*24+(row>=SB_START?12:0);
     case SB_MENU:return 85+row*23;
     default:return 208+row*21;
     }
 }
 static int spaceRowX(int width){
-    return sortie.page<=SB_WAIT?20:width/2-72;
+    return sortie.page==SB_SETUP?20:width/2-72;
 }
 static void spaceChoose(void){
     int row=sortie.row;
@@ -36,31 +33,16 @@ static void spaceChoose(void){
             spaceNewMatch(&sortie.match,sortie.map,sortie.assault);
         }
         if(row==SB_START)spaceNewRound();
-        if(row==SB_CREATE && spaceHost(&sortie.net,sortie.team,sortie.testing,sortie.error)){
-            sortie.role=SB_HOST;spaceNewRound();
-        }
-        if(row==SB_CONNECT)spacePage(SB_ADDRESS,0);
         if(row==SB_BACK)sortie.leave=1;
-        break;
-    case SB_ADDRESS:
-        if(row)spacePage(SB_SETUP,SB_CONNECT);
-        else if(spaceJoin(&sortie.net,sortie.address,sortie.team,sortie.error)){
-            sortie.role=SB_GUEST;
-            spacePage(SB_WAIT,0);
-        }
-        break;
-    case SB_WAIT:
-        if(sortie.role==SB_HOST && !row)spaceLaunch();
-        else spaceSetup(sortie.role==SB_HOST?SB_CREATE:SB_CONNECT);
         break;
     case SB_MENU:
         if(!row)spaceResume();
-        else if(row==1 && sortie.role==SB_SOLO)spaceNewRound();
+        else if(row==1)spaceNewRound();
         else if(sortie.story)sortie.leave=1;
         else spaceSetup(SB_START);
         break;
     case SB_RESULTS:
-        if(!row && sortie.role!=SB_GUEST)spaceNewRound();
+        if(!row)spaceNewRound();
         else if(sortie.story)sortie.leave=1;
         else spaceSetup(SB_START);
         break;
@@ -81,19 +63,6 @@ static void spaceKey(int key,int controller){
         }
         return;
     }
-    if(sortie.page==SB_ADDRESS){
-        int n=(int)strlen(sortie.address);
-        if(key>=VK_NUMPAD0 && key<=VK_NUMPAD9)key+='0'-VK_NUMPAD0;
-        int point=key==VK_DECIMAL || key==VK_OEM_PERIOD;
-        if(key==VK_BACK || key==VK_DELETE || point || (key>='0' && key<='9')){
-            if(key==VK_DELETE)sortie.address[0]=0;
-            else if(key==VK_BACK){if(n)sortie.address[n-1]=0;}
-            else if(n<15){sortie.address[n]=point?'.':(char)key;sortie.address[n+1]=0;}
-            sortie.row=0;
-            sortie.error[0]=0;
-            return;
-        }
-    }
     int rows=spaceRows();
     if(key==VK_ESCAPE){
         sortie.row=sortie.page==SB_MENU?0:rows-1;
@@ -107,37 +76,10 @@ static void spaceKey(int key,int controller){
         spaceChoose();
 }
 
-/* DefWindowProc runs its own message pump during window moves and menus.
-   Share one timer across nested loops. Windows can coalesce timer messages,
-   so accumulate elapsed time just as the outer game loop does. */
-enum { SB_MODAL_TIMER=0x53ba, SB_MODAL_MAX_MS=100 };
-static struct {
-    unsigned depth,pending;
-    DWORD before;
-    UINT_PTR timer;
-} spaceModal;
-
-static void spaceModalEnd(HWND hwnd){
-    if(spaceModal.timer)KillTimer(hwnd,SB_MODAL_TIMER);
-    spaceModal.timer=spaceModal.depth=spaceModal.pending=0;
-    sortie.resetClock=1;
-}
-static void spaceModalTick(HWND hwnd){
-    if(!spaceModal.timer)return;
-    DWORD now=GetTickCount();
-    spaceModal.pending+=min(now-spaceModal.before,SB_MODAL_MAX_MS)*SPACE_HZ;
-    spaceModal.before=now;
-    while(spaceModal.pending>=1000 && sortie.net.started && sortie.role!=SB_SOLO){
-        spaceModal.pending-=1000;
-        spaceTick((SpaceInput){0});
-    }
-    if(!sortie.net.started || sortie.role==SB_SOLO){
-        KillTimer(hwnd,SB_MODAL_TIMER);
-        spaceModal.timer=0;
-    }
-}
 static LRESULT CALLBACK spaceProc(HWND hwnd,UINT msg,WPARAM w,LPARAM l){
-    if((msg==WM_CLOSE || msg==WM_DESTROY) && spaceModal.depth)spaceModalEnd(hwnd);
+    /* Ignore gameplay input until the outermost Windows menu or move ends. */
+    static unsigned modalDepth;
+    if(msg==WM_CLOSE || msg==WM_DESTROY)modalDepth=0;
     if(msg==WM_CLOSE){PostQuitMessage(0);return 0;}
     if(msg==WM_GETMINMAXINFO){
         ((MINMAXINFO*)l)->ptMinTrackSize=(POINT){640,416};
@@ -145,27 +87,19 @@ static LRESULT CALLBACK spaceProc(HWND hwnd,UINT msg,WPARAM w,LPARAM l){
     }
     if(!sortie.ready)return DefWindowProcA(hwnd,msg,w,l);
     if(msg==WM_ENTERSIZEMOVE || msg==WM_ENTERMENULOOP){
-        if(!spaceModal.depth++){
-            gamepadDeactivate();spaceClearKeys();
-            if(sortie.role==SB_SOLO)spacePause();
-            else if(sortie.net.started){
-                spaceModal.before=GetTickCount();
-                spaceModal.timer=SetTimer(hwnd,SB_MODAL_TIMER,500/SPACE_HZ,NULL);
-            }
-        }
+        if(!modalDepth++){gamepadDeactivate();spaceClearKeys();spacePause();}
         return 0;
     }
     if(msg==WM_EXITSIZEMOVE || msg==WM_EXITMENULOOP){
-        if(spaceModal.depth && !--spaceModal.depth)spaceModalEnd(hwnd);
+        if(modalDepth && !--modalDepth)sortie.resetClock=1;
         return 0;
     }
-    if(msg==WM_TIMER && w==SB_MODAL_TIMER){spaceModalTick(hwnd);return 0;}
     if(msg==WM_KILLFOCUS || msg==WM_CANCELMODE || (msg==WM_ACTIVATEAPP && !w)){
         gamepadDeactivate();spacePause();
     }
-    if(spaceModal.depth)return DefWindowProcA(hwnd,msg,w,l);
+    if(modalDepth)return DefWindowProcA(hwnd,msg,w,l);
     if(msg==WM_KEYDOWN){
-        if(!(l&(1L<<30)) || w==VK_BACK)spaceKey((int)w,0);
+        if(!(l&(1L<<30)))spaceKey((int)w,0);
         return 0;
     }
     if(msg==WM_LBUTTONDOWN || msg==WM_RBUTTONDOWN)padSpaceActive=0;
@@ -190,7 +124,7 @@ static LRESULT CALLBACK spaceProc(HWND hwnd,UINT msg,WPARAM w,LPARAM l){
         int y=(short)HIWORD(l)*240/box.bottom;
         if(x>=-12 && x<152)for(int i=0;i<spaceRows();i++){
             int top=spaceRowY(i)-16;
-            if(y<top || y>=top+(sortie.page==SB_SETUP?19:20))continue;
+            if(y<top || y>=top+(sortie.page==SB_SETUP?24:20))continue;
             sortie.row=i;
             if(msg==WM_LBUTTONDOWN)spaceChoose();
             break;

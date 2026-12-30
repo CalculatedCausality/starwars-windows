@@ -19,7 +19,7 @@ static void controlKeys(HWND hwnd,int key,int ticks){
 static void controlChecks(HWND hwnd,HDC dc){
     SpaceMatch *m=&sortie.match;
     const SpaceSystem *s=m->system[1];
-    CHECK(sortie.page==SB_FLIGHT && !sortie.seat && !sortie.net.started && !m->tick);
+    CHECK(sortie.page==SB_FLIGHT && !sortie.seat && !m->tick);
     /* A straight, unarmed pass must be vulnerable to both batteries. */
     controlKeys(hwnd,'S',300);
     CHECK(sortie.page==SB_RESULTS && m->winner==1 && !m->ship[0].hp);
@@ -66,12 +66,12 @@ static void controlChecks(HWND hwnd,HDC dc){
     CHECK(!sortie.aftermath && !sortie.leave);
     controlFrame(dc,"control-results");
     cinemaKey(hwnd,VK_DOWN);cinemaKey(hwnd,VK_RETURN);
-    CHECK(sortie.leave && !sortie.net.started);
+    CHECK(sortie.leave);
     /* Simulate a second invocation to check the other return path. */
     sortie.leave=0;
     spaceNewRound();
     cinemaKey(hwnd,VK_ESCAPE);cinemaKey(hwnd,VK_END);cinemaKey(hwnd,VK_RETURN);
-    CHECK(sortie.leave && sortie.page==SB_MENU && !sortie.net.started);
+    CHECK(sortie.leave && sortie.page==SB_MENU);
     printf("Control ship: defeat, retry, guns, reactor, escape, breakup and both story exits OK\n");
 }
 #endif

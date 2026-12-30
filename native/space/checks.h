@@ -3,7 +3,7 @@
 #ifndef __EMSCRIPTEN__
 
 /* Exercise the viewer's actual window procedure without moving the desktop
-   pointer. The test host always binds to 127.0.0.1, never an adapter. */
+   pointer. */
 static void spaceFrame(HDC dc,const char *name){
     char path[80];
     snprintf(path,sizeof path,"native/build/space-%s.bmp",name);
@@ -40,7 +40,11 @@ static void spaceClick(HWND hwnd,int row){
 static void spaceSoloCheck(HWND hwnd,HDC dc,int team){
     SpaceMatch *m=&sortie.match;
     SpaceShip *p=m->ship+team;
-    CHECK(sortie.page==SB_SETUP);
+    CHECK(sortie.page==SB_SETUP && spaceRows()==5);
+    cinemaKey(hwnd,VK_END);
+    CHECK(sortie.row==SB_BACK);
+    cinemaKey(hwnd,VK_UP);
+    CHECK(sortie.row==SB_START);
     if(team){
         cinemaKey(hwnd,VK_HOME);cinemaKey(hwnd,VK_RIGHT);
         cinemaKey(hwnd,VK_DOWN);cinemaKey(hwnd,VK_LEFT);
@@ -49,6 +53,7 @@ static void spaceSoloCheck(HWND hwnd,HDC dc,int team){
     spaceCheckHangar();
     spaceClick(hwnd,SB_START);
     CHECK(sortie.page==SB_FLIGHT && sortie.seat==team && m->map==team && !m->tick);
+    CHECK(m->humans==(1u<<team) && SPACE_SEATS==24);
     spaceFrame(dc,team?"field":"launch");
     SendMessageA(hwnd,WM_KEYDOWN,'W',0);
     SendMessageA(hwnd,WM_KEYDOWN,VK_RIGHT,0);
@@ -71,6 +76,15 @@ static void spaceSoloCheck(HWND hwnd,HDC dc,int team){
     cinemaKey(hwnd,VK_ESCAPE);
     in=spaceControlAxes(-11,5);
     CHECK(sortie.page==SB_FLIGHT && in.turn==-44 && in.climb==-20 && !in.buttons);
+    SendMessageA(hwnd,WM_ENTERSIZEMOVE,0,0);
+    SendMessageA(hwnd,WM_ENTERMENULOOP,0,0);
+    SendMessageA(hwnd,WM_EXITMENULOOP,0,0);
+    cinemaKey(hwnd,VK_RETURN);
+    spaceTick(in);
+    CHECK(sortie.page==SB_MENU && m->tick==1);
+    SendMessageA(hwnd,WM_EXITSIZEMOVE,0,0);
+    cinemaKey(hwnd,VK_RETURN);
+    CHECK(sortie.page==SB_FLIGHT && sortie.resetClock);
     cinemaKey(hwnd,VK_ESCAPE);spaceClick(hwnd,1);
     CHECK(sortie.page==SB_FLIGHT && !m->tick && !p->laser && !p->boost);
     int deaths=0,respawns=0,missile=0,lasers=0;
@@ -111,76 +125,6 @@ static void spaceSoloCheck(HWND hwnd,HDC dc,int team){
     CHECK(sortie.page==SB_FLIGHT && !m->tick && p->hp==100 && !p->deaths);
     cinemaKey(hwnd,VK_ESCAPE);cinemaKey(hwnd,VK_END);cinemaKey(hwnd,VK_RETURN);
     CHECK(sortie.page==SB_SETUP);
-}
-#include "modal_checks.h"
-static void spaceLanCheck(HWND hwnd,HDC dc){
-    static SpaceLan peer;
-    SpaceMatch remote={0},*m=&sortie.match;
-    SpaceInput stick={-100,75,100,SPACE_FIRE|SPACE_BOOST};
-    char error[96];
-    spaceClick(hwnd,SB_CREATE);
-    CHECK(sortie.role==SB_HOST && sortie.page==SB_WAIT && sortie.seat==1);
-    CHECK(!strcmp(sortie.net.address,"127.0.0.1"));
-    CHECK(spaceJoin(&peer,sortie.net.address,0,error));
-    for(int i=0;i<300 && !sortie.orders[0].buttons;i++){
-        spaceTick((SpaceInput){0});
-        CHECK(spaceClientPoll(&peer,&remote,stick,1,error));
-    }
-    CHECK(peer.seat==0 && m->humans==3 && !m->tick && !remote.tick);
-    CHECK(!memcmp(sortie.orders,&stick,sizeof stick));
-    spaceFrame(dc,"host");
-    cinemaKey(hwnd,VK_RETURN);
-    spaceTick((SpaceInput){0});
-    CHECK(m->tick==1 && m->ship[0].boost && m->ship[0].laser && m->ship[0].pitch>0);
-    spaceModalChecks(hwnd);
-    cinemaKey(hwnd,VK_ESCAPE);
-    spaceTick((SpaceInput){0});
-    CHECK(sortie.page==SB_MENU && m->tick==5);
-    cinemaKey(hwnd,VK_ESCAPE);
-    for(int i=0;i<12000 && (m->winner<0 || remote.tick!=m->tick);i++){
-        spaceTick(spaceBot(m,1));
-        CHECK(spaceClientPoll(&peer,&remote,spaceBot(&remote,0),1,error));
-    }
-    CHECK(sortie.page==SB_RESULTS && remote.winner>=0 && !memcmp(m,&remote,sizeof remote));
-    printf("Space LAN host and guest agreed at tick %d, tickets %d:%d\n",
-           m->tick,m->tickets[0],m->tickets[1]);
-    cinemaKey(hwnd,VK_RETURN);
-    CHECK(sortie.page==SB_WAIT && !m->tick);
-    spaceClose(&peer);
-    for(int i=0;i<200 && m->humans!=2;i++)spaceTick((SpaceInput){0});
-    CHECK(m->humans==2 && !sortie.orders[0].buttons);
-    cinemaKey(hwnd,VK_ESCAPE);
-    CHECK(sortie.page==SB_SETUP && !sortie.net.started);
-
-    /* Reverse roles. Type through Win32; join a match already in flight.
-       Confirm a guest's simulation cannot run ahead of the host. */
-    spaceClick(hwnd,SB_CONNECT);
-    cinemaKey(hwnd,'9');cinemaKey(hwnd,VK_RETURN);
-    CHECK(sortie.page==SB_ADDRESS && *sortie.error && !sortie.net.started);
-    cinemaKey(hwnd,VK_DELETE);
-    for(const char *s="127.0.0.11";*s;s++)cinemaKey(hwnd,*s=='.'?VK_OEM_PERIOD:*s);
-    cinemaKey(hwnd,VK_BACK);
-    CHECK(!strcmp(sortie.address,"127.0.0.1"));
-    spaceFrame(dc,"join");
-    spaceReset(&remote,0);
-    SpaceInput orders[SPACE_SEATS]={0};
-    for(int i=0;i<75;i++)spaceStep(&remote,orders);
-    CHECK(spaceHost(&peer,0,1,error));
-    cinemaKey(hwnd,VK_RETURN);
-    CHECK(sortie.page==SB_WAIT && sortie.role==SB_GUEST);
-    for(int i=0;i<300 && !orders[1].buttons;i++){
-        CHECK(spaceServerPoll(&peer,&remote,orders,1,error));
-        spaceTick(stick);
-    }
-    CHECK(sortie.page==SB_FLIGHT && sortie.seat==1 && remote.humans==3);
-    CHECK(!memcmp(orders+1,&stick,sizeof stick) && !memcmp(&remote,m,sizeof remote));
-    for(int i=0;i<5;i++)spaceTick(stick);
-    CHECK(m->tick==75);
-    spaceModalChecks(hwnd);
-    spaceClose(&peer);
-    for(int i=0;i<300 && sortie.net.started;i++)spaceTick(stick);
-    CHECK(!sortie.net.started && sortie.page==SB_SETUP && *sortie.error);
-    puts("Space LAN lobby, guest controls, rematch, disconnect and late join passed");
 }
 /* Naboo orbit has no rocks and the stars and blasts never write depth.
    Require moving, opaque pieces of the actual ship after the flash. */
@@ -316,7 +260,7 @@ static void spaceCheckRanges(void){
    gap between landing and getting out, pass through the window procedure. */
 static void spaceRaidCheck(HWND hwnd,HDC dc,int team){
     SpaceMatch *m=&sortie.match;
-    CHECK(sortie.page==SB_SETUP && sortie.role==SB_SOLO);
+    CHECK(sortie.page==SB_SETUP);
     if(sortie.team!=team)spaceClick(hwnd,SB_TEAM);
     if(sortie.map)spaceClick(hwnd,SB_MAP);
     if(!sortie.assault){
@@ -429,7 +373,6 @@ static void spaceChecks(HWND hwnd,HDC dc){
     spaceFrame(dc,"hangar");
     spaceSoloCheck(hwnd,dc,0);
     spaceSoloCheck(hwnd,dc,1);
-    spaceLanCheck(hwnd,dc);
     spaceRaidCheck(hwnd,dc,0);
     spaceRaidCheck(hwnd,dc,1);
     spaceClick(hwnd,SB_MODE);
