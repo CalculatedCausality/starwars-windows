@@ -18,7 +18,7 @@ def assets():
              ROOT / "disc/Star Wars - Episode I - The Phantom Menace (Europe).bin"]
     for folder, formats in (
         ("modding/extracted", r"[A-Z0-9_]+\.(LVL|VRM|VRJ|BTP)"),
-        ("modding/built", r"[A-Z0-9_]+\.(LVL|VRM|VRJ|MIS)|[a-z]+\.unit"),
+        ("modding/built", r"[A-Z0-9_]+\.(LVL|VRM|VRJ|MIS|TPD|TRIPOD\.VRM)|[a-z]+\.unit"),
         ("modding/movies", r"movie(0[0-9]|1[01])\.fmv"),
         ("native/routes", r"[\w-]+\.txt"),
     ):
@@ -31,7 +31,8 @@ def assets():
 
 def program():
     files = {"/" + name: WEB / name for name in
-             ("main.js", "worker.js", "gpu.js", "audio.js", "editor.js", "editor.css", "main.css")}
+             ("main.js", "worker.js", "gpu.js", "audio.js", "editor.js", "editor_actions.js",
+              "editor.css", "editor_actions.css", "touch.js", "touch.css", "main.css")}
     files["/"] = WEB / "index.html"
     sums = (BUILD / "program.sha256").read_text().splitlines()
     for name in ("game.js", "game.wasm"):
