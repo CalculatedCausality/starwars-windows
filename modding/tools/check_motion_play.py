@@ -156,8 +156,6 @@ def check_drop(route, kind, trigger):
 
 def check(root):
     print('Windows build', sha256(root / EXE))
-    for unit in BUILT.glob('*.unit'):
-        shutil.copyfile(unit, root / unit)
     for ext in ('LVL', 'MIS', 'VRJ', 'VRM'):
         asset = BUILT / f'CANYON.{ext}'
         shutil.copyfile(asset, root / asset)

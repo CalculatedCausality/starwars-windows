@@ -14,7 +14,7 @@ from tempfile import TemporaryDirectory
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import build_pack as b
-from check_geonosis import run
+from check_native_run import run
 from check_menu_load import fingerprint
 
 

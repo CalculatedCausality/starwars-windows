@@ -8,7 +8,7 @@ from tempfile import TemporaryDirectory
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import benchmark_native
-from check_geonosis import run
+from check_native_run import run
 from check_menu_load import fingerprint
 from edit_mission import BLANK_MAPS, PROMOTED_MAPS, material_limit, validate_export
 from level_names import CAMPAIGN, EXTRACTED_CAMPAIGN, PACKED_CAMPAIGN

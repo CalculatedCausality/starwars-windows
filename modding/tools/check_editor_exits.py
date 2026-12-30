@@ -77,7 +77,7 @@ def roundtrip(folder):
         base = (folder / script.name).read_text().replace('\n', '\r\n').encode()
         assert b'do 0 win\r\n' in base, 'Use an unedited CANYON build'
         script.write_bytes(base)
-        for target in (b'exit BATTLE1024', b'exit BATTLE2048', b'exit GEONOSIS', b'win'):
+        for target in (b'exit BATTLE1024', b'exit BATTLE2048', b'exit RELAY', b'win'):
             generate(script, editor, strict=True)
             export.write_bytes(base.replace(b'do 0 win', b'do 0 exit CANYON'))
             reject(keep, script, editor, export)

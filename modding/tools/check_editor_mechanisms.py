@@ -197,7 +197,10 @@ int main(void){
         level(base,packedCampaignLevel(base)?"built":"extracted",base);
     }
     int campaign=groups;
-    for(int i=1;i<=customCount;i++)level(customLevelName(i),"built",customLevelName(customMapId(i)));
+    for(int i=0;i<customCount;i++){
+        int id=customIdAt(i);
+        level(customLevelName(id),"built",customLevelName(customMapId(id)));
+    }
     printf("%d original + %d expanded + %d custom (%d custom groups): %d edits, %d multi, %d shared refusals\n",
            campaignCount,campaignCount,customCount,groups-campaign,changed,multi,rejected);
     TEST(groups==campaign && changed && multi && rejected && packed);

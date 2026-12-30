@@ -17,7 +17,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from record_route import ROOT, EXE, RGB_BYTES, PCM_BYTES, benchmark_env, mux_clip, record, split_frames
 from check_story import CAMPAIGN, entry, fingerprint
 
-ROUTE = Path('native/routes/GEONOSIS.txt')
+ROUTE = Path('native/routes/CANYON.txt')
 FIRST, LAST = 31, 60
 
 
@@ -33,11 +33,11 @@ class Recording(unittest.TestCase):
             out = Path(tmp) / 'clip.mp4'
             for first, last in ((0, 1), (2, 1), (1, 180001)):
                 with self.assertRaises(ValueError):
-                    record('GEONOSIS', ROOT / ROUTE, first, last, out)
+                    record('CANYON', ROOT / ROUTE, first, last, out)
                 self.assertFalse(out.exists())
             out.write_bytes(b'keep')
             with self.assertRaises((ValueError, FileExistsError)):
-                record('GEONOSIS', ROOT / ROUTE, 1, 1, out)
+                record('CANYON', ROOT / ROUTE, 1, 1, out)
             self.assertEqual(out.read_bytes(), b'keep')
 
     def test_entry(self):
@@ -57,7 +57,7 @@ class Recording(unittest.TestCase):
                 script.write_bytes(b'edited')
                 with self.assertRaisesRegex(ValueError, 'current RACE'):
                     record('RACE', ROOT / 'native/routes/RACE.txt', 1, 2, out, entry_save=save)
-            for other in ('FEDSHIP', 'GEONOSIS', 'FINAL'):
+            for other in ('FEDSHIP', 'CANYON', 'FINAL'):
                 with self.assertRaises(ValueError):
                     record(other, ROOT / ROUTE, 1, 2, out, entry_save=save)
             self.assertEqual(save.read_bytes(), raw)
@@ -128,7 +128,7 @@ class Recording(unittest.TestCase):
     def test_clip(self):
         with TemporaryDirectory() as tmp:
             out = Path(tmp) / 'clip.mp4'
-            record('GEONOSIS', ROOT / ROUTE, FIRST, LAST, out)
+            record('CANYON', ROOT / ROUTE, FIRST, LAST, out)
             info = subprocess.check_output(['ffprobe', '-v', 'error', '-count_frames',
                                             '-show_streams', '-of', 'json', out])
             video, audio = json.loads(info)['streams']
@@ -147,7 +147,7 @@ class Recording(unittest.TestCase):
             self.assertEqual(len(pictures), 2 * RGB_BYTES)
 
         # Independently play from tick one and slice the native mix before AAC.
-        cmd = [ROOT / EXE, 'GEONOSIS', '--route', ROUTE.as_posix(), '--tour-clip', '1', str(LAST)]
+        cmd = [ROOT / EXE, 'CANYON', '--route', ROUTE.as_posix(), '--tour-clip', '1', str(LAST)]
         source = array('h')
         with subprocess.Popen(cmd, cwd=ROOT, env=benchmark_env(), stdout=subprocess.PIPE) as game:
             for tick in range(1, LAST+1):

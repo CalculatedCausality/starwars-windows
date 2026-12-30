@@ -85,7 +85,7 @@ def check(root, visible, pictures):
         movie.unlink()
         assert 'unavailable' in run(root, '--movie', '0', expected=1)
     originals = excerpts(movies)
-    files = [p.relative_to(Path.cwd()) for p in pack_files('FEDSHIP') if p.suffix!='.unit']
+    files = [p.relative_to(Path.cwd()) for p in pack_files('FEDSHIP')]
     files += [Path('disc/SLES_020.34')]
     files += [Path('modding/extracted')/name for name in ('FRONT.VRM','ETITLE.VRM','TPAGE1.BTP')]
     for src in files:

@@ -6,7 +6,8 @@ import sys
 from tempfile import TemporaryDirectory
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from check_geonosis import run, snapshot
+from check_native_run import run
+from check_population import EXE, MAP, snapshot
 
 
 def fingerprint(data):
@@ -17,14 +18,17 @@ def fingerprint(data):
 
 
 def check(folder):
-    exe, level = snapshot(folder)
-    copyfile('modding/built/assault.unit', level.parent / 'assault.unit')
+    snapshot(folder)
+    for ext in ('LVL', 'VRJ', 'VRM', 'MIS'):
+        src = MAP.with_name(f'CANYON.{ext}')
+        copyfile(src, folder / src)
+    exe = folder / EXE
     save = exe.with_name('menu-test.sav')
-    run(exe, 'GEONOSIS', '--test-menu')
+    run(exe, 'CANYON', '--test-menu')
     good = save.read_bytes()
     assert struct.unpack_from('<I', good)[0] == 0x504d0002
     assert len(good) == 1612 + 100*8 + 4
-    assert 'Menu received replay confirmation' in run(exe, 'GEONOSIS', '--test-menu-load')
+    assert 'Menu received replay confirmation' in run(exe, 'CANYON', '--test-menu-load')
     assert save.read_bytes() == good
     # Keep the header valid but request a different final position. Only the
     # child doing the replay can see the mismatch.
@@ -34,7 +38,7 @@ def check(folder):
     changed = header + inputs + struct.pack('<I', fingerprint(header) ^ fingerprint(inputs))
     save.write_bytes(changed)
     assert 'Could not reproduce' in run(exe, '--test-load', expected=1)
-    assert 'Failed load: paused game resumed' in run(exe, 'GEONOSIS', '--test-menu-load')
+    assert 'Failed load: paused game resumed' in run(exe, 'CANYON', '--test-menu-load')
     assert save.read_bytes() == changed
     print('Menu accepted the successful replay, resumed after failure and left the slot untouched.')
 

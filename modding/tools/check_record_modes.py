@@ -19,9 +19,9 @@ class RecordingModes(unittest.TestCase):
         self.clip = ['31', '60', str(self.output)]
 
     def test_commands(self):
-        route = 'native/routes/GEONOSIS.txt'
+        route = 'native/routes/CANYON.txt'
         cases = [
-            (['GEONOSIS', route], ['GEONOSIS', '--route', route]),
+            (['CANYON', route], ['CANYON', '--route', route]),
             (['SWAMP', 'native/routes/SWAMP.txt'], ['SWAMP', '--route', 'native/routes/SWAMP.txt']),
             (['--original', 'SWAMP', 'native/routes/SWAMP.txt'],
              ['SWAMP', '--route', 'native/routes/SWAMP.txt', '--original']),
@@ -55,7 +55,7 @@ class RecordingModes(unittest.TestCase):
                     self.assertEqual(launch.call_args.kwargs['cwd'], recorder.ROOT)
 
     def test_invalid_sources(self):
-        route = ['GEONOSIS', 'native/routes/GEONOSIS.txt']
+        route = ['CANYON', 'native/routes/CANYON.txt']
         campaign = ['SWAMP', 'native/routes/SWAMP.txt']
         with patch.object(recorder.shutil, 'which', side_effect=AssertionError('unexpected startup')), \
                 patch.object(recorder.subprocess, 'Popen') as launch, redirect_stderr(StringIO()):

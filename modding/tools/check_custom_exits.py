@@ -13,11 +13,10 @@ from edit_mission import apply_overrides, generate, keep
 
 
 def assets():
-    for name in ('CANYON', 'RELAY', 'GEONOSIS'):
+    for name in ('CANYON', 'RELAY'):
         for ext in ('LVL', 'VRM', 'VRJ', 'MIS'):
             yield MAP.with_name(f'{name}.{ext}')
-    for name in ('BATTLE512.LVL', 'BATTLE1024.LVL', 'BATTLE2048.LVL', 'rifleman.unit', 'gunner.unit',
-                 'leader.unit', 'atat.unit', 'atst.unit', 'assault.unit'):
+    for name in ('BATTLE512.LVL', 'BATTLE1024.LVL', 'BATTLE2048.LVL'):
         yield MAP.with_name(name)
 
 
@@ -76,22 +75,22 @@ def check(root):
     generate(canyon, editor, strict=True)
     base = canyon.read_bytes()
     assert base.count(b'do 0 win') == 1, 'Use an unedited CANYON build'
-    export.write_bytes(base.replace(b'if stand exit', b'if hold exit 45').replace(b'do 0 win', b'do 0 exit GEONOSIS'))
+    export.write_bytes(base.replace(b'if stand exit', b'if hold exit 45').replace(b'do 0 win', b'do 0 exit BATTLE1024'))
     keep(canyon, editor, export)
     assert canyon.read_bytes() == base
     apply_overrides(built)
     assert canyon.read_bytes() == export.read_bytes()
-    log = run('CANYON', child=('GEONOSIS', 4))
+    log = run('CANYON', child=('BATTLE1024', 6))
     first = int(re.search(r'Plate exit started at (\d+) for 45 ticks', log)[1])
     assert f'Plate exit completed at {first+44}' in log and f'Route won CANYON at tick {first+45} ' in log, log
     for line in ('Cross to the south gate switch', 'Reach the lit exit pad', 'Pass secured',
-                 'Canyon assault complete. Play Geonosis?'):
+                 'Canyon assault complete. Play Gungan battle: Massive (1,024)?'):
         assert line in log, log
-    print('Canyon switches, exit plate and a fresh Geonosis save and replay passed', flush=True)
+    print('Canyon switches, exit plate and a fresh BATTLE1024 save and replay passed', flush=True)
 
     assert 'Play Gungan battle: Maximum (2,048)?' in run(
         'RELAY', 'do 0 exit BATTLE2048', child=('BATTLE2048', 7))
-    actions = 'do 8 win\ndo 2 exit BATTLE512\ndo 2 win\ndo 2 exit GEONOSIS'
+    actions = 'do 8 win\ndo 2 exit BATTLE512\ndo 2 win\ndo 2 exit CANYON'
     assert 'Custom offer:' not in run('RELAY', actions, transition=False)
     assert 'Custom offer declined' in run('RELAY', actions, decline=True)
     assert 'at tick 3 ' in run('RELAY', actions, child=('BATTLE512', 5))
@@ -111,10 +110,10 @@ def check(root):
     # Restore the destination's normal script before testing the historical offer.
     copyfile(MAP.with_name('RELAY.MIS'), built / 'RELAY.MIS')
     assert 'Canyon assault complete. Play Relay defence?' in run(
-        'CANYON', 'do 0 win\ndo 0 exit GEONOSIS', child=('RELAY', 3))
-    assert 'Play Geonosis?' in run('BATTLE1024', 'do 0 exit GEONOSIS', decline=True)
+        'CANYON', 'do 0 win\ndo 0 exit BATTLE', child=('RELAY', 3))
+    assert 'Play Relay defence?' in run('BATTLE1024', 'do 0 exit RELAY', decline=True)
     (built / 'CANYON.VRJ').unlink()
-    missing = run('GEONOSIS', 'do 0 exit CANYON')
+    missing = run('RELAY', 'do 0 exit CANYON')
     assert 'Canyon assault files are missing' in missing, missing
     for dest in ('RELAY', 'FEDSHIP', 'UNKNOWN', 'canyon', '"CANYON"', 'CANYON extra', '../CANYON'):
         run('RELAY', 'do 0 exit ' + dest, reject='customLevelName')

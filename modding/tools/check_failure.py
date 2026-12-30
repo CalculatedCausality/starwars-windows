@@ -20,8 +20,6 @@ def check(root, pictures):
     snapshot(root)
     for name in ('FEDSHIP', 'SWAMP', 'BATTLE1024', 'BATTLE2048'):
         for path in pack_files(name):
-            if path.suffix == '.unit':
-                continue
             dest = root / path.relative_to(Path.cwd())
             dest.parent.mkdir(parents=True, exist_ok=True)
             if not dest.exists():

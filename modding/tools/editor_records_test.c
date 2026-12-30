@@ -307,9 +307,14 @@ int main(void){
         packed+=packedCampaignLevel(name);
         checkLevel(name,packedCampaignLevel(name)?"built":"extracted",name);
     }
-    for(int i=1;i<=customCount;i++)
-        checkLevel(customLevelName(i),"built",customLevelName(customMapId(i)));
     CHECK(campaignCount==11 && packed==6 && customCount==6);
+    const int ids[]={1,2,3,5,6,7};
+    CHECK(!customLevelName(4));
+    for(int i=0;i<customCount;i++){
+        int id=customIdAt(i);
+        CHECK(id==ids[i] && customLevelName(id) && customLevelId(customLevelName(id))==id);
+        checkLevel(customLevelName(id),"built",customLevelName(customMapId(id)));
+    }
     CHECK(pickups==3 && events && timers && blocks);
     printf("Editor records: 11 original, 17 expanded; %d pickup groups, %d event moves, mover and terrain OK\n",pickups,events);
     return 0;

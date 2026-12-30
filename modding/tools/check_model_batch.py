@@ -65,10 +65,6 @@ typedef struct ListNode {struct ListNode *next;} ListNode;
 static struct {ListNode *first;} bodies;
 typedef struct {Body *body;int bladeBone,bladeOut,headBone;struct {u32 color;int lit;} hero;} Player;
 static Player player,*D_8007A7A8=&player;
-static int battlefield;
-static int troopSlot(Body *b){return -1;}
-static int walkerBody(Body *b){return 0;}
-static int assaultBody(Body *b){return 0;}
 '''
 
 VISIBILITY = r'''
@@ -302,7 +298,7 @@ def source(models, *, tint_test=None):
     if tint_test is not None:
         tint = ('#define BODY_SHOT 32\n#define BODY_SHOTS_END 40\n'
                 'static int D_800B6AD4,D_800792FC[16][2];\n'
-                + section(models, 'static u32 modelTint(', 'static int walkerBody('))
+                + section(models, 'static u32 modelTint(', '\n}') + '\n}\n')
         main = MAIN[:MAIN.index('    int infantry=')] + tint_test
     if visibility:
         matrix = 'pose' if 'Matrix *pose=' in draw else 's->bones+j'
@@ -335,6 +331,13 @@ def check(folder):
         raise ValueError('Missing detached model drawing path')
     scalar = folder / 'scalar'
     for exe, models in [(old, original), (batch, cached), (scalar, current), (new, current)]:
+        if exe in (old, batch):
+            # Both reference revisions have two custom-map skips. The CPU
+            # comparison has always drawn ordinary bodies (battlefield zero).
+            lines = models.splitlines(keepends=True)
+            assert sum(line.lstrip().startswith('if(battlefield') for line in lines if 'continue;' in line) == 2
+            models = ''.join(line for line in lines if not (
+                line.lstrip().startswith('if(battlefield') and 'continue;' in line))
         flags = ['-U__SSE2__'] if exe == scalar else []
         subprocess.run(['clang', '-O2', '-std=gnu11', '-fwrapv', '-fno-strict-aliasing', *flags,
                         '-x', 'c', '-', '-lm', '-o', exe], input=source(models), text=True, check=True)

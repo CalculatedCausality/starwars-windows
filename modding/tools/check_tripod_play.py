@@ -43,10 +43,6 @@ def prepare(root):
             if not (root / path).exists():  # snapshot already copied BATTLE assets
                 shutil.copyfile(path, root / path)
     shutil.copyfile(BUILT / 'ASSAULT.LVL', root / BUILT / 'ASSAULT.LVL')
-    # Custom missions load their unit models separately from the level VRM.
-    for unit in ('rifleman', 'gunner', 'leader', 'atat', 'atst', 'assault'):
-        path = BUILT / f'{unit}.unit'
-        shutil.copyfile(path, root / path)
     build_tripod(root / DISC, root / BUILT)
 
 

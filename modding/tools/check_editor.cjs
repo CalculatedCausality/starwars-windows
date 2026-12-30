@@ -393,8 +393,8 @@ async function check(browser, width) {
       return page.evaluate(name=>[...document.querySelectorAll('#states tr')].find(r=>r.cells[0].textContent===name)
         .innerText.split('\t').slice(1).map(v=>v==='Hidden'?v:+v),name);
     };
-    async function preview(action,check) {
-      const index=original.split(/^when\s*$/m).findIndex(s=>s.includes(action))-1;
+    async function preview(action,check,source=data.source) {
+      const index=source.split(/^when\s*$/m).findIndex(s=>s.includes(action))-1;
       assert(index>=0);
       await page.locator('#rules').selectOption(String(index));
       const before=await state();
@@ -415,7 +415,7 @@ async function check(browser, width) {
       if(phone) await activate('Close preview');else await page.keyboard.press('Escape');
       await page.locator('#motion').waitFor({state:'hidden'});
       assert.deepEqual(await state(),before);
-      assert.equal(await download(),data.source);
+      assert.equal(await download(),source);
     }
     if(data.name==='GUNGA.MIS') await preview('move rib0',async()=>{
       assert.equal((await seek(18,'foot'))[3],-20264);
@@ -425,29 +425,35 @@ async function check(browser, width) {
       await shot('shutters');
       assert.equal((await seek(60,'rib0'))[2],504);
     });
-    else if(data.name==='GEONOSIS.MIS') {
-      await preview('fall plank0',async()=>{
+    else if(data.name==='CANYON.MIS') {
+      const source=['floor -24576','piece deck 0 256 0 256 -24640 -24576 4 8 0 1 0',
+        'piece span 768 1024 0 256 -24640 -24576 14 4 1 0 0',
+        'when','if start','do 0 fall deck 24','when','if stand deck',
+        'do 12 show span','do 12 move span -1024 0 0 36',''].join('\n');
+      await page.goto('about:blank');
+      await page.setContent(template.replace('/*MISSION*/',()=>JSON.stringify({name:data.name,source,faces:[]})));
+      await preview('fall deck',async()=>{
         for(const [tick,z] of [[24,0],[25,-7],[26,-21],[48,-2100],[49,-2275]]) {
-          const row=await seek(tick,'plank0');
+          const row=await seek(tick,'deck');
           assert.equal(row[2],z);
           assert.equal(row[3],tick===49?'Hidden':-24576+z);
         }
-        await seek(42,'plank0');await shot('fall');
-      });
-      await preview('show span1',async()=>{
-        assert.equal((await seek(11,'span1'))[3],'Hidden');
-        assert.deepEqual(await seek(12,'span1'),[0,0,0,-24576]);
-        assert.equal((await seek(30,'span1'))[0],-512);
+        await seek(42,'deck');await shot('fall');
+      },source);
+      await preview('show span',async()=>{
+        assert.equal((await seek(11,'span'))[3],'Hidden');
+        assert.deepEqual(await seek(12,'span'),[0,0,0,-24576]);
+        assert.equal((await seek(30,'span'))[0],-512);
         await page.locator('#plane').selectOption('01');
         await shot('bridge');
-      });
+      },source);
     } else if(data.name==='ESPA.MIS') await preview('run freightLift',async()=>{
       for(const [tick,z] of [[65,0],[66,1],[113,648],[177,648],[201,324],[225,0],[89,324]])
         assert.equal((await seek(tick,'freightLift'))[2],z);
       assert.equal((await seek(89,'tongue'))[0],192);
       await shot('lift');
     });
-    else throw Error('Use GUNGA, GEONOSIS or ESPA for the movement checks');
+    else throw Error('Use GUNGA, CANYON or ESPA for the movement checks');
     if(data.name==='GUNGA.MIS') {
       const source=['future  untouched','piece deck 0 64 0 64 -1000 -984 1 1 0 0 0',
         'piece gate 256 320 0 64 -1000 -744 1 1 0 0 0','shuttle deck 64 0 0 4 1 0',
@@ -483,7 +489,7 @@ async function check(browser, width) {
     console.log(`${data.name} ${width}px: motion timing, controls, state and raw export passed`);
     return;
   }
-  if(process.argv.includes('--effects-only') || data.name==='GEONOSIS.MIS') {
+  if(process.argv.includes('--effects-only') || data.name==='CANYON.MIS') {
     const first=await page.evaluate(()=>model.effects[0]);
     if(first) {
       await page.locator('#object').selectOption({label:first.name});
@@ -668,7 +674,15 @@ async function check(browser, width) {
     assert.equal(await download(),data.source);
     await page.locator('#object').selectOption({index:0});
   }
-  if(data.name==='GEONOSIS.MIS') {
+  if(data.name==='CANYON.MIS') {
+    // Supply four switches and a waiting shuttle without changing the playable map.
+    const source=['floor -1000','piece gate1 0 128 0 256 -1000 -744 8 12 0 0 0',
+      'piece ferry 512 768 0 256 -1064 -1000 16 8 0 0 0','shuttle ferry 512 0 0 60 15 0',
+      ...['power-north','power-south','bridge-power','ferry-power'].flatMap((id,i)=>[
+        `piece ${id} -128 0 ${i*640} ${i*640+128} -1000 -840 16 12 0 0 0`,`button ${id}`]),
+      'when','if start','do 0 say Ready',''].join('\n');
+    await page.goto('about:blank');
+    await page.setContent(template.replace('/*MISSION*/',()=>JSON.stringify({name:data.name,source,faces:[],spawns:{}})));
     const selectSwitch=id=>page.locator('#object').selectOption({label:`Switch: ${id}`});
     const second=page.getByRole('combobox',{name:'Second switch',exact:true});
     const limit=page.getByLabel('Time limit (ticks)',{exact:true});
@@ -684,7 +698,7 @@ async function check(browser, width) {
     await limit.fill('0');
     await activate('Move solid');
     assert.match(await page.locator('#status').innerText(),/32767/);
-    assert.equal(await download(),data.source);
+    assert.equal(await download(),source);
     await limit.fill('120');
     await activate('Move solid');
     const moved=await download();
@@ -723,7 +737,7 @@ async function check(browser, width) {
       }
     });
     for(let i=0;i<5;i++) await click('Undo');
-    assert.equal(await download(),data.source);
+    assert.equal(await download(),source);
     await target.selectOption('gate1');
     await second.selectOption('power-south');
     await align();
@@ -731,12 +745,16 @@ async function check(browser, width) {
     await activate('Hide solid');
     assert((await exportText()).endsWith('if sequence power-north power-south 150\ndo 0 hide gate1\n'));
     await click('Undo');
-    assert.equal(await download(),data.source);
+    assert.equal(await download(),source);
     await second.selectOption('power-south');
     await page.getByLabel('Waiting shuttle').selectOption('ferry');
     await activate('Start shuttle');
     assert((await exportText()).endsWith('if sequence power-north power-south 150\ndo 0 run ferry\n'));
     await click('Undo');
+    assert.equal(await download(),source);
+    await page.goto('about:blank');
+    if(process.argv.includes('--template')) await page.setContent(updated);
+    else await page.goto(pathToFileURL(file).href);
     assert.equal(await download(),data.source);
     await page.locator('#object').selectOption({index:0});
   }

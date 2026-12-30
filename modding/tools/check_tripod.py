@@ -111,7 +111,7 @@ def check(out):
         patch = (out / f'{art}.TPD').read_bytes()
         vrm = (out / f'{art}.VRM').read_bytes()
         augmented = (out / f'{art}.TRIPOD.VRM').read_bytes()
-        end = {'BATTLE': 110920, 'GEONOSIS': 463396}.get(art, 96304)
+        end = 110920 if art == 'BATTLE' else 96304
         assert word(patch, 12) == end
         for before in (original, edited(original)):
             after = append_tripod(before, vrm, patch, augmented)

@@ -96,7 +96,8 @@ def scatter_replay(root):
     # Use ordinary inputs on a quiet stretch of the custom map, including a
     # quick mouse tap. T traces the completed switch before the next input.
     built = Path('modding/built')
-    for src in (*(built / f'CANYON.{ext}' for ext in ('LVL', 'MIS', 'VRJ', 'VRM')), *built.glob('*.unit')):
+    for ext in ('LVL', 'MIS', 'VRJ', 'VRM'):
+        src = built / f'CANYON.{ext}'
         copyfile(src, root / src)
     route = root / 'switch.txt'
     lines = ['0 0 0 5 -']

@@ -37,8 +37,7 @@ CARRIED_ROUTES = ('ASSAULT', 'FINAL', 'FINAL-bypass')
 
 
 def snapshot(root, levels):
-    sources = {path.relative_to(Path.cwd()) for level in levels for path in pack_files(level)
-               if path.suffix != '.unit'}
+    sources = {path.relative_to(Path.cwd()) for level in levels for path in pack_files(level)}
     for level in levels:
         if level in PACKED_CAMPAIGN and Path('modding/built', level + '.LVL') not in sources:
             raise ValueError(f'Missing built {level}.LVL. Rebuild the pack first.')

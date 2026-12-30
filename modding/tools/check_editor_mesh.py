@@ -118,7 +118,7 @@ static void check(const char *name,int original){
 }
 int main(void){
     for(int i=0;i<campaignCount;i++)check(campaignLevels[i],0);
-    for(int i=1;i<=customCount;i++)check(customLevelName(i),0);
+    for(int i=0;i<customCount;i++)check(customLevelName(customIdAt(i)),0);
     check("FEDSHIP",1);
 }
 '''

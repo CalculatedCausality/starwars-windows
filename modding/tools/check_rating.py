@@ -20,10 +20,9 @@ def check(root, pictures):
     snapshot(root)
     for name in ('FEDSHIP', 'SWAMP'):
         for src in pack_files(name):
-            if src.suffix != '.unit':
-                dest = root / src.relative_to(Path.cwd())
-                dest.parent.mkdir(parents=True, exist_ok=True)
-                copyfile(src, dest)
+            dest = root / src.relative_to(Path.cwd())
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            copyfile(src, dest)
     if pictures:
         pictures.mkdir(mode=0o700)
     save = root / EXE.with_name('menu-test.sav')
