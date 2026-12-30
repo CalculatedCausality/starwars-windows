@@ -42,7 +42,6 @@ static int edMisCustom(const char *name){
        !strcmp(name,"BATTLE1024") || !strcmp(name,"BATTLE2048"))return 1;
     if(!strcmp(name,"CANYON"))return 2;
     if(!strcmp(name,"RELAY"))return 3;
-    if(!strcmp(name,"GEONOSIS"))return 4;
     return 0;
 }
 

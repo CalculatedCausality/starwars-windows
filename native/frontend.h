@@ -6,7 +6,7 @@ static int menuPage,menuRow,menuEnabled,titleScreen,menuOriginal,saveSuccess;
 static int menuDirty,hasSave;
 static int menuSlide;
 static DWORD slideStart;
-static int openGallery,openEditor;
+static int openEditor;
 static int openMovie=-1;
 static const char *menuNotice;
 static const char missingPack[]="Files missing. Rebuild the level pack.";
@@ -286,10 +286,6 @@ static void menuChoose(HWND hwnd){
             id=battleIds[menuRow];
         }else{
             if(menuRow==editorRow){openEditor=1;return;}
-            if(menuRow==galleryRow){
-                if(!unitsReady(UNIT_COUNT)){menuNotice=missingPack;menuDirty=1;return;}
-                openGallery=1;return;
-            }
             if(menuRow==spaceRow){
                 if(!spaceReady()){menuNotice="Space battle files missing.";menuDirty=1;return;}
                 menuLaunch(hwnd,"",menuOriginal," --space --assault");return;
@@ -305,7 +301,7 @@ static void menuChoose(HWND hwnd){
                 menuLaunch(hwnd,"",menuOriginal," --podrace");return;
             }
             if(!menuRow){menuShow(ARMIES);return;}
-            id=menuRow+1;
+            id=customIdAt(menuRow);
         }
         if(!customLevelReady(id)){menuNotice=missingPack;menuDirty=1;return;}
         menuLaunch(hwnd,customLevelName(id),0,"");

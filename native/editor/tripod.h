@@ -29,15 +29,14 @@ static int edTripodRead(EdTripod *t,const EdVersion *v,const uint8_t *p,size_t s
     if(!edRecordsValid(v,error))return 0;
     t->vertices=edWord(p+4);t->faces=edWord(p+8);t->end=edWord(p+12);
     t->models=edWord(p+16);t->table=edWord(p+20);
-    /* Only three EU layouts exist. Pin the complete payload for each,
+    /* Pin the complete payload for both supported EU layouts,
        including part offsets, texture indices, keys and all seven pointers.
        A damaged mesh must not pass just because its file checksum was updated. */
     uint32_t hash=0;
     if(t->vertices==440 && t->faces==28880){
         if(t->end==96304 && t->models==35)hash=0xd5f44b25u; /* Canyon, Relay */
         if(t->end==110920 && t->models==37)hash=0xa66cc3c6u; /* Battle + guard, MTT */
-    }else if(t->vertices==356156 && t->faces==387980 && t->end==463396 && t->models==37)
-        hash=0xc4538a20u; /* Geonosis with both creatures */
+    }
     if(!hash || edWord(p+40)!=hash || edCheck(p+ED_TPD_HEADER,ED_TPD_BYTES)!=hash ||
        !edInRange(v,t->vertices,t->end-t->vertices) ||
        (t->table&3) || !edInRange(v,t->table,4*t->models) ||

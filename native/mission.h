@@ -819,14 +819,4 @@ static void missionTick(Player *p){
         }
     }
 }
-// Whether spawn `id` may stand there with a body of that radius.
-static int missionKeeps(int id,float x,float y,float r){
-    for(int i=0;i<mission.groups;i++){
-        const MissionGroup *g=mission.group+i;
-        if(!g->bounded)continue;
-        for(int k=0;k<g->count;k++)if(g->ids[k]==id)
-            return x>=g->box[0]+r && x<=g->box[1]-r && y>=g->box[2]+r && y<=g->box[3]-r;
-    }
-    return 1;
-}
 #endif

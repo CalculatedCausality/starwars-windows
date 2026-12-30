@@ -198,7 +198,7 @@ static void edLayout(EdWindow *u){
 
 static const char *edLevelAt(int index){
     if(index<0)return NULL;
-    return index<campaignCount?campaignLevels[index]:customLevelName(index-campaignCount+1);
+    return index<campaignCount?campaignLevels[index]:customLevelName(customIdAt(index-campaignCount));
 }
 static void edMenuLevels(EdWindow *u){
     const EdFiles *f=&u->files;
@@ -206,7 +206,7 @@ static void edMenuLevels(EdWindow *u){
     SendDlgItemMessageA(u->win,EC_EDITION,CB_SETCURSEL,!f->original,0);
     SendMessageA(list,CB_RESETCONTENT,0,0);
     for(int i=0;i<campaignCount+(f->original?0:customCount);i++){
-        int id=i-campaignCount+1;
+        int id=customIdAt(i-campaignCount);
         char name[112];
         if(id>0 && customMapId(id)==1){
             int j=0;

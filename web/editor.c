@@ -26,7 +26,7 @@ static void disposeMap(WebMap *m){
 }
 
 static const char *mapNameAt(int i){
-    return i<0?NULL:i<campaignCount?campaignLevels[i]:customLevelName(i-campaignCount+1);
+    return i<0?NULL:i<campaignCount?campaignLevels[i]:customLevelName(customIdAt(i-campaignCount));
 }
 
 static uint8_t *edReadFile(const char *path,size_t limit,size_t *size,FILE **keep,char error[160]){

@@ -3,7 +3,6 @@
    actually drawn. Touch and physical controls use the same game handlers. */
 static const char *webControlMode(void){
     if(moviePlaying)return "movie";
-    if(gallery.active)return "gallery";
     if(circuit.ready)return podMenuOpen()?"choices":"race";
     if(sortie.ready){
         if(sortie.page!=SB_FLIGHT)return "choices";

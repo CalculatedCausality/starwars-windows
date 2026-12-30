@@ -135,7 +135,6 @@ static unsigned atlasSize;
 enum { DR_RIFLE,DR_ROLLER,DR_VULTURE,DR_TYPES,DR_LIMIT=4096 };
 Script nativeDrillScript;
 static int drillStarted;
-#include "units.h"
 #include "models.h"
 #include "editor/models.h"
 #include "terrain_draw.h"
@@ -308,7 +307,7 @@ static void follow(void){
     // Campaign cameras clip once along the original arm in cameraBegin().
     // An optional mission must not also lift the eye through a low roof.
     if(campaignMap || !missionActive())return;
-    // Narrow gorges and foundry walls: bring the camera in front of them.
+    // In narrow gorges bring the camera in front of the walls.
     SVec head={p->at.x,p->at.y,p->at.z+200},want={lroundf(eye.x),lroundf(eye.y),lroundf(eye.z)};
     if(findSphereSweepHitFace(&head,&want,0,40,3,2,1)){
         float x=nativeContact.x-head.x,y=nativeContact.y-head.y,z=nativeContact.z-head.z;
@@ -321,11 +320,9 @@ static struct {int clicks,left,right,release,guard;} mouse;
 static void resetMouse(void){memset(&mouse,0,sizeof mouse);}
 #include "movies.h"
 static int menuInput(HWND,UINT,WPARAM,LPARAM);
-static int galleryInput(HWND,UINT,WPARAM,LPARAM);
 static LRESULT CALLBACK proc(HWND hwnd,UINT msg,WPARAM w,LPARAM l){
     if(msg==WM_KILLFOCUS || msg==WM_CANCELMODE || (msg==WM_ACTIVATEAPP && !w))gamepadDeactivate();
     if(movieInput(msg,w,l))return 0;
-    if(galleryInput(hwnd,msg,w,l))return 0;
     if(menuInput(hwnd,msg,w,l))return 0;
     switch(msg){
     case WM_MOUSEACTIVATE:
@@ -387,7 +384,6 @@ static void drillThink(Player *p);
 #include "frontend.h"
 #include "cinema_checks.h"
 #include "failure_checks.h"
-#include "gallery.h"
 #include "tour.h"
 #include "benchmark.h"
 #include "render_benchmark.h"
@@ -511,7 +507,7 @@ int main(int argc,char **argv){
     int defence=0,defenceMap=TD_HANGAR,returnShip=0;
     const char *history=NULL;
     HANDLE restored=NULL;
-    int movie=-1,modelsOnly=0,modelReel=0,rollTest=0,carrierTest=0;
+    int movie=-1,rollTest=0,carrierTest=0;
     unsigned routeFrame=0,benchmark=0,renderFrames=0;
     CameraView routeView={0};
     int inspectView=0;
@@ -576,8 +572,6 @@ int main(int argc,char **argv){
             DWORD flags;
             CHECK(restored && GetHandleInformation(restored,&flags) && (flags&HANDLE_FLAG_INHERIT));
         }
-        else if(!strcmp(argv[i],"--models"))modelsOnly=1;
-        else if(!strcmp(argv[i],"--reel"))modelReel=1;
         else if(!strcmp(argv[i],"--credits"))endCredits=1;
         else if(!strcmp(argv[i],"--title"))returnTitle=1;
         else if(!strcmp(argv[i],"--test-cinema"))cinemaTest=1;
@@ -743,7 +737,7 @@ int main(int argc,char **argv){
     CHECK(!load || (!title && (!saveTest || saveTest==2)));
     CHECK(!restored || load);
     CHECK(!history || (endCredits || (name && !load && !battle && !returnTitle && !cinemaTest &&
-                       !modelsOnly && !scenario && !benchmark && !renderFrames)));
+                       !scenario && !benchmark && !renderFrames)));
     if(history){
         CampaignRating *dest=endCredits?&endingRating:&rating;
         CHECK(decodeState(history,dest,sizeof *dest));
@@ -759,15 +753,12 @@ int main(int argc,char **argv){
     CHECK(!defeatCount || (route && !tour));
     CHECK(!route || !battle || (!name && (tour || (routeFrame && !defeatCount))));
     CHECK(!testCarry || (captureProof && initialCarry.level));
-    CHECK(!modelReel || modelsOnly);
     CHECK(!(benchmark || renderFrames) || ((name || battle) && !title && !load && !saveTest && !route &&
-        !initialCarry.level && !tour && !modelsOnly && !scenario && !walkProof && !fight &&
+        !initialCarry.level && !tour && !scenario && !walkProof && !fight &&
         !exitProof && !captureProof && !testTransition && !testCarry));
-    CHECK(!modelsOnly || !(name || route || load || saveTest || original || battle || scenario ||
-                           walkProof || fight || initialCarry.level || exitProof || movie>=0));
     CHECK(!tour || spaceMode || podrace || defence || (route && !routeFrame && !testTransition && !load && !saveTest));
     if(drillTest)CHECK(name && argc==3 && !title && !load && !saveTest && !route);
-    if(!spaceMode && !podrace && !defence && !storyPlains && !playEdited && !modelsOnly && !tour && movie<0 && !cinemaTest && !weaponTest && !drillTest)saveLocation();
+    if(!spaceMode && !podrace && !defence && !storyPlains && !playEdited && !tour && movie<0 && !cinemaTest && !weaponTest && !drillTest)saveLocation();
     if(tour)tourOpen();
     if(load){
         if(!readSave(1)){
@@ -841,7 +832,7 @@ int main(int argc,char **argv){
     wc.lpfnWndProc=defence?tdProc:spaceMode?spaceProc:podrace?podProc:(renderFrames || tour)?benchmarkProc:proc;
     wc.hCursor=LoadCursor(NULL,IDC_ARROW);wc.lpszClassName="LevelView";
     CHECK(RegisterClassA(&wc));
-    int fixedSize=tour || weaponTest || drillTest || spaceMode==2 || defence==2 || podrace==2 || renderFrames || (modelsOnly && (captureProof || modelReel));
+    int fixedSize=tour || weaponTest || drillTest || spaceMode==2 || defence==2 || podrace==2 || renderFrames;
     HWND hwnd=CreateWindowExA(renderBench.visible?WS_EX_NOACTIVATE:0,wc.lpszClassName,"Star Wars Episode I: The Phantom Menace",
         fixedSize?WS_POPUP:WS_OVERLAPPEDWINDOW,CW_USEDEFAULT,CW_USEDEFAULT,1280,fixedSize?720:800,NULL,NULL,wc.hInstance,NULL);
     CHECK(hwnd);
@@ -859,7 +850,7 @@ int main(int argc,char **argv){
     HGLRC rc=wglCreateContext(dc);
     CHECK(rc && wglMakeCurrent(dc,rc));
 #endif
-    fprintf(modelReel?stderr:stdout,"%s %s\n",glGetString(GL_VERSION),glGetString(GL_RENDERER));
+    printf("%s %s\n",glGetString(GL_VERSION),glGetString(GL_RENDERER));
     int exitCode=0;
     if(defence){
         useBuilt=0;
@@ -882,15 +873,6 @@ int main(int argc,char **argv){
             fprintf(stderr,"Movie %d is unavailable. Prepare it with movies.py --native.\n",movie);
             exitCode=1;
         }
-        goto cleanupWindow;
-    }
-    if(modelsOnly){
-        if(!unitsReady(UNIT_COUNT)){
-            fprintf(stderr,"Missing models. Run modding/tools/build_units.py first.\n");
-            return 1;
-        }
-        if(!fixedSize)ShowWindow(hwnd,SW_SHOW);
-        modelRoom(hwnd,dc,modelReel?2:captureProof);
         goto cleanupWindow;
     }
     relocate(name);
@@ -930,17 +912,7 @@ int main(int argc,char **argv){
     if(script)missionLoad(missionName,script,missionMode);
     if(freightSlot)shipConsoles();
     if(battle==1)cameraDistance=950;
-    if(battle>=2){
-        int count=assaultRequired()?ASSAULT_DROID+1:battle==4?SCOUT+1:LEADER+1;
-        if(!unitsReady(count)){
-            const char *message="Missing unit models. Rebuild the level pack.";
-            fprintf(stderr,"%s\n",message);
-            if(!proof && !saveTest)MessageBoxA(hwnd,message,"Bonus Games",MB_ICONERROR);
-            return 1;
-        }
-        loadUnits(count);
-        cameraDistance=battle==4?900:680;
-    }
+    if(battle>=2)cameraDistance=680;
     if(scenario==DOOR)cameraDistance=380;
     initAudio(battle?"GARDEN":base,(!proof && !saveTest && !cinemaTest) || scenario==AUDIO);
     CHECK(!tourLast || (discImage && !device));
@@ -1026,7 +998,7 @@ int main(int argc,char **argv){
             if(battle){
                 SVec p=D_8007A7A8->at;
                 if(battle==1)CHECK(p.x>=-11264 && p.x<=5120 && p.y>=-16384 && p.y<=-4096 && p.z>=-24576);
-                else if(battle!=4){
+                else{
                     int inside=abs(p.x)<=5120 && abs(p.y)<=3072 && p.z>=-24576;
                     if(!inside)
                         fprintf(stderr,"Outside %s at tick %u: %d %d %d, ground %d, falling %d\n",
@@ -1179,19 +1151,23 @@ int main(int argc,char **argv){
                 if(menuPlayMovie(hwnd,dc)<0)goto done;
                 now=GetTickCount();
             }
-            if(openGallery){
-                openGallery=0;
-                if(modelRoom(hwnd,dc,0))goto done;
-                menuDirty=1;
-                now=GetTickCount();
-            }
             if(openEditor){
                 openEditor=0;
                 gamepadDeactivate();
                 const char *start=deployment?customLevelName(deployment):
                                   campaignMap?campaignLevels[D_800B6AD4]:campaignLevels[0];
+#ifdef __EMSCRIPTEN__
+                // The editor owns the screen until Close. Keep this level
+                // and its renderer idle through any nested playtests.
+                HANDLE child;
+                if(!launchProcess(start,original," --editor",NULL,NULL,NULL,&child)){
+                    WaitForSingleObject(child,INFINITE);
+                    CloseHandle(child);
+                }else menuNotice="Could not open the map editor.";
+#else
                 if(launchGame(start,original," --editor"))
                     menuNotice="Windows could not open the map editor.";
+#endif
                 menuDirty=1;
                 now=GetTickCount();
             }
@@ -1279,11 +1255,12 @@ int main(int argc,char **argv){
             EM_ASM({
                 self.gameFrame=({tick:$0,x:$1,y:$2,z:$3,hp:$4,actors:$5,level:$6,battle:$7,
                     attack:$8,block:$9,speech:$10,droids:$11,control:$12,
-                    shots:$13?Array.from(HEAPU32.subarray($13>>2,($13>>2)+3)):[0,0,0],actions:$14});
+                    shots:$13?Array.from(HEAPU32.subarray($13>>2,($13>>2)+3)):[0,0,0],actions:$14,
+                    audible:Array.from(HEAPU32.subarray($15>>2,($15>>2)+3))});
             },ticks,D_8007A7A8->at.x,D_8007A7A8->at.y,D_8007A7A8->at.z,D_800B2F10->health,
               actors.count,D_800B6AD4,deployment,mouse.left,mouse.right,startsAudio[SPEECH_BUS],drill?drill->count:0,
               D_8007A7A8->mode==PLAYER_PLAYS && D_8007774C!=INPUT_TALK && !D_800B84F4.on,
-              drill?drill->shots:NULL,D_80086814);
+              drill?drill->shots:NULL,D_80086814,audible);
 #endif
             if(renderFrames){
                 if(renderBenchmarkSwap(dc,w,h,renderFrames))break;
@@ -1374,9 +1351,7 @@ done:
     free(drill);
     free(shocks);free(halos);free(squad);free(tankPilots);free(mission.states);free(mission.spawns);
     free(spider.spawns);free(spider.scripts);
-    assaultReset();
 cleanupWindow:
-    freeUnits();
 #ifndef __EMSCRIPTEN__
     wglMakeCurrent(NULL,NULL);wglDeleteContext(rc);ReleaseDC(hwnd,dc);DestroyWindow(hwnd);
 #endif

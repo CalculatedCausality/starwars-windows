@@ -41,9 +41,6 @@ static int customLevelReady(int id){
     const char *name=customLevelName(id);
     if(!name)return 0;
     int map=customMapId(id);
-    // Earlier Geonosis packs contain only the squad and two walkers.
-    // Check optional reinforcements against the actual spawn scripts on load.
-    if(map>=2 && !unitsReady(map==4?SCOUT+1:LEADER+1))return 0;
     static const char *const extensions[]={"LVL","VRM","VRJ","MIS"};
     for(unsigned i=0;i<sizeof extensions/sizeof extensions[0];i++){
         if(i==3 && map==1)continue;
@@ -164,22 +161,23 @@ static void openFailure(HWND hwnd);
 
 static void offerCustomLevel(HWND hwnd,int next){
     static const char *const titles[]={NULL,"Gungan battle","Canyon assault","Relay defence",
-        "Geonosis","Gungan battle: Large (512)","Gungan battle: Massive (1,024)",
+        NULL,"Gungan battle: Large (512)","Gungan battle: Massive (1,024)",
         "Gungan battle: Maximum (2,048)"};
-    _Static_assert(sizeof titles/sizeof *titles==customCount+1,"custom level titles");
+    _Static_assert(sizeof titles/sizeof *titles==customSlots,"custom level titles");
+    CHECK(customLevelName(menuBattle) && customLevelName(next));
     char message[160];
     snprintf(message,sizeof message,"%s complete. Play %s?",titles[menuBattle],titles[next]);
     if(transitionTest){
         printf("Custom offer: %s\n",message);
         if(transitionTest==2){puts("Custom offer declined");return;}
-    }else if(MessageBoxA(hwnd,message,"Clone Wars",MB_YESNO|MB_ICONQUESTION)!=IDYES)return;
+    }else if(MessageBoxA(hwnd,message,"Bonus Games",MB_YESNO|MB_ICONQUESTION)!=IDYES)return;
     if(!customLevelReady(next))
         snprintf(message,sizeof message,"%s files are missing. Rebuild the level pack.",titles[next]);
     else if(launchGame(customLevelName(next),0,transitionTest?" --test-menu":""))
         snprintf(message,sizeof message,"Windows could not start %s.",titles[next]);
     else return;
     if(transitionTest)puts(message);
-    else MessageBoxA(hwnd,message,"Clone Wars",MB_ICONERROR);
+    else MessageBoxA(hwnd,message,"Bonus Games",MB_ICONERROR);
 }
 
 /* After runTick in interactive play: true means leave via viewer cleanup. */
@@ -211,12 +209,8 @@ static int progressionAfterTick(HWND hwnd,int original){
         MessageBoxA(hwnd,"Gungan battle complete!","Gungan battle",MB_OK|MB_ICONINFORMATION);
         return 1;
     }
-    if(menuBattle==4){
-        MessageBoxA(hwnd,"Geonosis complete!","Clone Wars",MB_OK|MB_ICONINFORMATION);
-        return 1;
-    }
     if(menuBattle==3){
-        MessageBoxA(hwnd,"Relay defence complete!","Clone Wars",MB_OK|MB_ICONINFORMATION);
+        MessageBoxA(hwnd,"Relay defence complete!","Bonus Games",MB_OK|MB_ICONINFORMATION);
         return 1;
     }
     if(campaignMap && !original && !restoring && (D_800B6AD4==coruscantLevel || D_800B6AD4==campaignCount-1)){

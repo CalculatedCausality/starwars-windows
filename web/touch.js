@@ -7,7 +7,7 @@ function createTouchControls(host, root, activeWorker) {
     const arrows = [37,39,38,40], walk = [65,68,87,83];
     const live = ["walk","scene","reply","flight","boarding","race","gun","build","wave"];
     const play = () => enabled && live.includes(screen?.mode);
-    const pointing = ["menu","choices","build","wave","hangar","inventory","log","gallery","movie","continue"];
+    const pointing = ["menu","choices","build","wave","hangar","inventory","log","movie","continue"];
     const pause = ["Pause",27,"Ⅱ"], back = ["Back",27,"↶"], ok = ["Select",13,"Select"];
     const prev = ["Previous",38,"▲"], next = ["Next",40,"▼"];
     const left = ["Left",37,"◀"], right = ["Right",39,"▶"];
@@ -24,7 +24,6 @@ function createTouchControls(host, root, activeWorker) {
         hangar:   {top:[back], buttons:[guns,mount]},
         build:    {top:[pause], buttons:[["Bridge",82],["Refund",46],mount,["Wave",32]]},
         wave:     {top:[pause], buttons:[mount]},
-        gallery:  {top:[back,["Detail",67]], buttons:[left,right,["Pose",13],["Play",32],["−",189],["+",187]]},
         menu:     {directions:[prev,next], buttons:[back,ok]},
         choices:  {directions:[prev,next], buttons:[back,ok]},
         inventory:{directions:[prev,next,left,right], buttons:[["Log",9],back]},
@@ -113,7 +112,6 @@ function createTouchControls(host, root, activeWorker) {
         if (t.element===stick) return axis(t,e);
         if (t.element!==host) return;
         const r=host.querySelector("canvas").getBoundingClientRect();
-        if (screen.mode==="gallery") send(t.worker,512,1,t.pos=position(e));
         if (["flight","boarding","gun"].includes(screen.mode)) {
             send(t.worker,512,0,0,(e.clientX-t.x)*1280/r.width,(e.clientY-t.y)*720/r.height);
             t.x=e.clientX;t.y=e.clientY;

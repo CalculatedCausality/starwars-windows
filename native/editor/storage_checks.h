@@ -115,7 +115,7 @@ static int edCheckStorage(char error[160]){
     *error=0;
     int ok=1;
     for(int i=0;ok && i<2*campaignCount+customCount;i++){
-        const char *name=i<2*campaignCount?campaignLevels[i%campaignCount]:customLevelName(i-2*campaignCount+1);
+        const char *name=i<2*campaignCount?campaignLevels[i%campaignCount]:customLevelName(customIdAt(i-2*campaignCount));
         ok=edCheckPair(name,i<campaignCount,error);
     }
     *edTestRoot=0;

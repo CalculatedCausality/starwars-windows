@@ -29,9 +29,10 @@ static void checkLevelPages(HWND hwnd,HDC dc){
     CHECK(menuPage==ROOT_MENU && menuRow==levelsRow());
     cinemaKey(hwnd,VK_DOWN);
     cinemaKey(hwnd,VK_RETURN);
-    CHECK(menuPage==BONUS_GAMES && !menuRow && menuRows()==11);
-    const char *const games[]={"Gungan battle","Clone Wars: Canyon assault","Clone Wars: Relay defence",
-        "Clone Wars: Geonosis","Podrace","Space battle","Tower defence","Hangar guns","Model viewer","Map editor","Back"};
+    CHECK(menuPage==BONUS_GAMES && !menuRow && menuRows()==9);
+    CHECK(!customLevelName(4) && !customLevelReady(4));
+    const char *const games[]={"Gungan battle","Canyon assault","Relay defence",
+        "Podrace","Space battle","Tower defence","Hangar guns","Map editor","Back"};
     for(int i=0;i<menuRows();i++)CHECK(!strcmp(menuText(i),games[i]));
     if(titleScreen)drawMenu(hwnd,dc);
     for(int i=1;i<podRow;i++)if(customLevelReady(i+1)){

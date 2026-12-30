@@ -113,7 +113,7 @@ static int readSaveChecked(int load,const CampaignCarry *expected){
     SaveHeader h={0};unsigned check;
     size_t headerBytes=offsetof(SaveHeader,initial);
     int ok=fread(&h,headerBytes,1,f)==1 && (h.version==0x504d0001 || h.version==0x504d0002) && h.level<campaignCount &&
-        h.battle<=customCount && h.original<=1 && (!h.battle || (h.level==3 && !h.original)) &&
+        h.battle<customSlots && h.original<=1 && (!h.battle || (h.level==3 && !h.original)) &&
         h.count && h.count<=2000000 && isfinite(h.viewYaw) && isfinite(h.viewPitch);
     if(ok && h.version==0x504d0002){
         headerBytes=sizeof h;
@@ -124,7 +124,7 @@ static int readSaveChecked(int load,const CampaignCarry *expected){
     InputFrame *data=ok?malloc(h.count*sizeof *data):NULL;
     ok=data && fread(data,sizeof *data,h.count,f)==h.count && fread(&check,sizeof check,1,f)==1 &&
         fgetc(f)==EOF && check==(fingerprint((u8*)data,h.count*sizeof *data)^fingerprint((u8*)&h,headerBytes));
-    // Keep overwrite confirmation for a valid save even if its pack is missing.
+    // Keep overwrite confirmation for a missing pack or retired slot. Neither can launch.
     if(ok && h.battle && !customLevelReady(h.battle)){
         missingSaveFiles=1;
         if(load)ok=0;

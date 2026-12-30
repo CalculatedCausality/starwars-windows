@@ -20,25 +20,31 @@ static int packedCampaignLevel(const char *base){
     return 0;
 }
 
-/* SaveHeader.battle uses these stable indices; zero is the campaign.
+/* SaveHeader.battle uses these stable indices; zero is the campaign and
+   slot 4 is retired. Never renumber an existing replay.
    The extra ranks have their own LVLs but play on the same battlefield. */
 static const char *const customLevels[]={
-    NULL,"BATTLE","CANYON","RELAY","GEONOSIS","BATTLE512","BATTLE1024","BATTLE2048"
+    NULL,"BATTLE","CANYON","RELAY",NULL,"BATTLE512","BATTLE1024","BATTLE2048"
 };
 static const int battleIds[]={1,5,6,7};
-enum { customCount=sizeof customLevels/sizeof customLevels[0]-1,
+enum { customSlots=sizeof customLevels/sizeof customLevels[0],customCount=customSlots-2,
        armyCount=sizeof battleIds/sizeof battleIds[0] };
+static int customIdAt(int index){
+    for(int id=1;id<customSlots;id++)
+        if(customLevels[id] && index--==0)return id;
+    return 0;
+}
 static int customMapId(int id){
     for(int i=1;i<armyCount;i++)if(id==battleIds[i])return battleIds[0];
     return id;
 }
 static int customLevelId(const char *base){
-    for(int id=1;id<=customCount;id++)
-        if(!_stricmp(base,customLevels[id]))return id;
+    for(int id=1;id<customSlots;id++)
+        if(customLevels[id] && !_stricmp(base,customLevels[id]))return id;
     return 0;
 }
 static const char *customLevelName(int id){
-    return (unsigned)id<=customCount?customLevels[id]:NULL;
+    return (unsigned)id<customSlots?customLevels[id]:NULL;
 }
 
 /* The editor addresses the maps in one list. In the game the first
@@ -47,11 +53,11 @@ static const char *const levelNames[]={
     "The Trade Federation Ship","Swamps of Naboo","Otoh Gunga","Gardens of Theed",
     "Escape from Theed","Mos Espa","Mos Espa Arena","Encounter in the Desert",
     "Coruscant","Assault on Theed","The Final Battle","Gungan battle",
-    "Clone Wars: Canyon assault","Clone Wars: Relay defence","Clone Wars: Geonosis",
-    "Podrace","Space battle","Tower defence","Hangar guns","Model viewer","Map editor","Back"
+    "Canyon assault","Relay defence",
+    "Podrace","Space battle","Tower defence","Hangar guns","Map editor","Back"
 };
 enum { bonusRows=sizeof levelNames/sizeof levelNames[0]-campaignCount,
-       podRow=bonusRows-7,spaceRow,defenceRow,hangarRow,galleryRow,editorRow,backRow };
+       podRow=bonusRows-6,spaceRow,defenceRow,hangarRow,editorRow,backRow };
 _Static_assert(podRow==customCount-(armyCount-1),"bonus games");
 static const char *const defenceOptions[]={"Generator catwalks","Lower hangar","Back"};
 static const char *const armyOptions[]={
