@@ -46,18 +46,19 @@ def controller(folder):
     return actor, level.g[start:end]
 
 
-def editor_copy(root, edition):
+def editor_copy(root, edition, name='GARDEN'):
     base = edition == 'Base'
-    folder = root/EDITED/edition.lower()/'GARDEN'
+    folder = root/EDITED/edition.lower()/name
     folder.mkdir(parents=True, exist_ok=True)
-    level = root/(DISC if base else BUILT)/'GARDEN.LVL'
+    level = root/(DISC if base else BUILT)/f'{name}.LVL'
     copyfile(level, folder/level.name)
-    mission = root/BUILT/'GARDEN.MIS'
+    mission = root/BUILT/f'{name}.MIS'
     if not base:
         copyfile(mission, folder/mission.name)
     pair = checksum(level.read_bytes()) + ' ' + checksum(b'' if base else mission.read_bytes())
-    (folder/'source.txt').write_text(
-        f'{edition} GARDEN\nSource {pair}\nEdited {pair}\n', encoding='ascii')
+    # The editor compares the exact receipt bytes, including LF on Windows.
+    (folder/'source.txt').write_bytes(
+        f'{edition} {name}\nSource {pair}\nEdited {pair}\n'.encode('ascii'))
 
 
 def run(root, edition, tick, mode, view=()):

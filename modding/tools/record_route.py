@@ -2,7 +2,8 @@
 
 Run from the repository root in WSL. Ticks start at 1 and include both ends.
 Example: python3 -IB modding/tools/record_route.py GEONOSIS native/routes/GEONOSIS.txt 3407 4507 native/build/pens.mp4
-For a connected campaign use --entry FILE from check_story.py --entries.
+Use --original for a fresh Base campaign start, or --entry FILE from
+check_story.py --entries for a connected pack campaign.
 Standalone: (--podrace | --space [--debris] [--federation] [--assault]) FIRST LAST OUTPUT.mp4
 """
 import argparse
@@ -45,7 +46,7 @@ def mux_clip(encode, video, audio, clip):
 
 
 def record(level, route, first, last, output, *, entry_save=None, podrace=False,
-           space=False, debris=False, federation=False, assault=False):
+           space=False, debris=False, federation=False, assault=False, original=False):
     """For standalone tours pass None for both level and route and select one mode."""
     if not 1 <= first <= last <= 180000:
         raise ValueError('Expected 1 <= first <= last <= 180000')
@@ -53,6 +54,10 @@ def record(level, route, first, last, output, *, entry_save=None, podrace=False,
         raise ValueError('Choose a new .mp4 file')
     if podrace and space:
         raise ValueError('Choose either --podrace or --space')
+    if original and (podrace or space or level not in CAMPAIGN):
+        raise ValueError('--original requires a campaign level')
+    if original and entry_save is not None:
+        raise ValueError('--entry checks pack saves and cannot be used with --original')
     if (debris or federation or assault) and not space:
         raise ValueError('--debris, --federation and --assault require --space')
     if podrace or space:
@@ -71,6 +76,8 @@ def record(level, route, first, last, output, *, entry_save=None, podrace=False,
         if route is None or not route.is_file():
             raise ValueError(f'Expected a route file: {route}')
         source = [level, '--route', route.resolve(strict=True).relative_to(ROOT).as_posix()]
+        if original:
+            source.append('--original')
     carry = None
     if entry_save is not None:
         if level not in CAMPAIGN[1:]:
@@ -116,19 +123,23 @@ def main(argv=None):
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument('--podrace', action='count', default=0)
     mode.add_argument('--space', action='count', default=0)
+    mode.add_argument('--original', action='count', default=0, help='use the Base campaign level')
     parser.add_argument('--debris', action='count', default=0, help='space only')
     parser.add_argument('--federation', action='count', default=0, help='space only')
     parser.add_argument('--assault', action='count', default=0, help='enable capital boarding in space')
     parser.add_argument('first', type=int)
     parser.add_argument('last', type=int)
     parser.add_argument('output', type=Path)
-    parser.add_argument('--entry', type=Path, help='matching transition test save from check_story.py')
+    parser.add_argument('--entry', type=Path, action='append', help='matching transition test save from check_story.py')
     args = parser.parse_args(argv)
-    for flag in ('podrace', 'space', 'debris', 'federation', 'assault'):
+    if args.entry and len(args.entry) > 1:
+        parser.error('--entry may only be specified once')
+    for flag in ('podrace', 'space', 'original', 'debris', 'federation', 'assault'):
         if getattr(args, flag) > 1:
             parser.error(f'--{flag} may only be specified once')
     try:
-        record(args.level, args.route, args.first, args.last, args.output, entry_save=args.entry,
+        record(args.level, args.route, args.first, args.last, args.output,
+               entry_save=args.entry[0] if args.entry else None, original=args.original,
                podrace=args.podrace, space=args.space, debris=args.debris, federation=args.federation,
                assault=args.assault)
     except (ValueError, OSError, RuntimeError, subprocess.CalledProcessError) as exc:

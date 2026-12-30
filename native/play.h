@@ -21,6 +21,7 @@ static void loadBarColours(FILE *art){
 }
 #include "shocks.h"
 #include "interaction_trace.h"
+#include "spiders.h"
 static void startGame(HDC dc,int encounter,int battle,int exitProof){
     interactionTraceInit();
     shockTrace=getenv("TPM_SHOCK_TRACE")!=NULL;
@@ -325,11 +326,13 @@ static void runTick(int keys,int walk,int fight){
     if(p->state==STATE_SABRE_ATTACK)swings=1;
     memcpy(camera.at,&p->at,sizeof p->at);
     camera.x=p->at.x;camera.y=p->at.y;camera.z=p->at.z;
+    spiderWake(p);
     squadThink(p);
     tankThink();
     battleTargetPass=battlefield==1;
     D_800B7790=&enemies;updateActors();
     battleTargetPass=0;
+    if(spider.trace)spiderTrace(p);
     packedSides=0;
     carrierTick();
     updateCratePhysics();

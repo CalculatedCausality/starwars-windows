@@ -15,7 +15,8 @@ Game files are never committed or published.
 
 ## Play on Windows
 
-Open `native/build/level.exe`. Choose **Level select** for **Podrace**,
+Double-click `Play Base.cmd` for the Base campaign with spider droids, or
+open `native/build/level.exe` for Expanded. Choose **Level select** for **Podrace**,
 **Space battle**, **Gungan battle** or the **Map editor**. **Mos Espa Arena**
 still opens the story mission. See the [Windows guide](native/README.md) for
 build instructions, controls, local multiplayer and backing up saves and edits.

@@ -737,6 +737,7 @@ int main(int argc,char **argv){
     if(battle)D_800B6AD4=3; // Garden's player, audio and lighting tables; no campaign progression
     terrainGroupStart(campaignMap && !battle);
     textures(mapName);loadModels(mapName,editedTextures);cells();
+    spiderInstall(D_8009A9A0,original);
     initCrates(D_8009A9A0);
     initMoving();
     if(script)missionLoad(missionName,script);
@@ -1171,6 +1172,7 @@ done:
     free(cityRun);
     free(waves);freeCrates();free(active);freeModels();free(mesh);free(contacts);freeSurfaces();free(file);
     free(shocks);free(halos);free(squad);free(tankPilots);free(mission.states);free(mission.spawns);
+    free(spider.spawns);free(spider.scripts);
     assaultReset();
 cleanupWindow:
     freeUnits();

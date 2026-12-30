@@ -976,11 +976,82 @@ static inline void setDone(s32 n, s32 on) {
         D_800B7D0C.bits[n >> 3] &= ~(1 << (n & 7));
     }
 }
+#ifdef TPM_PORT
+/* The two extra ground patrols share a native script. Its address is unique:
+ * an original or edited drdfitr still follows its own bytecode, even when it
+ * has the same kind, team, animation and starting label. */
+extern Script nativeSpiderScript;
+static void runSpiderPatrol(Actor* a) {
+    enum { DEPLOY, ADVANCE, GUARD, DESTROYED };
+    enum { UNFOLD = 1, SHOOT = 2, WALK = 3, TURN_LEFT = 4, TURN_RIGHT = 5, READY = 8 };
+    if (a->health <= 0) {
+        if (!a->unk11F) {
+            a->unk11C = a->unk11D = 0;
+            a->unk11F = 1;
+            setLabel(a, DESTROYED);
+            startSound(a, D_800B6AD4 == 0 ? 247 : 52, 105);
+            playActorBoneEffect(a, 20, 1, 1);
+        } else if (a->frames >= 14) {
+            die(a, DIE_PIECES_6);
+        }
+        return;
+    }
+    if (a->label == DEPLOY) {
+        /* The flight model's narrow cylinder lets the player stand inside
+           the deployed hull. Enlarge only this body's footprint. */
+        a->body->radius = 168;
+        a->animNext = UNFOLD;
+        if (advanceActorScriptAnimation(a, 0)) {
+            setLabel(a, ADVANCE);
+        }
+        return;
+    }
+    if (a->label == ADVANCE) {
+        /* A blocked patrol can still fight. Never pathfind off the landing. */
+        a->walks = 1;
+        if (a->frames < 65 && !moveActorTowardGoal(a, ALONE(1), WALK, 15)) {
+            return;
+        }
+        setLabel(a, GUARD);
+    }
+    Body* player = getTargetablePlayerBody();
+    if (!player || D_800B6AD8 != OVER_PLAYS || ABS(player->z - a->at.z) > 288 || hasDialogInputPriority(1) ||
+        !checkActorTargetDistance(a, ALONE(0), 2, 1920) || !hasActorLineOfSight(a, ALONE(0))) {
+        a->vars[0] = 0;
+        a->animNext = READY;
+        return;
+    }
+    /* Turn the chassis for a flanking player. The gun bone handles the last
+       part of the turn; the fire clip itself supplies the muzzle key. */
+    s32 yaw = ratan2(a->at.x - player->x, player->y - a->at.y);
+    s32 delta = computeShortestAngleDelta(a->angle, yaw);
+    if (ABS(delta) > 341) {
+        a->vars[0] = 0;
+        a->angleTo = yaw;
+        a->animNext = delta > 0 ? TURN_LEFT : TURN_RIGHT;
+        return;
+    }
+    /* Give the player a moment to block after breaking cover or circling
+       behind it. Holding the target keeps the original fire cadence. */
+    if (a->vars[0] < 8) {
+        a->vars[0]++;
+        a->animNext = READY;
+        return;
+    }
+    aimAndFireActorWeapon(a, 8, 0, ALONE(0), SHOOT);
+}
+#endif
 /* An actor does what its script says: in each frame from the first step on (what it always looks for: is it dead?), then
  * from its label on (STEP_TO_LABEL), up to a step whose answer is no and that has no other one. So a step that takes time
  * comes in each of these frames, and asks if it is done. */
 void runActorScript(Actor* actor) {
     ScriptStep* step;
+#ifdef TPM_PORT
+    if (actor->script == &nativeSpiderScript) {
+        runSpiderPatrol(actor);
+        return;
+    }
+#endif
     if (actor->number == 79) {
         D_800B7824 = actor->number;
     }

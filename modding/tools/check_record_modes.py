@@ -22,6 +22,9 @@ class RecordingModes(unittest.TestCase):
         route = 'native/routes/GEONOSIS.txt'
         cases = [
             (['GEONOSIS', route], ['GEONOSIS', '--route', route]),
+            (['SWAMP', 'native/routes/SWAMP.txt'], ['SWAMP', '--route', 'native/routes/SWAMP.txt']),
+            (['--original', 'SWAMP', 'native/routes/SWAMP.txt'],
+             ['SWAMP', '--route', 'native/routes/SWAMP.txt', '--original']),
             (['--podrace'], ['--podrace']),
             (['--space'], ['--space']),
             (['--space', '--debris'], ['--space', '--debris']),
@@ -50,9 +53,13 @@ class RecordingModes(unittest.TestCase):
 
     def test_invalid_sources(self):
         route = ['GEONOSIS', 'native/routes/GEONOSIS.txt']
+        campaign = ['SWAMP', 'native/routes/SWAMP.txt']
         with patch.object(recorder.shutil, 'which', side_effect=AssertionError('unexpected startup')), \
                 patch.object(recorder.subprocess, 'Popen') as launch, redirect_stderr(StringIO()):
             for args in ([], ['--space', '--podrace'], ['--podrace', '--debris'],
+                         ['--original'], ['--original', '--space'], ['--podrace', '--original'],
+                         ['--original'] + route, ['--original', 'BATTLE2048', 'native/routes/BATTLE2048.txt'],
+                         ['--original', '--original'] + campaign, ['--original', '--debris'] + campaign,
                          ['--space', '--entry', 'save'], route + ['--space'],
                          route + ['--federation'], route[:1], ['--assault'], route + ['--assault'],
                          ['--podrace', '--assault'], ['--debris', '--federation', '--assault'],
@@ -60,6 +67,10 @@ class RecordingModes(unittest.TestCase):
                          ['--space', '--ass'], ['--space', '--assault', '--assault']):
                 with self.subTest(args=args), self.assertRaises(SystemExit):
                     recorder.main(args + self.clip)
+            for flags in (['--original', '--entry', 'save'], ['--entry', 'one', '--entry', 'two']):
+                with self.subTest(flags=flags), self.assertRaises(SystemExit), \
+                        patch.object(Path, 'open', side_effect=AssertionError('unexpected save read')):
+                    recorder.main(campaign + self.clip + flags)
             for count in range(len(self.clip)):
                 with self.subTest(count=count), self.assertRaises(SystemExit):
                     recorder.main(['--space', '--assault'] + self.clip[:count])

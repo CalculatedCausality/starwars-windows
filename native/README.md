@@ -6,7 +6,8 @@ The local code uses descriptive names for the recovered functions.
 
 Build from the repository root in WSL with `bash native/build.sh`. This requires
 Clang and LLVM 14 in WSL and `toolchain/bin/i686-w64-mingw32-clang.exe`.
-Double-click `native/build/level.exe` to start. The game locates the repository
+Double-click `Play Base.cmd` in the project folder for the Base campaign
+or `native/build/level.exe` for Expanded. The game locates the repository
 from the executable. Click a menu item or use arrows and Enter. Level select
 includes all eleven campaign levels, four custom missions, Podrace, Space
 battle, the model viewer and the 3D map editor.
@@ -39,6 +40,7 @@ Keep the scripts, original files
 and any of your own edits (see **Level editor**). Bare level names
 prefer built data and use extracted files for unchanged assets.
 `--original` forces extracted data. Explicit paths select files directly.
+Both editions use the same save slot. Loading a save restores its edition.
 Rebuild the pack for the shared disc shouts 2274–2276. Squad shouts share
 a three-second cooldown and yield to dialogue. FEDSHIP keeps commander
 script 3: approaching within 1,163 units sets world[3] to 2. Qui-Gon's
@@ -50,6 +52,25 @@ nice -n 10 native/build/level.exe FEDSHIP
 nice -n 10 native/build/level.exe BATTLE
 nice -n 10 native/build/level.exe GARDEN --original
 ```
+
+## Base campaign: spider droids
+
+In **The Trade Federation Ship**, ride the lift down after the hangar.
+A spider droid unfolds at the lower junction. In **Gardens of Theed**,
+cross the collapsing bridge and turn left into the west courtyard.
+Watch for the gun to turn towards you. Break its line of sight, block
+with the saber or shoot it before it fires again.
+
+These two guards use the level's own transforming fighter. The hangar
+launches, flybys and scripted wreck still follow their original scripts.
+The guards are added when you play Base. Expanded, editor playtests and
+the files on disk keep their existing placements. An older save plays
+back as recorded. A guard can appear once you resume control in range.
+
+`nice -n 10 python3 -IB modding/tools/check_spiders.py` checks both fights
+with the disc audio, including the hangar launches, saves and playtests.
+Add `--clips DIR` to record both fights in a new folder. To undo this
+change, rebuild `6a076ec` and use a save from before these encounters.
 
 ## Gungan battle
 
@@ -555,7 +576,8 @@ nice -n 10 python3 -IB modding/tools/record_route.py --space --debris --federati
 nice -n 10 python3 -IB modding/tools/record_route.py --space --assault 1 2400 native/build/boarding.mp4
 ```
 
-The recorder plays from the entrance and keeps both endpoints. The standalone
+The recorder plays from the entrance and keeps both endpoints. Add
+`--original` for a fresh Base campaign route. The standalone
 tours use automatic driving or piloting with the normal game physics.
 The MP4 contains the game's 720p view at 30 frames per second and its
 stereo mix, lowered by 2.5 dB before AAC encoding to leave headroom.
