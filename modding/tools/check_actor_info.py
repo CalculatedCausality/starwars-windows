@@ -48,6 +48,13 @@ def check_level(inspect, path):
             if target < len(incoming):
                 incoming[target].append(f'Enabled on death of actor {actor}')
     assigned = [data[at+64] for at in level.spawns]
+    if path.stem == 'FINAL':
+        # These two droids walk to their next waypoint during the palace entry.
+        for actor in (152, 153):
+            script = assigned[actor]
+            expected = 'GO? to next waypoint anim 2 within 128'
+            assert expected in level.show(script, level.spawns[actor]), actor
+            assert expected in level.show(script), script
     # Also exercise scripts that are only reached through MAKE or are unused.
     # Change just the default script byte on a private copy of actor zero.
     extra = sorted(set(range(len(steps))) - set(assigned))

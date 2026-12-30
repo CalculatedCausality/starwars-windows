@@ -25,6 +25,19 @@ class Level:
     def show(s,n,spawn=None):
         st,lab=s.steps(n); names={p:(k,st[p][3]) for k,p in enumerate(lab) if p<len(st)}
         def who(w): return ['PLAYER','nearest Jedi side','nearest side 2','nearest side 3'][w] if 0<=w<4 else f'other[{w-4}]'+(f'=char {s.b[spawn+0x24+w-4]}' if spawn and w-4<16 else '')
+        def goal(g):
+            # GO uses the movement goals in actor3.c. NEAR and SEES use targets.
+            if 0 <= g < 5:
+                return ('home', 'next waypoint', 'nearest waypoint', 'PLAYER', 'nearest side 2')[g]
+            if 5 <= g <= 8:
+                slot, kind = 12 + (g - 5), 'waypoint'
+            elif 9 <= g <= 20:
+                slot, kind = g - 9, 'actor'
+            else:
+                return f'[invalid goal {g}]'
+            if spawn is None:
+                return f'{kind} in other[{slot}]'
+            return f'other[{slot}] -> {kind} {s.b[spawn+0x24+slot]}'
         L=[]
         for i,other,op,d in st:
             if op==0: L.append(f'{i:4}  start'); continue
@@ -32,7 +45,7 @@ class Level:
             nm,k,q=OPS[op]; a=' '.join(map(str,d[:k])) if d and op!=1 else ''
             if op==1: L.append(f'{i:4} STATE {names.get(i,("?",))[0]} "{d}":'); continue
             if op==2: a=str(d[0])+(f' "{st[lab[d[0]]][3]}"' if 0<=d[0]<len(lab) else '')
-            elif op==3: a=f'to {who(d[0])} anim {d[1]} within {d[2]}'
+            elif op==3: a=f'to {goal(d[0])} anim {d[1]} within {d[2]}'
             elif op==5: a=f'{who(d[0])} distance {CMP[d[1]]} {d[2]}'
             elif op in(6,): a=f'{who(d[0])} direction {d[1]} width {d[2]}'
             elif op in(12,): a=f'v{d[0]} = {d[1]}'
