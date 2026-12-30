@@ -11,8 +11,7 @@ typedef struct {
 static const HorizonPaint horizonPaint[]={
     {0xbad4c9,0x73b6de,0x325f98,0x8faaba,0x638f97,0x487e72,0xa6b982,3800,11900},
     {0xf2c697,0xe39666,0x815871,0xce8b79,0xb36a58,0x934d41,0xf09c62,2400,7600},
-    {0xa5b4bd,0x667d99,0x26364f,0x79899e,0x586e82,0x405669,0x829baa,2600,8200},
-    {0xd89a70,0xb8643f,0x5a2a2c,0xa96550,0x8a4434,0x662c24,0xe39a68,5200,21000}
+    {0xa5b4bd,0x667d99,0x26364f,0x79899e,0x586e82,0x405669,0x829baa,2600,8200}
 };
 
 static void horizonFog(int worldID){
@@ -116,45 +115,10 @@ static void horizonTown(int worldID){
     }
 }
 
-/* Geonosis: hive spires and two landed Federation core ships. */
-static void horizonGeonosis(void){
-    for(int ship=0;ship<2;ship++){
-        float x=ship?-118:64,r=ship?38:66,base=ship?118:122;
-        horizonPanel(x-r*.16f,0,r*.32f,base,0x5c2f2c);
-        for(int half=0;half<2;half++){
-            glBegin(GL_TRIANGLE_FAN);
-            horizonInk(half?0x8d6158:0xc69278,255);glVertex3f(x,1000,base+r*.62f);
-            for(int j=0;j<=24;j++){
-                float a=(half?3.14159265f:0)+j*3.14159265f/24;
-                horizonInk(half?0x5f3a3c:0xb07a66,255);
-                glVertex3f(x+r*cosf(a),1000,base+r*.62f+.62f*r*sinf(a));
-            }
-            glEnd();
-        }
-        horizonPanel(x-r*1.18f,base+r*.56f,r*2.36f,r*.12f,0x4a272b);
-        horizonPanel(x-3,base+r*1.2f,6,r*.45f,0x8d6158);
-    }
-    static const int spires[][3]={{-245,235,20},{-214,176,13},{-196,284,17},{-40,205,12},
-                                  {-18,262,19},{6,171,10},{178,246,18},{206,190,14}};
-    for(int i=0;i<8;i++){
-        float x=spires[i][0],h=spires[i][1],r=spires[i][2];
-        glBegin(GL_TRIANGLE_STRIP);
-        for(int k=0;k<=8;k++){
-            float z=h*k/8,w=r*(1-k/8.f*.85f)*(k&1?.66f:1);
-            horizonInk(0x7a3b30,255);glVertex3f(x-w,1000,z);
-            horizonInk(0xb26a4c,255);glVertex3f(x+w,1000,z);
-        }
-        glEnd();
-    }
-}
-
 static void horizonLandscape(int worldID){
     const HorizonPaint *p=horizonPaint+worldID-1;
     unsigned ridge[]={p->farRock,p->middle,p->nearRock};
     for(int layer=0;layer<3;layer++){
-        if(layer==1 && worldID==4){
-            glPushMatrix();glRotatef(-90,0,0,1);horizonGeonosis();glPopMatrix();
-        }
         if(layer==1 && (worldID==1 || worldID==3)){
             glPushMatrix();
             glRotatef(worldID==1?-68:-62,0,0,1);
@@ -172,7 +136,7 @@ static void horizonLandscape(int worldID){
             for(int s=1;s<=16;s*=2)
                 n+=(horizonNoise(u*13*s,4+layer*7,13*s)-.5f)/s;
             float h=154-43*layer+87*n;
-            if(worldID==2 || worldID==4){
+            if(worldID==2){
                 /* Vertical scarps interrupt the erosion slopes. */
                 h+=n>.14f?62:n>-.1f?24:0;
                 h=floorf(h/7)*7;
@@ -187,7 +151,7 @@ static void horizonLandscape(int worldID){
 }
 
 static void drawHorizon(int worldID,unsigned tick){
-    static GLuint clouds,land[4];
+    static GLuint clouds,land[sizeof horizonPaint/sizeof *horizonPaint];
     int index=worldID-1;
     const HorizonPaint *p=horizonPaint+index;
     GLfloat view[16];
@@ -213,22 +177,6 @@ static void drawHorizon(int worldID,unsigned tick){
     horizonBand(90,415,p->mist,p->blue,255,0);
     horizonBand(415,1500,p->blue,p->high,255,0);
     glEnable(GL_BLEND);glBlendFunc(GL_SRC_ALPHA,GL_ONE_MINUS_SRC_ALPHA);
-    if(worldID==4){
-        /* The planet's rings, arched high across the sky. */
-        glPushMatrix();glRotatef(-60,0,0,1);
-        for(int ring=0;ring<3;ring++){
-            float r=1180+ring*38,width=ring==1?26:9;
-            glBegin(GL_QUAD_STRIP);
-            for(int j=0;j<=64;j++){
-                float a=3.14159265f*j/64,c=cosf(a),s=sinf(a);
-                horizonInk(0xffe3c4,ring==1?70:105);
-                glVertex3f(r*c,940,-260+r*s*.66f);
-                glVertex3f((r+width)*c,940,-260+(r+width)*s*.66f);
-            }
-            glEnd();
-        }
-        glPopMatrix();
-    }
     glPushMatrix();glRotatef(-108,0,0,1);
     for(int i=0;i<3;i++){
         float r=i==0?227:i==1?92:worldID==2?45:28;

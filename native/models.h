@@ -495,10 +495,6 @@ static u32 modelTint(Body *b,int swimming){
     }
     return tint;
 }
-static int walkerBody(Body *b);
-static void drawWalkers(void);
-static int assaultBody(Body *b);
-static void drawAssault(void);
 #include "model_stream.h"
 static void drawModels(void){
     beginModelStream();
@@ -507,10 +503,6 @@ static void drawModels(void){
         Body *b=(Body*)(n+1);
         Skeleton *s=b->skeleton;
         if(!s || !(b->flags&BODY_THERE))continue;
-        if(battlefield>=2 && !drillBankFor(&b->kind->model)){
-            if(troopSlot(b)>=0)continue;
-            if(battlefield==4 && (walkerBody(b) || assaultBody(b)))continue;
-        }
         Player *p=D_8007A7A8;
         int swimming=b==p->body && !b->actor && p->hero.lit;
         u32 tint=modelTint(b,swimming);
@@ -559,8 +551,6 @@ static void drawModels(void){
         glPopAttrib();
     }
     glPopAttrib();
-    if(battlefield>=2)drawTroopers();
-    if(battlefield==4){drawWalkers();drawAssault();}
 }
 static void freeModels(void){
     closeModelStream();

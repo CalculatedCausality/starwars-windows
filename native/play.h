@@ -101,12 +101,10 @@ static void startGame(HDC dc,int encounter,int battle,int exitProof){
 #include "sidestep.h"
 #include "route.h"
 #include "squad.h"
-#include "walkers.h"
 static void missionItemNotice(int flag,int taken);
 #include "mission.h"
 #include "escort.h"
 #include "tanks.h"
-#include "assault.h"
 static int infantry(Actor *a){
     if(!a || a->health<=0 || !a->body || !a->body->kind)return 0;
     const char *name=a->body->kind->name;
@@ -147,7 +145,6 @@ void steerSquad(Actor *a){
     if(a->script==&nativeDrillScript)return;
     tankMove(a);
     squadMove(a);
-    assaultMove(a);
     if(!battlefield || !infantry(a) || (!a->v.x && !a->v.y) ||
        (a->flags&(ACTOR_FALLING|ACTOR_JUMPING|ACTOR_PUSHED|ACTOR_FLIES)))return;
     static const float turns[][2]={{1,0},{.866f,.5f},{.866f,-.5f},{.5f,.866f},
@@ -404,9 +401,6 @@ static void runTick(int keys,int walk,int fight){
     tickShocks(D_800B7780);
     statusTick(D_800B7780);
     tickHalos();
-    if(battlefield>=2)troopTick();
-    walkerTick();
-    assaultTick();
     missionTick(p);
     // Scripts can turn the player again in updateActors(), including the
     // half turn in the ship's opening scene. Preserve the manual orbit

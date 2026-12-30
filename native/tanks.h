@@ -15,7 +15,7 @@ static int tankSlots;
 // Also called at the start of actor3's WHAT_TANK branch.
 int nativeTankControls(Actor *a){
     // actor2 maps spawn type 8 to actor side 2.
-    return (battlefield==1 || battlefield==2 || battlefield==4) && a->spawn && a->spawn->what==8 &&
+    return (battlefield==1 || battlefield==2) && a->spawn && a->spawn->what==8 &&
         a->body && a->body->skeleton && a->kind && !_stricmp(a->kind->name,"tank.baf");
 }
 static int tankAngle(float y,float x){
@@ -71,7 +71,6 @@ static int tankSight(SVec from,SVec to){
     return 1;
 }
 static void tankAcquire(Actor *a,TankPilot *t,SVec eye){
-    int range=walkerOf(a)?7600:5400,drop=walkerOf(a)?2600:1800;
     int choice=TANK_NONE,best=INT_MAX;
     // Test the incumbent first; only cast rays for challengers that can win.
     for(int i=-2;i<tankSlots;i++){
@@ -81,7 +80,7 @@ static void tankAcquire(Actor *a,TankPilot *t,SVec eye){
         if(!b)continue;
         SVec p=tankAimPoint(b);
         int d=tankRange(a->at,p);
-        if(d>range || abs(p.z-eye.z)>drop)continue;
+        if(d>5400 || abs(p.z-eye.z)>1800)continue;
         int bearing=tankAngle(eye.x-p.x,p.y-eye.y);
         int score=d+abs(tankWrap(bearing-a->angle-t->yaw))/3;
         if(id==t->enemy)score-=520;
@@ -94,7 +93,7 @@ static void tankAcquire(Actor *a,TankPilot *t,SVec eye){
     t->scan=ticks+12;
 }
 static void tankThink(void){
-    if(battlefield!=1 && battlefield!=2 && battlefield!=4)return;
+    if(battlefield!=1 && battlefield!=2)return;
     if(!tankPilots){
         tankSlots=D_8009A9A0->spawnCount;
         tankPilots=calloc(tankSlots,sizeof *tankPilots);
@@ -126,8 +125,6 @@ static void tankThink(void){
               a->bones[2]==11 && a->kind->model.bones[11].kind==28);
         SVec eye=tankJoint(a,7);
         eye.z+=64;
-        Walker *w=walkerOf(a);
-        if(w)eye=(SVec){a->at.x,a->at.y,a->at.z+(w->kind==TRANSPORT?1900:850)};
         Body *b=tankEnemy(t->enemy);
         if(ticks>=t->scan || (t->enemy!=TANK_NONE && !b)){
             tankAcquire(a,t,eye);
@@ -135,7 +132,7 @@ static void tankThink(void){
         }
         if(b){
             SVec p=tankAimPoint(b);
-            if(tankRange(a->at,p)<=(w?7600:5400) && tankSight(eye,p)){
+            if(tankRange(a->at,p)<=5400 && tankSight(eye,p)){
                 t->last=p;t->seen=ticks+1;
             }else{
                 t->enemy=TANK_NONE;t->scan=ticks+1;
@@ -144,25 +141,21 @@ static void tankThink(void){
     }
 }
 
-static int missionKeeps(int id,float x,float y,float r);
 static int tankClear(Actor *a,SVec to){
-    Walker *w=walkerOf(a);
-    int r=w?(w->kind==TRANSPORT?700:300):max(384,a->body->radius);
+    int r=max(384,a->body->radius);
     if(battlefield==1){
         if(to.x<-11264+r || to.x>5120-r || to.y<-16384+r || to.y>-4096-r)return 0;
         for(int side=-1;side<=1;side+=2){
             SVec shield={-4660,-10240+side*1220,0};
             if(tankRange(to,shield)<1550+r && tankRange(to,shield)<=tankRange(a->at,shield))return 0;
         }
-    }else if(battlefield==4){
-        if(!missionKeeps(a->number,to.x,to.y,r))return 0;
     }else if(abs(to.x)>5120-r || abs(to.y)>3072-r)return 0;
     if(tankRange(to,D_8007A7A8->at)<r+125 &&
        tankRange(to,D_8007A7A8->at)<=tankRange(a->at,D_8007A7A8->at))return 0;
     for(ListNode *n=actors.first;n;n=n->next){
         Actor *o=(Actor*)(n+1);
         if(o==a || !o->body || !(o->body->flags&BODY_THERE) || o->health<=0 ||
-           abs(o->at.z-to.z)>600 || (w && !nativeTankControls(o)))continue;
+           abs(o->at.z-to.z)>600)continue;
         if(tankCarrier(o)){
             float gap=tankCarrierGap(o,to);
             if(gap<r+36 && gap<=tankCarrierGap(o,a->at))return 0;
@@ -189,8 +182,6 @@ static int tankClear(Actor *a,SVec to){
 static void tankDrive(Actor *a,TankPilot *t){
     int contact=t->seen && ticks+1-t->seen<120;
     SVec goal=contact?t->last:t->start;
-    // Walkers march on the player when nobody is in sight.
-    if(walkerOf(a) && !contact){goal=D_8007A7A8->at;contact=1;}
     // When the pass is screened by rock stacks, probe the centre lane
     // and return to the spawn sector until a sight line opens.
     if(!contact && battlefield==2 && (ticks/240)%2==0)goal.y=0;
@@ -219,34 +210,6 @@ static void tankDrive(Actor *a,TankPilot *t){
     }
     if(++t->blocked%15==0)t->flank=-t->flank;
 }
-// The head follows the target; the shell leaves the cannon that is drawn.
-static void walkerFire(Actor *a,TankPilot *t,Walker *w,Body *enemy){
-    if(w->fired && ticks-w->fired<40)a->v.x=a->v.y=0; // halt for the recoil
-    int yaw=0,pitch=0,bearing=0,up=0;
-    SVec muzzle={0},aim={0};
-    if(enemy){
-        aim=tankAimPoint(enemy);
-        muzzle=walkerMuzzle(w);
-        bearing=tankAngle(muzzle.x-aim.x,aim.y-muzzle.y);
-        up=tankAngle(aim.z-muzzle.z,tankRange(muzzle,aim));
-        yaw=tankLimit(tankWrap(bearing-a->angle),600);
-        pitch=max(-320,min(up,120));
-    }
-    w->yaw+=tankLimit(yaw-(int)w->yaw,28);
-    w->pitch+=tankLimit(pitch-(int)w->pitch,12);
-    t->traverse=max(t->traverse,abs((int)w->yaw));
-    if(!enemy || ticks<t->reload || tankRange(muzzle,aim)<=600 || up<-420 ||
-       abs(tankWrap(bearing-a->angle-(int)w->yaw))>48 || !tankSight(muzzle,aim))return;
-    int correction=(D_80079354[SHOT_TANK].flags&SHOT_UP)?96:0;
-    Shot *shot=fireShot(SHOT_TANK,&muzzle,up-correction,bearing,a->what);
-    if(!shot)return;
-    a->shot=shot;
-    shot->body->unk80=a->number;
-    shot->body->target=enemy;
-    if(enemy==D_8007A7A8->body)D_800B88A0[3]++;
-    w->fired=ticks;w->side^=1;w->clip=U_FIRE;w->phase=0;
-    t->shots++;t->reload=ticks+(w->kind==TRANSPORT?66:44);
-}
 static void tankMove(Actor *a){
     if(!nativeTankControls(a) || !tankPilots || (unsigned)a->number>=tankSlots ||
        a->state!=ACTOR_ACTS || a->health<=0 ||
@@ -256,8 +219,6 @@ static void tankMove(Actor *a){
     tankDrive(a,t);
     Body *enemy=tankEnemy(t->enemy);
     a->target=enemy;
-    Walker *w=walkerOf(a);
-    if(w){walkerFire(a,t,w,enemy);return;}
     SVec *turns=a->body->skeleton->unkC;
     if(!enemy){
         t->yaw-=tankLimit(t->yaw,22);t->pitch-=tankLimit(t->pitch,10);
