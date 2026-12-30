@@ -1,0 +1,149 @@
+// node web/touch.test.mjs http://127.0.0.1:8234/ [playwright-core module] [snapshot folder]
+import {strict as assert} from "node:assert";
+import {mkdir} from "node:fs/promises";
+import {join} from "node:path";
+
+const url = new URL(process.argv[2]);
+assert.ok(["127.0.0.1","localhost","[::1]"].includes(url.hostname));
+const {chromium} = await import(process.argv[3] || "playwright-core");
+const out = process.argv[4];
+if (out) await mkdir(out,{recursive:true});
+const browser = await chromium.launch({args:["--enable-unsafe-webgpu","--use-angle=vulkan",
+    "--enable-features=Vulkan","--disable-vulkan-surface","--use-vulkan=swiftshader",
+    "--enable-unsafe-swiftshader"]});
+try {
+    const portrait = {width:390,height:844}, landscape = {width:844,height:390};
+    const page = await browser.newPage({viewport:portrait,isMobile:true,hasTouch:true});
+    const cdp = await page.context().newCDPSession(page);
+    const errors = [];
+    let worker;
+    page.on("worker", w => worker=w);
+    page.on("pageerror", e => errors.push(e.message));
+    page.on("console", m => { if (m.type()==="error") errors.push(m.text()); });
+    page.on("response", r => { if (r.status()>=400) errors.push(`${r.status()} ${r.url()}`); });
+    const shot = async name => {
+        if (out) await page.screenshot({path:join(out,`phone-${name}.png`)});
+    };
+    const mode = name => page.locator(`#touch[data-mode="${name}"]`).waitFor();
+    const button = name => page.locator("#touch").getByRole("button",{name,exact:true});
+    const tap = name => button(name).tap();
+    const title = async () => {
+        await page.setViewportSize(portrait);
+        await page.goto(url.href);
+        await button("New Game").waitFor();
+    };
+    const start = async name => {
+        const next = page.waitForEvent("worker");
+        await tap(name);
+        worker = await next;
+        await page.locator('#touch:is([data-mode="movie"],[data-mode="walk"],[data-mode="scene"],[data-mode="hangar"])').waitFor();
+        if (await button("Skip").isVisible()) await tap("Skip");
+    };
+    // Await rendered worker frames, including the game's own input sampling.
+    const frame = async (until="ready",origin) => {
+        assert.deepEqual(errors,[]);
+        return worker.evaluate(({until,origin}) => new Promise((resolve,reject) => {
+            const first=self.frames, deadline=performance.now()+30000;
+            function check() {
+                const f=self.gameFrame;
+                if (self.frames>=first+2 && !self.inputs.length &&
+                    (until==="ready" || (until==="control" && f?.control) ||
+                    (until==="attack" && f?.attack && Math.hypot(f.x-origin.x,f.y-origin.y)>64)))
+                    return resolve(f);
+                if (performance.now()>deadline) return reject(Error(`${until}: ${JSON.stringify(f)}`));
+                requestAnimationFrame(check);
+            }
+            check();
+        }),{until,origin});
+    };
+    // Chromium dispatches real pointer capture and cancellation for each contact.
+    const touch = (type,...touchPoints) => cdp.send("Input.dispatchTouchEvent",{type,touchPoints});
+    const point = async (locator,id) => {
+        const r=await locator.boundingBox();
+        assert.ok(r && r.width>=44 && r.height>=44);
+        return {id,x:r.x+r.width/2,y:r.y+r.height/2};
+    };
+    const released = async () => {
+        assert.equal((await frame()).attack,0);
+        assert.deepEqual(await worker.evaluate(()=>[...self.touchHeld]),[]);
+        assert.equal(await page.locator("#touch .pressed").count(),0);
+    };
+
+    await title();
+    await shot("title");
+    await tap("Bonus Games");
+    await tap("Gungan battle");
+    await button("Standard (271)").waitFor();
+    await page.setViewportSize(landscape);
+    await button("Select").waitFor();
+    await shot("landscape");
+    await start("Select");
+    await mode("walk");
+    const origin=await frame("control");
+    assert.equal(origin.battle,1);
+    const stick=await point(page.locator("#touch .stick"),1);
+    const attack=await point(button("Attack"),2);
+    const pad=await page.locator("#touch .stick").boundingBox();
+    assert.ok(pad.y+pad.height<landscape.height*.86,"Stick obscures health bar");
+    await touch("touchStart",stick);
+    stick.y-=36;
+    await touch("touchMove",stick);
+    await touch("touchStart",stick,attack);
+    const moved=await frame("attack",origin);
+    await shot("battle");
+    await touch("touchEnd");
+    await released();
+    await touch("touchStart",stick,attack);
+    assert.ok((await frame()).attack);
+    await touch("touchCancel");
+    await released();
+    await tap("Pause");
+    await mode("menu");
+    await shot("pause");
+    await tap("Back");
+    await mode("walk");
+    assert.ok((await frame("control")).tick>moved.tick);
+    console.log("Passed: portrait, rotation, movement with attack, release, cancel, pause and resume");
+
+    await title();
+    await tap("Bonus Games");
+    await start("Hangar guns");
+    await mode("hangar");
+    await page.setViewportSize(landscape);
+    await shot("hangar");
+    await tap("Mount");
+    await mode("gun");
+    assert.ok((await page.locator("#touch .top").boundingBox()).y>landscape.height*.07,
+        "Gun controls obscure kill count");
+    await tap("Swap gun");
+    await touch("touchStart",await point(button("Fire"),1));
+    await frame();
+    await shot("gun");
+    await touch("touchEnd");
+    await tap("Leave");
+    await mode("choices");
+    await shot("gun-pause");
+    console.log("Passed: hangar, mount, leave to choices");
+
+    await title();
+    await tap("Campaign Levels");
+    await start("The Trade Federation Ship");
+    await page.setViewportSize(landscape);
+    await mode("scene");
+    let scene=await frame(), uses=0;
+    const deadline=Date.now()+90000;
+    while (!scene.control && Date.now()<deadline) {
+        if (scene.speech && await page.locator('#touch[data-mode="scene"]').isVisible()) {
+            if (!uses) await shot("dialogue");
+            await tap("Use");
+            uses++;
+        }
+        scene=await frame();
+    }
+    assert.ok(uses && scene.control && scene.speech>1,"Opening dialogue did not return control");
+    console.log("Passed: ship dialogue and return to play",scene.speech,"speech starts");
+    await shot("ship");
+    assert.deepEqual(errors,[]);
+} finally {
+    await browser.close();
+}
