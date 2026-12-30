@@ -11,39 +11,41 @@ from urllib.parse import urlsplit
 WEB = Path(__file__).resolve().parent
 ROOT = WEB.parent
 BUILD = ROOT / "native/build/web"
+sys.path.insert(0, str(WEB))
+sys.path.insert(0, str(ROOT / "modding/tools"))
+import records
+from level_names import CAMPAIGN, CUSTOM, BATTLE_VARIANTS, PACKED_CAMPAIGN
 
 
-def record_files():
-    return {
-        "refs/EU.DAT": ROOT / "disc/SLES_020.34",
-        "refs/FILE.001": ROOT / "refs/FILE.001",
-        "refs/FILE.000": ROOT / "refs/FILE.000",
-        "refs/FILE.002": ROOT / "refs/FILE.002",
-    }
-
-
-def assets():
-    records = {name: path for name, path in record_files().items()
-               if path.is_file() and path.resolve() == path and not path.is_symlink()}
-    files = []
-    for folder, formats in (
-        ("modding/extracted", r"[A-Z0-9_]+\.(LVL|VRM|VRJ|BTP)"),
-        ("modding/built", r"[A-Z0-9_]+\.(LVL|VRM|VRJ|MIS|TPD|TRIPOD\.VRM)|[a-z]+\.unit"),
-        ("modding/movies", r"movie(0[0-9]|1[01])\.fmv"),
-        ("native/routes", r"[\w-]+\.txt"),
-    ):
-        directory = ROOT / folder
-        if directory.is_dir():
-            files.extend(sorted(p for p in directory.iterdir() if re.fullmatch(formats, p.name)))
-    result = {p.relative_to(ROOT).as_posix(): p for p in files
-              if p.is_file() and p.resolve() == p and not p.is_symlink()}
-    result.update(records)
+def assets(movies=False):
+    # An explicit list keeps private maps, editor overrides, routes and
+    # unrelated files out of all three formats. Never use the installed pack.
+    extracted = ["ETITLE.VRM", "FRONT.VRM", "TPAGE1.BTP"]
+    extracted.extend(f"{name}.{ext}" for name in CAMPAIGN for ext in ("LVL", "VRJ", "VRM"))
+    pack = [f"{name}.LVL" for name in (*PACKED_CAMPAIGN, *BATTLE_VARIANTS)]
+    pack.extend(f"{name}.MIS" for name in CAMPAIGN)
+    pack.extend(f"{name}.{ext}" for name in CUSTOM
+                for ext in ("LVL", "VRJ", "VRM", "TRIPOD.VRM", "TPD", "MIS"))
+    result = {f"modding/extracted/{name}": ROOT / "modding/extracted" / name for name in extracted}
+    result.update({f"modding/built/{name}": BUILD / "pack" / name for name in pack})
+    for name in records.RECORDS:
+        path = BUILD / name
+        records.check(path)
+        result["refs/" + name] = path
+    if movies:
+        for i in range(12):
+            name = f"modding/movies/movie{i:02}.fmv"
+            if (ROOT / name).is_file():
+                result[name] = ROOT / name
+    for name, path in result.items():
+        if not path.is_file() or path.resolve() != path or not path.stat().st_size:
+            raise FileNotFoundError(f"Missing {name}. Prepare the browser files first (README.md).")
     return result
 
 
 def program():
     files = {"/" + name: WEB / name for name in
-             ("main.js", "worker.js", "gpu.js", "audio.js", "editor.js", "editor_actions.js",
+             ("main.js", "worker.js", "gpu.js", "gl.js", "renderer.js", "audio.js", "editor.js", "editor_actions.js",
               "editor.css", "editor_actions.css", "touch.js", "touch.css", "main.css")}
     files["/"] = WEB / "index.html"
     sums = (BUILD / "program.sha256").read_text().splitlines()
@@ -119,11 +121,7 @@ class Game(BaseHTTPRequestHandler):
 
 def open_server(port):
     files = program()
-    resources = assets()
-    for name in ("refs/EU.DAT", "refs/FILE.001", "modding/extracted/ETITLE.VRM",
-                 "modding/extracted/FEDSHIP.LVL"):
-        if name not in resources:
-            raise FileNotFoundError(f"Missing {name}. Prepare the disc files first (README.md).")
+    resources = assets(movies=True)
     manifest = {}
     for i, (name, path) in enumerate(resources.items()):
         url = f"data/{i}"

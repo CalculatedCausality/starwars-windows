@@ -4,11 +4,13 @@ async function createTPMGPU(canvas) {
     const adapter = await navigator.gpu.requestAdapter({powerPreference: "high-performance"})
         || await navigator.gpu.requestAdapter({forceFallbackAdapter: true});
     if (!adapter) throw new Error("No WebGPU adapter available");
-    const {vendor, architecture, device: model, description, isFallbackAdapter} = adapter.info;
+    const {vendor, architecture, device: model, description, isFallbackAdapter} = adapter.info || {};
     const info = {vendor, architecture, device: model, description, isFallbackAdapter};
     const device = await adapter.requestDevice();
     const {queue} = device;
-    device.lost.then(({message}) => console.error("WebGPU device lost:", message));
+    device.lost.then(({reason,message}) => {
+        if (reason !== "destroyed") console.error("WebGPU device lost:", message);
+    });
     const context = canvas.getContext("webgpu");
     const format = "rgba8unorm", depthFormat = "depth24plus-stencil8";
     const U = GPUTextureUsage;
@@ -333,5 +335,8 @@ async function createTPMGPU(canvas) {
         encoder.copyTextureToTexture({texture: color}, {texture: context.getCurrentTexture()}, [width,height]);
         queue.submit([encoder.finish()]);
     }
-    return {info, upload, remove, submit, present};
+    // Retain the owning instance and adapter as well as the device while
+    // the worker waits behind the editor or another level.
+    return {gpu: navigator.gpu, adapter, info, upload, remove, submit, present,
+        dispose() { context.unconfigure(); device.destroy(); }};
 }

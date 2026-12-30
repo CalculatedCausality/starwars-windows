@@ -1,49 +1,86 @@
-"""Export the built program and its private-time game data for a static site.
-
-The generated files are deployment artifacts, never source. The raw disc
-image, saves, build tools and the original console executable are not copied.
-Only EU records consumed by the engine and converted game assets are served.
-"""
+"""Export the browser build to a fresh, self-contained GitHub Pages tree."""
 import argparse
+from hashlib import sha256
 import json
 from pathlib import Path
-import shutil
+import re
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import serve
 
+BLOCK = 1024 * 1024
+MAX_SITE = 1_000_000_000
+
+
+def write_part(folder, data, suffix):
+    name = sha256(data).hexdigest() + suffix
+    path = folder / name
+    if not path.exists():
+        path.write_bytes(data)
+    return "../data/" + name
+
+
+def parts(folder, name, path):
+    size = path.stat().st_size
+    if not size or path.resolve() != path or size > MAX_SITE:
+        raise ValueError(f"Invalid game file: {name}")
+    with path.open("rb") as stream:
+        if name.endswith(".mp4"):
+            if size > 48 * BLOCK or stream.read(8)[4:] != b"ftyp":
+                raise ValueError(f"Invalid movie: {name}")
+            stream.seek(0)
+            url = write_part(folder, stream.read(), ".mp4")
+        else:
+            url = []
+            digest = sha256()
+            while block := stream.read(BLOCK):
+                if not url and block.startswith(b"PS-X EXE"):
+                    raise ValueError(f"Unexpected console executable: {name}")
+                digest.update(block)
+                url.append(write_part(folder, block, ".dat"))
+            if name.startswith("refs/") and digest.hexdigest() != serve.records.RECORDS[path.name]:
+                raise ValueError(f"Unexpected EU record: {name}")
+        if stream.tell() != size or path.stat().st_size != size:
+            raise ValueError(f"{name} changed during export")
+    return [url, size]
+
 
 def build(target, movies=False):
+    target = target.resolve()
+    if target == serve.ROOT or serve.ROOT in target.parents:
+        raise ValueError("Choose a staging folder outside the repository.")
     target.mkdir(parents=True, exist_ok=True)
-    server = serve.open_server(0)
-    server.server_close()
-    files = dict(server.files)
-    if not movies:
-        files = {k: v for k, v in files.items()
-                 if not any(part in ("modding/movies",) for part in v.parts)}
-    manifest = json.loads(server.manifest)
-    if not movies:
-        manifest = {name: value for name, value in manifest.items()
-                    if not name.startswith("modding/movies/")}
-    # Bytes only: no source checkout or writable game installation is exposed.
-    known = {"/" + value[0] for value in manifest.values()}
-    copied = 0
-    for url, path in sorted(files.items()):
-        if not path or (url.startswith("/data/") and url not in known):
-            continue
-        name = "index.html" if url == "/" else url.lstrip("/")
-        destination = target / name
-        destination.parent.mkdir(parents=True, exist_ok=True)
-        size = path.stat().st_size
-        with path.open("rb") as src, destination.open("wb") as dst:
-            shutil.copyfileobj(src, dst, 1024 * 1024)
-        if size != destination.stat().st_size or path.stat().st_size != size:
-            raise ValueError(f"{path.name} changed during export")
-        copied += 1
-    (target / "assets").write_text(json.dumps(manifest), encoding="utf-8")
+    if any(target.iterdir()):
+        raise ValueError("Choose an empty staging folder to avoid stale deployment files.")
+    files = serve.program()
+    assets = serve.assets()
+    if movies:
+        for i in range(12):
+            name = f"movie{i:02}.mp4"
+            assets["modding/movies/" + name] = serve.BUILD / "movies" / name
+    if sum(p.stat().st_size for p in (*files.values(), *assets.values())) > MAX_SITE:
+        raise ValueError("GitHub Pages site exceeds 1 GB")
+    folder = target / "data"
+    folder.mkdir()
+    manifest = {name: parts(folder, name, path) for name, path in assets.items()}
+    # Version the host, worker, Wasm and manifest together. A cached page
+    # cannot start last release's worker against this release's data layout.
+    html = files.pop("/").read_text(encoding="utf-8")
+    program = {key[1:]: path.read_bytes() for key, path in files.items()}
+    program["assets"] = json.dumps(manifest, separators=(",", ":")).encode()
+    version = "game-" + sha256(b"".join(program.values())).hexdigest()[:16]
+    (target / version).mkdir()
+    for name, content in program.items():
+        (target / version / name).write_bytes(content)
+    html = re.sub(r'((?:src|href)=")([\w.-]+\.(?:js|css))"', rf'\1{version}/\2"', html)
+    html = html.replace("<head>", '<head>\n  <link rel="icon" href="data:,">')
+    (target / "index.html").write_text(html, encoding="utf-8")
     (target / ".nojekyll").write_text("", encoding="utf-8")
-    print(f"{copied} files, {sum(size for _, size in manifest.values())} asset bytes, {len(manifest)} assets")
+    total = sum(p.stat().st_size for p in target.rglob("*") if p.is_file())
+    if total > MAX_SITE:
+        raise ValueError("GitHub Pages site exceeds 1 GB")
+    print(f"{version}: {len(manifest)} assets, {total} bytes")
 
 
 def main():
@@ -51,10 +88,7 @@ def main():
     parser.add_argument("target", type=Path)
     parser.add_argument("--movies", action="store_true")
     args = parser.parse_args()
-    target = args.target.resolve()
-    if target == serve.ROOT or serve.ROOT in target.parents:
-        parser.error("Choose a staging folder outside the repository.")
-    build(target, args.movies)
+    build(args.target, args.movies)
 
 
 if __name__ == "__main__":

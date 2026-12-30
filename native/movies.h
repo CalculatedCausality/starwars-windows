@@ -46,9 +46,44 @@ static void movieDraw(HWND hwnd,HDC dc,const unsigned char *pixels,int w,int h){
     CHECK(glGetError()==GL_NO_ERROR && SwapBuffers(dc));
 }
 
+#ifdef __EMSCRIPTEN__
+// Pages streams the original reels through the browser's video decoder.
+// Keep the normal input loop, including skip-key suppression, in C.
+void webControls(void);
+static int streamMovie(HWND hwnd,int id){
+    resetMouse();
+    if(GetCapture()==hwnd)ReleaseCapture();
+    moviePlaying=1;
+    movieSkipped=0;
+    webControls();
+    EM_ASM({
+        self.movieResult=-1;
+        self.movieSerial=(self.movieSerial||0)+1;
+        self.postMessage({type:"movie",url:self.movies[$0],serial:self.movieSerial});
+    },id);
+    int result=-1;
+    while((result=EM_ASM_INT({return self.movieResult;}))<0){
+        MSG msg;
+        while(PeekMessageA(&msg,NULL,0,0,PM_REMOVE)){
+            if(msg.message==WM_QUIT){PostQuitMessage((int)msg.wParam);goto done;}
+            DispatchMessageA(&msg);
+        }
+        if(movieSkipped){result=2;break;}
+        MsgWaitForMultipleObjects(0,NULL,FALSE,16,QS_ALLINPUT);
+    }
+done:
+    EM_ASM({self.postMessage({type:"movieStop"});});
+    moviePlaying=0;
+    return result;
+}
+#endif
+
 // -1: closing (WM_QUIT reposted), 0: unavailable, 1: finished, 2: skipped.
 static int playMovie(HWND hwnd,HDC dc,int id){
     if(id<0 || id>=MOVIE_COUNT)return 0;
+#ifdef __EMSCRIPTEN__
+    if(EM_ASM_INT({return !!self.movies[$0];},id))return streamMovie(hwnd,id);
+#endif
     char path[64];
     snprintf(path,sizeof path,"modding/movies/movie%02d.fmv",id);
     FILE *fp=fopen(path,"rb");

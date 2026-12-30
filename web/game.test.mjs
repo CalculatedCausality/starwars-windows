@@ -1,4 +1,4 @@
-// Usage: node web/game.test.mjs [playwright-core module] [snapshot folder]
+// Usage: node web/game.test.mjs [playwright-core module] [snapshot folder] [base URL]
 // Launch a private origin and a fresh browser context. No Windows game,
 // user browser profile or original save is opened by this check.
 import {strict as assert} from "node:assert";
@@ -10,15 +10,16 @@ import {join} from "node:path";
 const {chromium} = await import(process.argv[2] || "playwright-core");
 const out = process.argv[3];
 if (out) await mkdir(out, {recursive:true});
-const server = spawn("python3", ["-IB", fileURLToPath(new URL("serve.py",import.meta.url)), "--port","0"],
+const target = process.argv[4];
+const server = target ? null : spawn("python3", ["-IB", fileURLToPath(new URL("serve.py",import.meta.url)), "--port","0"],
     {stdio:["ignore","pipe","inherit"]});
 let browser;
 try {
-    const line = await Promise.race([
+    const line = target || await Promise.race([
         once(server.stdout,"data").then(([b]) => b.toString()),
         once(server,"exit").then(([code]) => { throw Error(`Local server exited (${code})`); })
     ]);
-    const url = line.match(/http:\/\/127\.0\.0\.1:\d+\//)[0];
+    const url = target || line.match(/http:\/\/127\.0\.0\.1:\d+\//)[0];
     browser = await chromium.launch({args:["--enable-unsafe-webgpu","--use-angle=vulkan",
         "--enable-features=Vulkan","--disable-vulkan-surface","--use-vulkan=swiftshader",
         "--enable-unsafe-swiftshader"]});
@@ -76,6 +77,20 @@ try {
     await frame();
     console.log("Adapter", await worker.evaluate(() => self.tpmGPU.info));
     await screenshot("title");
+    if (await worker.evaluate(() => !!self.movies[3])) {
+        await click(471); // Movies
+        await page.mouse.click(640,232); // Opening
+        await page.waitForFunction(() => document.querySelector("video")?.currentTime > .3);
+        const video = await page.locator("video").evaluate(v =>
+            [v.videoWidth, v.videoHeight, v.clientWidth, v.clientHeight, v.muted]);
+        console.log("Movie",video);
+        assert.deepEqual(video,[304,400,912,600,false]);
+        await screenshot("movie");
+        await page.keyboard.press("Space");
+        await page.locator("video").waitFor({state:"detached"});
+        await frame();
+        await key("Escape");
+    }
     // The ship opens with a scripted conversation that blocks mouse attacks.
     // Use the original Gungan battle menu to exercise immediate combat.
     await click(384); // Bonus Games
@@ -99,11 +114,11 @@ try {
     }));
     const position=await worker.evaluate(()=>self.gameFrame);
     await page.keyboard.down("w");
-    const walked=await worker.evaluate(({x,y}) => new Promise((resolve,reject) => {
+    const walked=await worker.evaluate(({x,y,tick}) => new Promise((resolve,reject) => {
         function check() {
             const f=self.gameFrame;
             if (Math.hypot(f.x-x,f.y-y)>64) return resolve(f);
-            if (f.tick>=180) return reject(Error("Could not move"));
+            if (f.tick>=tick+180) return reject(Error("Could not move"));
             requestAnimationFrame(check);
         }
         check();
@@ -119,9 +134,8 @@ try {
     await page.mouse.up({button:"right"});
     console.log("Input",attacking,blocking);
     assert.ok(attacking.attack && blocking.block && blocking.tick>first.tick);
-    assert.ok(await page.evaluate(() => window.samplesPlayed>0 && context.state==="running"));
-    await page.waitForTimeout(160); // let the audio quantum actually render
-    assert.ok(await page.evaluate(() => window.samplesPlayed>0 && context.state==="running"));
+    await page.waitForFunction(() => window.samplesPlayed>0 && context.state==="running");
+    assert.ok(blocking.audible[0]>0,"No non-silent music in battle");
     await screenshot("battle");
     await key("Escape");
     await screenshot("pause");
@@ -154,7 +168,8 @@ try {
     await screenshot("performance");
     await click(585); // Resume
     const added=await frame(4,true);
-    assert.ok(added.droids>0 && added.actors>restored.actors);
+    assert.ok(added.droids===128 && added.actors>restored.actors);
+    assert.ok(added.audible[2]>0,"No non-silent effects in battle");
     console.log("Droids",added);
     await screenshot("squads");
     await key("Escape");
@@ -166,5 +181,5 @@ try {
     console.log("Passed: battle, audio, mouse, save, restore, add and clear");
 } finally {
     await browser?.close();
-    server.kill();
+    server?.kill();
 }

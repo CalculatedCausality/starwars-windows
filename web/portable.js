@@ -29,14 +29,15 @@
         const manifest = Object.create(null);
         for (const [path, size] of entries) {
             if (typeof path !== "string" ||
-                !/^(refs|disc|modding\/(built|extracted|movies)|native\/routes)\/[\p{L}\p{N}_-][\p{L}\p{N}_ ().-]*$/u.test(path)
+                !/^(?:refs\/(?:EU\.DAT|FILE\.00[012])|modding\/(?:built|extracted|movies)\/[A-Za-z0-9_][A-Za-z0-9_.-]*)$/.test(path)
                 || Object.hasOwn(manifest, path) || !Number.isSafeInteger(size) || size < 0
                 || offset + size > file.size) throw Error("Invalid game file entry");
             // The offset also distinguishes the worker's stringified cache keys.
             manifest[path] = [[offset, file.slice(offset, offset + size)], size];
             offset += size;
         }
-        if (offset !== file.size || !manifest["refs/EU.DAT"] || !manifest["refs/FILE.001"]
+        if (offset !== file.size || !manifest["refs/EU.DAT"] || !manifest["refs/FILE.000"]
+            || !manifest["refs/FILE.001"] || !manifest["refs/FILE.002"]
             || !manifest["modding/extracted/ETITLE.VRM"] || !manifest["modding/extracted/FEDSHIP.LVL"])
             throw Error("Incomplete game data");
         return manifest;

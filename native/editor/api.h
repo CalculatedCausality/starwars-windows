@@ -5,7 +5,11 @@
    playtest gets its own process so the paused level stays in memory. */
 int nativeEditor(HWND game,const char *base,int original,int test);
 /* NULL on success; offline checks decode the same PCM without opening WinMM. */
+#ifdef __EMSCRIPTEN__
+#define ED_DISC_IMAGE "refs/FILE.001"
+#else
 #define ED_DISC_IMAGE "disc/Star Wars - Episode I - The Phantom Menace (Europe).bin"
+#endif
 const char *editorRecordingPlay(int speech,int offline);
 int editorRecordingStop(void);
 int editorRecordingDone(void);

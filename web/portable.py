@@ -54,12 +54,7 @@ def program():
 
 
 def data(out, movies):
-    files = {name: path for name, path in serve.assets().items()
-             if movies or not name.startswith("modding/movies/")}
-    for name in ("refs/EU.DAT", "refs/FILE.001", "modding/extracted/ETITLE.VRM",
-                 "modding/extracted/FEDSHIP.LVL"):
-        if name not in files:
-            raise ValueError(f"Missing {name}. Prepare the disc files first (README.md).")
+    files = serve.assets(movies=movies)
     sizes = {name: path.stat().st_size for name, path in files.items()}
     header = json.dumps(list(sizes.items())).encode()
     if len(header) > 1024 * 1024:

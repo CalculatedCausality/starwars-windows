@@ -12,6 +12,7 @@ body {
     overflow: hidden;
 }
 #game > canvas {
+    grid-area: 1 / 1;
     width: min(100vw, 177.77778vh);
     width: min(100vw, 177.77778dvh);
     height: auto;
@@ -20,6 +21,16 @@ body {
     user-select: none;
     touch-action: none;
 }
+#game > video {
+    position: absolute;
+    grid-area: 1 / 1;
+    place-self: center;
+    width: 0;
+    height: 0;
+    object-fit: fill;
+    pointer-events: none;
+}
+#game > [hidden] { display: none }
 #game > .aim { cursor: none }
 #notice {
     text-align: center;

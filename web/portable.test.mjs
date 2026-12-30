@@ -15,10 +15,13 @@ const run = (...args) => execFileSync("python3", ["-IB", "web/portable.py", ...a
     {cwd:root, stdio:"pipe"});
 let browser;
 try {
-    for (const folder of ["web","native/build/web","refs","modding/extracted","modding/movies"])
+    const build = join(root, "native/build/web");
+    for (const folder of ["web","native/build/web/pack","disc","modding/extracted","modding/movies"])
         await mkdir(join(root, folder), {recursive:true});
-    for (const name of ["portable.py","portable.js","serve.py","index.html"])
+    for (const name of ["portable.py","portable.js","serve.py","index.html","records.py"])
         await copyFile(new URL(name, import.meta.url), join(root,"web",name));
+    await writeFile(join(root,"web/level_names.py"),
+        `CAMPAIGN=["FEDSHIP"]\nCUSTOM=BATTLE_VARIANTS=PACKED_CAMPAIGN=[]\n`);
     const template = await readFile(join(root,"web/index.html"), "utf8");
     for (const [,name] of template.matchAll(/(?:href|src)="([\w.-]+\.(?:css|js))"/g))
         await writeFile(join(root,"web",name), name.endsWith(".css") ? "body{color:red}" : 'void "</script>";');
@@ -50,10 +53,20 @@ try {
     await writeFile(join(root,"native/build/web/program.sha256"), receipt);
     const html = join(dir,"player.html"), pack = join(dir,"private.tpm");
     run("program", html); // Works with no game data present.
-    await writeFile(join(root,"refs/EU.DAT"), "A");
-    await writeFile(join(root,"refs/FILE.000"), "excluded");
-    await writeFile(join(root,"refs/FILE.001"), Buffer.from([66]).subarray(0));
-    await writeFile(join(root,"modding/extracted/ETITLE.VRM"), "title");
+    await writeFile(join(root,"disc/SLES_020.34"), "excluded");
+    await writeFile(join(build,"pack/private.MIS"), "excluded");
+    const hashes = {};
+    for (const [i,name] of ["EU.DAT","FILE.000","FILE.001","FILE.002"].entries()) {
+        const record = Buffer.from([65+i]);
+        hashes[name] = createHash("sha256").update(record).digest("hex");
+        await writeFile(join(build,name),record);
+    }
+    const recordPath = join(root,"web/records.py");
+    await writeFile(recordPath, await readFile(recordPath,"utf8")+`\nRECORDS=${JSON.stringify(hashes)}\n`);
+    for (const name of ["ETITLE.VRM","FRONT.VRM","TPAGE1.BTP","FEDSHIP.VRM","FEDSHIP.VRJ"])
+        await writeFile(join(root,"modding/extracted",name), "art");
+    await writeFile(join(build,"pack/FEDSHIP.MIS"), "pack");
+    await writeFile(join(build,"pack/unused.unit"), "excluded");
     await writeFile(join(root,"modding/extracted/FEDSHIP.LVL"), Buffer.alloc(1048578, 42));
     await writeFile(join(root,"modding/movies/movie00.fmv"), "optional");
     assert.throws(() => run("data", "bad.tpm"), /outside the repository/);
