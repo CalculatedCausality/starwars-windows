@@ -211,6 +211,28 @@ behind the Gungans. If the front line is crowded, jump over the troops.
 Saving and loading keeps the selected size. The command-line names are
 `BATTLE`, `BATTLE512`, `BATTLE1024` and `BATTLE2048`.
 
+**Fly the Theed fighter.** The yellow Naboo starfighter is beside Obi-Wan
+at the start of all four battles and the campaign detour after Coruscant.
+The ground battle continues while you fly. You can land, join the Gungans
+on foot and return to the same fighter.
+
+| Action | Keyboard and mouse | Controller |
+| --- | --- | --- |
+| Board, land, or climb out after touchdown | E | B |
+| Take off or accelerate | W | Right shoulder |
+| Steer and pitch | Mouse or arrow keys | Left stick |
+| Brake to a hover | Hold S | Left shoulder |
+| Boost or cancel a landing | Space | A |
+| Fire both cannons | Left click or Ctrl | Right trigger or X |
+
+The sight turns red when you line up an enemy. The bolts take time to
+reach it. If troops are underneath you, the fighter looks for a nearby
+clear patch before it descends.
+
+`nice -n 10 python3 -IB modding/tools/check_fighter.py` flies the four
+deployments, lands, gets out and boards again. It checks both victories
+from the air, a mid-flight save and an older on-foot replay.
+
 **Direct the catapults.** Near the shield line, stand on either gold plate
 for 1.2 seconds, then hold the other one. Each marks a different tank.
 You can leave as soon as the ring fills. Both orders unlock the plate

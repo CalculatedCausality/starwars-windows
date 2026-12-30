@@ -107,6 +107,19 @@ static void sfBounce(SpaceShip *s,SpaceVec normal){
     float dot=spaceDot(f,normal);
     sfFace(s,spaceAdd(f,spaceScale(normal,fmaxf(.4f,-dot)-dot)));
 }
+/* The same flight stick, banking and engine reserve in orbit and over the plains. */
+static void sfSteer(SpaceShip *s,SpaceInput in,unsigned tick,int recharge,float pitchLimit){
+    float turn=sfClamp(in.turn*.01f,1);
+    s->boost=(in.buttons&SPACE_BOOST) && s->energy>=2;
+    if(s->boost)s->energy-=2;
+    else if(s->energy<100 && !(tick%2) && !(in.buttons&SPACE_BOOST) && recharge)s->energy++;
+    float rate=.046f-.0035f*(s->speed-4);
+    s->yaw+=turn*rate;
+    if(s->yaw>3.14159265f)s->yaw-=6.28318531f;
+    if(s->yaw< -3.14159265f)s->yaw+=6.28318531f;
+    s->pitch=sfClamp(s->pitch+sfClamp(in.climb*.01f,1)*rate,pitchLimit);
+    s->bank+=(turn*.95f-s->bank)*.16f;
+}
 static void sfMove(SpaceMatch *m,int seat,SpaceInput in){
     SpaceShip *s=&m->ship[seat];
     if(s->shield)s->shield--;
@@ -115,17 +128,8 @@ static void sfMove(SpaceMatch *m,int seat,SpaceInput in){
     if(s->missile)s->missile--;
     if(m->assault && sbControl(m,seat,in))return;
     SpaceVec from=s->pos;
-    float turn=sfClamp(in.turn*.01f,1),throttle=sfClamp(in.throttle*.01f,1);
-    s->boost=(in.buttons&SPACE_BOOST) && s->energy>=2;
-    if(s->boost)s->energy-=2;
-    else if(s->energy<100 && !(m->tick%2) && !(in.buttons&SPACE_BOOST)
-            && spaceOperational(m,seat&1,SPACE_REACTOR))s->energy++;
-    float rate=.046f-.0035f*(s->speed-4);
-    s->yaw+=turn*rate;
-    if(s->yaw>3.14159265f)s->yaw-=6.28318531f;
-    if(s->yaw< -3.14159265f)s->yaw+=6.28318531f;
-    s->pitch=sfClamp(s->pitch+sfClamp(in.climb*.01f,1)*rate,1.48f);
-    s->bank+=(turn*.95f-s->bank)*.16f;
+    sfSteer(s,in,m->tick,spaceOperational(m,seat&1,SPACE_REACTOR),1.48f);
+    float throttle=sfClamp(in.throttle*.01f,1);
     float speed=s->boost?9:4.3f+throttle*1.7f;
     s->speed+=(speed-s->speed)*.12f;
     s->pos=spaceAdd(s->pos,spaceScale(sfHeading(s),s->speed));

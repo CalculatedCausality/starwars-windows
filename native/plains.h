@@ -40,7 +40,7 @@ static void plainsTick(Player *p){
         if(mission.group[i].order==ORDER_MARKED)continue;
         FieldSling *s=slings+2*i;
         float dx=p->at.x-s->base.x,dy=p->at.y-s->base.y;
-        if(playing && fabsf(p->at.z-s->base.z)<320 && dx*dx+dy*dy<520*520){
+        if(playing && !fieldAboard() && fabsf(p->at.z-s->base.z)<320 && dx*dx+dy*dy<520*520){
             plainsSignal(i);
             s->wait=4; // aim now, then play the normal release and reload
         }else s->wait=5;
@@ -49,7 +49,7 @@ static void plainsTick(Player *p){
        mission.group[PLAINS_NORTH].order!=ORDER_MARKED)return;
     if(mission.group[PLAINS_CARRIER].order!=ORDER_MARKED){
         // The nearest rocks flank the aisle at y offsets -736 and +800.
-        if(p->at.x<-3400 || p->at.x>-2920 || abs(p->at.y+10240)>580 ||
+        if(fieldAboard() || p->at.x<-3400 || p->at.x>-2920 || abs(p->at.y+10240)>580 ||
            abs(p->at.z+24576)>=320)return;
         plainsSignal(PLAINS_CARRIER);
     }

@@ -31,34 +31,35 @@ static void spaceFleetFree(void){
         spaceSwapBank(spaceBanks+i);
     }
 }
-static int spaceFleetLoad(char error[160]){
+static int spaceLoadBank(int i,int crew,char error[160]){
     static const char *names[]={"QUEEN","FEDSHIP"};
-    spaceFleetFree();
-    for(int i=0;i<2;i++){
-        char path[64];
-        snprintf(path,sizeof path,"modding/extracted/%s.LVL",names[i]);
-        FILE *f=fopen(path,"rb");
-        long n=f && !fseek(f,0,SEEK_END)?ftell(f):-1;
-        unsigned char *data=n>0 && n<=16*1024*1024?malloc(n):NULL;
-        int ok=data && !fseek(f,0,SEEK_SET) && fread(data,1,n,f)==(size_t)n;
-        if(f)fclose(f);
-        if(!ok)snprintf(error,160,"Could not read %s.",path);
-        else{
-            spaceSwapBank(spaceBanks+i);
-            ok=editorModelsLoad(data,(unsigned)n,names[i],0,NULL,error);
-            if(ok)ok=spaceCrewLoad(i,data,(unsigned)n,error);
-            int indices[]={spaceFighters[i],spaceCarriers[0],spaceCarriers[1]};
-            for(int j=0;ok && j<(i?3:1);j++){
-                float lo[3],hi[3];
-                int k=indices[j];
-                ok=editorModelBounds(k,lo,hi) && hi[0]>lo[0];
-                if(!ok)snprintf(error,160,"Missing ship %d in %s.",k,path);
-            }
-            spaceSwapBank(spaceBanks+i);
+    char path[64];
+    snprintf(path,sizeof path,"modding/extracted/%s.LVL",names[i]);
+    FILE *f=fopen(path,"rb");
+    long n=f && !fseek(f,0,SEEK_END)?ftell(f):-1;
+    unsigned char *data=n>0 && n<=16*1024*1024?malloc(n):NULL;
+    int ok=data && !fseek(f,0,SEEK_SET) && fread(data,1,n,f)==(size_t)n;
+    if(f)fclose(f);
+    if(!ok)snprintf(error,160,"Could not read %s.",path);
+    else{
+        spaceSwapBank(spaceBanks+i);
+        ok=editorModelsLoad(data,(unsigned)n,names[i],0,NULL,error);
+        if(ok && crew)ok=spaceCrewLoad(i,data,(unsigned)n,error);
+        int indices[]={spaceFighters[i],spaceCarriers[0],spaceCarriers[1]};
+        for(int j=0;ok && j<(i?3:1);j++){
+            float lo[3],hi[3];
+            int k=indices[j];
+            ok=editorModelBounds(k,lo,hi) && hi[0]>lo[0];
+            if(!ok)snprintf(error,160,"Missing ship %d in %s.",k,path);
         }
-        free(data);
-        if(!ok){spaceFleetFree();return 0;}
+        spaceSwapBank(spaceBanks+i);
     }
+    free(data);
+    return ok;
+}
+static int spaceFleetLoad(char error[160]){
+    spaceFleetFree();
+    for(int i=0;i<2;i++)if(!spaceLoadBank(i,1,error)){spaceFleetFree();return 0;}
     return 1;
 }
 

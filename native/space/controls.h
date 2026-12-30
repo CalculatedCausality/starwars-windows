@@ -179,20 +179,22 @@ static SpaceInput spaceControlAxes(int dx,int dy){
     }
     return (SpaceInput){turn,climb,100*throttle,buttons};
 }
+static void flightMouse(HWND hwnd,int *centreMouse,int *dx,int *dy){
+    if(!hwnd || GetForegroundWindow()!=hwnd || IsIconic(hwnd))return;
+    RECT box;GetClientRect(hwnd,&box);
+    POINT centre={box.right/2,box.bottom/2},p;
+    if(box.right && box.bottom && ClientToScreen(hwnd,&centre) && GetCursorPos(&p)){
+        if(!*centreMouse){*dx=p.x-centre.x;*dy=p.y-centre.y;}
+        if(*centreMouse || *dx || *dy){
+            SetCursor(NULL);
+            *centreMouse=!SetCursorPos(centre.x,centre.y);
+        }
+    }
+}
 static SpaceInput spaceControlsNow(HWND hwnd){
     if(sortie.page!=SB_FLIGHT)return (SpaceInput){0};
     int dx=0,dy=0;
-    if(!sortie.testing && GetForegroundWindow()==hwnd && !IsIconic(hwnd)){
-        RECT box;GetClientRect(hwnd,&box);
-        POINT centre={box.right/2,box.bottom/2},p;
-        if(box.right && box.bottom && ClientToScreen(hwnd,&centre) && GetCursorPos(&p)){
-            if(!sortie.centreMouse){dx=p.x-centre.x;dy=p.y-centre.y;}
-            if(sortie.centreMouse || dx || dy){
-                SetCursor(NULL);
-                sortie.centreMouse=!SetCursorPos(centre.x,centre.y);
-            }
-        }
-    }
+    if(!sortie.testing)flightMouse(hwnd,&sortie.centreMouse,&dx,&dy);
     return spaceControlAxes(dx,dy);
 }
 #endif

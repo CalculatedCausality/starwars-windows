@@ -310,9 +310,6 @@ static void runTick(int keys,int walk,int fight){
     }
     int buttons=keys?(down(VK_UP)*BUTTON_UP | down(VK_DOWN)*BUTTON_DOWN |
         down(VK_RETURN)*BUTTON_CROSS | down('8')*BUTTON_SCATTER):0;
-#ifdef __EMSCRIPTEN__
-    if(keys)EM_ASM({self.touchTaps.clear();});
-#endif
     if(route)routeInput(p,&actions,&buttons,&block);
     if(p->dead || D_800B84F4.asks || p->mode!=PLAYER_PLAYS)resetMouse();
     else if(keys || scenario==MOUSE || scenario==GUARD || routeWindow){
@@ -323,7 +320,7 @@ static void runTick(int keys,int walk,int fight){
         if(mouse.release)mouse.release=0;
         else if(mouse.clicks){
             actions|=ACTION_ATTACK;
-            if(p->weapon || !IS_JEDI(p) || p->state==STATE_TRIPOD_GUN){
+            if(p->weapon || !IS_JEDI(p) || p->state==STATE_TRIPOD_GUN || fieldAboard()){
                 mouse.clicks--;
                 mouse.release=!mouse.left || mouse.clicks;
             }
@@ -338,7 +335,11 @@ static void runTick(int keys,int walk,int fight){
     if((scenario==DOOR || scenario==AUDIO) && ticks<18)actions|=ACTION_ATTACK;
     checkMoverInput(ticks);
     if(scenario==CRATE && ticks>=2 && ticks<16){stickY=4096;actions|=ACTION_USE;}
-    if(keys && !restoring && !route)gamepadInput(&stickX,&stickY,&actions,&buttons,&block);
+    if(keys && !restoring && !route && !fieldAboard())gamepadInput(&stickX,&stickY,&actions,&buttons,&block);
+    if(battlefield==1 && !restoring)fieldInput(keys,&actions,&buttons);
+#ifdef __EMSCRIPTEN__
+    if(keys)EM_ASM({self.touchTaps.clear();});
+#endif
     recordInput(ticks,&actions,&buttons,&block,p);
     if(!ticks)startScatterAmmo();
     actions|=scatterAction(buttons);
@@ -362,12 +363,16 @@ static void runTick(int keys,int walk,int fight){
         stickX=stickY=D_80086814=D_80086374=block=0;
     if(taken){resetMouse();use=0;}
     D_800B84F8=D_800B84F4.on;
-    saberInput(p,block);
-    if(block && p->mode==PLAYER_PLAYS && p->state==STATE_STAND && p->weapon==WEAPON_SABER)
-        if(!tryBeginPlayerShotBlock())tryBeginPlayerMeleeBlock();
     int beforeZ=p->at.z,falling=p->state==STATE_FALL;
     int fading=p->mode==PLAYER_FADES;
-    updatePlayerProcess();
+    int piloting=battlefield==1 && fieldPilot(p,use,buttons);
+    if(piloting)use=0;
+    else{
+        saberInput(p,block);
+        if(block && p->mode==PLAYER_PLAYS && p->state==STATE_STAND && p->weapon==WEAPON_SABER)
+            if(!tryBeginPlayerShotBlock())tryBeginPlayerMeleeBlock();
+        updatePlayerProcess();
+    }
     if(battlefield>=2 && falling)stopAtDeck(p,beforeZ);
     // Only the GOES -> FADES tick owns the replay bit. Older recordings
     // replaced the body on that tick and never dimmed the next picture.
@@ -403,6 +408,7 @@ static void runTick(int keys,int walk,int fight){
     D_800B7790=&bolts;updateShotFlight();
     if(battlefield==1){
         domeTick();
+        fieldCombat();
         if(storyPlains)plainsTick(p);
         launcherTick(use);
     }
@@ -417,7 +423,7 @@ static void runTick(int keys,int walk,int fight){
     // Scripts can turn the player again in updateActors(), including the
     // half turn in the ship's opening scene. Preserve the manual orbit
     // relative to the final heading when a floor camera hands control back.
-    if(following)yaw-=(p->around-before)/651.89865f;
+    if(following && !piloting)yaw-=(p->around-before)/651.89865f;
     cameraTick();
     if(terrainFade.groups){
         const Face *ground=(const Face*)p->hero.under.face;
@@ -529,10 +535,11 @@ static void overlay(int w,int h){
     glDisable(GL_DEPTH_TEST);
     glMatrixMode(GL_PROJECTION);glPushMatrix();glLoadIdentity();glOrtho(0,320,240,0,-1,1);
     glMatrixMode(GL_MODELVIEW);glPushMatrix();glLoadIdentity();
-    if(!cinematicBars)statusDraw();
+    if(fieldAboard())fieldHud(w,h);
+    else if(!cinematicBars)statusDraw();
     // Captions can fill the rows down to 209. Keep the name below the
     // original ammo display and fade it with the weapon icon.
-    if(!cinematicBars && scatterEnabled && D_800B2F10->weapon==WEAPON_SCATTER && D_800B8600>0){
+    if(!fieldAboard() && !cinematicBars && scatterEnabled && D_800B2F10->weapon==WEAPON_SCATTER && D_800B8600>0){
         hudBegin(320);
         unsigned light=min(D_800B8600,BRIGHT)*255/BRIGHT;
         hudLabel("Scatter blaster",294,236,1,88,FONT_SMALL,light*0x010101);
@@ -542,7 +549,7 @@ static void overlay(int w,int h){
     glColor3f(1,1,1);
     noticeDraw(w,h);
     if(D_8007A7A8->dead)text(w/2-75,h/2,"Mission failed");
-    if(mission.on && mission.objective[0])objectiveLine(w,34,mission.objective);
+    if(mission.on && mission.objective[0] && !fieldAboard())objectiveLine(w,34,mission.objective);
     if(mission.countdown || mission.retry){
         char line[64]="Time's up. Try the first switch again.";
         int tenths=(mission.countdown+2)/3;

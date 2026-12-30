@@ -180,6 +180,12 @@ generator is still standing.
 then mark the carrier from between the rocks. The four army sizes range from
 271 to 2,048 placements, including reserves inside the carrier.
 
+**Fly the Theed fighter.** Press **E** beside the yellow fighter at Obi-Wan’s
+starting position, then **W** to take off. Steer with the mouse or arrow
+keys. Hold **W** to speed up, **S** to brake or **Space** to boost. Left-click
+to fire. Press **E** to land on clear ground and **E** again to climb out.
+On a phone, tap **Use**, then **Take off**. Drag the stick to steer.
+
 **Canyon assault:** Fight alongside six droid escorts. Use the north
 switch to lower the gate, find the south switch and cross the lit exit pad.
 Continue to **Relay defence** or start it from **Bonus Games**. Hold the

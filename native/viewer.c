@@ -316,14 +316,32 @@ static void follow(void){
         eye=(Vec){head.x+x*keep,head.y+y*keep,head.z+z*keep+fmaxf(0,300-len)*.6f};
     }
 }
-static struct {int clicks,left,right,release,guard;} mouse;
-static void resetMouse(void){memset(&mouse,0,sizeof mouse);}
+static int fieldAboard(void);
+static void fieldInput(int keys,int *actions,int *buttons);
+static int fieldPilot(Player *p,int use,int buttons);
+static void fieldCombat(void);
+static void fieldHud(int w,int h);
+static struct {int clicks,left,right,release,guard,centre,aiming,takeoff,use,fire;} mouse;
+static void resetMouse(void){
+    if(mouse.aiming)SetCursor(LoadCursor(NULL,IDC_ARROW));
+    memset(&mouse,0,sizeof mouse);
+    mouse.centre=1;
+}
 #include "movies.h"
 static int menuInput(HWND,UINT,WPARAM,LPARAM);
 static LRESULT CALLBACK proc(HWND hwnd,UINT msg,WPARAM w,LPARAM l){
     if(msg==WM_KILLFOCUS || msg==WM_CANCELMODE || (msg==WM_ACTIVATEAPP && !w))gamepadDeactivate();
     if(movieInput(msg,w,l))return 0;
     if(menuInput(hwnd,msg,w,l))return 0;
+    if(fieldAboard()){
+        if(msg==WM_SETCURSOR && mouse.aiming && LOWORD(l)==HTCLIENT){SetCursor(NULL);return TRUE;}
+        if(msg==WM_KEYDOWN && w=='F')return 0;
+        if(msg==WM_KEYDOWN && !(l&(1L<<30))){
+            if(w=='W')mouse.takeoff=1;
+            if(w==VK_CONTROL)mouse.fire=1;
+        }
+    }
+    if(battlefield==1 && msg==WM_KEYDOWN && w=='E' && !(l&(1L<<30)))mouse.use=1;
     switch(msg){
     case WM_MOUSEACTIVATE:
         if(LOWORD(l)==HTCLIENT)return MA_ACTIVATE; // deliver the activating click
@@ -362,6 +380,7 @@ static int down(int key){
     return !movieHeld[key];
 }
 static void move(float dt){
+    if(fieldAboard())return;
     yaw+=dt*1.6f*(down(VK_RIGHT)-down(VK_LEFT));
     if(!D_800B84F4.asks)pitch=fmaxf(-1.55f,fminf(1.55f,pitch+dt*1.6f*(down(VK_UP)-down(VK_DOWN))));
     if(following){
@@ -394,6 +413,7 @@ static void drillThink(Player *p);
 #include "render_benchmark.h"
 #include "pods/play.h"
 #include "space/play.h"
+#include "field_fighter.h"
 #include "defence/play.h"
 #include "scatter.h"
 
@@ -434,6 +454,7 @@ static void shipInstruments(void){
 }
 static void drawFrame(int w,int h,int battle,int shieldTest,const CameraView *inspect){
     CameraView view=cameraBegin();
+    if(fieldAboard())fieldView();
     missionView();
     if(inspect)cameraEnd(*inspect);
     if(shieldTest && battle){
@@ -453,6 +474,7 @@ static void drawFrame(int w,int h,int battle,int shieldTest,const CameraView *in
     ripple();
     if(freightSlot)shipInstruments();
     if(battle){drawHorizon(battle,ticks);horizonFog(battle);}
+    if(fieldAboard())fieldHills();
     applyWeaponLights(terrainDraw.color);
     worldBegin(&terrainDraw,mesh,eye,yaw,pitch,!battle);
     if(!battle)cityDrawRuns(fixedVertices,haze.bottom/256-128);
@@ -463,6 +485,7 @@ static void drawFrame(int w,int h,int battle,int shieldTest,const CameraView *in
     sceneryDraw(0);
     if(battle)glDisable(GL_FOG);
     drawModels();
+    if(field.ready)fieldDraw();
     drawScatter();
     worldTransparent(&terrainDraw,mesh,!battle);
     restoreWeaponLights(terrainDraw.color);
@@ -928,6 +951,16 @@ int main(int argc,char **argv){
     scatterEnabled=!original && (campaignMap || battle);
     if(weaponTest)D_8009A9A0->who=weaponPlayer(weaponTest);
     startGame(dc,weaponTest?weaponEncounter(weaponTest):shieldTest&&!battle?131:fight?(garden?10:15):-1,battle,exitProof);
+    if(battle==1 && !playEdited && D_8007A7A8->who==OBI_WAN){
+        fieldStart(hwnd);
+        if(load && !field.ready)for(unsigned i=0;i<saved.count;i++){
+            if(!(inputs[i].buttons&BUTTON_SELECT))continue;
+            const char *message="The saved battle needs the original QUEEN fighter files.";
+            fprintf(stderr,"%s\n",message);
+            if(!saveTest)MessageBoxA(hwnd,message,"Load game",MB_ICONERROR);
+            return 1;
+        }
+    }
     if(shieldTest && !battle){
         extern void handlePlayerItemPickup(int,Body*);
         static Body item;
@@ -992,6 +1025,7 @@ int main(int argc,char **argv){
                 const Player *p=D_8007A7A8;
                 follow();
                 CameraView manual=cameraBegin();
+                if(fieldAboard())fieldView();
                 missionView();
                 printf("View %u %u %d %d %d %d %d %d %d %d %.3f %.3f %.3f %.6f %.6f\n",
                        ticks,routeLine,p->at.x,p->at.y,p->at.z,p->around,p->button,
@@ -1275,6 +1309,9 @@ int main(int argc,char **argv){
             EM_ASM({
                 Object.assign(self.gameFrame,{strikes:$0,bladeHits:$1,deflections:$2,blade:$3,heading:$4});
             },saberStrikes,saberHits,saberDeflections,D_8007A7A8->bladeOut,D_8007A7A8->around);
+            if(field.ready)EM_ASM({
+                Object.assign(self.gameFrame,{fighter:$0,rounds:$1,gunHits:$2,gunKills:$3});
+            },field.ship.mode,field.fired,field.hits,field.kills);
 #endif
             if(renderFrames){
                 if(renderBenchmarkSwap(dc,w,h,renderFrames))break;
@@ -1344,6 +1381,11 @@ int main(int argc,char **argv){
         if(!proof && !saveTest)MsgWaitForMultipleObjects(0,NULL,FALSE,12,QS_ALLINPUT);
     }
 done:
+    if(field.ready){
+        resetMouse();
+        if(field.hills)glDeleteLists(field.hills,1);
+        spaceFleetFree();
+    }
     gamepadDeactivate();
     closeLoadWait();
     free(inputs);

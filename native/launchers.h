@@ -79,6 +79,21 @@ static int slingAim(FieldSling *s){
     if(len>0)s->axis=(Vec){x/len,y/len,0};
     return 1;
 }
+// Both battlefield weapons go through the victim's normal damage and
+// death script. The projectile's Body must outlive the hitBy reference.
+static int fieldHit(Actor *a,Body *by){
+    Process *owner=a->body->process;
+    if(!owner || !owner->touched)return 0;
+    Process *runs=D_800B7790;
+    Touch saved=D_800B77C4;
+    int hp=a->health;
+    D_800B77C4=(Touch){.by=by,.who=a->body,.what=by->what,.weapon=by->weapon};
+    D_800B7790=owner;
+    owner->touched();
+    D_800B77C4=saved;
+    D_800B7790=runs;
+    return hp-max(0,a->health);
+}
 static void slingImpact(FieldSling *s){
     // Ordinary plasma uses the tank round profile. Called volleys use the
     // thermal charge profile. Both go through the normal hit cooldowns,
@@ -91,30 +106,21 @@ static void slingImpact(FieldSling *s){
         SVec at={by->x,by->y,by->z};
         effectVoice((SoundDef){0x8116,0,224,0x822,0x1c00},NULL,&at.x);
     }
-    Process *runs=D_800B7790;
-    Touch saved=D_800B77C4;
     for(ListNode *n=actors.first;n;n=n->next){
         Actor *a=(Actor*)(n+1);
         if(!slingEnemy(a))continue;
         Vec p=s->marked && a->number==s->marked-1?slingHull(a):fxPoint(a->at);
         Vec d=fxOffset(p,s->end,-1);
         if(d.x*d.x+d.y*d.y+d.z*d.z>SL_RADIUS*SL_RADIUS)continue;
-        Process *owner=a->body->process;
-        if(!owner || !owner->touched)continue;
-        int hp=a->health;
-        D_800B77C4=(Touch){.by=by,.who=a->body,.what=by->what,.weapon=by->weapon};
-        D_800B7790=owner;
-        owner->touched();
-        if(a->health<hp){
+        int hp=a->health,damage=fieldHit(a,by);
+        if(damage>0){
             slingHits++;
-            slingDamage+=hp-max(0,a->health);
+            slingDamage+=damage;
             if(s->marked && a->number==s->marked-1)
                 printf("Salvo %u: sling %d hit %d health %d to %d\n",
                        ticks,(int)(s-slings),a->number,hp,a->health);
         }
     }
-    D_800B77C4=saved;
-    D_800B7790=runs;
     s->landed++;
 }
 static void launcherTick(int use){

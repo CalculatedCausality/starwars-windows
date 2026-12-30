@@ -72,6 +72,8 @@ try {
                 const f=self.gameFrame;
                 if (self.frames>=first+2 && !self.inputs.length &&
                     (until==="ready" || (until==="control" && f?.control) ||
+                    (until==="flying" && f?.fighter===0) ||
+                    (until==="hit" && f?.gunHits>0) ||
                     (until==="attack" && f?.attack && f.strikes>origin.strikes && f.blade>0 &&
                         Math.hypot(f.x-origin.x,f.y-origin.y)>64)))
                     return resolve(f);
@@ -162,8 +164,32 @@ try {
     await shot("landscape");
     await start("Select");
     await mode("walk");
+    const spawn=await frame("control");
+    assert.equal(spawn.battle,1);
+    assert.equal(spawn.fighter,4);
+    await tap("Use");
+    await mode("parked");
+    await tap("Take off");
+    await mode("flying");
+    const brake=await point(button("Brake"),1);
+    await touch("touchStart",brake);
+    const flying=await frame("flying");
+    assert.ok(flying.z>spawn.z+600);
+    await touch("touchStart",brake,await point(button("Fire"),2));
+    const hit=await frame("hit");
+    assert.ok(hit.rounds>=2 && hit.tick>flying.tick);
+    await shot("fighter");
+    await touch("touchEnd");
+    await released();
+    await tap("Land");
+    await mode("parked");
+    assert.equal((await frame()).fighter,1);
+    await tap("Exit");
+    await mode("walk");
     const origin=await frame("control");
-    assert.equal(origin.battle,1);
+    assert.equal(origin.fighter,4);
+    assert.ok(origin.z<flying.z-500);
+    console.log("Passed: board, take off, hit the carrier, land and exit",origin.tick);
     const stick=await point(page.locator("#touch .stick"),1);
     const attack=await point(button("Attack"),2);
     const block=await button("Block").boundingBox(), strike=await button("Attack").boundingBox();
