@@ -1,0 +1,353 @@
+"use strict";
+
+const host = document.querySelector("#game");
+const notice = document.querySelector("#notice");
+const dialog = document.querySelector("dialog");
+const gameTitle = document.title;
+let manifest, current, context, controller;
+
+function showNotice(text, stopped = false) {
+    notice.querySelector("p").textContent = text;
+    notice.querySelector("nav").hidden = !stopped;
+    notice.hidden = false;
+    if (stopped) {
+        document.title = gameTitle;
+        notice.querySelector("a").focus();
+    }
+}
+
+// Queue the first title music blocks until the browser allows playback.
+// Give each waiting level its own mute switch.
+function audioForLevel() {
+    const gain = context.createGain();
+    gain.connect(context.destination);
+    const audio = createTPMAudio({
+        get currentTime() { return context.currentTime; },
+        sampleRate: context.sampleRate,
+        createBuffer: context.createBuffer.bind(context),
+        createBufferSource: context.createBufferSource.bind(context),
+        destination: gain
+    });
+    return {
+        receive: audio.receive,
+        mute: muted => { gain.gain.value = muted ? 0 : 1; },
+        close() { audio.close(); gain.disconnect(); }
+    };
+}
+
+function enableAudio() {
+    context ??= new AudioContext();
+    if (context.state !== "running") context.resume().catch(console.warn);
+    for (let level = current; level; level = level.parent) {
+        if (level.editor || level.audio) continue;
+        level.audio = audioForLevel();
+        level.audio.mute(!level.active);
+        for (const message of level.pending) level.audio.receive(message);
+        level.pending.length = 0;
+    }
+}
+window.addEventListener("keydown", enableAudio, true);
+window.addEventListener("pointerdown", enableAudio, true);
+window.addEventListener("pointerup", enableAudio, true);
+
+function syncFocus() {
+    if (!current) return;
+    const active = !document.hidden && document.hasFocus() && !dialog.open;
+    if (active === current.active) return;
+    current.active = active;
+    current.audio?.mute(!active);
+    current.worker.postMessage({type:"focus", active});
+    if (!active) {
+        current.pad = null;
+        releasePointer();
+        rumble(0, 0);
+    }
+}
+window.addEventListener("focus", syncFocus);
+window.addEventListener("blur", syncFocus);
+document.addEventListener("visibilitychange", syncFocus);
+
+function activate(level) {
+    if (current) {
+        releasePointer();
+        rumble(0, 0);
+        current.audio?.mute(true);
+        current.worker.postMessage({type:"focus", active:false});
+        current.active = false;
+        current.pad = null;
+        current.view.remove();
+    }
+    current = level;
+    if (!level) return;
+    host.append(level.view);
+    document.title = level.title;
+    notice.hidden = level.painted;
+    if (!level.painted) showNotice(level.loading);
+    level.view.focus({preventScroll:true});
+    syncFocus();
+}
+
+function dispose(level) {
+    level.worker.terminate();
+    for (const message of level.pending) message.port?.close();
+    level.audio?.close();
+    level.editor?.close();
+    level.view.remove();
+    level.closed = true;
+}
+
+function finish(level, code, error) {
+    if (level.closed) return;
+    if (level === current) {
+        if (dialog.open) dialog.close();
+        const parent = level.parent;
+        activate(parent);
+        if (parent) {
+            // Includes a cancelled restore and PLAINS_RETRY (42).
+            parent.worker.postMessage({type:"returned", code});
+            if (error) {
+                console.error(error);
+                // Restore and story failures already have native notices.
+                if (level.fromEditor) window.alert(error);
+            }
+        } else {
+            showNotice(error || (code ? "The game stopped unexpectedly." : "Game closed."), true);
+        }
+    } else {
+        // A waiting worker failed, or the old menu exited after a restore.
+        for (let child = current; child; child = child.parent) {
+            if (child.parent === level) child.parent = level.parent;
+        }
+        if (error) console.error(error);
+    }
+    dispose(level);
+}
+
+function ask(level, {title, text, flags}) {
+    const buttons = (flags & 15) === 4 ? [["Yes",6],["No",7]] :
+                    (flags & 15) === 5 ? [["Retry",4],["Cancel",2]] : [["OK",1]];
+    dialog.querySelector("h2").textContent = title;
+    dialog.querySelector("p").textContent = text;
+    dialog.querySelector("form").replaceChildren(...buttons.map(([label, value], i) => {
+        const button = document.createElement("button");
+        button.textContent = label;
+        button.value = value;
+        button.autofocus = i === Number(!!(flags & 256));
+        return button;
+    }));
+    dialog.returnValue = String(buttons.at(-1)[1]);
+    dialog.onclose = () => {
+        if (level !== current) return;
+        level.worker.postMessage({type:"answer", value:Number(dialog.returnValue)});
+        syncFocus();
+    };
+    dialog.showModal();
+    syncFocus();
+}
+
+function waitsForChild(args) {
+    return ["--editor","--load","--plains","--control-ship","--return-ship"]
+        .some(option => args.includes(option));
+}
+
+function receive(level, data) {
+    if (level.closed) return;
+    if (data.type === "exit") return finish(level, data.code, data.error);
+    if (data.type === "audio") {
+        if (level.audio) level.audio.receive(data);
+        else if (data.op === "reset" || data.op === "close") {
+            // A skipped movie can own a large PCM buffer before the first
+            // gesture. Keep only the open channel if it will be reused.
+            level.pending = level.pending.filter(message => {
+                if (message.id !== data.id) return true;
+                if (data.op === "reset" && message.op === "open") return true;
+                message.port?.close();
+                return false;
+            });
+        } else level.pending.push(data);
+        return;
+    }
+    if (level !== current) return;
+    switch (data.type) {
+    case "gpu": console.info("WebGPU", data.info); break;
+    case "title": document.title = level.title = data.title; break;
+    case "editor":
+        level.editor.receive(data);
+        if (data.event !== "start") break;
+        document.title = level.title = "Map editor";
+        // The editor paints its own map without a SwapBuffers message.
+        level.view.querySelector("canvas").focus();
+        // fall through
+    case "paint":
+        level.painted = true;
+        notice.hidden = true;
+        break;
+    case "ask": ask(level, data); break;
+    case "aim":
+        level.view.classList.toggle("aim", data.on);
+        if (!data.on) releasePointer();
+        break;
+    case "rumble": rumble(data.strong, data.weak); break;
+    case "launch":
+        try { launch(data.args); }
+        catch (error) {
+            if (!waitsForChild(data.args)) throw error;
+            level.worker.postMessage({type:"returned", code:1});
+            if (data.args.includes("--editor")) window.alert(error.message);
+        }
+        break;
+    case "restored": {
+        // The paused menu must survive until SetEvent, even if the replay
+        // drew a loading frame. It exits its own loop on confirmation.
+        const menu = level.parent;
+        level.parent = menu.parent;
+        menu.worker.postMessage({type:"restored"});
+        break;
+    }
+    }
+}
+
+function launch(args) {
+    const editor = args.includes("--editor");
+    const load = args.includes("--load");
+    // web/editor.c exits on successful playtest launch. The playtest
+    // inherits its return destination, just like any replacement level.
+    const nested = waitsForChild(args);
+    const previous = current;
+    const level = {
+        worker: new Worker("worker.js"),
+        pending: [],
+        fromEditor: editor || args.includes("--play-edited"),
+        parent: nested ? previous : previous?.parent,
+        view: document.createElement(editor ? "div" : "canvas"),
+        title: gameTitle,
+        loading: editor ? "Opening map editor…" : load ? "Restoring saved game…" : "Loading game…"
+    };
+    level.worker.onerror = e => finish(level, 1, e.message || "Could not start the game worker.");
+    level.worker.onmessageerror = () => finish(level, 1, "Could not read the game response.");
+    level.worker.onmessage = ({data}) => {
+        try { receive(level, data); }
+        catch (error) { finish(level, 1, error.message); }
+    };
+    try {
+        let canvas;
+        if (editor) level.editor = createTPMEditor(level.view, level.worker);
+        else {
+            if (context) level.audio = audioForLevel();
+            Object.assign(level.view, {width:1280, height:720, tabIndex:0});
+            level.view.setAttribute("aria-label", gameTitle);
+            canvas = level.view.transferControlToOffscreen();
+        }
+        level.worker.postMessage({type:"start", canvas, args, manifest}, canvas ? [canvas] : []);
+        activate(level);
+        if (previous && !nested) dispose(previous);
+    } catch (error) {
+        dispose(level);
+        throw error;
+    }
+}
+
+function playing() {
+    return current?.active && !current.editor && current.painted;
+}
+function input(msg, key, param = 0, dx = 0, dy = 0) {
+    current.worker.postMessage({type:"input", event:[msg, key, param], dx, dy});
+}
+
+function keyboard(e) {
+    if (!playing() || e.metaKey || e.altKey || e.keyCode >= 112 && e.keyCode <= 123) return;
+    // The native handlers use Windows virtual key codes and bit 30 for repeats.
+    const key = e.keyCode;
+    if (!key || key > 255) return;
+    e.preventDefault();
+    input(e.type === "keydown" ? 256 : 257, key, e.repeat ? 1 << 30 : 0);
+}
+window.addEventListener("keydown", keyboard);
+window.addEventListener("keyup", keyboard);
+
+let locked;
+function releasePointer() {
+    locked = null;
+    if (document.pointerLockElement) document.exitPointerLock();
+}
+document.addEventListener("pointerlockchange", () => {
+    const target = document.pointerLockElement;
+    if (target && (target !== current?.view || !target.classList.contains("aim"))) {
+        releasePointer();
+        return;
+    }
+    // Escape is normally consumed by the browser when leaving pointer lock.
+    if (!target && locked === current?.view && playing()) {
+        input(256, 27);
+        input(257, 27);
+    }
+    locked = target;
+});
+
+function mouse(e) {
+    if (e.type === "mousedown") syncFocus();
+    if (!playing()) return;
+    const canvas = current.view;
+    if (e.target !== canvas && e.type !== "mouseup") return;
+    const rect = canvas.getBoundingClientRect();
+    const sx = 1280 / rect.width, sy = 720 / rect.height;
+    const x = Math.floor((e.clientX - rect.left) * sx);
+    const y = Math.floor((e.clientY - rect.top) * sy);
+    const pos = (x & 65535) | (y << 16);
+    if (e.type === "mousemove") {
+        input(512, e.buttons, pos, e.movementX * sx, e.movementY * sy);
+    } else if (e.type === "wheel") {
+        e.preventDefault();
+        input(522, (-Math.sign(e.deltaY) * 120 << 16) | e.buttons, pos);
+    } else if (e.button === 0 || e.button === 2) {
+        const down = e.type === "mousedown";
+        if (down) {
+            canvas.focus();
+            if (canvas.classList.contains("aim") && !document.pointerLockElement)
+                canvas.requestPointerLock?.()?.catch(console.warn);
+        }
+        input((e.button === 0 ? 513 : 516) + Number(!down), e.buttons, pos);
+    }
+}
+host.addEventListener("contextmenu", e => { if (playing()) e.preventDefault(); });
+host.addEventListener("mousedown", mouse);
+host.addEventListener("mousemove", mouse);
+host.addEventListener("wheel", mouse, {passive:false});
+window.addEventListener("mouseup", mouse);
+
+const padBits = [4096,8192,16384,32768,256,512,0,0,32,16,64,128,1,2,4,8];
+function pollPad() {
+    requestAnimationFrame(pollPad);
+    if (!playing()) return;
+    controller = Array.from(navigator.getGamepads()).find(p => p?.mapping === "standard");
+    let state = null;
+    if (controller) {
+        const {buttons, axes} = controller;
+        const mask = padBits.reduce((bits, bit, i) => buttons[i]?.pressed ? bits | bit : bits, 0);
+        const trigger = i => Math.round(255 * (buttons[i]?.value || 0));
+        const axis = i => Math.round(32767 * (axes[i] || 0));
+        state = [mask, trigger(6), trigger(7), axis(0), -axis(1), axis(2), -axis(3)];
+    }
+    if (state?.every((n, i) => n === current.pad?.[i]) || (!state && !current.pad)) return;
+    current.pad = state;
+    current.worker.postMessage({type:"pad", state});
+}
+function rumble(strong, weak) {
+    const motor = controller?.vibrationActuator;
+    if (!motor) return;
+    if (!strong && !weak) motor.reset?.().catch(console.warn);
+    else if (playing()) motor.playEffect?.("dual-rumble", {
+        duration:500, strongMagnitude:strong, weakMagnitude:weak
+    }).catch(console.warn);
+}
+
+async function start() {
+    const response = await fetch("/assets");
+    if (!response.ok) throw new Error("Could not read the game files. Restart the local server and reload.");
+    manifest = await response.json();
+    const query = new URLSearchParams(location.search);
+    const base = query.has("base") || query.get("edition") === "base";
+    launch(base ? ["--title","--original"] : ["--title"]);
+    if (navigator.getGamepads) requestAnimationFrame(pollPad);
+}
+start().catch(error => showNotice(error.message, true));
