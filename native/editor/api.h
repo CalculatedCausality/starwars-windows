@@ -4,6 +4,11 @@
 /* The editor and game are linked into the same Windows application. A
    playtest gets its own process so the paused level stays in memory. */
 int nativeEditor(HWND game,const char *base,int original,int test);
+/* NULL on success; offline checks decode the same PCM without opening WinMM. */
+#define ED_DISC_IMAGE "disc/Star Wars - Episode I - The Phantom Menace (Europe).bin"
+const char *editorRecordingPlay(int speech,int offline);
+int editorRecordingStop(void);
+int editorRecordingDone(void);
 DWORD editorPlayStart(const char *base,int original,HANDLE *process);
 /* Keep the exact texture bytes verified against an edited model table. */
 typedef struct {unsigned char *data;unsigned size;} EdTextures;

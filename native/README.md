@@ -637,8 +637,10 @@ missing. They supply the original gun and its textures to edited maps.
 Find prompt #227 in script 33. Select each reply to see its recording and
 the steps the game runs when you choose it. **Follow reply** opens a
 matching prompt where the script identifies one. Conditions can still
-change the outcome during play. Choose a line from the level's library
-and use **Use as prompt**, **Use as reply** or **Swap replies**. **Apply
+change the outcome during play. Press **Alt+P** to hear the selected prompt
+or reply. In the library, **Alt+L** plays the highlighted line. Press the
+same shortcut again to stop. Previews use the EU disc image and leave your
+draft untouched. Choose **Use as prompt**, **Use as reply** or **Swap replies**. **Apply
 dialogue** changes the lines for every actor sharing the script. Each slot
 keeps its original branch, and each line keeps its text and voice.
 

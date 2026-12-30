@@ -129,6 +129,15 @@ static int edCheckChoose(HWND h,int id,int value){
     return 0;
 }
 
+/* The ready hook keeps decoded samples in memory, never on the speakers. */
+static int edCheckPreview(EdConversation *u,int button,int line){
+    int speech;
+    char text[256];
+    if(!edLine(&u->doc->now,line,&speech,text,sizeof text))return 0;
+    SendDlgItemMessageA(u->win,button,BM_CLICK,0,0);
+    return u->playing==button && u->recording==speech && !editorRecordingDone();
+}
+
 /* TC-14's first question: inspect the branch that asks about the viceroy,
    then swap its line with the gas question. Use the real list notifications
    so filtering cannot accidentally turn a row number into a script ID. */
@@ -143,11 +152,33 @@ static int edCheckConversation(HWND h,EdDialogCheck *c){
     if(u->index<0 || u->talks[u->index].step!=53 || u->slot!=1 ||
        SendDlgItemMessageA(h,ET_QUESTIONS,LB_GETCOUNT,0,0)!=1)return 0;
     SetDlgItemTextA(h,ET_FIND,"");
+    if(!editorRecordingDone() || !editorRecordingPlay(-1,1) || !editorRecordingPlay(2624,1))return 0;
+    int disc=GetFileAttributesA(ED_DISC_IMAGE)!=INVALID_FILE_ATTRIBUTES;
+    if(disc){
+        if(!edCheckChoose(h,ET_REPLIES,0) || !edCheckPreview(u,ET_DRAFT_PLAY,72) ||
+           !edCheckChoose(h,ET_REPLIES,1) || !editorRecordingDone() ||
+           !edCheckPreview(u,ET_DRAFT_PLAY,0) || !edCheckChoose(h,ET_LINES,1) ||
+           !edCheckPreview(u,ET_LINE_PLAY,1))return 0;
+        SendDlgItemMessageA(h,ET_LINE_PLAY,BM_CLICK,0,0);
+        if(u->playing || !editorRecordingDone() || !edCheckPreview(u,ET_LINE_PLAY,1))return 0;
+    }else{
+        SendDlgItemMessageA(h,ET_DRAFT_PLAY,BM_CLICK,0,0);
+        char info[160];
+        GetDlgItemTextA(h,ET_INFO,info,sizeof info);
+        if(u->playing || !editorRecordingDone() || !strstr(info,"disc image"))return 0;
+    }
+    if(edTalkDirty(u) || IsWindowEnabled(GetDlgItem(h,IDOK)))return 0;
+    SetDlgItemTextA(h,ET_SEARCH,"#99999999");
+    if(u->playing || !editorRecordingDone() || IsWindowEnabled(GetDlgItem(h,ET_LINE_PLAY)))return 0;
+    SetDlgItemTextA(h,ET_SEARCH,"");
     for(int pass=0;pass<2;pass++){
         if(!edCheckChoose(h,ET_LINES,1) || !IsWindowEnabled(GetDlgItem(h,ET_ASSIGN)))return 0;
         SendDlgItemMessageA(h,ET_ASSIGN,BM_CLICK,0,0);
         if(!edTalkDirty(u) || u->values[1]!=1 || u->values[2]!=0 ||
            u->values[3]!=2 || IsWindowEnabled(GetDlgItem(h,ET_QUESTIONS)))return 0;
+        if(disc && (!edCheckPreview(u,ET_DRAFT_PLAY,1) || u->follow<0 ||
+                    u->talks[u->follow].text!=68))return 0;
+        if(disc && pass && c->apply)SendDlgItemMessageA(h,ET_DRAFT_PLAY,BM_CLICK,0,0);
         if(!pass){
             SendDlgItemMessageA(h,ET_RESET,BM_CLICK,0,0);
             if(edTalkDirty(u) || u->values[1]!=0 || u->values[2]!=1)return 0;
@@ -243,7 +274,10 @@ static int edCheckOneDialog(EdDialogCheck *c,EdVersion *copy,char error[160]){
             edLinkTestHook=edCheckReady;
             result=edLinks(c->parent,d,c->actor,&follow);
             edLinkTestHook=NULL;
-        }else if(c->which==ED_CHECK_TALK)result=edConversations(c->parent,d,12,edCheckReady);
+        }else if(c->which==ED_CHECK_TALK){
+            result=edConversations(c->parent,d,12,edCheckReady);
+            if(!editorRecordingDone())return edFail(error,"Dialogue left a recording open.");
+        }
         else result=edRulesRun(c->parent,d,-1,edCheckReady);
         if(!c->ready || c->warning)return edFail(error,"%s: control edit failed or unexpected warning.",name);
         if(!c->apply && (result || d->cursor!=cursor || d->total!=total || d->last!=last ||

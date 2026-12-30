@@ -8,7 +8,7 @@
 enum {
     ET_FIND_LABEL=4600, ET_FIND, ET_QUESTIONS, ET_SCOPE, ET_REPLIES, ET_DETAIL,
     ET_FOLLOW, ET_INFO, ET_SEARCH_LABEL, ET_SEARCH, ET_LINES, ET_PREVIEW,
-    ET_ASSIGN, ET_RESET, ET_COUNT, ET_READY=WM_APP+435
+    ET_ASSIGN, ET_RESET, ET_COUNT, ET_DRAFT_PLAY, ET_LINE_PLAY, ET_READY=WM_APP+435
 };
 typedef struct {
     EdDoc *doc;
@@ -16,6 +16,7 @@ typedef struct {
     EdStep *steps;
     HWND win;
     int dpi,count,index,script,nsteps,slot,follow,home,values[10],filling;
+    int playing,recording;
     unsigned serial;
     void (*ready)(HWND);
 } EdConversation;
@@ -33,14 +34,16 @@ static void edTalkLayout(EdConversation *u){
     PLACE_TALK(ET_FIND,118,9,x-130,25);
     PLACE_TALK(ET_QUESTIONS,12,41,x-24,h-115);
     PLACE_TALK(ET_COUNT,12,h-68,x-24,27);
-    PLACE_TALK(ET_SCOPE,x,12,rw,23);
+    PLACE_TALK(ET_SCOPE,x,12,rw-143,23);
+    PLACE_TALK(ET_DRAFT_PLAY,x+rw-132,7,132,28);
     PLACE_TALK(ET_REPLIES,x,41,rw,y-48);
     PLACE_TALK(ET_DETAIL,x,y,rw,detail);
     PLACE_TALK(ET_FOLLOW,x+rw-132,y+detail+7,132,28);
     PLACE_TALK(ET_SEARCH_LABEL,x,y+detail+11,93,23);
     PLACE_TALK(ET_SEARCH,x+95,y+detail+8,rw-239,25);
     PLACE_TALK(ET_LINES,x,library,rw,h-library-134);
-    PLACE_TALK(ET_PREVIEW,x,h-128,rw-143,70);
+    PLACE_TALK(ET_PREVIEW,x,h-128,rw-254,70);
+    PLACE_TALK(ET_LINE_PLAY,x+rw-243,h-123,100,28);
     PLACE_TALK(ET_ASSIGN,x+rw-132,h-123,132,28);
     PLACE_TALK(ET_RESET,x+rw-132,h-89,132,28);
     PLACE_TALK(ET_INFO,12,h-42,w-309,36);
@@ -67,6 +70,28 @@ static int edTalkDirty(EdConversation *u){
     const EdTalk *t=u->talks+u->index;
     for(int j=0;j<=t->count;j++)if(u->values[j]!=edTalkValue(t,j))return 1;
     return 0;
+}
+static int edTalkRecording(EdConversation *u,int button){
+    int line=button==ET_LINE_PLAY?edTalkSelected(u->win,ET_LINES):
+             u->index>=0 && u->slot>=0?u->values[u->slot]:-1;
+    int speech;
+    char text[2];
+    return line>=0 && edLine(&u->doc->now,line,&speech,text,sizeof text)?speech:-1;
+}
+static void edTalkPlayLabels(EdConversation *u){
+    HWND w=u->win;
+    const char *role=u->slot==0?"&Play prompt":"&Play reply";
+    SetDlgItemTextA(w,ET_DRAFT_PLAY,u->playing==ET_DRAFT_PLAY?"Sto&p":role);
+    SetDlgItemTextA(w,ET_LINE_PLAY,u->playing==ET_LINE_PLAY?"Stop &line":"Play &line");
+    EnableWindow(GetDlgItem(w,ET_DRAFT_PLAY),u->index>=0 && u->slot>=0);
+    EnableWindow(GetDlgItem(w,ET_LINE_PLAY),edTalkSelected(w,ET_LINES)>=0);
+}
+static void edTalkStop(EdConversation *u){
+    KillTimer(u->win,ET_DRAFT_PLAY);
+    u->playing=0;
+    if(!editorRecordingStop())
+        SetDlgItemTextA(u->win,ET_INFO,"Windows could not stop the recording. Try again.");
+    edTalkPlayLabels(u);
 }
 static void edTalkButtons(EdConversation *u){
     HWND w=u->win;
@@ -95,6 +120,24 @@ static void edTalkButtons(EdConversation *u){
     SetDlgItemTextA(w,ET_INFO,dirty?
         "Only the lines change. Each reply keeps its script steps. Apply changes this conversation for every actor using its script.":
         "Select a prompt or reply, then choose a recorded line below. Search conversations by words in either the prompt or its replies.");
+    if(u->playing && edTalkRecording(u,u->playing)!=u->recording)edTalkStop(u);
+    else edTalkPlayLabels(u);
+}
+static void edTalkPlay(EdConversation *u,int button){
+    edTalkButtons(u);
+    if(u->playing==button){edTalkStop(u);return;}
+    int speech=edTalkRecording(u,button);
+    const char *error=editorRecordingPlay(speech,u->ready!=NULL);
+    if(!error && !SetTimer(u->win,ET_DRAFT_PLAY,80,NULL))
+        error="Windows could not start the preview timer. Try again.";
+    if(error){
+        edTalkStop(u);
+        SetDlgItemTextA(u->win,ET_INFO,error);
+        return;
+    }
+    u->playing=button;
+    u->recording=speech;
+    edTalkPlayLabels(u);
 }
 static void edTalkListBegin(HWND list){
     SendMessageA(list,WM_SETREDRAW,FALSE,0);
@@ -277,10 +320,12 @@ static int edTalkControls(EdConversation *u){
         {ET_QUESTIONS,"LISTBOX","",list},{ET_COUNT,"STATIC","",SS_NOPREFIX},
         {ET_SCOPE,"STATIC","",SS_NOPREFIX|SS_ENDELLIPSIS},
         {ET_REPLIES,"LISTBOX","",list},{ET_DETAIL,"EDIT","",read},
+        {ET_DRAFT_PLAY,"BUTTON","",WS_TABSTOP},
         {ET_FOLLOW,"BUTTON","&Follow reply",WS_TABSTOP},
         {ET_SEARCH_LABEL,"STATIC","&Find a line",0},
         {ET_SEARCH,"EDIT","",WS_TABSTOP|ES_AUTOHSCROLL},
         {ET_LINES,"LISTBOX","",list},{ET_PREVIEW,"EDIT","",read},
+        {ET_LINE_PLAY,"BUTTON","",WS_TABSTOP},
         {ET_ASSIGN,"BUTTON","Use line",WS_TABSTOP},{ET_RESET,"BUTTON","&Reset",WS_TABSTOP},
         {ET_INFO,"STATIC","",SS_NOPREFIX},{IDOK,"BUTTON","&Apply dialogue",WS_TABSTOP|BS_DEFPUSHBUTTON},
         {IDCANCEL,"BUTTON","Close",WS_TABSTOP}
@@ -327,12 +372,18 @@ static INT_PTR CALLBACK edConversationProc(HWND w,UINT msg,WPARAM wp,LPARAM lp){
     }
     if(msg==WM_SIZE && wp!=SIZE_MINIMIZED){edTalkLayout(u);return TRUE;}
     if(msg==ET_READY && u->ready){u->ready(w);return TRUE;}
+    if(msg==WM_TIMER && wp==ET_DRAFT_PLAY){
+        if(u->playing && editorRecordingDone())edTalkStop(u);
+        return TRUE;
+    }
+    if(msg==WM_DESTROY){KillTimer(w,ET_DRAFT_PLAY);editorRecordingStop();return FALSE;}
     if(msg==WM_CLOSE){EndDialog(w,0);return TRUE;}
     if(msg!=WM_COMMAND || u->filling)return FALSE;
     int id=LOWORD(wp),code=HIWORD(wp);
     if(id==IDCANCEL){EndDialog(w,0);return TRUE;}
     if(!IsWindowEnabled(GetDlgItem(w,id)))return FALSE;
-    if(id==ET_FIND && code==EN_CHANGE)edTalkFilter(u,u->index);
+    if((id==ET_DRAFT_PLAY || id==ET_LINE_PLAY) && code==BN_CLICKED)edTalkPlay(u,id);
+    else if(id==ET_FIND && code==EN_CHANGE)edTalkFilter(u,u->index);
     else if(id==ET_QUESTIONS && code==LBN_SELCHANGE){
         u->index=edTalkSelected(w,id);
         edTalkShow(u,1);
@@ -395,6 +446,7 @@ static int edConversations(HWND parent,EdDoc *doc,int actor,void (*ready)(HWND))
     result=(int)DialogBoxIndirectParamA(GetModuleHandleA(NULL),&box.dlg,parent,edConversationProc,(LPARAM)&u);
     if(result<0)edFail(error,"Windows could not open the level's dialogue.");
 done:
+    editorRecordingStop();
     free(u.steps);free(u.talks);
     if(*error)MessageBoxA(parent,error,"Dialogue",MB_ICONINFORMATION);
     return result==1;

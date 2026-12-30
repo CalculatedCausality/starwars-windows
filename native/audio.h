@@ -71,6 +71,7 @@ static Clip decodeClip(const u8 *src,unsigned bytes,int channels){
     }
     return c;
 }
+#include "editor/recording.h"
 static void stopVoice(int i){
     Voice *v=voices+i;
     if(v->owner && *v->owner==i)*v->owner=-1;
