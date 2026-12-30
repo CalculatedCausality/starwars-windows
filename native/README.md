@@ -69,6 +69,34 @@ nice -n 10 native/build/level.exe BATTLE
 nice -n 10 native/build/level.exe GARDEN --original
 ```
 
+## Expanded: freight and flight control
+
+On **The Trade Federation Ship**, look south at the bend in the steam
+duct. Press **E** at the lit hand to extend the bridge. Cross to the
+loader and use the scanner between the crates. The bridge folds away
+behind you. Collect the bacta and drop through the open grate to rejoin
+the main route.
+
+After the lower lift, follow the eastern catwalk north to the berth
+recorder. Use the transmitter to send the firing order to Theed. If you
+also corrected the cargo manifest, the infirmary shuttle gets clearance
+and extra rockets appear on your way back. You can skip either detour.
+
+Press **J** or open **Inventory** and select **Ship log** to read the
+records you've found. The west security office and power relay have
+their own clues. The log opens at the latest discovery.
+
+The mission editors preserve the original locker and relay rules inside
+`retain` sections of `FEDSHIP.MIS`. Older saves that identify only the
+LVL replay those sections. New saves check the complete script, including
+the records, and rebuild the log from your actions. Back up the matching
+script with your save before editing. To undo the expansion, rebuild the
+pack and executable from `ec5c85f` and use a pre-expansion save.
+
+Run `python -IB modding/tools/check_ship_saves.py` from the repository
+root on Windows to check all four routes, supplies, the log and save
+compatibility in a private folder.
+
 ## Base campaign: spider droids
 
 In **The Trade Federation Ship**, ride the lift down after the hangar.

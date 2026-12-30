@@ -3,14 +3,14 @@ from field import FLOOR
 from front_terrain import GROUND
 from mission import (Mission, after, blast, camera, dead, dust, enter, hide, move, press,
                      run, sequence, shake, show, stand, start, wake)
+from ship_freight import freight_decks, ship_materials
 
 
 def _ship(level):
     # West arm of the first crossroads. The original wall switch and health
     # recess are farther west, beyond x=-3840. Keep the centre aisle clear.
     deck = -22016 - FLOOR
-    m = Mission({('pad', GROUND): 1693, ('lamp', GROUND): 1968,
-                 ('panel', GROUND): 108}, floor=None)
+    m = Mission({(name, GROUND): k for name, k in ship_materials.items()}, floor=None, idle_script=2)
     switch = m.console('security', -2480, 9136, deck)
     assert level.actors[15]['name'] == 'baronsec'
     assert level.g[level.record(15)+0x40] != level.actors[15]['script']
@@ -51,6 +51,8 @@ def _ship(level):
     m.group('rockets', [level.add(123, [(-3760, 8272, -21880)], here=False)])
     m.when(press(breaker), press(relay), then=[
         move(relay, ticks=14), after(15, hide(relay)), after(16, wake('rockets'))])
+    m.retain_existing()
+    freight_decks(m, level)
     return m
 
 

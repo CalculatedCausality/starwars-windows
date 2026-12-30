@@ -65,15 +65,15 @@ static void drawShipLog(void){
     }
     glPushMatrix();
     glTranslatef(BAG_X,0,0);glScalef(BAG_SCALE,BAG_SCALE,1);
-    int hint=entry->hint[0][0] || entry->hint[1][0];
-    inventoryFrame(16,hint?148:216,14);
+    int detail=entry->detail[0][0] || entry->detail[1][0];
+    inventoryFrame(16,detail?148:216,14);
     hudDrawLabel(entry->title,108,44,-1,181,FONT_BIG,HUD_GOLD,1);
     for(int i=0;i<6;i++)
         hudDrawLabel(entry->body[i],108,68+16*i,-1,181,FONT_SMALL,HUD_ICE,1);
-    if(hint){
+    if(detail){
         inventoryFrame(166,66,13);
         for(int i=0;i<2;i++)
-            hudDrawLabel(entry->hint[i],108,195+16*i,-1,181,FONT_SMALL,HUD_GOLD,1);
+            hudDrawLabel(entry->detail[i],108,195+16*i,-1,181,FONT_SMALL,HUD_GOLD,1);
     }
     glPopMatrix();
 }

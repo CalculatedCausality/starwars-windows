@@ -131,9 +131,12 @@ def validate_export(original, edited, limit, *, replay=False, source_map=None):
     win_delays, win_tails = {}, Counter()
     targets = exit_targets(source_map)
 
-    def scan(text, authored=None, authored_rules=None):
+    def scan(text, retained_lines, authored=None, authored_rules=None):
         fixed, pieces, buttons, groups = [], set(), set(), set()
-        battery = source_map == 'BATTLE' and text.startswith(('overlay\n', 'overlay\r\n'))
+        overlay = text.startswith(('overlay\n', 'overlay\r\n'))
+        battery = source_map == 'BATTLE' and overlay
+        retained = False
+        rule_retained = None
         populated, ordered, required = set(), set(), set()
         bounds, shuttles, falls = {}, {}, Counter()
         rocks, crushers = set(), set()
@@ -150,7 +153,8 @@ def validate_export(original, edited, limit, *, replay=False, source_map=None):
         floor = None
         in_actions = False
         routes = set()
-        for i, line in enumerate(text.split('\n'), 1):
+        lines = text.split('\n')
+        for i, line in enumerate(lines, 1):
             line = line.removesuffix('\r')
             t = line.split()
             if not t:
@@ -167,6 +171,21 @@ def validate_export(original, edited, limit, *, replay=False, source_map=None):
 
             check(len(line.encode()) <= 509 and not re.search(r'[\x00-\x08\x0a-\x1f]', line))
             op = t[0]
+            if op in ('retain', 'endretain'):
+                # The loader checks line two before restoring an LVL-only save.
+                check(overlay and line == op and retained == (op == 'endretain'))
+                check(i < len(lines))
+                retained = not retained
+                fixed.append((rules, op, i == 2))
+                continue
+            if retained:
+                retained_lines.append(line)
+            if op in ('piece', 'button') and len(t) >= 2:
+                membership[retained, op, t[1]] += 1
+            if op == 'when':
+                rule_retained = retained
+            elif op in ('if', 'do'):
+                check(rule_retained == retained)
             if op == 'floor':
                 check(floor is None)
                 floor, = numbers(t[1:], 1)
@@ -360,6 +379,8 @@ def validate_export(original, edited, limit, *, replay=False, source_map=None):
                         if verb == 'show' and t[3] != plate:
                             visible.add(t[3])
                 else:
+                    # Includes ship logs: preserve the delay and all text (even
+                    # standalone numbers) verbatim in the original rule.
                     fixed.append((rules, line))
             else:
                 if op in ('pickup', 'cityEscort'):
@@ -370,6 +391,8 @@ def validate_export(original, edited, limit, *, replay=False, source_map=None):
                     if len(t) > 2:
                         populated.add(t[1])
                 fixed.append(line)
+        if retained:
+            raise ValueError('Missing endretain')
         if not required <= ordered:
             raise ValueError('Missing catapult order for a marked group')
         if (rules and not in_actions) or len(pieces) > 192 or len(buttons) > 24 or rules > 128 or actions > 256:
@@ -400,11 +423,17 @@ def validate_export(original, edited, limit, *, replay=False, source_map=None):
             raise ValueError('Pit floor must be below the mission floor')
         return fixed, pieces, buttons, rules, actions, len(pits), membership, effects
 
-    before = scan(original)
-    after = scan(edited, before[1], before[3])
+    old_lines, new_lines = [], []
+    before = scan(original, old_lines)
+    after = scan(edited, new_lines, before[1], before[3])
     if (not edited.strip() or before[0] != after[0]
             or not all(a <= b for a, b in zip(before[1:], after[1:]))):
         raise ValueError('Export removed mission content or changed records outside the editor')
+    if old_lines or new_lines:
+        # Older saves read only these lines. Check their references and edits
+        # independently. Both projections exclude the markers themselves.
+        validate_export('overlay\n' + '\n'.join(old_lines), 'overlay\n' + '\n'.join(new_lines),
+                        limit, replay=replay, source_map=source_map)
 
 
 def atomic_write(path, data):

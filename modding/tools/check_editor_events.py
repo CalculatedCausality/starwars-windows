@@ -3,6 +3,7 @@ import ctypes as c
 import os
 from pathlib import Path
 import re
+import struct
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
@@ -17,16 +18,25 @@ WRAPPER = r'''
 #define near
 #define far
 #include "events.h"
+#include "terrain.h"
 #include "validate_mis.h"
 int parse(const char *p,size_t n,EdEvent **out){return edEvents(p,n,out);}
 char *edit(const char *p,size_t n,const EdEvent *e,char *err){return edEventEdit(p,n,e,err);}
 int moveEvent(EdEvent *e,int x,int y,int z){return edEventMove(e,x,y,z);}
 int preserved(const char *a,const char *b){return edEventsPreserved(a,b);}
 void release(void *p){free(p);}
+int validateShip(const char *p,const uint8_t *level,size_t size,char *error){
+    EdTerrain terrain={0};
+    (void)edGround;
+    if(!edTerrainRead(&terrain,level,size,0,error))return 0;
+    int ok=edValidateMis(p,strlen(p),level,size,terrain.materials,terrain.movers,"FEDSHIP",error);
+    edTerrainFree(&terrain);
+    return ok;
+}
 int validate(const char *p){
     uint8_t level[0x154]={0};
     char error[160];
-    return edValidateMis(p,strlen(p),level,sizeof level,0,0,"RELAY",error);
+    return edValidateMis(p,strlen(p),level,sizeof level,0,41,"RELAY",error);
 }
 '''
 
@@ -48,6 +58,7 @@ def run(lib):
     lib.moveEvent.argtypes = [ptr, c.c_int, c.c_int, c.c_int]
     lib.preserved.argtypes = [c.c_char_p, c.c_char_p]
     lib.validate.argtypes = [c.c_char_p]
+    lib.validateShip.argtypes = [c.c_char_p, c.c_char_p, c.c_size_t, c.c_char_p]
 
     def parse(raw, valid=True):
         out = ptr()
@@ -79,6 +90,34 @@ def run(lib):
     protected = []
     for name in CAMPAIGN + CUSTOM:
         raw = (ROOT / 'modding/built' / (name + '.MIS')).read_bytes()
+        if name == 'FEDSHIP':
+            level = (ROOT / 'modding/built/FEDSHIP.LVL').read_bytes()
+            error = c.create_string_buffer(160)
+            assert lib.validateShip(raw, level, len(level), error), error.value
+            lines = raw.splitlines()
+            assert lines.count(b'retain') == lines.count(b'endretain') == 2
+            logs = [line for line in lines if re.match(rb'do \d+ log ', line)]
+            assert len(logs) == 12
+            assert lib.preserved(raw, b'\r\n'.join(lines))
+            for line in [b'retain', b'endretain', *logs]:
+                i = lines.index(line)
+                for replacement in ([], [line, line], [line + b' ']):
+                    changed = b'\n'.join(lines[:i] + replacement + lines[i+1:])
+                    assert not lib.preserved(raw, changed), line
+            assert not lib.preserved(raw, raw.replace(b'do 24 log', b'do 25 log', 1))
+            pickup = next(line for line in lines if line.startswith(b'pickup '))
+            script = b'overlay\n' + pickup + b'\n'
+            assert lib.validateShip(script, level, len(level), error), error.value
+            table, = struct.unpack_from('<I', level, 0x150)
+            source, = struct.unpack_from('<I', level, table + 4 * int(pickup.split()[2]))
+            assert level[source + 0x40] == 2
+            # Exercise edMisSpawn's exclusive script and model count bounds.
+            for fmt, offset, value in (('<I', 0x20, 2), ('<I', 0x18, level[source + 0x41]),
+                                       ('B', source + 0x40, 0)):
+                bad = bytearray(level)
+                struct.pack_into(fmt, bad, offset, value)
+                assert not lib.validateShip(script, bytes(bad), len(bad), error)
+                assert b'pickup' in error.value, error.value
         rows = iter(parse(raw))
         offset = rule = 0
         for number, line in enumerate(raw.splitlines(True), 1):
@@ -95,10 +134,11 @@ def run(lib):
             records += 1
             assert row.line == number and row.rule == (rule if verb or cmd == b'when' else 0)
             assert cmd in row.title
-            if cmd in (b'overlay', b'cityEscort', b'say'):
+            if cmd in (b'overlay', b'cityEscort', b'say', b'log', b'retain', b'endretain'):
                 protected.append(line.rstrip(b'\r\n'))
+                assert not row.shape and not lib.moveEvent(row, 1, 2, 3)
             spans = [m.span() for m in tokens[verb + 1:]]
-            if cmd == b'say':
+            if cmd in (b'say', b'log'):
                 spans = []
             elif verb == 2:
                 spans.insert(0, tokens[1].span())
@@ -130,12 +170,67 @@ def run(lib):
                 assert not lib.moveEvent(row, 1, 2, 3)
         assert next(rows, None) is None
 
-    say = next(s for s in protected if s.split()[0] == b'do')
+    say = next(s for s in protected if re.match(rb'do\s+\d+\s+say\s', s))
     locked = b'overlay\ncityEscort\n' + say
     assert lib.preserved(locked, locked.replace(b'\n', b'\r\n\n') + b'\r\n')
     for bad in (locked + b' ', locked + b'\n' + say, b'overlay\n' + say,
                 say + b'\noverlay\ncityEscort', locked.replace(b'overlay', b' overlay')):
         assert not lib.preserved(locked, bad)
+
+    signal = b'overlay\nwhen\nif start\ndo 0 signal 41'
+    row = parse(signal)[-1]
+    assert row.title == b'do signal 41' and row.fields == 2 and not row.shape
+    assert lib.validate(signal) and not lib.validate(signal[len(b'overlay\n'):])
+    row.values[0].value = b'2147483647'
+    row.values[1].value = b'1'
+    changed = edit(signal, row)
+    assert changed.endswith(b'do 2147483647 signal 1') and lib.validate(changed)
+    for bad in (b'0 signal', b'0 signal 1 2', b'0 signal 0', b'0 signal 42',
+                b'0 signal -1', b'0 signal +1', b'0 signal 1.5', b'-0 signal 1',
+                b'+1 signal 1', b'1.5 signal 1', b'2147483648 signal 1'):
+        assert not lib.validate(b'overlay\nwhen\nif start\ndo ' + bad), bad
+
+    # Locked rows are opaque to the event binder; script validation checks their syntax.
+    prefix = b'when\nif start\ndo 0 log '
+    fields = [b'T'*31] + [b'X'*33]*8
+    payload = b'|'.join(fields)
+    assert lib.validate(prefix + payload)
+    assert lib.validate(prefix + b'T|B|||||||')
+    longest = b'do 0 log'.ljust(509 - len(payload)) + payload
+    assert parse(longest)[0].title == b'do log'
+    parse(b' ' + longest, False)
+    for i in range(len(fields)):
+        too_long = fields.copy()
+        too_long[i] += b'X'
+        assert not lib.validate(prefix + b'|'.join(too_long)), i
+    for bad in (b'', b'|B|||||||', b'T||||||||', b'T|B||||||', b'T|B||||||||',
+                b'T|B\tC|||||||', b'T|B|||||||\x80'):
+        assert not lib.validate(prefix + bad), bad
+    rule = prefix + payload + b'\n'
+    assert lib.validate(b'overlay\nretain\n' + rule + b'endretain\n')
+    opening = b'overlay\nretain\n'
+    closing = b'endretain\n'
+    first = b'when\nif start\ndo 0 shake 2\n'
+    second = b'when\nif enter 1 2 3 4\ndo 0 shake 3\n'
+    log = b'do 0 log ' + payload + b'\n'
+    original = opening + first + log + second + closing
+    edited = opening + b'group extra\n' + first + log + second + closing + first
+    assert lib.validate(edited) and lib.preserved(original, edited)
+    for moved in (opening + first + second + log + closing,
+                  opening + first + log + closing + second):
+        assert lib.validate(moved) and not lib.preserved(original, moved)
+    sections = opening + closing + b'retain\n' + first + second + closing
+    moved = opening + closing + first + b'retain\n' + second + closing
+    assert lib.validate(moved) and not lib.preserved(sections, moved)
+    late = original.replace(b'overlay\n', b'overlay\n\n')
+    assert not lib.preserved(original, late) and not lib.validate(late)
+    for split in (b'when\n', b'when\nif start\n', first):
+        assert not lib.validate(opening + split + closing + (first + log)[len(split):])
+    for bad in (b'retain\nendretain\n', b'overlay\nretain\n', b'overlay\nendretain\n',
+                b'overlay\nretain\nretain\nendretain\nendretain\n',
+                b'overlay\nretain x\nendretain\n', b'overlay\nretain\nendretain \n',
+                b'overlay\nretain\nendretain'):
+        assert not lib.validate(bad), bad
 
     raw = b'\tgroup  07-X\t \r\n\ngroup z 01\t  2\nsmoke 001 2 3 4 5 0XabCd'
     empty, group, smoke = parse(raw)

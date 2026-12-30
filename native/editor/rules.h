@@ -135,17 +135,10 @@ static int edRulesApply(HWND edit,EdRulesUI *u,char error[160]){
         free(mis);
         return 0;
     }
-    if(!edEventsPreserved(d->now.mis,mis)){
-        const char *a=d->now.mis,*b=mis;
-        size_t na=strlen(a),nb=strlen(b);
-        EdEventSpan x,y;
-        int found;
-        while((found=edEventNextLocked(&b,&nb,&y))==1 &&
-              edEventNextLocked(&a,&na,&x)==1 && x.n==y.n && !memcmp(x.p,y.p,x.n)){}
-        int line=1;
-        for(const char *p=mis;p<(found==1?y.p:b);p++)line+=*p=='\n';
+    int line=edChangedRecord(d->now.mis,mis);
+    if(line){
         free(mis);
-        return edFail(error,"Line %d: Keep all original say, overlay and cityEscort lines in order. Do not add or edit them.",line);
+        return edFail(error,"Line %d: Keep say, log, overlay, retain, endretain and cityEscort lines in their original rules.",line);
     }
     return edChangeMis(d,mis,error);
 }
@@ -223,7 +216,7 @@ static int edRulesInit(HWND h,EdRulesUI *u){
     const DWORD edit=WS_TABSTOP|ES_MULTILINE|ES_AUTOVSCROLL|WS_VSCROLL;
     const struct {int id;const WCHAR *cls,*text;DWORD style;} controls[]={
         {ER_NUMBERS,L"STATIC",L"",SS_OWNERDRAW},
-        {ER_LABEL,L"STATIC",L"&Mission source   Keep say, overlay and cityEscort lines unchanged.",0},
+        {ER_LABEL,L"STATIC",L"&Mission source   Keep say, log, overlay, retain, endretain and cityEscort lines unchanged.",0},
         {ER_SOURCE,L"EDIT",L"",edit|WS_HSCROLL|ES_AUTOHSCROLL|ES_WANTRETURN|ES_NOHIDESEL},
         {ER_ADD,L"BUTTON",L"&New rule",WS_TABSTOP},
         {ER_SYNTAX,L"STATIC",L"&Syntax   Start with when, then 1 to 4 if lines, then one or more do lines. Delays are in ticks.",0},
@@ -232,6 +225,7 @@ static int edRulesInit(HWND h,EdRulesUI *u){
          L"if stand piece   |   if hold piece ticks   |   if press button   |   if sequence firstButton secondButton ticks\r\n"
          L"do delay move piece dx dy dz ticks   |   do delay fall piece ticks   |   do delay show piece   |   do delay hide piece\r\n"
          L"do delay run shuttle   |   do delay wake group   |   do delay bombard group (BATTLE overlay)   |   do delay shake ticks\r\n"
+         L"do delay signal number   |   Trigger a level mover by its number in Switches (overlay only).\r\n"
          L"do delay checkpoint x y angle   |   do delay checkpoint3 x y z angle   |   do delay camera x y z targetX targetY targetZ ticks\r\n"
          L"do delay blast x y z   |   do delay dust x y z size   |   End a rule with do delay win or do delay exit map.",edit|ES_READONLY},
         {ER_STATUS,L"STATIC",L"New rule adds a one-tick camera shake at the start. Edit the example before applying it.",SS_NOPREFIX},

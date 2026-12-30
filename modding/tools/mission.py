@@ -9,6 +9,8 @@ Rules read as `when(conditions..., then=[actions...])`. Conditions are `start()`
 the catapults and satisfies `marked(group)` from the next tick.
 Delay an action with `after(ticks, action)`.
 """
+from textwrap import wrap
+
 from field import FLOOR
 from front_terrain import GROUND
 from level_names import CUSTOM, BATTLE_VARIANTS
@@ -39,6 +41,22 @@ def _do(verb, *args):
 
 
 say = lambda text: _do('say', text)
+
+
+def ship_log(title, body, detail):
+    """One optional record, with a two-line footer in the paused FRONT frame."""
+    def lines(text, count):
+        rows = wrap(text, 32, break_long_words=False, break_on_hyphens=False)
+        if len(rows) > count or any(len(s) > 33 for s in rows):
+            raise ValueError(f'Shorten the ship log: {text}')
+        return rows + [''] * (count - len(rows))
+
+    if not title.strip() or len(title) > 31 or not body.strip() or any(
+            not s.isascii() or not s.isprintable() or '|' in s for s in (title, body, detail)):
+        raise ValueError('Expected a short ship log title and printable text')
+    return _do('log', '|'.join([title, *lines(body, 6), *lines(detail, 2)]))
+
+
 checkpoint = lambda x, y, angle: _do('checkpoint', x, y, angle)
 checkpoint3 = lambda x, y, z, angle: _do('checkpoint3', x, y, FLOOR+z, angle)
 move = lambda piece, x=0, y=0, z=0, ticks=30: _do('move', piece, x, y, z, ticks)
@@ -85,8 +103,15 @@ def after(ticks, action):
     return (ticks+action[0], action[1])
 
 
+def signal(number):
+    """Trigger one original mover, using its one-based number in Switches."""
+    if type(number) is not int or not 1 <= number <= 254:
+        raise ValueError('Choose one original level mover')
+    return _do('signal', number)
+
+
 class Mission:
-    def __init__(self, kinds, *, floor=FLOOR):
+    def __init__(self, kinds, *, floor=FLOOR, idle_script=0):
         """Use floor=None on campaign maps to retain their existing fall handling.
 
         Geometry is always authored relative to field.FLOOR. The floor record
@@ -94,6 +119,8 @@ class Mission:
         """
         self.kinds = kinds
         self.floor = floor
+        self.idle_script = idle_script
+        self._retained = None
         self.pieces = {}
         self.lines = []
         self._pickup_level = None
@@ -102,6 +129,12 @@ class Mission:
         self._locks = set()
         self.groups = {}
         self.rules = []
+
+    def retain_existing(self):
+        """Keep the declarations and rules older LVL-only saves used to replay."""
+        if self._retained or self._pickup_count or self.floor is not None or not self.lines or not self.rules:
+            raise ValueError('Retain the packed campaign mission before adding pickups')
+        self._retained = len(self.lines), len(self.rules)
 
     def piece(self, name, box, z, height, top, side=None, hidden=False, restores=False, crushes=False):
         """A solid block over box = (x0, x1, y0, y1), its bottom `z` above the deck."""
@@ -121,11 +154,16 @@ class Mission:
         self.lines.append(f'rock {name}')
         return name
 
+    def button(self, name):
+        """Make the sides of an existing piece respond to the player's Use action."""
+        assert name in self.pieces and f'button {name}' not in self.lines
+        self.lines.append(f'button {name}')
+        return name
+
     def console(self, name, x, y, z=0, *, half_depth=64):
         """A waist-high switch; the player faces any side of it and presses use."""
         self.piece(name, (x-64, x+64, y-half_depth, y+half_depth), z, 160, 'pad', 'lamp')
-        self.lines.append(f'button {name}')
-        return name
+        return self.button(name)
 
     def shuttle(self, piece, x=0, y=0, z=0, period=60, pause=30, running=False):
         """Ping-pong by (x, y, z), resting `pause` ticks at each end."""
@@ -179,7 +217,8 @@ class Mission:
         what = level.g[record + 0x18]
         # Mirror handlePlayerItemPickup: shield, health and weapon ammo.
         if (not (what == 10 or 13 <= what <= 15 or 17 <= what <= 27)
-                or not level.u32(8) or level.g[record + 0x41] >= level.u32(6) or level.g[record + 0x40]
+                or not 0 <= self.idle_script < level.u32(8) or level.g[record + 0x41] >= level.u32(6)
+                or level.g[record + 0x40] != self.idle_script
                 or len(level.waypoints(source)) != 1):
             raise ValueError('Expected an idle single-waypoint pickup')
         x, y, z = at
@@ -241,14 +280,21 @@ class Mission:
         required = {c.split()[1] for conditions, _ in self.rules for c in conditions if c.startswith('marked ')}
         if not required <= orders:
             raise ValueError('Missing catapult order for a marked group')
-        out = ['overlay'] if self._pickup_count or orders else []
+        signals = any(action.startswith('signal ') for _, actions in self.rules for _, action in actions)
+        out = ['overlay'] if self._pickup_count or orders or self._retained or signals else []
         if self.floor is not None:
             out.append(f'floor {self.floor}')
-        out.extend(self.lines)
-        for conditions, then in self.rules:
+        if self._retained:
+            declarations, rules = self._retained
+            out.extend(['retain', *self.lines[:declarations], 'endretain', *self.lines[declarations:], 'retain'])
+        else:
+            out.extend(self.lines)
+        for i, (conditions, then) in enumerate(self.rules, 1):
             out.append('when')
             out += [f'if {c}' for c in conditions]
             out += [f'do {delay} {action}' for delay, action in then]
+            if self._retained and i == rules:
+                out.append('endretain')
         return '\n'.join(out)+'\n'
 
     def draw(self, path, floors, spawns):

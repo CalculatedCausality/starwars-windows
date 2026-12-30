@@ -32,6 +32,8 @@ typedef struct {
 #define ED_EVENT_TRAVEL "Travel X","Travel Y","Travel Z"
 static const EdEventSpec edEventSpecs[]={
     {"overlay",0,0,"",{NULL}},
+    {"retain",0,0,"",{NULL}},
+    {"endretain",0,0,"",{NULL}},
     {"cityEscort",0,0,"",{NULL}},
     {"floor",0,0,"",{"Floor Z"}},
     {"pit",0,2,"xXyYz",{ED_EVENT_AREA,"Floor Z"}},
@@ -57,8 +59,10 @@ static const EdEventSpec edEventSpecs[]={
     {"if press",2,0,"",{"Button"}},
     {"if sequence",2,0,"",{"First button","Second button","Time limit (ticks)"}},
     {"do say",0,0,"",{NULL}},
+    {"do log",0,0,"",{NULL}},
     {"do win",0,0,"",{ED_EVENT_DELAY}},
     {"do exit",3,0,"",{ED_EVENT_DELAY,"Destination map"}},
+    {"do signal",3,0,"",{ED_EVENT_DELAY,"Mover number"}},
     {"do wake",3,0,"",{ED_EVENT_DELAY,"Group"}},
     {"do bombard",3,0,"",{ED_EVENT_DELAY,"Group"}},
     {"do move",3,0,"",{ED_EVENT_DELAY,"Piece",ED_EVENT_TRAVEL,ED_EVENT_TIME}},
@@ -113,32 +117,47 @@ static int edEventTokens(EdEventSpan line,EdEventSpan t[13],const char **last){
 }
 
 static int edEventLocked(const EdEventSpan *t,int n){
-    return (n>0 && (edEventIs(t[0],"overlay") || edEventIs(t[0],"cityEscort"))) ||
-           (n>=3 && edEventIs(t[0],"do") && edEventIs(t[2],"say"));
+    return (n>0 && (edEventIs(t[0],"overlay") || edEventIs(t[0],"cityEscort") ||
+                    edEventIs(t[0],"retain") || edEventIs(t[0],"endretain"))) ||
+           (n>=3 && edEventIs(t[0],"do") && (edEventIs(t[2],"say") || edEventIs(t[2],"log")));
 }
 
-static int edEventNextLocked(const char **p,size_t *left,EdEventSpan *line){
-    while(*left){
+typedef struct {const char *p;size_t left,line,rule;int sawRetain;} EdEventCursor;
+
+static int edEventNextLocked(EdEventCursor *c,EdEventSpan *line){
+    while(c->left){
         EdEventSpan t[13];
         const char *last;
-        *line=edEventLine(p,left);
+        *line=edEventLine(&c->p,&c->left);
+        c->line++;
         int n=edEventTokens(*line,t,&last);
         if(n<0)return -1;
+        if(!n)continue;
+        if(edEventIs(t[0],"when"))c->rule++;
+        /* missionOpen probes the second physical line for old saves. */
+        if(!c->sawRetain && edEventIs(t[0],"retain")){
+            if(c->line!=2)return -1;
+            c->sawRetain=1;
+        }
         if(edEventLocked(t,n))return 1;
     }
     return 0;
 }
 
-static int edEventsPreserved(const char *before,const char *after){
-    if(!before || !after)return 0;
-    size_t a=strlen(before),b=strlen(after);
+/* Zero means all protected records still belong to the same rules. */
+static int edChangedRecord(const char *before,const char *after){
+    if(!before || !after)return 1;
+    EdEventCursor a={before,strlen(before),0,0,0},b={after,strlen(after),0,0,0};
     for(;;){
         EdEventSpan x,y;
-        int n=edEventNextLocked(&before,&a,&x);
-        if(n<0 || n!=edEventNextLocked(&after,&b,&y))return 0;
-        if(!n)return 1;
-        if(x.n!=y.n || memcmp(x.p,y.p,x.n))return 0;
+        int n=edEventNextLocked(&a,&x),m=edEventNextLocked(&b,&y);
+        if(!n && !m)return 0;
+        if(n!=1 || m!=1 || a.rule!=b.rule || x.n!=y.n || memcmp(x.p,y.p,x.n))
+            return b.line?(int)b.line:1;
     }
+}
+static int edEventsPreserved(const char *before,const char *after){
+    return !edChangedRecord(before,after);
 }
 
 /* Translate atomically. A two-dimensional checkpoint inherits its height

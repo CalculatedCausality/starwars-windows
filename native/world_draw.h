@@ -31,8 +31,7 @@ static void worldFree(WorldDraw *g){
     free(g->layers);free(g->sorted);free(g->batch);
     *g=(WorldDraw){0};
 }
-static int worldUpload(WorldDraw *g,const uint8_t *vrj,size_t size,const unsigned *extra,unsigned total){
-    uint32_t *rgba=worldPixels(&g->tiles,vrj,size,extra,total);
+static int worldUploadPixels(WorldDraw *g,uint32_t *rgba){
     if(!rgba)return 0;
     glGenTextures(1,&g->texture);
     glBindTexture(GL_TEXTURE_2D,g->texture);
@@ -42,6 +41,9 @@ static int worldUpload(WorldDraw *g,const uint8_t *vrj,size_t size,const unsigne
     glTexImage2D(GL_TEXTURE_2D,0,GL_RGBA,w,w,0,GL_RGBA,GL_UNSIGNED_BYTE,rgba);
     free(rgba);
     return g->texture && glGetError()==GL_NO_ERROR;
+}
+static int worldUpload(WorldDraw *g,const uint8_t *vrj,size_t size,const unsigned *extra,unsigned total){
+    return worldUploadPixels(g,worldPixels(&g->tiles,vrj,size,extra,total));
 }
 static int worldReserve(WorldDraw *g,unsigned vertices){
     if(vertices<=g->capacity)return 1;

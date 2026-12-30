@@ -1,5 +1,6 @@
 #ifndef NATIVE_MISSION_H
 #define NATIVE_MISSION_H
+#include "mission_log.h"
 // Scripted levels: NAME.MIS beside a built level adds moving, breaking and
 // pressable pieces and the rules that drive them (modding/tools/mission.py
 // writes it). Pieces join the ground and wall queries, so whoever stands on one
@@ -21,8 +22,13 @@ typedef struct {
     int second,limit,left;
 } MissionCondition;
 enum { DO_SAY, DO_CHECKPOINT, DO_MOVE, DO_FALL, DO_SHOW, DO_HIDE, DO_RUN, DO_WAKE,
-       DO_CAMERA, DO_BLAST, DO_SHAKE, DO_CHECKPOINT3, DO_DUST, DO_WIN, DO_EXIT, DO_BOMBARD };
-typedef struct {int type,delay,index;int64_t due;float v[7];char text[64];} MissionAction;
+       DO_CAMERA, DO_BLAST, DO_SHAKE, DO_CHECKPOINT3, DO_DUST, DO_WIN, DO_EXIT, DO_BOMBARD, DO_LOG, DO_SIGNAL };
+typedef struct {
+    int type,delay,index;
+    int64_t due;
+    float v[7];
+    union {char text[64];MissionLog entry;};
+} MissionAction;
 typedef struct {int conditions,first,count,fired;MissionCondition when[CONDITIONS];} MissionRule;
 enum { ORDER_NONE, ORDER_PENDING, ORDER_MARKED };
 typedef struct {char name[24];int count,woken,bounded,order,ids[24];float box[4];} MissionGroup;
@@ -36,6 +42,8 @@ static struct {
     MissionPit pit[RULES];
     float camera[6],checkpoint[3];
     char objective[64];
+    int logs;
+    const MissionLog *log[ACTIONS];
     MissionPiece piece[PIECES];
     MissionRule rule[RULES];
     MissionAction action[ACTIONS];
@@ -67,7 +75,10 @@ static int missionGroup(const char *name){
 static int missionOverlay(const char *line){
     return !strcmp(line,"overlay\n") || !strcmp(line,"overlay\r\n");
 }
-static FILE *missionOpen(const char *level,int standalone){
+static int missionRetained(const char *line){
+    return !strcmp(line,"retain\n") || !strcmp(line,"retain\r\n");
+}
+static FILE *missionOpen(const char *level,int standalone,int *retainedOnly){
     char path[MAX_PATH];
     CHECK(snprintf(path,sizeof path,"%s%s.MIS",useBuilt || standalone?"modding/built/":"",level)<MAX_PATH);
     if(standalone && restoring && levelHash==saved.levelHash)return NULL;
@@ -79,7 +90,17 @@ static FILE *missionOpen(const char *level,int standalone){
         int overlay=fgets(first,sizeof first,f) && missionOverlay(first);
         CHECK(!ferror(f) && !fseek(f,0,SEEK_SET));
         if(!overlay)return f;
-        if(restoring && levelHash==saved.levelHash){fclose(f);return NULL;}
+        if(restoring && levelHash==saved.levelHash){
+            // Earlier Expanded ship saves already used the lockers and lift.
+            // Replay just the retained sections, including on a second save.
+            CHECK(fgets(first,sizeof first,f));
+            int retain=fgets(first,sizeof first,f) && missionRetained(first);
+            CHECK(!ferror(f));
+            if(!retain){fclose(f);return NULL;}
+            CHECK(!fseek(f,0,SEEK_SET));
+            *retainedOnly=1;
+            return f;
+        }
     }
     u8 bytes[4096];
     unsigned hash=levelHash;
@@ -104,7 +125,7 @@ static void missionShorts(const char *rest,int *args,int count){
     }
     CHECK(!rest[strspn(rest," \t\r\n")]);
 }
-static void missionPickup(const char *rest){
+static void missionPickup(const char *level,const char *rest){
     int args[5];
     missionShorts(rest,args,5);
     Level *l=D_8009A9A0;
@@ -112,8 +133,10 @@ static void missionPickup(const char *rest){
     CHECK(mission.pickups<PICKUPS && id==l->spawnCount && source>=0 && source<base);
     const Spawn *s=l->spawns[source];
     // handlePlayerItemPickup takes shields, health and weapon ammo only.
+    // FEDSHIP's idle animation is script 2. Script 0 changes the gas-room state.
+    int idle=!_stricmp(level,"FEDSHIP")?2:0;
     CHECK((s->what==10 || (s->what>=13 && s->what<28 && s->what!=BODY_CRATE)) &&
-          !s->script && s->wayCount==1 && l->unk20>0 && s->kind<l->unk18);
+          s->script==idle && s->wayCount==1 && l->unk20>idle && s->kind<l->unk18);
     if(!mission.spawns){
         mission.spawns=calloc(base+PICKUPS,sizeof *mission.spawns);
         CHECK(mission.spawns);
@@ -140,12 +163,12 @@ static int missionDuration(const char *duration){
     CHECK(limit>=1 && limit<=32767);
     return (int)limit;
 }
-static void missionLoad(const char *level,FILE *f){
+static void missionLoad(const char *level,FILE *f,int retainedOnly){
     char line[512];
     memset(&mission,0,sizeof mission);
     mission.on=1;
     MissionRule *rule=NULL;
-    int first=1,overlay=0;
+    int number=0,overlay=0,retained=0,sawRetain=0;
     // A truncated line or embedded NUL must not hide extra exit arguments.
     for(;;){
         int ch,n=0;
@@ -156,10 +179,19 @@ static void missionLoad(const char *level,FILE *f){
         }
         if(!n)break;
         line[n]=0;
-        if(first){
-            first=0;
+        if(++number==1){
             overlay=missionOverlay(line);
             if(overlay)continue;
+        }
+        if(overlay){
+            int begin=missionRetained(line);
+            if(begin || !strcmp(line,"endretain\n") || !strcmp(line,"endretain\r\n")){
+                CHECK(begin!=retained && (sawRetain || number==2));
+                CHECK(!rule || (rule->conditions && rule->count));
+                rule=NULL;retained=begin;sawRetain=1;
+                continue;
+            }
+            if(retainedOnly && !retained)continue;
         }
         char word[24]={0},a[24]={0},b[24]={0};
         int used=0;
@@ -220,7 +252,7 @@ static void missionLoad(const char *level,FILE *f){
             memcpy(p->swing,s,sizeof s);p->period=period;p->pause=pause;p->running=on;
         }else if(!strcmp(word,"pickup")){
             CHECK(overlay && !rule);
-            missionPickup(rest);
+            missionPickup(level,rest);
         }else if(!strcmp(word,"group")){
             CHECK(mission.groups<GROUPS);
             MissionGroup *g=mission.group+mission.groups++;
@@ -287,7 +319,8 @@ static void missionLoad(const char *level,FILE *f){
             static const struct {const char *name;int named,numbers;} verbs[]={
                 {"say",0,0},{"checkpoint",0,3},{"move",1,4},{"fall",1,1},{"show",1,0},{"hide",1,0},
                 {"run",1,0},{"wake",2,0},{"camera",0,7},{"blast",0,3},{"shake",0,1},
-                {"checkpoint3",0,4},{"dust",0,4},{"win",0,0},{"exit",0,0},{"bombard",2,0}};
+                {"checkpoint3",0,4},{"dust",0,4},{"win",0,0},{"exit",0,0},{"bombard",2,0},{"log",0,0},
+                {"signal",0,0}};
             CHECK(rule && mission.actions<ACTIONS);
             MissionAction *x=mission.action+mission.actions++;
             rule->count++;
@@ -298,10 +331,10 @@ static void missionLoad(const char *level,FILE *f){
             CHECK(end!=start && !errno && delay>=INT_MIN && delay<=INT_MAX);
             x->delay=(int)delay;
             CHECK(sscanf(end,"%23s%n",a,&used)==1);rest=end+used;
-            for(x->type=0;x->type<=DO_BOMBARD && strcmp(a,verbs[x->type].name);x->type++);
-            CHECK(x->type<=DO_BOMBARD);
+            for(x->type=0;x->type<=DO_SIGNAL && strcmp(a,verbs[x->type].name);x->type++);
+            CHECK(x->type<=DO_SIGNAL);
             x->due=-1;
-            if(x->type==DO_EXIT || x->type==DO_BOMBARD){
+            if(x->type==DO_EXIT || x->type==DO_BOMBARD || x->type==DO_LOG || x->type==DO_SIGNAL){
                 CHECK(start+strspn(start,"0123456789")==end && (*end==' ' || *end=='\t'));
                 CHECK(*rest==' ' || *rest=='\t');
             }
@@ -316,6 +349,18 @@ static void missionLoad(const char *level,FILE *f){
             if(x->type==DO_SAY){
                 snprintf(x->text,sizeof x->text,"%s",rest+strspn(rest," "));
                 x->text[strcspn(x->text,"\r\n")]=0;
+            }
+            if(x->type==DO_LOG){
+                checkMissionRecord(line);
+                rest+=strspn(rest," \t");
+                CHECK(parseMissionLog(&x->entry,rest,strcspn(rest,"\r\n")));
+            }
+            if(x->type==DO_SIGNAL){
+                // One original level output, never another mission switch.
+                checkMissionRecord(line);
+                CHECK(overlay && strspn(rest+strspn(rest," \t"),"0123456789"));
+                missionShorts(rest,&x->index,1);
+                CHECK(x->index>0 && (unsigned)x->index<=moverCount);
             }
             if(verbs[x->type].named){
                 CHECK(sscanf(rest,"%23s%n",b,&used)==1);rest+=used;
@@ -343,7 +388,7 @@ static void missionLoad(const char *level,FILE *f){
             fprintf(stderr,"Mission: unknown line %s",line);exit(1);
         }
     }
-    CHECK(!ferror(f));
+    CHECK(!ferror(f) && !retained);
     fclose(f);
     for(int i=0;i<mission.rules;i++){
         MissionRule *r=mission.rule+i;
@@ -536,6 +581,16 @@ static void missionDo(MissionAction *x){
     case DO_SAY:
         snprintf(mission.objective,sizeof mission.objective,"%s",x->text);
         printf("Mission %u: %s\n",ticks,x->text);break;
+    case DO_LOG:
+        // A rule can fire again on a checkpoint retry. Keep the original entry.
+        for(int i=0;i<mission.logs;i++)if(mission.log[i]==&x->entry)return;
+        mission.log[mission.logs++]=&x->entry;
+        printf("Ship log %u: %s\n",ticks,x->entry.title);
+        break;
+    case DO_SIGNAL:
+        // The level advances this on its next tick, as with a button press.
+        dispatchButton(x->index);
+        break;
     case DO_CHECKPOINT:
         memcpy(mission.checkpoint,x->v,sizeof mission.checkpoint);
         mission.checkpointZ=mission.hasFloor?mission.floor:D_8009A9A0->cameraAt.z;

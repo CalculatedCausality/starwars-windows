@@ -312,9 +312,46 @@ static void cameraTightSpace(Vec target,Vec want){
     }
 }
 
+// The ends of the freight passages have no space to orbit behind the
+// consoles. Look over the operator's shoulder from the entrance until
+// there is room to turn. Derive the anchors from the actual switch faces.
+typedef struct {Vec hand;float dx,dy,offset;} ConsoleView;
+static ConsoleView shipViews[3];
+static int shipViewCount;
+static void cameraFreight(Vec target,Vec *want){
+    for(int i=0;i<shipViewCount;i++){
+        const ConsoleView *c=shipViews+i;
+        Vec to=sub(c->hand,target);
+        float distance=c->dx*to.x+c->dy*to.y,side=c->dy*to.x-c->dx*to.y;
+        if(distance<-96 || distance>=368 || fabsf(side)>154 || fabsf(to.z)>100)continue;
+        float t=fminf(1,(368-distance)/260);
+        t=t*t*(3-2*t);
+        float shift=t*(c->offset+side),reach=434-78*t;
+        Vec from={target.x-c->dx*reach+c->dy*shift,target.y-c->dy*reach-c->dx*shift,
+                  target.z+204-96*t};
+        Vec arm=sub(cameraClearArm(target,from),target);
+        if(dot(arm,arm)<220*220)break;
+        *want=addScaled(target,arm,1);
+        yaw=atan2f(-arm.x,-arm.y);
+        pitch=atan2f(-arm.z,hypotf(arm.x,arm.y));
+        return;
+    }
+    // Two decorative beams across the ship's inspection duct (X 7264-7584)
+    // are drawn but have no contact surface. Dip below their bottom edge as
+    // the eye passes, leaving the original descent and directed shots alone.
+    if(target.y>=11776 && target.y<12032 && target.z>=-21891 && target.z<-21792 &&
+       fabsf(want->x-7424)<768){
+        float cap=-21792+.4f*fmaxf(0,fabsf(want->x-7424)-256);
+        if(want->z>cap){
+            want->z=cap;
+            pitch=atan2f(target.z-cap,hypotf(want->x-target.x,want->y-target.y));
+        }
+    }
+}
 static void cameraClipFollow(void){
     const Player *p=D_8007A7A8;
     Vec target={p->at.x,p->at.y,p->at.z+125},want=eye;
+    if(shipViewCount)cameraFreight(target,&want);
     const Surface *hit=NULL;
     eye=cameraTraceArm(target,want,&hit,0);
     // A steep manual view also has little horizontal reach. Leave it alone

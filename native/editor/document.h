@@ -166,7 +166,7 @@ static int edCommit(EdDoc *d,EdVersion *v,char error[160]){
     }
     if(!edEventsPreserved(d->now.mis,v->mis)){
         edVersionFree(v);
-        return edFail(error,"Keep the original objectives, overlay and escort records unchanged.");
+        return edFail(error,"Keep the original objectives, ship logs, overlay markers and escort records unchanged.");
     }
     if(!edViewVersion(d,v,error)){edVersionFree(v);return 0;}
     while(d->total>d->cursor)edVersionFree(&d->history[--d->total]);

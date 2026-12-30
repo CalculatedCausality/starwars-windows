@@ -1,7 +1,7 @@
 // Keep the authored descriptors immutable. A door can replace static
 // blocks while their textures are mid-animation.
 #include "world_light.h"
-#include "world_draw.h"
+#include "freight_art.h"
 #include "texture_anim.h"
 #include "haze.h"
 static WorldDraw terrainDraw;
@@ -28,6 +28,7 @@ static unsigned currentTile(unsigned target){
 #include "city.h"
 #include "scenery.h"
 #include "world_fade.h"
+static unsigned freightSlot;
 static void textures(const char *name){
     unsigned size;
     u8 *data=readFile(name,"VRJ",&size);
@@ -39,9 +40,10 @@ static void textures(const char *name){
         for(unsigned i=0;i<animations.count;i++)registerAnimation(i);
         terrainFadeSlots();
     }
+    if(useBuilt && !_stricmp(name,"FEDSHIP"))freightSlot=freightReserve(&terrainDraw.tiles);
     atlasSize=terrainDraw.tiles.size;
     if(!battlefield)total=cityPictures(count,extra);
-    CHECK(worldUpload(&terrainDraw,data,size,extra,total));
+    CHECK(freightUpload(&terrainDraw,freightSlot,data,size,extra,total));
     free(data);
 }
 static const int triangleOrder[]={0,1,2,2,1,3};

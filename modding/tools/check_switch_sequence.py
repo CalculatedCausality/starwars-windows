@@ -19,6 +19,7 @@ source = r'''
 #include <string.h>
 #include <strings.h>
 #include "items.h"
+#include "mission_log.h"
 #define _stricmp strcasecmp
 #define CHECK(test) do {if(!(test)){fprintf(stderr,"Rejected: %s\n",#test);exit(1);}} while(0)
 #define min(a,b) ((a)<(b)?(a):(b))
@@ -44,8 +45,13 @@ typedef struct {
 typedef struct {SVec at;struct {FaceHit under;} hero;int mode,dead,who;} Player;
 typedef struct {int spawnCount;Spawn **spawns;SVec cameraAt,unk34;int unk18,unk20;} Level;
 static Level level,*D_8009A9A0=&level;
-static u32 movers[1];
+static u32 movers[2];
+static unsigned moverCount;
 static u8 *D_8009A9A4=(u8*)movers;
+static void dispatchButton(int id){
+    CHECK(id==1);
+    ((u32*)D_8009A9A4)[id-1]|=0x4000;
+}
 static unsigned ticks;
 static FILE *route;
 static int D_800B6AD8,battlefield,campaignMap;
@@ -97,7 +103,26 @@ int main(int argc,char **argv){
     int city=argc==2 && !strcmp(argv[1],"city");
     int siege=argc==2 && !strcmp(argv[1],"siege");
     if(siege){battlefield=1;guard.flags=1;}
-    missionLoad(city?"BIGCITY":"test",stdin);
+    int signal=argc==2 && !strcmp(argv[1],"signal");
+    if(signal){moverCount=1;movers[0]=1;}
+    missionLoad(city?"BIGCITY":"test",stdin,0);
+    if(signal){
+        missionTick(&player);
+        CHECK(mission.states[0]==1);
+        ticks++;missionTick(&player);
+        CHECK(mission.states[0]==0x4001);
+        free(mission.states);
+        return 0;
+    }
+    if(argc==2 && !strcmp(argv[1],"log")){
+        missionTick(&player);
+        CHECK(mission.logs==1 && !strcmp(mission.log[0]->title,"Berth") && !mission.objective[0]);
+        mission.rule[0].fired=0;
+        ticks++;missionTick(&player);
+        CHECK(mission.logs==2 && !strcmp(mission.log[1]->detail[1],"314") && !mission.objective[0]);
+        free(mission.states);
+        return 0;
+    }
     if(argc==2 && !strcmp(argv[1],"lock")){
         MissionPiece *button=mission.piece+missionPiece("A");
         u32 *signal=mission.states+mission.first+button->button;
@@ -329,6 +354,20 @@ with TemporaryDirectory(dir='/tmp/opencode') as directory:
     binary = Path(directory) / 'sequence'
     subprocess.run(['cc', '-std=c11', '-Werror', '-I', native, '-x', 'c', '-', '-lm', '-o', binary],
                     input=source, text=True, check=True, env=dict(os.environ, TMPDIR=directory))
+    entry = 'when\nif start\ndo 0 log Berth|Closed.||||||Ship|314\r\n'
+    subprocess.run([binary, 'log'], text=True, check=True, input=(
+        entry + 'when\nif start\ndo 1 log Customs|Received.||||||Shipment|314\n'))
+    for bad in ('do -1 log', 'do 0log', 'do 0 log |', 'do 0 log ' + 'X'*32):
+        result = subprocess.run([binary], text=True, input=entry.replace('do 0 log', bad), capture_output=True)
+        assert result.returncode == 1, bad
+    print('Ship log: delayed records, checkpoint duplicates, no HUD objectives and invalid entries passed')
+    activation = 'overlay\nwhen\nif start\ndo 1 signal 1\n'
+    subprocess.run([binary, 'signal'], text=True, check=True, input=activation)
+    for bad in ('0', '2', '1.5', '-1', '+1', '1 2', '257', '9999999999999'):
+        result = subprocess.run([binary, 'signal'], text=True, capture_output=True,
+                                input=activation.replace('signal 1', 'signal ' + bad))
+        assert result.returncode == 1 and 'Rejected:' in result.stderr, bad
+    print('Level movers: delayed signal, bounds and malformed IDs passed')
     subprocess.run([binary, 'lock'], text=True, check=True, input=(
         pieces + 'item 79 500 0 0\nlock A 79\nwhen\nif press A\ndo 0 win\n'))
     for invalid in ('item 50 1 2 3', 'item 85 1 2 3', 'item 79 1 32768 3', 'item 79 1 2 3 extra',

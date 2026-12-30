@@ -898,6 +898,22 @@ async function check(browser, width) {
     await place('+ Solid',.5,.5);
     assert.equal(+await page.getByLabel('Base Z').inputValue(),ground);
     assert(!/^floor\s/m.test(await exportText()));
+    if(data.name==='FEDSHIP.MIS' && original.startsWith('overlay\nretain\n') && original.includes(' log ')) {
+      const solid=await download();
+      assert.match(solid,/^piece solid1 .*\r?\nretain\r?\nwhen\r?$/m);
+      assert.equal(solid.replace(/^piece solid1 .*\r?\n/m,''),data.source);
+      const log=await page.evaluate(()=>{
+        const i=lines.findIndex(line=>/^do \d+ log /.test(line));
+        showRule(model.rules.findIndex(r=>r.actions.includes(i)));
+        return lines[i].split('|')[0].replace(/^do \d+ log /,'');
+      });
+      const actions=await page.locator('#actions').innerText();
+      assert(actions.includes(`Ship log: ${log}`) && !actions.includes('|'));
+      await page.evaluate(()=>addRule('stand solid1','hide solid1'));
+      const nl=data.source.match(/\r?\n/)[0];
+      assert.equal(await download(),solid+(solid.endsWith('\n')?'':nl)+['when','if stand solid1','do 0 hide solid1',''].join(nl));
+      await click('Undo');
+    }
     await click('Undo');
     if (data.name==='FEDSHIP.MIS') {
       // Three superimposed surfaces in the original campaign room.

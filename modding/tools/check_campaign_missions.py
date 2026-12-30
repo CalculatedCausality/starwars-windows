@@ -58,6 +58,17 @@ def verify(name, log):
     print(name, 'returned at', x, y, z, 'health', hp)
 
 
+def verify_astromech(log):
+    before, after = log.split('Route 4 tick ')
+    assert 'Actor 154 ' not in before
+    assert re.search(r'Actor 155 .* label 1 ', before)
+    settled = after.split('Route 5 tick ')[1]
+    assert 'Actor 154 -1750 6900 -22016' in settled
+    assert re.search(r'Actor 155 .* label 2 ', settled)
+    assert 'talk 1' not in settled
+    print('FEDSHIP astromech waited for E and called supplies without dialogue')
+
+
 def verify_relay(log):
     assert 'Mission FEDSHIP:' in log and 'back to the checkpoint' not in log
     assert not re.search(r'Actor 16[123] ', log)  # Security lockers stayed closed.
@@ -529,23 +540,15 @@ def check(folder, selected=None):
         for name in selected:
             check_encounter(folder, name)
         return
-    for name, room, stop in [('FEDSHIP', 'security', 1300), ('SWAMP', 'shoal', 1030), ('GARDEN', 'pier', 1300)]:
+    for name, room, stop in [('FEDSHIP', 'security', 1550), ('SWAMP', 'shoal', 1030), ('GARDEN', 'pier', 1300)]:
         route = Path('native/routes') / f'{name}-{room}.txt'
         # Stop in the final hold: these detours return to play without a level win.
         verify(name, play(folder, name, route, stop))
 
-    verify_relay(play(folder, 'FEDSHIP', Path('native/routes/FEDSHIP-relay.txt'), 1540))
+    verify_relay(play(folder, 'FEDSHIP', Path('native/routes/FEDSHIP-relay.txt'), 1800))
 
     # Release E after the intro, approach and wait, then press it repeatedly.
-    log = play(folder, 'FEDSHIP', Path('native/routes/FEDSHIP-supplies.txt'), 1040)
-    before, after = log.split('Route 4 tick ')
-    assert 'Actor 154 ' not in before
-    assert re.search(r'Actor 155 .* label 1 ', before)
-    settled = after.split('Route 5 tick ')[1]
-    assert 'Actor 154 -1750 6900 -22016' in settled
-    assert re.search(r'Actor 155 .* label 2 ', settled)
-    assert 'talk 1' not in settled
-    print('FEDSHIP astromech waited for E and called supplies without dialogue')
+    verify_astromech(play(folder, 'FEDSHIP', Path('native/routes/FEDSHIP-supplies.txt'), 1200))
 
     # Speech timing affects the heading on the collapsing bridge jump.
     # Keep the previous routes in their original silent fixture.

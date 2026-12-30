@@ -378,6 +378,40 @@ static unsigned ticks;
 #include "space/play.h"
 #include "scatter.h"
 
+static const MissionPiece *bridgeLeaf,*scannerKey,*radioKey;
+static void shipConsoles(void){
+    for(int i=0;i<mission.pieces;i++){
+        const MissionPiece *p=mission.piece+i;
+        if(!strcmp(p->name,"leaf0"))bridgeLeaf=p;
+        if(p->button<0 || shipViewCount>=3)continue;
+        Vec hand={(p->min[0]+p->max[0])*.5f,(p->min[1]+p->max[1])*.5f,
+                  (p->min[2]+p->max[2])*.5f};
+        if(!strcmp(p->name,"freight"))shipViews[shipViewCount++]=(ConsoleView){hand,0,-1,180};
+        if(!strcmp(p->name,"manifest")){
+            scannerKey=p;
+            shipViews[shipViewCount++]=(ConsoleView){hand,1,0,-184};
+        }
+        if(!strcmp(p->name,"transmitter")){
+            radioKey=p;
+            shipViews[shipViewCount++]=(ConsoleView){hand,0,1,-140};
+        }
+    }
+}
+// Derive the pictures from the same pieces the player operates. A restored
+// save or a route that skipped rendering needs no separate animation clock.
+static void shipInstruments(void){
+    FreightState s={.tick=ticks,.cleared=scannerKey && scannerKey->pressed,
+                    .sent=radioKey && radioKey->pressed};
+    if(bridgeLeaf && !bridgeLeaf->hidden)
+        s.span=lroundf(fminf(8,fmaxf(0,bridgeLeaf->at[0]*8/260)));
+    for(unsigned i=missionFirstVertex;i<movingVertices;){
+        unsigned first=i;
+        int id=contacts[i/3].thing;
+        while(i<movingVertices && contacts[i/3].thing==id)i+=3;
+        const MissionPiece *p=mission.piece+id-1;
+        freightSkin(mesh+first,i-first,atlasSize,freightSlot,p->name,p->top,p->side,s);
+    }
+}
 static void drawFrame(int w,int h,int battle,int shieldTest,const CameraView *inspect){
     CameraView view=cameraBegin();
     missionView();
@@ -397,6 +431,7 @@ static void drawFrame(int w,int h,int battle,int shieldTest,const CameraView *in
     glBindTexture(GL_TEXTURE_2D,terrainDraw.texture);
     drawCity(haze,sky);
     ripple();
+    if(freightSlot)shipInstruments();
     if(battle){drawHorizon(battle,ticks);horizonFog(battle);}
     applyWeaponLights(terrainDraw.color);
     worldBegin(&terrainDraw,mesh,eye,yaw,pitch,!battle);
@@ -780,8 +815,11 @@ int main(int argc,char **argv){
     if(campaignMap && !restoring)ratingEntry();
     int standalone=campaignMap && !original && name==path && !packedCampaignLevel(base);
     const char *missionName=playEdited?(battle?customLevelName(battle):base):standalone?base:mapName;
+    // Only missionOpen can distinguish an older LVL-only save: after it
+    // fingerprints the script, both kinds of valid save match levelHash.
+    int retainedOnly=0;
     FILE *script=playEdited?editedScript:
-                 standalone || useBuilt || battle?missionOpen(missionName,standalone):NULL;
+                 standalone || useBuilt || battle?missionOpen(missionName,standalone,&retainedOnly):NULL;
     if(customRoute && !routeFrame)CHECK(script);
     if(load && levelHash!=saved.levelHash){
         if(script)fclose(script);
@@ -801,7 +839,8 @@ int main(int argc,char **argv){
     spiderInstall(D_8009A9A0,original);
     initCrates(D_8009A9A0);
     initMoving();
-    if(script)missionLoad(missionName,script);
+    if(script)missionLoad(missionName,script,retainedOnly);
+    if(freightSlot)shipConsoles();
     if(battle==1)cameraDistance=950;
     if(battle>=2){
         int count=assaultRequired()?ASSAULT_DROID+1:battle==4?SCOUT+1:LEADER+1;
@@ -928,6 +967,7 @@ int main(int argc,char **argv){
                 inventorySelect(inventory.count-1);
                 cinemaCapture="native/build/inventory.bmp";
                 drawMenu(hwnd,dc);
+                checkShipLog(hwnd,dc);
             }
             printf("Saved route at tick %u\n",ticks);
             goto done;

@@ -179,6 +179,7 @@ const eol = data.source.match(/\r?\n/)?.[0] || "\n";
 const split = text => text ? text.split(/(?<=\n)/) : [];
 const tokens = line => line.match(/\S+/g) || [];
 const fixedEffects=[], legacyWins=new Map();
+const fixedShipRecords=[], originalBlocks=new Map();
 // MIS stores BBGGRR. Both the canvas and the colour picker use RRGGBB.
 const swapRB=hex=>hex.slice(4)+hex.slice(2,4)+hex.slice(0,2);
 const authored=new Set(), authoredPaths=[], authoredRocks=[], legacyPaths=new Map(), fixedCameras=new Set();
@@ -207,11 +208,45 @@ function parse(lines,readingSource=false) {
   const pits=[], returns=[], members=new Map(), shown=new Set(), plates=new Set();
   const effects=[],dust=[];
   const orders=[], marked=new Set(), targets=new Set();
+  const retainedPieces=new Set(), retainedGroups=new Set();
+  let retainStart=null, definitionAt=lines.length, shipRecord=0;
   let emitters=0,locked=0,rocks=0;
   let floor = null, actions = 0, paths = 0;
   lines.forEach((line,i) => {
     const t = tokens(line), [op,name,verb,target] = t;
     const fail = reason => {throw Error(`Line ${i+1}: ${reason}`)};
+    const boundary=op==="retain" || op==="endretain";
+    if(boundary || (op==="do" && (verb==="log" || verb==="signal"))) {
+      // Only the native editor has the level's list of valid mover numbers.
+      // Older saves check for retain on line two.
+      // Appending a rule can supply a missing newline after the last log.
+      const key=JSON.stringify([rules.length,boundary && i===1,line.replace(/\r?\n$/,"")]);
+      if(readingSource) fixedShipRecords.push(key);
+      if(fixedShipRecords[shipRecord++]!==key) fail("Keep ship logs, signals and retain markers in their original rules.");
+    }
+    if(boundary) {
+      if(!/^overlay\r?\n$/.test(lines[0]) || !/^(?:retain|endretain)\r?\n$/.test(line) ||
+          (retainStart===null)!==(op==="retain")) fail("Check the retain and endretain markers.");
+      retainStart=op==="retain"?i:null;
+      return;
+    }
+    if(op==="piece" || op==="button" || op==="group") {
+      const id=`${op} ${name}`;
+      if(readingSource) originalBlocks.set(id,retainStart!==null);
+      else if((originalBlocks.get(id) ?? false)!==(retainStart!==null))
+        fail("Keep pieces, switches and groups on their original side of the retain marker.");
+    }
+    if(retainStart!==null) {
+      if(op==="piece") retainedPieces.add(name);
+      if(op==="group") retainedGroups.add(name);
+      // A retained rule must work when only retained records are loaded.
+      const group=op==="if" && name==="dead"?verb:op==="do" && verb==="wake"?target:null;
+      if(group && !retainedGroups.has(group)) fail("Choose a group available in older saves.");
+      if(op==="if" && (name==="press" || name==="sequence")) {
+        piece(verb);
+        if(name==="sequence") piece(target);
+      }
+    }
     function checkRecord() {
       const record=line.replace(/\r?\n$/,"");
       if(/[^\S \t]/.test(record) || new TextEncoder().encode(record).length>509)
@@ -231,6 +266,7 @@ function parse(lines,readingSource=false) {
     }
     function piece(id) {
       if (!pieces.has(id)) fail(`Missing piece: ${id}`);
+      if(retainStart!==null && !retainedPieces.has(id)) fail("Choose a piece available in older saves.");
       return pieces.get(id);
     }
     if (op==="floor") floor = numbers(1,1)[0];
@@ -289,10 +325,15 @@ function parse(lines,readingSource=false) {
       numbers(5,1,1); numbers(6,1,0); numbers(7,1,0,1);
       piece(name).shuttle = i;
     }
-    if (op==="when") rules.push({i,conditions:[],actions:[],cameras:[]});
+    if (op==="when") {
+      // Add ordinary definitions outside the block containing the first rule.
+      if(!rules.length) definitionAt=retainStart ?? i;
+      rules.push({i,retainStart,conditions:[],actions:[],cameras:[]});
+    }
     if (op==="if" || op==="do") {
       const rule = rules.at(-1);
       if (!rule) fail("Expected ‘when’ first.");
+      if(rule.retainStart!==retainStart) fail("Keep the whole rule on one side of the retain marker.");
       if((op==="if" && name==="marked") || (op==="do" && verb==="bombard")) {
         checkRecord();
         if(data.name.toUpperCase()!=="BATTLE.MIS" || !/^overlay\r?\n$/.test(lines[0]))
@@ -401,6 +442,8 @@ function parse(lines,readingSource=false) {
       }
     }
   });
+  if(retainStart!==null || shipRecord!==fixedShipRecords.length)
+    throw Error("Keep all ship logs and retain markers.");
   for(const id of marked) if(!targets.has(id)) throw Error(`Missing catapult order for ${id}.`);
   if(JSON.stringify(orders)!==JSON.stringify(authoredOrders))
     throw Error("Keep each catapult target and marked group in its original rule.");
@@ -445,7 +488,7 @@ function parse(lines,readingSource=false) {
         throw Error(`Keep the destination of ${o.name} within -32768 to 32767 on ${"XYZ"[axis]}. Shorten the trip or move the platform.`);
     }
   }
-  return {floor,pits,returns,effects,dust,emitters,members,buttons,groups,pieces,zones,rules,
+  return {floor,pits,returns,effects,dust,emitters,members,buttons,groups,pieces,zones,rules,definitionAt,
     objects:[...pieces.values(),...pits,...returns,...zones,...effects,...dust]};
 }
 
@@ -457,7 +500,7 @@ function place(lines,model,type,x,y,z,kind) {
   const sample = model.objects.find(o => o.solid && !!o.button===button && !!o.rock===(type==="rock")) ||
     model.pieces.values().next().value;
   const kinds = sample ? tokens(lines[sample.i]).slice(8,10).join(" ") : `${kind} ${kind}`;
-  const at = model.rules[0]?.i ?? lines.length;
+  const at = model.definitionAt;
   if (at && !lines[at-1].endsWith("\n")) lines[at-1]+=eol;
   if(type==="smoke" || type==="embers") {
     const settings=type==="smoke"?"14 90 788088":"20 0 1070ff";
@@ -779,7 +822,7 @@ function shuttleControls(fields,o) {
       const condition=start.value, linked=condition!=="auto" && condition!=="wait";
       if(commit(next=>{
         if(low.checked) next[o.i]=replaceToken(next[o.i],7,+tokens(next[o.i])[6]+16);
-        const at=model.rules[0]?.i ?? next.length;
+        const at=model.definitionAt;
         if(!next[at-1].endsWith("\n")) next[at-1]+=eol;
         next.splice(at,0,`shuttle ${o.name} ${path} 60 15 ${+(condition==="auto")}${eol}`);
         if(linked) appendRule(next,condition,`run ${o.name}`);
@@ -1062,6 +1105,12 @@ function render() {
         node(actions,"p","The player can start the next map fresh.");
     }
     else if (verb==="say") field(actions,`Objective after ${delay} ticks`,i,null);
+    else if (verb==="log") {
+      const title=lines[i].split("|",1)[0].replace(/^\s*do\s+\S+\s+log\s*/,"").trim();
+      node(actions,"p",`Ship log: ${title}${+delay?` (after ${delay} ticks)`:""}`);
+    }
+    else if (verb==="signal")
+      node(actions,"p",`Trigger level mover ${id}${+delay?` after ${delay} ticks`:""}.`);
     else if (verb==="bombard") {
       node(actions,"h2",`Catapult target: ${id}`);
       field(actions,"Firing order delay (ticks)",i,1,null,true);

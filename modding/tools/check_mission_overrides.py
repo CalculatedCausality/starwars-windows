@@ -365,6 +365,40 @@ def check_items():
             validate(invalid, invalid, 7)
 
 
+def check_freight(world):
+    from level import Level
+    from mission import Mission, ship_log, start, wake
+    from unittest import TestCase
+
+    level = Level(world)
+    level.g[448 + 0x40] = 2
+    ship = Mission({}, floor=None, idle_script=2)
+    ship.group('old', [0])
+    ship.when(start(), then=[wake('old')])
+    ship.retain_existing()
+    at = (8080, 11904, -22004)
+    with TestCase().assertRaises(ValueError):
+        ship.pickup(level, 0, at)  # Script 2 is outside the one-script fixture.
+    struct.pack_into('<I', level.g, 8 * 4, 3)
+    ship.group('medicine', [ship.pickup(level, 0, at)])
+    ship.when(start(), then=[wake('medicine'), ship_log('Flight 314 is clear', 'Case 314 cleared.', 'Return.')])
+    source = ship.text()
+    assert edit_mission.spawn_points(level.g, source)[1] == at
+    edited = source.replace('do 0 wake', 'do 5 wake').replace('\n', '\r\n')
+    for replay in (False, True):
+        def validate(text):
+            edit_mission.validate_export(source, text, 7, replay=replay, source_map='FEDSHIP')
+
+        validate(edited)
+        for bad in (source.replace('314', '315', 1), source.replace('do 0 log', 'do 1 log'),
+                    source.replace('pickup 1 0', 'pickup 1 1'), source.replace('wake old', 'wake medicine'),
+                    source.replace('overlay\n', 'overlay\n\n'), source.replace('endretain\n', '', 1),
+                    source.replace('do 0 wake old\nendretain', 'endretain\ndo 0 wake old'),
+                    source.replace('endretain\nwhen', 'when', 1) + 'endretain\n'):
+            with TestCase().assertRaises(ValueError):
+                validate(bad)
+
+
 def check_pickups():
     from level import Level
     from mission import Mission
@@ -375,6 +409,7 @@ def check_pickups():
     struct.pack_into('<I', world, 440, 448)
     world[448 + 0x18] = 10
     world[448 + 0x62] = 1
+    check_freight(world)
     level = Level(world)
     mission = Mission({}, floor=None)
     at = (-32768, 0, 32767)
