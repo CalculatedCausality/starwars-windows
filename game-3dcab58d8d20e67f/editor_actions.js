@@ -401,7 +401,7 @@ function createEditorActions(root,worker){
         });
         text.oninput=()=>{dirty=text.value!==original;apply.disabled=!dirty;locate();};
         text.onkeyup=text.onclick=text.onselect=locate;
-        body.append(field("Expanded mission",text),group(position,apply));
+        body.append(field("Bonus mission",text),group(position,apply));
         selectLine(text,panel.line||1);text.oninput();
     }
     function endPlacement(){

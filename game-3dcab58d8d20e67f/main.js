@@ -179,11 +179,10 @@ function finish(level, code, error) {
         const parent = level.parent;
         activate(parent);
         if (parent) {
-            // Includes a cancelled restore and PLAINS_RETRY (42).
             parent.worker.postMessage({type:"returned", code});
             if (error) {
                 console.error(error);
-                // Restore and story failures already have native notices.
+                // Restore failures already have native notices.
                 if (level.fromEditor) window.alert(error);
             }
         } else {
@@ -222,7 +221,7 @@ function ask(level, {title, text, flags}) {
 }
 
 function waitsForChild(args) {
-    return ["--editor","--play-edited","--load","--plains","--control-ship","--return-ship"]
+    return ["--editor","--play-edited","--load"]
         .some(option => args.includes(option));
 }
 
@@ -444,9 +443,7 @@ async function start() {
         if (!response.ok) throw new Error("Could not load the game files. Reload the page to try again.");
         manifest = await response.json();
     }
-    const query = new URLSearchParams(location.search);
-    const base = query.has("base") || query.get("edition") === "base";
-    launch(base ? ["--title","--original"] : ["--title"]);
+    launch(["--title","--original"]);
     if (navigator.getGamepads) requestAnimationFrame(pollPad);
 }
 start().catch(error => showNotice(error.message, true));
