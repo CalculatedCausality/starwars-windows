@@ -1,5 +1,6 @@
 tc/
 logs/
+/AGENTS.md
 modding/extracted/
 modding/movies/
 modding/dialogue.tsv
