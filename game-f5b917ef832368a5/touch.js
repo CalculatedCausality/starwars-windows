@@ -5,7 +5,7 @@ function createTouchControls(host, root, activeWorker) {
     let enabled = phone.matches, screen, stick, tray;
     const touches = new Map(), held = new Map();
     const arrows = [37,39,38,40], walk = [65,68,87,83];
-    const live = ["walk","scene","reply","flight","boarding","race","gun","build","wave"];
+    const live = ["walk","scene","reply","parked","flying","flight","boarding","race","gun","build","wave"];
     const play = () => enabled && live.includes(screen?.mode);
     const pointing = ["menu","choices","build","wave","hangar","inventory","log","movie","continue"];
     const pause = ["Pause",27,"Ⅱ"], back = ["Back",27,"↶"], ok = ["Select",13,"Select"];
@@ -18,6 +18,8 @@ function createTouchControls(host, root, activeWorker) {
         scene:    {top:[pause], buttons:[use]},
         reply:    {top:[pause], buttons:[prev,next,["Reply",13]]},
         race:     {stick:walk, top:[pause], buttons:[["Brake",83],boost,["Gas",87]]},
+        parked:   {top:[pause], buttons:[["Exit",69],["Take off",87]]},
+        flying:   {stick:arrows, top:[pause], buttons:[["Land",69],["Brake",83],["Faster",87],boost,fire]},
         flight:   {stick:arrows, top:[pause,["Scores",9]], buttons:[use,["Brake",83],["Launch",87],boost,["Missile",2],fire]},
         boarding: {stick:walk, top:[pause,["Scores",9]], buttons:[left,right,use,fire]},
         gun:      {stick:arrows, top:[pause,guns], buttons:[["Leave",69],["Zoom",2],fire]},
@@ -50,7 +52,7 @@ function createTouchControls(host, root, activeWorker) {
             if (!n) {
                 if (key===1 || key===2) send(t.worker,key===1?513:516,key);
                 else send(t.worker,256,key,0,0,0,
-                    ["walk","reply","scene"].includes(screen.mode) && ![27,73].includes(key));
+                    ["walk","reply","scene","parked","flying"].includes(screen.mode) && ![27,73].includes(key));
             }
         }
         t.keys=keys;
@@ -112,7 +114,7 @@ function createTouchControls(host, root, activeWorker) {
         if (t.element===stick) return axis(t,e);
         if (t.element!==host) return;
         const r=host.querySelector("canvas").getBoundingClientRect();
-        if (["flight","boarding","gun"].includes(screen.mode)) {
+        if (["flight","flying","boarding","gun"].includes(screen.mode)) {
             send(t.worker,512,0,0,(e.clientX-t.x)*1280/r.width,(e.clientY-t.y)*720/r.height);
             t.x=e.clientX;t.y=e.clientY;
         }
