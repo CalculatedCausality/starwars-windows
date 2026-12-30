@@ -40,6 +40,12 @@
             || !manifest["refs/FILE.001"] || !manifest["refs/FILE.002"]
             || !manifest["modding/extracted/ETITLE.VRM"] || !manifest["modding/extracted/FEDSHIP.LVL"])
             throw Error("Incomplete game data");
+        // Older exports have the same index and table size but lack effect data.
+        const [[, tables]] = manifest["refs/EU.DAT"];
+        if (tables.size > block) return null;
+        const digest = await crypto.subtle.digest("SHA-256", await tables.arrayBuffer());
+        const hex = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
+        if (hex !== "__EU_SHA256__") return null;
         return manifest;
     }
 
@@ -62,13 +68,17 @@
                     input.disabled = true;
                     try {
                         const manifest = await index(file);
-                        input.remove();
-                        resolve(manifest);
+                        if (manifest) {
+                            input.remove();
+                            resolve(manifest);
+                            return;
+                        }
+                        message.textContent = "This file doesn’t match this player. Export your game data again, then choose the new .tpm file.";
                     } catch {
                         message.textContent = "Couldn’t read that file. Choose a complete .tpm game data file.";
-                        input.value = "";
-                        input.disabled = false;
                     }
+                    input.value = "";
+                    input.disabled = false;
                 };
             });
         }

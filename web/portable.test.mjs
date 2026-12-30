@@ -52,17 +52,15 @@ try {
     }
     await writeFile(join(root,"native/build/web/program.sha256"), receipt);
     const html = join(dir,"player.html"), pack = join(dir,"private.tpm");
+    const records = ["EU.DAT","FILE.000","FILE.001","FILE.002"].map((name,i) => [name,Buffer.from([65+i])]);
+    const hashes = Object.fromEntries(records.map(([name,record]) =>
+        [name,createHash("sha256").update(record).digest("hex")]));
+    const recordPath = join(root,"web/records.py");
+    await writeFile(recordPath, await readFile(recordPath,"utf8")+`\nRECORDS=${JSON.stringify(hashes)}\n`);
     run("program", html); // Works with no game data present.
     await writeFile(join(root,"disc/SLES_020.34"), "excluded");
     await writeFile(join(build,"pack/private.MIS"), "excluded");
-    const hashes = {};
-    for (const [i,name] of ["EU.DAT","FILE.000","FILE.001","FILE.002"].entries()) {
-        const record = Buffer.from([65+i]);
-        hashes[name] = createHash("sha256").update(record).digest("hex");
-        await writeFile(join(build,name),record);
-    }
-    const recordPath = join(root,"web/records.py");
-    await writeFile(recordPath, await readFile(recordPath,"utf8")+`\nRECORDS=${JSON.stringify(hashes)}\n`);
+    for (const [name,record] of records) await writeFile(join(build,name),record);
     for (const name of ["ETITLE.VRM","FRONT.VRM","TPAGE1.BTP","FEDSHIP.VRM","FEDSHIP.VRJ"])
         await writeFile(join(root,"modding/extracted",name), "art");
     await writeFile(join(build,"pack/FEDSHIP.MIS"), "pack");
@@ -88,6 +86,19 @@ try {
     const picker = page.locator('input[type="file"]');
     await picker.setInputFiles({name:"short.tpm",mimeType:"application/octet-stream",buffer:bytes.subarray(0,200)});
     await page.getByText(/complete .tpm/).waitFor();
+    const old = Buffer.from(bytes);
+    const start = 8 + old.readUInt32LE(4);
+    let offset = start;
+    for (const [name,size] of JSON.parse(old.subarray(8,start))) {
+        if (name === "refs/EU.DAT") break;
+        offset += size;
+    }
+    assert.equal(old[offset], 65);
+    old[offset] = 0;
+    await picker.setInputFiles({name:"old.tpm",mimeType:"application/octet-stream",buffer:old});
+    await page.getByText(/Export your game data again/).waitFor();
+    assert.equal(page.workers().length, 0);
+    assert(await picker.isEnabled());
     await picker.setInputFiles(pack);
     await page.waitForFunction(() => window.result);
     assert.deepEqual(await page.evaluate(() => window.result), ["</script>",true,true,true,65,42,42]);
