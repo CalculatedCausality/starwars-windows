@@ -396,12 +396,21 @@ void markActorAsCrate(Actor* actor);
 #define ANIM_AT_ONCE 2
 #define STEP(S) ((S)->what & 0x7F)
 #define STEP_CHOOSE 16 /* (actor1.c) */
+Actor* createActorWithKind(Spawn* s, s32 number, s32 script, BodyKind* kind, Script* program);
 /* An actor comes from its spawn (the level's nth), with a script (-1: the spawn's). NULL: it cannot be */
 Actor* createActorFromSpawn(Spawn* s, s32 number, s32 script) {
-    Actor* actor;
     if (s->kind >= D_8009A9A0->unk18 || D_8009A9A0->unk1C[s->kind] == NULL) {
         return NULL;
     }
+    if (script == -1) {
+        script = s->script;
+    }
+    return createActorWithKind(s, number, script, D_8009A9A0->unk1C[s->kind], D_8009A9A0->unk24[script]);
+}
+/* Private test formations use the same actor and body lifetime without
+ * borrowing a byte-sized kind or script index from the current level. */
+Actor* createActorWithKind(Spawn* s, s32 number, s32 script, BodyKind* kind, Script* program) {
+    Actor* actor;
     actor = prependListItem(D_8007A144);
     if (actor == NULL) {
         /* one that lies there dead makes room: the first after the one it is the turn of */
@@ -420,14 +429,11 @@ Actor* createActorFromSpawn(Spawn* s, s32 number, s32 script) {
         }
     }
     fillMemoryBytes(actor, 0, sizeof(Actor));
-    if (script == -1) {
-        script = s->script;
-    }
     actor->spawn = s;
     actor->number = number;
-    actor->kind = D_8009A9A0->unk1C[s->kind];
+    actor->kind = kind;
     actor->scriptNumber = script;
-    actor->script = D_8009A9A0->unk24[script];
+    actor->script = program;
     setActorWhat(actor, s->what == 8 ? 2 : s->what);
     actor->state = ACTOR_ACTS;
     actor->flags = s->flags;
@@ -439,7 +445,7 @@ Actor* createActorFromSpawn(Spawn* s, s32 number, s32 script) {
             removeListItem(D_8007A144, actor);
             return NULL;
         }
-        if (!assignBodyKind(actor->body, D_8009A9A0->unk1C[s->kind])) {
+        if (!assignBodyKind(actor->body, kind)) {
             destroyBody(actor->body);
             removeListItem(D_8007A144, actor);
             return NULL;

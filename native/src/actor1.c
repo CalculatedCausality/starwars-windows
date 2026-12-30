@@ -981,6 +981,8 @@ static inline void setDone(s32 n, s32 on) {
  * an original or edited drdfitr still follows its own bytecode, even when it
  * has the same kind, team, animation and starting label. */
 extern Script nativeSpiderScript;
+extern Script nativeDrillScript;
+void drillAct(Actor* actor);
 static void runSpiderPatrol(Actor* a) {
     enum { DEPLOY, ADVANCE, GUARD, DESTROYED };
     enum { UNFOLD = 1, SHOOT = 2, WALK = 3, TURN_LEFT = 4, TURN_RIGHT = 5, READY = 8 };
@@ -1047,6 +1049,15 @@ static void runSpiderPatrol(Actor* a) {
 void runActorScript(Actor* actor) {
     ScriptStep* step;
 #ifdef TPM_PORT
+    if (actor->script == &nativeDrillScript) {
+        if (actor->health <= 0) {
+            actor->unk11F = 1;
+            die(actor, DIE_PIECES_6);
+        } else {
+            drillAct(actor);
+        }
+        return;
+    }
     if (actor->script == &nativeSpiderScript) {
         runSpiderPatrol(actor);
         return;

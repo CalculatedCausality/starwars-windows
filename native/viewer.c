@@ -132,6 +132,9 @@ static float yaw,pitch;
 static int battlefield;
 static unsigned atlasSize;
 #include "audio.h"
+enum { DR_RIFLE,DR_ROLLER,DR_VULTURE,DR_TYPES,DR_LIMIT=4096 };
+Script nativeDrillScript;
+static int drillStarted;
 #include "units.h"
 #include "models.h"
 #include "editor/models.h"
@@ -376,7 +379,10 @@ static unsigned ticks;
 #include "progression.h"
 #include "save.h"
 #include "projection.h"
+static void drillThink(Player *p);
 #include "play.h"
+#include "drill_sites.h"
+#include "drill.h"
 #include "shock_checks.h"
 #include "frontend.h"
 #include "cinema_checks.h"
@@ -467,6 +473,7 @@ static void drawFrame(int w,int h,int battle,int shieldTest,const CameraView *in
 }
 #include "weapon_checks.h"
 #include "story_battles.h"
+#include "drill_checks.h"
 
 DWORD editorPlayStart(const char *base,int original,HANDLE *process){
     return launchProcess(base,original," --play-edited",NULL,NULL,NULL,process);
@@ -515,7 +522,7 @@ int main(int argc,char **argv){
 #endif
     const char *name=NULL;
     int original=0,battle=0,walkProof=0,fight=0,captureProof=0,exitProof=0,shieldTest=0;
-    int weaponTest=0;
+    int weaponTest=0,drillTest=0;
     for(int i=1;i<argc;i++){
         int test=1;
         while(test<=FINISH && strcmp(argv[i],starts[test].option))test++;
@@ -622,6 +629,7 @@ int main(int argc,char **argv){
             routeView=(CameraView){{v[0],v[1],v[2]},v[3]/57.29578f,v[4]/57.29578f};
             inspectView=1;
         }
+        else if(!strcmp(argv[i],"--test-drill")){CHECK(!drillTest);drillTest=1;}
         else if(!strcmp(argv[i],"--test-menu")){CHECK(!saveTest);saveTest=title=1;}
         else if(!strcmp(argv[i],"--test-load")){CHECK(!saveTest);saveTest=2;load=1;}
         else if(!strcmp(argv[i],"--test-resume")){CHECK(argc==2);saveTest=2;testResume=load=1;}
@@ -755,7 +763,8 @@ int main(int argc,char **argv){
     CHECK(!modelsOnly || !(name || route || load || saveTest || original || battle || scenario ||
                            walkProof || fight || initialCarry.level || exitProof || movie>=0));
     CHECK(!tour || spaceMode || podrace || defence || (route && !routeFrame && !testTransition && !load && !saveTest));
-    if(!spaceMode && !podrace && !defence && !storyPlains && !playEdited && !modelsOnly && !tour && movie<0 && !cinemaTest && !weaponTest)saveLocation();
+    if(drillTest)CHECK(name && argc==3 && !title && !load && !saveTest && !route);
+    if(!spaceMode && !podrace && !defence && !storyPlains && !playEdited && !modelsOnly && !tour && movie<0 && !cinemaTest && !weaponTest && !drillTest)saveLocation();
     if(tour)tourOpen();
     if(load){
         if(!readSave(1)){
@@ -800,7 +809,7 @@ int main(int argc,char **argv){
         CHECK(snprintf(path,sizeof path,"modding/extracted/%s",base)<MAX_PATH);
         name=path;
     }
-    int proof=fight || walkProof || captureProof || exitProof || scenario || benchmark || renderFrames;
+    int proof=fight || walkProof || captureProof || exitProof || scenario || benchmark || renderFrames || drillTest;
     if(route){
         CHECK(!proof && !load && !title);
         CHECK(!saveTest || saveTest==3);
@@ -829,7 +838,7 @@ int main(int argc,char **argv){
     wc.lpfnWndProc=defence?tdProc:spaceMode?spaceProc:podrace?podProc:(renderFrames || tour)?benchmarkProc:proc;
     wc.hCursor=LoadCursor(NULL,IDC_ARROW);wc.lpszClassName="LevelView";
     CHECK(RegisterClassA(&wc));
-    int fixedSize=tour || weaponTest || spaceMode==2 || defence==2 || podrace==2 || renderFrames || (modelsOnly && (captureProof || modelReel));
+    int fixedSize=tour || weaponTest || drillTest || spaceMode==2 || defence==2 || podrace==2 || renderFrames || (modelsOnly && (captureProof || modelReel));
     HWND hwnd=CreateWindowExA(renderBench.visible?WS_EX_NOACTIVATE:0,wc.lpszClassName,"Star Wars Episode I: The Phantom Menace",
         fixedSize?WS_POPUP:WS_OVERLAPPEDWINDOW,CW_USEDEFAULT,CW_USEDEFAULT,1280,fixedSize?720:800,NULL,NULL,wc.hInstance,NULL);
     CHECK(hwnd);
@@ -970,6 +979,7 @@ int main(int argc,char **argv){
         goto done;
     }
     if(battle)setFallbackMusicTrack(110);
+    if(drillTest){checkDrill(hwnd,dc);goto done;}
     if(benchmark){
         benchmarkSimulation(benchmark);
         goto done;
@@ -1265,9 +1275,9 @@ int main(int argc,char **argv){
             /* Expose the last normal camera frame to browser diagnostics. */
             EM_ASM({
                 self.gameFrame=({tick:$0,x:$1,y:$2,z:$3,hp:$4,actors:$5,level:$6,battle:$7,
-                    attack:$8,block:$9,speech:$10});
+                    attack:$8,block:$9,speech:$10,droids:$11});
             },ticks,D_8007A7A8->at.x,D_8007A7A8->at.y,D_8007A7A8->at.z,D_800B2F10->health,
-              actors.count,D_800B6AD4,deployment,mouse.left,mouse.right,startsAudio[SPEECH_BUS]);
+              actors.count,D_800B6AD4,deployment,mouse.left,mouse.right,startsAudio[SPEECH_BUS],drill?drill->count:0);
 #endif
             if(renderFrames){
                 if(renderBenchmarkSwap(dc,w,h,renderFrames))break;
@@ -1316,6 +1326,7 @@ int main(int argc,char **argv){
                 continue;
             }
             CHECK(glGetError()==GL_NO_ERROR && SwapBuffers(dc));
+            drillFrame();
             if(++frames==(battle?180:fight?(garden?330:150):scenario==DOOR?540:scenario==AUDIO||scenario==MOUSE||scenario==GUARD?120:scenario==LIFT||scenario==PLATFORM?170:31) && proof){
                 if(scenario)checkWorld();
                 if(fight)checkFight(garden);
@@ -1352,6 +1363,8 @@ done:
     sceneryFree();
     free(cityRun);
     free(waves);freeCrates();free(active);freeModels();free(mesh);free(contacts);freeSurfaces();free(file);
+    drillModelsFree();
+    free(drill);
     free(shocks);free(halos);free(squad);free(tankPilots);free(mission.states);free(mission.spawns);
     free(spider.spawns);free(spider.scripts);
     assaultReset();

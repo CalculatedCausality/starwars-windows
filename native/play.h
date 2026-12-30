@@ -144,6 +144,7 @@ static inline int skipDistant(Actor *a,int i){
 // Choose a clear step before the recovered wall, ground and body checks.
 // Keep a lane between riflemen; let troops leave a crowded deployment rack.
 void steerSquad(Actor *a){
+    if(a->script==&nativeDrillScript)return;
     tankMove(a);
     squadMove(a);
     assaultMove(a);
@@ -379,6 +380,7 @@ static void runTick(int keys,int walk,int fight){
     spiderWake(p);
     squadThink(p);
     tankThink();
+    if(drillStarted)drillThink(p);
     battleTargetPass=battlefield==1;
     D_800B7790=&enemies;updateActors();
     battleTargetPass=0;

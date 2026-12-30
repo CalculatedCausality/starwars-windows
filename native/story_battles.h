@@ -115,7 +115,19 @@ static void checkPlainsResult(HWND hwnd,HDC dc){
     cinemaCapture="native/build/plains-won.bmp";
     drawMenu(hwnd,dc);
     cinemaKey(hwnd,VK_RETURN);
+    // Windows generates WM_QUIT once earlier posted messages have drained.
+    // Pump the same unfiltered queue as the player, with a bounded failure.
     MSG msg;
-    CHECK(!plainsRetry && PeekMessageA(&msg,NULL,WM_QUIT,WM_QUIT,PM_REMOVE));
+    DWORD start=GetTickCount();
+    for(;;){
+        CHECK(!plainsRetry && GetTickCount()-start<1000);
+        if(!PeekMessageA(&msg,NULL,0,0,PM_REMOVE)){
+            MsgWaitForMultipleObjects(0,NULL,FALSE,10,QS_ALLINPUT);
+            continue;
+        }
+        if(msg.message==WM_QUIT)break;
+        DispatchMessageA(&msg);
+    }
+    CHECK(msg.wParam==0);
     puts("Plains: pause, victory and return to story passed");
 }

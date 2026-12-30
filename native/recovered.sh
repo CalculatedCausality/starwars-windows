@@ -122,6 +122,7 @@ roots+=,handleActorTouch,handlePlayerTouch,updatePlayerMeleeBlock,tryBeginPlayer
 roots+=,updateShotFlight,handleShotTouch,dispatchShotFrameEvents,destroyShot,fireShot,endDialog,extendDialogTimeout,isDialogLineActive,releaseDialogInput
 roots+=,notifyBodyOfContact,getBoneBoundingSphere,resolveShotImpact
 roots+=,updatePlayerMovementEffects,updateEffectTriggers
+roots+=,createActorWithKind,despawnActor,aimAndFireActorWeapon,advanceActorScriptAnimation,resolveActorTarget
 # Keep camera, effects and linked-list storage on the Windows side.
 host=()
 for f in addWorldLight setCameraTarget overrideLevelCamera clearLevelCameraOverride configureLevelCamera switchPlayerInventory releaseObjectList copyListCursor prependListItem firstListItem nextListItem removeListItem spawnImpactEffectAtCoords spawnTriggeredEffect spawnImpactEffectAtPoint updateActorGroundLighting slideAlongWall rotateVectorByTranspose rotateByTransposeAndTranslate buildEulerTransformMatrix; do

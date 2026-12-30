@@ -1,6 +1,6 @@
 // A paused game and the title share one menu. Keep a fixed aspect ratio so
 // the disc artwork, text and mouse hit targets use the same coordinates.
-enum { PLAYING, ROOT_MENU, LEVELS, BONUS_GAMES, ARMIES, LOADING, MOVIES, CREDITS, LOSS_MENU, RATING, INVENTORY_MENU, SHIP_LOG, DEFENCE_MAPS, STORY_MENU };
+enum { PLAYING, ROOT_MENU, LEVELS, BONUS_GAMES, ARMIES, LOADING, MOVIES, CREDITS, LOSS_MENU, RATING, INVENTORY_MENU, SHIP_LOG, DEFENCE_MAPS, STORY_MENU, DRILL_MENU };
 enum { MENU_W=1280,MENU_HEIGHT=720, MENU_MID=MENU_W/2, MENU_HALF=198 };
 static int menuPage,menuRow,menuEnabled,titleScreen,menuOriginal,saveSuccess;
 static int menuDirty,hasSave;
@@ -22,15 +22,17 @@ static const char *currentLevelName(void){
     return levelNames[campaignCount+menuBattle-1];
 }
 enum { titleLevelsRow=1,titleBonusRow,titleLoadRow,moviesRow,creditsRow,
-       pauseLoadRow=2,pauseLevelsRow=4,pauseBonusRow };
+       pauseLoadRow=2,pauseLevelsRow=4,pauseBonusRow,pauseDrillRow };
 static const char *const titleOptions[]={
     "New Game",[titleLevelsRow]="Campaign Levels",[titleBonusRow]="Bonus Games",
     [titleLoadRow]="Load Game",[moviesRow]="Movies",[creditsRow]="Credits","Quit"
 };
 static const char *const pauseOptions[]={
     "Resume","Save Game",[pauseLoadRow]="Load Game","Restart Level",
-    [pauseLevelsRow]="Campaign Levels",[pauseBonusRow]="Bonus Games","Inventory","Quit"
+    [pauseLevelsRow]="Campaign Levels",[pauseBonusRow]="Bonus Games",
+    [pauseDrillRow]="Performance Test","Inventory","Quit"
 };
+#include "drill_menu.h"
 static int loadRow(void){return titleScreen?titleLoadRow:pauseLoadRow;}
 static int levelsRow(void){return titleScreen?titleLevelsRow:pauseLevelsRow;}
 static int bonusRow(void){return titleScreen?titleBonusRow:pauseBonusRow;}
@@ -62,6 +64,7 @@ _Static_assert(sizeof movieRows/sizeof *movieRows==MOVIE_COUNT+1,"movie menu");
 static int menuRows(void){
     if(menuPage==LOADING)return 0;
     if(menuPage==STORY_MENU)return 2;
+    if(menuPage==DRILL_MENU)return DR_ROWS;
     if(playEdited)return sizeof playtestOptions/sizeof *playtestOptions;
     if(menuPage==LOSS_MENU)return sizeof lossOptions/sizeof *lossOptions;
     if(menuPage==LEVELS)return campaignCount+1;
@@ -72,6 +75,7 @@ static int menuRows(void){
     return titleScreen?sizeof titleOptions/sizeof *titleOptions:sizeof pauseOptions/sizeof *pauseOptions;
 }
 static int rowTop(void){
+    if(menuPage==DRILL_MENU)return 263;
     if(menuPage==STORY_MENU)return 422;
     if(listPage())return 182;
     if(menuPage==LOSS_MENU || playEdited)return 320;
@@ -79,8 +83,9 @@ static int rowTop(void){
     return titleScreen?252:242;
 }
 static int rowStep(void){
+    if(menuPage==DRILL_MENU)return 43;
     if(listPage())return 468/menuRows();
-    if(menuPage==ROOT_MENU && !playEdited)return titleScreen?52:50;
+    if(menuPage==ROOT_MENU && !playEdited)return titleScreen?52:45;
     return titleScreen?60:56;
 }
 static void selectRow(int row,int slide){
@@ -97,6 +102,7 @@ static float slideOffset(DWORD now){
     return (menuSlide>0?1:-1)*(18-2*(int)(elapsed/20))*rowStep()/18.f;
 }
 static const char *menuText(int i){
+    if(menuPage==DRILL_MENU)return drillOption(i);
     if(menuPage==STORY_MENU)return i?storyPages[storyPage].second:storyPages[storyPage].first;
     if(playEdited)return playtestOptions[i];
     if(menuPage==LOSS_MENU)return lossOptions[i];
@@ -109,6 +115,10 @@ static const char *menuText(int i){
 }
 static void menuShow(int page){
     menuPage=page;selectRow(0,0);
+    if(page && drill){
+        drill->updated=drill->frames=drill->elapsed=0;
+        if(page==DRILL_MENU)drillMeasure();
+    }
     resetMouse();
     if(page==ROOT_MENU && !playEdited)hasSave=readSave(0);
 }
@@ -140,6 +150,7 @@ static void menuBack(void){
     case LEVELS:row=levelsRow();break;
     case BONUS_GAMES:row=bonusRow();break;
     case MOVIES:row=moviesRow;break;
+    case DRILL_MENU:row=pauseDrillRow;break;
     default:return;
     }
     menuShow(parent);
@@ -232,7 +243,11 @@ static void chooseRestart(void){
     menuDirty=1;
 }
 static void menuChoose(HWND hwnd){
-    if(menuPage==STORY_MENU){
+    if(menuPage==DRILL_MENU){
+        if(menuRow==DR_BACK)menuBack();
+        else if(menuRow==DR_RESUME)resumeGame();
+        else drillChoose(1);
+    }else if(menuPage==STORY_MENU){
         if(!storyPlains)storyDecision=menuRow? -1:1;
         else if(storyPage==PLAINS_PAUSE && !menuRow)resumeGame();
         else{
@@ -294,9 +309,11 @@ static void menuChoose(HWND hwnd){
     else if(menuRow==menuRows()-1)PostQuitMessage(0);
     else if(menuRow==levelsRow())menuShow(LEVELS);
     else if(menuRow==bonusRow())menuShow(BONUS_GAMES);
+    else if(!titleScreen && menuRow==pauseDrillRow)menuShow(DRILL_MENU);
     else if(titleScreen && menuRow==moviesRow)menuShow(MOVIES);
     else if(titleScreen && menuRow==creditsRow)openCredits(0);
     else if(!titleScreen && menuRow==1){
+        if(drillStarted){menuNotice="Restart or load a game to save again.";menuDirty=1;return;}
         if(hasSave && !saveTest && MessageBoxA(hwnd,"Replace your saved game?","Save game",
                MB_YESNO|MB_DEFBUTTON2|MB_ICONQUESTION)!=IDYES)return;
         if(saveTest==1){
@@ -373,7 +390,9 @@ static int menuInput(HWND hwnd,UINT msg,WPARAM key,LPARAM l){
     if(menuPage==LOADING)return msg==WM_KEYDOWN || msg==WM_LBUTTONDOWN || msg==WM_RBUTTONDOWN;
     if(msg==WM_KEYDOWN){
         int n=menuRows();
-        if(key==VK_UP || key=='W')selectRow((menuRow+n-1)%n,1);
+        if(menuPage==DRILL_MENU && menuRow<=DR_WHERE && (key==VK_LEFT || key==VK_RIGHT))
+            drillChoose(key==VK_RIGHT?1:-1);
+        else if(key==VK_UP || key=='W')selectRow((menuRow+n-1)%n,1);
         else if(key==VK_DOWN || key=='S')selectRow((menuRow+1)%n,1);
         else if(key==VK_HOME)selectRow(0,0);
         else if(key==VK_END)selectRow(n-1,0);

@@ -198,6 +198,10 @@ static int progressionAfterTick(HWND hwnd,int original){
         return 0;
     }
     if(D_800B6AD8!=3)return 0; /* OVER_WON, set by src/hud.c script action 1 */
+    if(drillStarted){
+        MessageBoxA(hwnd,"Level complete. Your saved game is unchanged.","Performance Test",MB_OK|MB_ICONINFORMATION);
+        return 1;
+    }
     if(menuBattle && (customExit || menuBattle==2)){
         if(!D_8007A7A8->dead && !restoring)offerCustomLevel(hwnd,customExit?customExit:3);
         return 1;

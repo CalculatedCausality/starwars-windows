@@ -48,13 +48,14 @@ static void titleBackdrop(u32 *pixels,const u16 art[240][320],int title){
 static void drawOptions(void){
     int title=titleScreen && menuPage==ROOT_MENU;
     if(!title){
-        const char *heading=menuPage==STORY_MENU?storyPages[storyPage].title:
+        const char *heading=menuPage==DRILL_MENU?"Performance Test":menuPage==STORY_MENU?storyPages[storyPage].title:
             playEdited?"Playtest Paused":menuPage==LEVELS?"Campaign Levels":menuPage==BONUS_GAMES?"Bonus Games":
             menuPage==ARMIES?"Gungan Battle":menuPage==DEFENCE_MAPS?"Tower defence":menuPage==MOVIES?"Movies":
             menuPage==LOADING?"Restoring Game":menuPage==LOSS_MENU?"Mission Failed":"Paused";
         int y=listPage()?139:menuPage==LOADING?319:192;
         frontLine(heading,MENU_MID,y,3.25f,2.65f,390,FONT_BIG,HUD_GOLD);
     }
+    if(menuPage==DRILL_MENU)frontLine(drillStats,MENU_MID,237,2.3f,2.3f,454,FONT_SMALL,HUD_ICE);
     if(menuPage==LOADING){
         char progress[64];
         snprintf(progress,sizeof progress,"Loading %s  %u%%",menuBattle?customLevelName(menuBattle):campaignLevels[D_800B6AD4],
@@ -94,6 +95,7 @@ static void drawOptions(void){
     float sy=listPage()?1.86f:2.7f;
     for(int i=0;i<menuRows();i++){
         int disabled=!hasSave && !playEdited && ((menuPage==ROOT_MENU && i==loadRow()) || (menuPage==LOSS_MENU && !i));
+        if(drillStarted && menuPage==ROOT_MENU && i==1)disabled=1;
         unsigned ink=disabled?0x9698a5:i==menuRow && !offset?0xffef26:0xf7f4e9;
         frontLine(menuText(i),MENU_MID,first+i*step,sx,sy,368,FONT_BIG,ink);
     }
@@ -105,6 +107,8 @@ static void drawOptions(void){
         }
     }else{
         const char *hint=menuNotice?menuNotice:menuPage==STORY_MENU?"Click or use arrows and Enter":
+            menuPage==DRILL_MENU?"Adding droids turns off saving for this level.":
+            menuPage==ROOT_MENU && drillStarted?"Performance Test    Restart or load to save again.":
             menuPage==ARMIES?"Counts include reinforcements":
             listPage() || menuPage==DEFENCE_MAPS?"Esc to go back":
             menuPage==LOSS_MENU?"Click or use arrows and Enter":"I for inventory     Esc to resume";
