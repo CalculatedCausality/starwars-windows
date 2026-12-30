@@ -1,4 +1,5 @@
 // node web/touch.test.mjs http://127.0.0.1:8234/ [playwright-core module] [snapshot folder]
+// TPM_GL1=1 also tests phones without WebGPU, WebGL 2 or transferable canvases.
 import {strict as assert} from "node:assert";
 import {mkdir} from "node:fs/promises";
 import {join} from "node:path";
@@ -8,12 +9,24 @@ assert.ok(["127.0.0.1","localhost","[::1]"].includes(url.hostname));
 const {chromium} = await import(process.argv[3] || "playwright-core");
 const out = process.argv[4];
 if (out) await mkdir(out,{recursive:true});
-const browser = await chromium.launch({args:["--enable-unsafe-webgpu","--use-angle=vulkan",
+const gl1 = process.env.TPM_GL1==="1";
+const browser = await chromium.launch({args:gl1 ?
+    ["--disable-features=WebGPU","--use-angle=swiftshader","--enable-unsafe-swiftshader"] :
+    ["--enable-unsafe-webgpu","--use-angle=vulkan",
     "--enable-features=Vulkan","--disable-vulkan-surface","--use-vulkan=swiftshader",
     "--enable-unsafe-swiftshader"]});
 try {
     const portrait = {width:390,height:844}, landscape = {width:844,height:390};
     const page = await browser.newPage({viewport:portrait,isMobile:true,hasTouch:true});
+    if (gl1) await page.addInitScript(() => {
+        Object.defineProperty(navigator,"gpu",{value:undefined});
+        Object.defineProperty(window,"OffscreenCanvas",{value:undefined});
+        const canvas=HTMLCanvasElement.prototype, get=canvas.getContext;
+        Object.defineProperty(canvas,"transferControlToOffscreen",{value:undefined});
+        canvas.getContext=function(key,...opts){
+            return key==="webgl2" ? null : get.call(this,key,...opts);
+        };
+    });
     await page.addInitScript(() => {
         const start=AudioBufferSourceNode.prototype.start;
         window.nonSilent=false;
@@ -83,6 +96,58 @@ try {
 
     await title();
     await shot("title");
+    if (gl1) assert.deepEqual(await worker.evaluate(()=>[self.tpmGPU.info.backend,self.tpmGPU.remote]),
+        ["WebGL 1",true]);
+    if (await worker.evaluate(()=>!!self.movies[3])) {
+        // Menu activation without a pointer or keyboard gesture must start
+        // muted. Simulate the tab losing focus before the movie arrives.
+        await button("Movies").evaluate(b=>b.click());
+        await button("Opening").evaluate(b=>{
+            // Blur after the click reaches C. A blur clears unprocessed
+            // input, so blurring during the click can cancel the selection.
+            const onmessage=current.worker.onmessage;
+            current.worker.onmessage=function(e){
+                if(e.data.type==="movie"){
+                    this.onmessage=onmessage;
+                    document.hasFocus=()=>false;
+                    window.dispatchEvent(new Event("blur"));
+                }
+                onmessage.call(this,e);
+            };
+            b.click();
+        });
+        await page.locator("video").waitFor({state:"attached"});
+        assert.ok(await page.locator("#notice").isVisible(),"Unfocused movie has no notice");
+        await page.evaluate(()=>{
+            delete document.hasFocus;
+            window.dispatchEvent(new Event("focus"));
+        });
+        await page.waitForFunction(()=>document.querySelector("video")?.currentTime>.3);
+        assert.ok(await page.locator("video").evaluate(v=>v.muted));
+        assert.ok(await page.locator("#sound").isVisible(),"No way to unmute a movie");
+        const checkMovie = async () => {
+            const v=await page.locator("video").boundingBox();
+            const c=await page.locator("#game > canvas").boundingBox();
+            assert.ok(Math.abs(v.width-c.width*304/320*.75)<1);
+            assert.ok(Math.abs(v.height-c.height*200/240)<1);
+            assert.ok(Math.abs(v.x+v.width/2-c.x-c.width/2)<1);
+            assert.ok(Math.abs(v.y+v.height/2-c.y-c.height/2)<1);
+        };
+        await checkMovie();
+        await shot("movie");
+        await page.locator("#sound").tap();
+        await page.waitForFunction(()=>{
+            const v=document.querySelector("video");
+            return v && !v.paused && !v.muted && v.currentTime>.6;
+        });
+        await page.setViewportSize(landscape);
+        await checkMovie();
+        await shot("movie-landscape");
+        await page.setViewportSize(portrait);
+        await tap("Skip");
+        await tap("Back");
+        console.log("Passed: unfocused movie, tap for sound without skipping, skip and return");
+    }
     await tap("Bonus Games");
     await button("Gungan battle").waitFor();
     assert.deepEqual(await page.locator("#touch .rows button").allTextContents(),[

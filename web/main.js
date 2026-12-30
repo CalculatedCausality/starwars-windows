@@ -52,9 +52,11 @@ function enableAudio() {
     }
 }
 sound.addEventListener("click", enableAudio);
-window.addEventListener("keydown", enableAudio, true);
-window.addEventListener("pointerdown", enableAudio, true);
-window.addEventListener("pointerup", enableAudio, true);
+for (const event of ["keydown", "pointerdown", "pointerup"]) {
+    // Leave the button under the pointer until click. Hiding it on the
+    // initial press can send the matching mouse event to the movie and skip it.
+    window.addEventListener(event, e => { if (e.target !== sound) enableAudio(); }, true);
+}
 
 function syncFocus() {
     if (!current) return;
@@ -83,13 +85,14 @@ function stopMovie(level) {
     const video = level.video;
     if (!video) return;
     level.video = level.resumeMovie = null;
-    video.onended = video.onerror = null;
+    video.onended = video.onerror = video.onplaying = null;
     video.pause();
     video.removeAttribute("src");
     video.load();
     video.remove();
     level.view.style.opacity = "";
     sound.hidden = true;
+    if (current === level) notice.hidden = level.painted;
 }
 
 function startMovie(level, {url, serial}) {
@@ -112,9 +115,13 @@ function startMovie(level, {url, serial}) {
     host.append(video);
     level.view.style.opacity = "0";
     level.painted = true;
-    notice.hidden = true;
     touch.show(level.controls);
-    sound.hidden = !video.muted;
+    showNotice(level.active ? "Loading movie…" : "Return to the game to play the movie.");
+    video.onplaying = () => {
+        if (current !== level || level.video !== video) return;
+        notice.hidden = true;
+        sound.hidden = !video.muted;
+    };
     level.resumeMovie = async () => {
         try {
             await video.play();
@@ -122,7 +129,6 @@ function startMovie(level, {url, serial}) {
             if (level.video !== video || !level.active) return;
             if (err.name !== "NotAllowedError" || video.muted) return complete(0);
             video.muted = true;
-            sound.hidden = false;
             try { await video.play(); } catch { if (level.active) complete(0); }
         }
     };
@@ -417,7 +423,7 @@ function pollPad() {
         const axis = i => Math.round(32767 * (axes[i] || 0));
         state = [mask, trigger(6), trigger(7), axis(0), -axis(1), axis(2), -axis(3)];
         if (mask && context?.state !== "running") sound.hidden = false;
-    } else sound.hidden = true;
+    } else if (!current.video?.muted) sound.hidden = true;
     if (state?.every((n, i) => n === current.pad?.[i]) || (!state && !current.pad)) return;
     current.pad = state;
     current.worker.postMessage({type:"pad", state});

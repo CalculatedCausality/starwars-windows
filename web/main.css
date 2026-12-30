@@ -11,6 +11,7 @@ body {
     place-content: center;
     overflow: hidden;
 }
+#game { grid-template: auto / auto }
 #game > canvas {
     grid-area: 1 / 1;
     width: min(100vw, 177.77778vh);
@@ -23,7 +24,9 @@ body {
 }
 #game > video {
     position: absolute;
-    grid-area: 1 / 1;
+    /* Both ends must refer to the canvas track. An auto end stretches the
+       movie into the empty space below the canvas on a portrait phone. */
+    grid-area: 1 / 1 / 2 / 2;
     place-self: center;
     width: 0;
     height: 0;
