@@ -1,11 +1,14 @@
 #ifndef ED_SCRIPTS_H
 #define ED_SCRIPTS_H
+#include "../items.h"
+_Static_assert(ITEM_FIRST_FLAG==51 && ITEM_COUNT==34,"Keep inventory ranges in steps.h aligned with items.h");
 
 /* One modal edit = one document revision. The step numbers stored in the
    list are interpreter indices, even when the search hides earlier rows. */
 enum {
     ES_SCRIPT=4100, ES_FILTER, ES_STEPS, ES_INFO, ES_RESET,
     ES_SCRIPT_LABEL, ES_FILTER_LABEL, ES_SCOPE, ES_STEP_TITLE, ES_INFO_LABEL,
+    ES_ITEM_LABEL, ES_ITEM, ES_ACTION, ES_ITEM_HELP,
     ES_ARG=4120, ES_NAME=4130, ES_RANGE=4140
 };
 typedef struct {
@@ -35,6 +38,10 @@ static void edScriptLayout(EdScriptUI *u){
     ED_PLACE(ES_SCOPE,12,42,w-24,21);
     ED_PLACE(ES_STEPS,12,66,x-26,split-66);
     ED_PLACE(ES_STEP_TITLE,x,66,324,23);
+    ED_PLACE(ES_ITEM_LABEL,x,94,324,21);
+    ED_PLACE(ES_ITEM,x,116,324,300);
+    ED_PLACE(ES_ACTION,x,149,324,100);
+    ED_PLACE(ES_ITEM_HELP,x,183,324,78);
     for(int j=0;j<5;j++){
         int y=94+33*j;
         ED_PLACE(ES_NAME+j,x,y+4,129,21);
@@ -59,6 +66,53 @@ static void edScriptDirty(EdScriptUI *u,int dirty){
     SetDlgItemTextA(w,IDCANCEL,dirty?"Cancel":"Close");
 }
 
+/* The list keeps the original opcode and operands. Replace the numeric
+   edits only when the decoder permits a bounded, named selection. */
+static int edScriptItemArg(const EdStep *s){
+    if(!s)return -1;
+    if(s->op==54 && s->args[0]==18 && (s->editable&2))return 1;
+    if((s->op==60 || s->op==61 || s->op==72 || s->op==73) && (s->editable&1))return 0;
+    return -1;
+}
+static const char *edScriptItemVerb(const EdStep *s,int arg){
+    if(arg)return s->args[1]<150?"Missing key message":"Pickup message";
+    if(s->op==61)return "Check";
+    return s->op==72 || (s->op==60 && s->args[1])?"Give":"Take";
+}
+static void edScriptItemSelect(EdScriptUI *u,const EdStep *s,int arg,int edit){
+    HWND w=u->win,box=GetDlgItem(w,ES_ITEM),action=GetDlgItem(w,ES_ACTION);
+    int show=arg>=0;
+    if(show){
+        char text[128];
+        snprintf(text,sizeof text,"%s%s",s->op==60?"Inventory":edScriptItemVerb(s,arg),
+                 arg?" only":" item");
+        SetDlgItemTextA(w,ES_ITEM_LABEL,text);
+        SendMessageA(box,CB_RESETCONTENT,0,0);
+        for(int k=s->low[arg];k<=s->high[arg];k++){
+            const char *name=arg?itemMessageName(k):itemName(k);
+            if(!name)continue;
+            snprintf(text,sizeof text,"%s (%d)",name,k);
+            LRESULT row=SendMessageA(box,CB_ADDSTRING,0,(LPARAM)text);
+            if(row<0 || SendMessageA(box,CB_SETITEMDATA,row,k)==CB_ERR){
+                SendMessageA(box,CB_RESETCONTENT,0,0);
+                break;
+            }
+            if(k==s->args[arg])SendMessageA(box,CB_SETCURSEL,row,0);
+        }
+        if(s->op==60)SendMessageA(action,CB_SETCURSEL,s->args[1],0);
+        int ok=SendMessageA(box,CB_GETCURSEL,0,0)!=CB_ERR;
+        EnableWindow(box,edit && ok);
+        EnableWindow(action,edit && ok);
+        SetDlgItemTextA(w,ES_ITEM_HELP,!ok?"Cannot load the item list. Reopen the script.":
+            arg?"This changes the text the player sees. Inventory stays the same. Match the message to the related Give or Check step.":
+            "Give adds the item. Take removes it. Check tests whether the player has it. Update related steps and messages separately.");
+    }
+    ShowWindow(GetDlgItem(w,ES_ITEM_LABEL),show?SW_SHOW:SW_HIDE);
+    ShowWindow(box,show?SW_SHOW:SW_HIDE);
+    ShowWindow(action,show && s->op==60?SW_SHOW:SW_HIDE);
+    ShowWindow(GetDlgItem(w,ES_ITEM_HELP),show?SW_SHOW:SW_HIDE);
+}
+
 static void edScriptSelect(EdScriptUI *u){
     HWND w=u->win,list=GetDlgItem(w,ES_STEPS);
     int row=(int)SendMessageA(list,LB_GETCURSEL,0,0);
@@ -70,8 +124,9 @@ static void edScriptSelect(EdScriptUI *u){
     int mask=s && u->script==u->home ? (int)s->editable : 0;
     if(s)snprintf(text,sizeof text,"Step %d: %s%s",i,s->name,mask?"":" (read-only)");
     SetDlgItemTextA(w,ES_STEP_TITLE,s?text:u->count?"No steps match this filter.":"Cannot decode this script.");
+    int arg=edScriptItemArg(s);
     for(int j=0;j<5;j++){
-        int show=s && j<s->count,edit=mask&(1<<j);
+        int show=s && arg<0 && j<s->count,edit=show && (mask&(1<<j));
         HWND field=GetDlgItem(w,ES_ARG+j);
         SendMessageA(field,EM_SETREADONLY,!edit,0);
         if(show){
@@ -84,6 +139,7 @@ static void edScriptSelect(EdScriptUI *u){
         ShowWindow(field,show?SW_SHOW:SW_HIDE);
         ShowWindow(GetDlgItem(w,ES_RANGE+j),show?SW_SHOW:SW_HIDE);
     }
+    edScriptItemSelect(u,s,arg,mask);
     edScriptDirty(u,0);
     u->filling=0;
 }
@@ -108,7 +164,11 @@ static void edScriptFilter(EdScriptUI *u){
         else if(s->op==16 && (s->args[0]==5 || s->args[0]==6))
             strcpy(branch,s->args[0]==5?"   random choice":"   next choice");
         else if(s->question)strcpy(branch,"   else stop");
-        snprintf(line,sizeof line,"%d    %s%s%s",i,s->name,s->question?"?":"",branch);
+        int arg=edScriptItemArg(s);
+        const char *item=arg<0?NULL:arg?itemMessageName(s->args[1]):itemName(s->args[0]);
+        if(item)snprintf(line,sizeof line,"%d    Inventory: %s %s    %s%s%s",i,
+                         edScriptItemVerb(s,arg),item,s->name,s->question?"?":"",branch);
+        else snprintf(line,sizeof line,"%d    %s%s%s",i,s->name,s->question?"?":"",branch);
         for(int j=0;j<s->count;j++){
             size_t at=strlen(line);
             snprintf(line+at,sizeof line-at,"    %s: %d",s->fields[j],s->args[j]);
@@ -176,10 +236,19 @@ static int edScriptApply(EdScriptUI *u,char error[160]){
     if(u->script!=u->home || u->step<0 || !u->rows[u->step].editable)
         return edFail(error,"This step is read-only.");
     EdStep *s=u->rows+u->step;
+    int arg=edScriptItemArg(s);
     int args[5]={0},changed=0;
     for(int j=0;j<s->count;j++){
         args[j]=s->args[j];
         if(!(s->editable&(1u<<j)))continue;
+        if(arg>=0){
+            int id=j==arg?ES_ITEM:ES_ACTION;
+            LRESULT row=SendDlgItemMessageA(w,id,CB_GETCURSEL,0,0);
+            if(row==CB_ERR)return edFail(error,"Choose an item and action before applying the step.");
+            args[j]=j==arg?(int)SendDlgItemMessageA(w,id,CB_GETITEMDATA,row,0):(int)row;
+            changed|=args[j]!=s->args[j];
+            continue;
+        }
         char value[32],*end;
         GetDlgItemTextA(w,ES_ARG+j,value,sizeof value);
         long n=strtol(value,&end,10);
@@ -198,10 +267,22 @@ static int edScriptApply(EdScriptUI *u,char error[160]){
         edVersionFree(&next);
         return 0;
     }
-    char text[256];
-    snprintf(text,sizeof text,"Change step %d (%s) in script %d?\r\n\r\n"
+    char text[512],detail[240]="";
+    if(arg>=0){
+        EdStep nextStep=*s;
+        memcpy(nextStep.args,args,sizeof args);
+        const char *from=arg?itemMessageName(s->args[arg]):itemName(s->args[arg]);
+        const char *to=arg?itemMessageName(args[arg]):itemName(args[arg]);
+        if(!from || !to){
+            edVersionFree(&next);
+            return edFail(error,"Choose a listed item.");
+        }
+        snprintf(detail,sizeof detail,"From: %s %.64s (%d)\r\nTo: %s %.64s (%d)\r\n\r\n",
+                 edScriptItemVerb(s,arg),from,s->args[arg],edScriptItemVerb(&nextStep,arg),to,args[arg]);
+    }
+    snprintf(text,sizeof text,"Change step %d (%s) in script %d?\r\n\r\n%s"
              "This affects %s%d actor%s. Other actors can switch to this script during play.",
-             u->step,s->name,u->script,u->users>1?"all ":"",u->users,u->users==1?"":"s");
+             u->step,s->name,u->script,detail,u->users>1?"all ":"",u->users,u->users==1?"":"s");
     int yes=MessageBoxA(w,text,u->users>1?"Change shared script?":"Change script?",
                         MB_YESNO|MB_ICONWARNING|MB_DEFBUTTON2);
     if(yes!=IDYES || u->serial!=u->doc->now.serial){
@@ -228,6 +309,12 @@ static int edScriptControls(EdScriptUI *u){
     ED_CONTROL(ES_SCOPE,"STATIC","",0,0);
     ED_CONTROL(ES_STEPS,"LISTBOX","",tab|scroll|LBS_NOTIFY|LBS_NOINTEGRALHEIGHT,WS_EX_CLIENTEDGE);
     ED_CONTROL(ES_STEP_TITLE,"STATIC","",0,0);
+    ED_CONTROL(ES_ITEM_LABEL,"STATIC","",0,0);
+    ED_CONTROL(ES_ITEM,"COMBOBOX","",tab|CBS_DROPDOWNLIST|WS_VSCROLL,0);
+    ED_CONTROL(ES_ACTION,"COMBOBOX","",tab|CBS_DROPDOWNLIST,0);
+    ED_CONTROL(ES_ITEM_HELP,"STATIC","",0,0);
+    if(SendDlgItemMessageA(w,ES_ACTION,CB_ADDSTRING,0,(LPARAM)"Take from player")!=0 ||
+       SendDlgItemMessageA(w,ES_ACTION,CB_ADDSTRING,0,(LPARAM)"Give to player")!=1)return 0;
     for(int j=0;j<5;j++){
         ED_CONTROL(ES_NAME+j,"STATIC","",0,0);
         ED_CONTROL(ES_ARG+j,"EDIT","",tab|ES_AUTOHSCROLL,WS_EX_CLIENTEDGE);
@@ -304,6 +391,8 @@ static INT_PTR CALLBACK edScriptProc(HWND w,UINT msg,WPARAM wp,LPARAM lp){
         }else if(id==ES_RESET){
             edScriptSelect(u);
             SetFocus(GetDlgItem(w,ES_STEPS));
+        }else if((id==ES_ITEM || id==ES_ACTION) && code==CBN_SELCHANGE){
+            if(u->script==u->home && IsWindowEnabled(GetDlgItem(w,id)))edScriptDirty(u,1);
         }else if(id>=ES_ARG && id<ES_ARG+5 && code==EN_CHANGE){
             if(u->script==u->home && u->step>=0 && (u->rows[u->step].editable&(1u<<(id-ES_ARG))))
                 edScriptDirty(u,1);

@@ -77,6 +77,17 @@ def run(check):
     level('GUNGA')(route + b'RELAY', False)
     validate(piece + b'button p', movers=253)
     validate(piece + b'button p', False, movers=254)
+    button = piece + b'button p\n'
+    validate(button + b'item 51 -32768 0 32767\nlock p 51\nwhen\nif press p\ndo 0 hide p')
+    validate(button + b'lock p 84')  # A campaign script can supply the key.
+    validate(b''.join(f'item {flag} 1 2 3\n'.encode() for flag in range(51, 85)))
+    for bad in (b'item 50 0 0 0', b'item 85 0 0 0', b'item 51 -32769 0 0',
+                b'item 51 0 0 32768', b'item 77 1 2', b'item 78 0 1 2 extra',
+                b'item 84 1 2 3\nitem 84 4 5 6', b'lock p 84\nlock p 75',
+                b'lock nowhere 80', b'lock p 85', b'lock p 80 more',
+                b'when\nif press p\ndo 0 hide p\nitem 51 0 0 0'):
+        validate(button + bad, False)
+    validate(piece + b'lock p 51\nbutton p', False, line=2)
     validate(piece, False, materials=1)
     validate(b' ' * 509 + b'\r\n')
     validate(b'when\nif start\ndo 2147483647 say ' + b'a'*63)

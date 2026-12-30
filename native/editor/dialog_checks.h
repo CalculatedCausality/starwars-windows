@@ -9,7 +9,7 @@ typedef struct {
     EdDoc *doc;
     HWND parent,dialog;
     int which,apply,ready,confirmed,warning;
-    int actor,script,step,arg,value;
+    int actor,script,step,arg,value,item;
     int kind,slot,target;
     int line,column;
     size_t digit;
@@ -50,6 +50,8 @@ static int edCheckFindScript(EdDialogCheck *c){
         int n=edStepsRead(v->lvl,v->size,script,&rows);
         for(int i=0;i<n;i++)for(int j=rows[i].count-1;j>=0;j--){
             if(!(rows[i].editable&(1u<<j)))continue;
+            int arg=edScriptItemArg(rows+i);
+            if(c->item ? (arg!=0 || j!=0) : arg>=0)continue;
             int old=rows[i].args[j];
             c->actor=a;c->script=script;c->step=i;c->arg=j;
             c->value=old+(old<rows[i].high[j]?1:-1);
@@ -187,7 +189,24 @@ static int edCheckConversation(HWND h,EdDialogCheck *c){
     return c->doc->now.serial==u->serial;
 }
 static int edCheckEdit(HWND h,EdDialogCheck *c){
-    if(c->which==ED_CHECK_SCRIPT){
+    if(c->which==ED_CHECK_SCRIPT && c->item){
+        EdStep s;
+        const EdVersion *v=&c->doc->now;
+        if(!edStepRead(v->lvl,v->size,c->script,c->step,&s) || !itemName(s.args[0]))return 0;
+        HWND box=GetDlgItem(h,ES_ITEM);
+        SetDlgItemTextA(h,ES_FILTER,itemName(s.args[0]));
+        if(!edCheckChoose(h,ES_STEPS,c->step) || !IsWindowVisible(box) ||
+           IsWindowVisible(GetDlgItem(h,ES_ARG)) || !IsWindowEnabled(box) ||
+           SendMessageA(box,CB_GETCOUNT,0,0)!=ITEM_COUNT)return 0;
+        for(int pass=0;pass<2;pass++){
+            int at=c->value-ITEM_FIRST_FLAG;
+            if(SendMessageA(box,CB_GETCURSEL,0,0)!=s.args[0]-ITEM_FIRST_FLAG ||
+               SendMessageA(box,CB_SETCURSEL,at,0)!=at)return 0;
+            SendMessageA(h,WM_COMMAND,MAKEWPARAM(ES_ITEM,CBN_SELCHANGE),(LPARAM)box);
+            if(!IsWindowEnabled(GetDlgItem(h,IDOK)) || IsWindowEnabled(GetDlgItem(h,ES_FILTER)))return 0;
+            if(!pass)SendDlgItemMessageA(h,ES_RESET,BM_CLICK,0,0);
+        }
+    }else if(c->which==ED_CHECK_SCRIPT){
         if(!edCheckChoose(h,ES_STEPS,c->step))return 0;
         HWND field=GetDlgItem(h,ES_ARG+c->arg);
         if(!field || (GetWindowLongA(field,GWL_STYLE)&ES_READONLY))return 0;
@@ -220,7 +239,7 @@ static void edCheckReady(HWND h){
     c->dialog=h;
     if(!edCheckEdit(h,c)){EndDialog(h,0);return;}
     c->ready=1;
-    if(c->apply)editorDialogPicture(h,edCheckNames[c->which]);
+    if(c->apply)editorDialogPicture(h,c->item?"inventory":edCheckNames[c->which]);
     unsigned serial=c->doc->now.serial;
     int id=c->apply?IDOK:IDCANCEL;
     SendMessageA(h,WM_COMMAND,MAKEWPARAM(id,BN_CLICKED),(LPARAM)GetDlgItem(h,id));
@@ -308,6 +327,11 @@ static int edCheckDialogs(HWND parent,EdDoc *doc,char error[160]){
                   i==ED_CHECK_LINK?edCheckFindLink(&check):i==ED_CHECK_RULE?edCheckFindRule(&check,&copy):1;
         ok=found?edCheckOneDialog(&check,&copy,error):
                  edFail(error,"%s: no editable test case found.",edCheckNames[i]);
+    }
+    if(ok){
+        check=(EdDialogCheck){.doc=doc,.parent=parent,.which=ED_CHECK_SCRIPT,.item=1};
+        ok=edCheckFindScript(&check)?edCheckOneDialog(&check,&copy,error):
+           edFail(error,"No inventory step found for the item picker.");
     }
     edChecking=NULL;
     UnhookWindowsHookEx(hook);

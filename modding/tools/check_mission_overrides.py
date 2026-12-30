@@ -318,6 +318,53 @@ def check_windows_override(root):
     assert mission.read_bytes() == edited
 
 
+def check_items():
+    from mission import GROUND, Mission, say, start
+    from unittest import TestCase
+    reject = TestCase().assertRaises
+    mission = Mission({('pad', GROUND): 1, ('lamp', GROUND): 2}, floor=None)
+    with reject(ValueError):
+        mission.lock('gate', 51)
+    mission.console('gate', 0, 0)
+    mission.console('second', 400, 0)
+    for flag in (50, 85, 51.0, '51'):
+        with reject(ValueError):
+            mission.item(flag, 0, 0, 0)
+        with reject(ValueError):
+            mission.lock('gate', flag)
+    mission.lock('gate', mission.item(51, -32768, 0, 32767))
+    mission.lock('second', 84)  # Script-granted.
+    mission.when(start(), then=[say('Find the keycard')])
+    source = mission.text()
+    assert 'item 51 -32768 0 32767\nlock gate 51\nlock second 84\nwhen\n' in source
+    assert 'overlay' not in source
+    for args in ((51, 0, 0, 0), (84, -32769, 0, 0), (84, 0, 32768, 0), (84, 0, 0, True)):
+        with reject(ValueError):
+            mission.item(*args)
+    with reject(ValueError):
+        mission.lock('gate', 84)
+
+    validate = edit_mission.validate_export
+    edited = source.replace('do 0', 'do 5').replace('\n', '\r\n')
+    validate(source, edited, 7)
+    validate(source, edited, 7, replay=True)
+    for change in ('lock gate 52', 'lock second 51', ''):
+        with reject(ValueError):
+            validate(source, source.replace('lock gate 51', change), 7)
+    with reject(ValueError):
+        validate(source, source.replace('-32768', '42'), 7, replay=True)
+    for bad in ('item 051 1 2 3', 'item 50 1 2 3', 'item 84 1 2 32768', 'item 84 1 2',
+                'lock gate 84', 'lock missing 51'):
+        invalid = source.replace('when', bad + '\nwhen')
+        with reject(ValueError):
+            validate(invalid, invalid, 7)
+    for invalid in (source.replace('button gate\n', ''), source.replace('lock gate 51', 'lock gate 85'),
+                    source.replace('button gate\n', '').replace('when', 'button gate\nwhen'),
+                    source + 'item 84 1 2 3\n', source.replace('lock gate 51\n', '') + 'lock gate 51\n'):
+        with reject(ValueError):
+            validate(invalid, invalid, 7)
+
+
 def check_pickups():
     from level import Level
     from mission import Mission
@@ -592,6 +639,7 @@ def check(root):
 
 
 if __name__ == '__main__':
+    check_items()
     check_pickups()
     print('Mission pickups: fixed coordinates, donor checks and spawn limits passed')
     check_sequence()

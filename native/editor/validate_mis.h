@@ -5,6 +5,7 @@
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
+#include "../items.h"
 
 /* Read the unrelocated LVL. All offsets below come from Level, Spawn and
    relocateWorldSections. Check the range before forming a pointer. */
@@ -64,7 +65,7 @@ static int edMisNumber(const char *s,int low,int high,int *out){
 
 typedef struct {
     char name[24];
-    int box[6],visible,crusher,button,rock,shuttle;
+    int box[6],visible,crusher,button,rock,shuttle,lock;
     size_t plateLine;
 } edMisPiece;
 
@@ -124,6 +125,7 @@ static int edValidateMis(const char *text,size_t length,const uint8_t *lvl,size_
     if(edMisWord(lvl+0x14c)>32768)ED_MIS_FAIL("The level has too many actors for a signed 16-bit ID.");
     int base=(int)edMisWord(lvl+0x14c),map=edMisCustom(name);
     edMisPiece pieces[192]={0};
+    uint8_t placed[ITEM_COUNT]={0};
     edMisGroup groups[32]={0};
     edMisRoute route={0},routes[128];
     int np=0,ng=0,nr=0,na=0,ns=0,nroute=0,pickups=0,emitters=0,pits=0,tiles=0;
@@ -314,6 +316,19 @@ static int edValidateMis(const char *text,size_t length,const uint8_t *lvl,size_
             ED_MIS_COUNT(1);
             if(!overlay || strcmp(name,"BIGCITY") || escort)ED_MIS_FAIL("Use cityEscort once in a BIGCITY overlay.");
             escort=1;
+        }else if(ED_MIS_IS(0,"item")){
+            ED_MIS_COUNT(5);
+            int flag;
+            ED_MIS_NUM(1,ITEM_FIRST_FLAG,ITEM_LAST_FLAG,flag);
+            if(placed[flag-ITEM_FIRST_FLAG])ED_MIS_FAIL("Item %d is already on this map.",flag);
+            placed[flag-ITEM_FIRST_FLAG]=1;
+            ED_MIS_COORD(2,3);
+        }else if(ED_MIS_IS(0,"lock")){
+            ED_MIS_COUNT(3);
+            int id=edMisFindPiece(pieces,np,t[1]);
+            if(id<0 || !pieces[id].button)ED_MIS_FAIL("Define button %.23s before locking it.",t[1]);
+            if(pieces[id].lock)ED_MIS_FAIL("Button %.23s already has a lock.",t[1]);
+            ED_MIS_NUM(2,ITEM_FIRST_FLAG,ITEM_LAST_FLAG,pieces[id].lock);
         }else if(ED_MIS_IS(0,"pickup")){
             ED_MIS_COUNT(6);
             if(!overlay)ED_MIS_FAIL("Put overlay on line 1 before adding pickups.");

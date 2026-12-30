@@ -137,6 +137,7 @@ def validate_export(original, edited, limit, *, replay=False, source_map=None):
         populated, ordered, required = set(), set(), set()
         bounds, shuttles, falls = {}, {}, Counter()
         rocks, crushers = set(), set()
+        items, locks = set(), set()
         # The editor appends rules. Within a rule it can add conditions/actions
         # and edit their arguments, but cannot transfer them to another rule.
         membership = Counter()
@@ -207,6 +208,20 @@ def validate_export(original, edited, limit, *, replay=False, source_map=None):
                 check(not rules and len(t) == 2 and t[1] in pieces and t[1] not in buttons)
                 check(t[1] not in rocks)
                 buttons.add(t[1])
+            elif op in ('item', 'lock'):
+                # The offline editor preserves these lines verbatim. Recheck
+                # references even when replaying a saved edit after a rebuild.
+                check(not rules and not re.search(r'[^\S \t]', line))
+                if op == 'item':
+                    flag, = numbers(t[1:2], 1, 51, 84)
+                    numbers(t[2:], 3)
+                    check(flag not in items)
+                    items.add(flag)
+                else:
+                    check(len(t) == 3 and t[1] in buttons and t[1] not in locks)
+                    numbers(t[2:], 1, 51, 84)
+                    locks.add(t[1])
+                fixed.append(line)
             elif op == 'rock':
                 check(not rules and len(t) == 2 and t[1] in pieces and t[1] not in rocks)
                 check(not re.search(r'[^\S \t]', line))

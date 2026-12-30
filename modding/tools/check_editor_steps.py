@@ -117,6 +117,17 @@ def check_level(api, path, tested):
                 branch = False
             assert s.target == (i + other if branch else -1), key
             assert s.editable < (1 << count), key
+            if op in (60, 61, 72, 73):
+                inventory = 51 <= args[0] <= 84 and (op != 60 or args[1] in (0, 1))
+                assert bool(s.editable & 1) == inventory, key
+                if inventory:
+                    assert (s.low[0], s.high[0]) == (51, 84), key
+            if op == 54 and args[0] == 18:
+                bounds = next(((lo, hi) for lo, hi in ((28, 35), (150, 182))
+                               if lo <= args[1] <= hi and args[2] == 0), None)
+                assert s.editable == (2 if bounds else 0), key
+                if bounds:
+                    assert (s.low[1], s.high[1]) == bounds, key
             if op in (16, 17, 56, 57, 59, 63, 65, 66) or (op == 2 and not labels):
                 assert not s.editable, key
             at = q + 14 + 4*i
@@ -130,7 +141,7 @@ def check_level(api, path, tested):
                 allowed = bool(s.editable & (1 << j))
                 if allowed:
                     assert -32768 <= s.low[j] <= s.args[j] <= s.high[j] <= 32767, key
-                case = op, j, allowed, direct
+                case = op, j, allowed, direct, s.low[j], s.high[j]
                 if case in tested:
                     continue
                 tested.add(case)
@@ -152,6 +163,33 @@ def check_level(api, path, tested):
                 assert b == original, key
         api.free_steps(rows)
     return len(level.scripts), total, editable
+
+
+def inventory_steps(api):
+    # One pooled instruction, including cases absent from the local campaign.
+    for op, args, replacement, valid in (
+            (60, (50, 1), (51, 1), False), (60, (51, 2), (52, 1), False),
+            (60, (51, 1), (84, 0), True), (61, (85,), (84,), False),
+            (72, (0,), (51,), False), (73, (50,), (51,), False),
+            (54, (18, 28, 0), (18, 35, 0), True),
+            (54, (18, 35, 0), (18, 150, 0), False),
+            (54, (18, 150, 0), (18, 28, 0), False),
+            (54, (18, 12, 0), (18, 150, 0), False),
+            (54, (18, 151, 1), (18, 152, 1), False)):
+        b = bytearray(468 + 2*len(args))
+        struct.pack_into("<II", b, 32, 1, 440)
+        struct.pack_into("<I", b, 440, 448)
+        struct.pack_into("<HHII", b, 448, 2, 0, 0, 468)
+        b[465] = op
+        fmt = "<" + "h"*len(args)
+        struct.pack_into(fmt, b, 468, *args)
+        if valid:
+            buf = (c.c_ubyte * len(b)).from_buffer(b)
+            error = c.create_string_buffer(160)
+            assert api.set_step(buf, len(b), 0, 1, Ints(*replacement), error), error.value
+            assert struct.unpack_from(fmt, b, 468) == replacement
+        else:
+            reject(api, b, 0, 1, replacement)
 
 
 def malformed(api):
@@ -207,6 +245,7 @@ if __name__ == "__main__":
     with tempfile.TemporaryDirectory(dir=TEMP) as folder:
         api = compile_reader(folder)
         malformed(api)
+        inventory_steps(api)
         tested = set()
         for source in ("extracted", "built"):
             files = sorted((ROOT / "modding" / source).glob("*.LVL"))
@@ -214,4 +253,6 @@ if __name__ == "__main__":
             totals = [check_level(api, path, tested) for path in files]
             scripts_n, steps, editable = map(sum, zip(*totals))
             print(f"{source}: {len(files)} levels, {scripts_n} scripts, {steps} steps, {editable} editable")
+        for op in (60, 61, 72, 73):
+            assert any(case[:3] == (op, 0, True) and case[4:] == (51, 84) for case in tested), op
         print(f"{len(tested)} field and storage cases checked")

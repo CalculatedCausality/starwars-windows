@@ -24,6 +24,7 @@
 #include "rules.h"
 #include "mechanism_dialog.h"
 #include "motion_dialog.h"
+#include "item_dialog.h"
 
 /* The normal loader takes ownership of the validated, unrelocated LVL.
    Keep exactly the MIS handle checked against the receipt until missionLoad. */
@@ -49,7 +50,7 @@ enum {
     EC_FOCUS,EC_TOP,EC_GRID_LABEL,EC_GRID,EC_THROUGH,EC_CLIP,EC_Z,EC_CANVAS,
     EC_APPLY,EC_RESET,EC_WHOLE,EC_LINKS,EC_SCRIPT,EC_CLONE,EC_ADD,
     EC_COPY,EC_PASTE,EC_CLEAR,EC_DETAILS,EC_HINT,EC_STATUS,EC_DIALOGUE,
-    EC_SWITCHES,EC_MOTION,EC_GUN
+    EC_SWITCHES,EC_MOTION,EC_GUN,EC_ITEMS
 };
 enum { ED_ORBIT=1,ED_PAN,ED_TRANSLATE };
 static const int edGrids[]={1,8,16,32,64,128,256};
@@ -67,6 +68,7 @@ typedef struct {
     EdViewport view;
     int dpi,ready,testing,failed,closing,mouse,x,y,changing,donor;
     int placingGun,previewKinds;
+    EdItemChoice pendingItem;
     unsigned donorWord;
     DWORD moved;
 } EdWindow;
@@ -95,7 +97,7 @@ static int edControls(EdWindow *u){
     static const struct {int id;const char *text;} buttons[]={
         {EC_SAVE,"Save copy"},{EC_PLAY,"Playtest (F5)"},{EC_UNDO,"Undo"},{EC_REDO,"Redo"},
         {EC_DIALOGUE,"Dialogue..."},{EC_RULES,"Mission rules..."},{EC_HELP,"Controls"},
-        {EC_SWITCHES,"Switches..."},{EC_MOTION,"Platforms..."},{EC_GUN,"Place mounted gun"},
+        {EC_SWITCHES,"Switches..."},{EC_MOTION,"Platforms..."},{EC_ITEMS,"Items..."},{EC_GUN,"Place mounted gun"},
         {EC_FOCUS,"Focus"},{EC_TOP,"Overhead"},
         {EC_APPLY,"Apply"},{EC_RESET,"Reset"},{EC_LINKS,"Links..."},{EC_SCRIPT,"Script..."},
         {EC_CLONE,"Duplicate actor"},{EC_ADD,"Add point"},
@@ -162,11 +164,12 @@ static void edLayout(EdWindow *u){
     PLACE(EC_TYPE,8,top,side,320);
     PLACE(EC_FIND_LABEL,8,top+29,32,24);
     PLACE(EC_FIND,42,top+29,side-34,24);
-    int tools=bottom-(u->mesh.custom?68:34),left=(side-6)/2;
+    int tools=bottom-34*(1+!!u->mesh.custom+!u->files.original),left=(side-6)/2;
     PLACE(EC_LIST,8,top+60,side,tools-top-60);
     PLACE(EC_SWITCHES,8,tools+5,left,28);
     PLACE(EC_MOTION,14+left,tools+5,side-left-6,28);
-    PLACE(EC_GUN,8,tools+39,side,28);
+    PLACE(EC_ITEMS,8,tools+39,side,28);
+    PLACE(EC_GUN,8,bottom-29,side,28);
     PLACE(EC_COUNT,8,bottom,side,26);
     PLACE(EC_FOCUS,a,top,60,26);
     PLACE(EC_TOP,a+64,top,82,26);
@@ -228,6 +231,8 @@ static void edButtons(EdWindow *u){
     edEnable(u,EC_SWITCHES,d->terrain.movers>0);
     edEnable(u,EC_MOTION,!u->files.original && u->mesh.pieces.triangles>0);
     edShow(u,EC_GUN,u->mesh.custom!=0);
+    edShow(u,EC_ITEMS,!u->files.original);
+    edEnable(u,EC_ITEMS,!u->files.original && d->now.mis && *d->now.mis);
     edEnable(u,EC_PLAY,!u->play);
 }
 static void edList(EdWindow *u,int reveal){
@@ -437,6 +442,14 @@ static void edGunMode(EdWindow *u,int placing){
     edStatus(u,placing?"Click the floor to place a mounted gun. Esc cancels.":"Placement cancelled.");
     SetFocus(u->canvas);
 }
+static void edItemMode(EdWindow *u,int placing){
+    char text[160]="Placement cancelled.";
+    if(placing)snprintf(text,sizeof text,"Click the floor to place %s. Esc cancels.",itemName(u->pendingItem.flag));
+    else u->pendingItem=(EdItemChoice){0};
+    edText(u,EC_ITEMS,placing?"Cancel placement":"Items...");
+    edStatus(u,text);
+    SetFocus(u->canvas);
+}
 static void edCommand(EdWindow *u,int id,int code){
     if(!u->ready || u->changing || u->browser.filling || !u->doc.now.lvl)return;
     EdDoc *d=&u->doc;
@@ -449,6 +462,10 @@ static void edCommand(EdWindow *u,int id,int code){
     if(u->placingGun && (code==BN_CLICKED || code==CBN_SELCHANGE || code==LBN_SELCHANGE)){
         edGunMode(u,0);
         if(id==EC_GUN)return;
+    }
+    if(u->pendingItem.flag && (code==BN_CLICKED || code==CBN_SELCHANGE || code==LBN_SELCHANGE)){
+        edItemMode(u,0);
+        if(id==EC_ITEMS)return;
     }
     if(id==EC_FIND){
         if(code==EN_CHANGE)edList(u,0);
@@ -506,6 +523,8 @@ static void edCommand(EdWindow *u,int id,int code){
             "or Alt+L to hear a library line before assigning it. Press the same keys to stop.\r\n\r\n"
             "Switches links the original buttons and floor plates to moving objects. "
             "Platforms adds button controls and breakaway floors to Expanded mission pieces.\r\n\r\n"
+            "In Expanded, choose Items to place a keycard or quest item and lock a mission button. "
+            "Use Mission rules to edit or remove the item or lock.\r\n\r\n"
             "In a custom map, choose Place mounted gun and click the floor. Set Facing in Properties.\r\n\r\n"
             "Ctrl+Z undoes an edit and Ctrl+Y redoes it. Ctrl+S saves the copy. "
             "F5 saves and plays it in a separate window. Original levels and game saves stay unchanged.",
@@ -541,6 +560,11 @@ static void edCommand(EdWindow *u,int id,int code){
     case EC_GUN:
         if(u->mesh.custom)edGunMode(u,1);
         return;
+    case EC_ITEMS:
+        if(u->files.original || !d->now.mis || !*d->now.mis)return;
+        ok=edItemDialog(u->win,d,&u->pendingItem,error);
+        if(ok==1){edItemMode(u,1);return;}
+        break;
     case EC_CLONE:case EC_ADD:
         ok=edAppend(d,ref.id,id==EC_ADD,error);break;
     case EC_COPY:
@@ -576,17 +600,22 @@ static void edDragStart(EdWindow *u,UINT msg,WPARAM key,int x,int y){
     SetFocus(u->canvas);
     if(msg==WM_LBUTTONDOWN){
         if(!edResolve(u))return;
-        if(u->placingGun){
+        if(u->placingGun || u->pendingItem.flag){
             EdVec p;
             if(edViewFloor(v,&u->doc,&u->mesh,x,y,&p)!=ED_SNAPPED){
                 edStatus(u,"No floor here. Click another surface or press Esc to cancel.");
                 return;
             }
             char error[160];
-            if(!edInsertGun(&u->files,&u->doc,(int)round(p.x),(int)round(p.y),(int)round(p.z),error)){
+            int px=(int)round(p.x),py=(int)round(p.y),pz=(int)round(p.z);
+            if(u->pendingItem.flag){
+                if(!edItemApply(&u->doc,u->pendingItem,1,px,py,pz,error)){
+                    edProblem(u,error);return;
+                }
+                edItemMode(u,0);
+            }else if(!edInsertGun(&u->files,&u->doc,px,py,pz,error)){
                 edProblem(u,error);return;
-            }
-            edGunMode(u,0);
+            }else edGunMode(u,0);
             edRefresh(u);
             return;
         }
@@ -693,6 +722,7 @@ static int edHotkey(EdWindow *u,MSG *msg){
         return 1;
     }
     if(u->placingGun && key==VK_ESCAPE){edGunMode(u,0);return 1;}
+    if(u->pendingItem.flag && key==VK_ESCAPE){edItemMode(u,0);return 1;}
     int field=GetDlgCtrlID(msg->hwnd);
     int edit=field>=ED_PROP_EDIT && field<ED_PROP_EDIT+ED_MAX_FIELDS;
     if(edDown(VK_CONTROL)){
@@ -753,6 +783,7 @@ static LRESULT CALLBACK edWindowProc(HWND h,UINT msg,WPARAM w,LPARAM l){
 #include "mechanism_checks.h"
 #include "motion_checks.h"
 #include "tripod_checks.h"
+#include "item_checks.h"
 
 static int edRunChecks(EdWindow *u){
     char error[160]={0};
@@ -785,6 +816,8 @@ static int edRunChecks(EdWindow *u){
         if(i>=2*campaignCount && !strcmp(name,"CANYON")){
             ok=edMotionChecks(u->win,&u->doc,error) && edGunChecks(u,error);
             if(ok)puts("Editor platform motion, breakaway triggers and mounted guns passed");
+            if(ok)ok=edItemChecks(u,error);
+            if(ok)puts("Editor item placement, button locks and undo passed");
         }
         if(u->failed || edPictureFailed)ok=0;
     }

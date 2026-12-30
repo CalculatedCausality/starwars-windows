@@ -191,6 +191,11 @@ static void edStepRanges(EdStep *s) {
         if (a==2) {
             s->fields[1]="Halo colour";
             edStepRange(s,1,1,5);
+        } else if (a==18 && c==0) {
+            /* Keep missing-key and pickup notices in their own groups. */
+            edStepRange(s,1,28,35);
+            edStepRange(s,1,150,182);
+            if (s->editable) s->fields[1]="Message";
         }
         break;
     case 55:
@@ -198,7 +203,15 @@ static void edStepRanges(EdStep *s) {
         edStepRange(s,1,0,8192);
         edStepRange(s,2,0,8192);
         break;
-    case 60: if (a>=0 && a<10000) edStepRange(s,1,0,1); break;
+    case 60: case 61: case 72: case 73:
+        /* Retarget only existing inventory operations. DONE_SET also
+           needs a valid switch before either operand can change. */
+        if (s->op==60) {
+            if (a<0 || a>=10000 || (b!=0 && b!=1)) break;
+            edStepRange(s,1,0,1);
+        }
+        edStepRange(s,0,51,84);
+        break;
     case 62: case 64:
         edStepRange(s,0,-1,15);
         if (s->op==64 && a>=-1 && a<=15) edStepRange(s,1,0,1);

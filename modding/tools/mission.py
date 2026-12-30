@@ -98,6 +98,8 @@ class Mission:
         self.lines = []
         self._pickup_level = None
         self._pickup_count = 0
+        self._items = set()
+        self._locks = set()
         self.groups = {}
         self.rules = []
 
@@ -141,6 +143,26 @@ class Mission:
 
     def embers(self, x, y, z=0, period=20, colour=0x1070ff):
         self.lines.append(f'embers {x} {y} {FLOOR+z} {period} 0 {colour:x}')
+
+    def item(self, flag, x, y, z):
+        """Place a collectible at absolute floor XYZ, including on campaign maps."""
+        if type(flag) is not int or not 51 <= flag <= 84 or flag in self._items:
+            raise ValueError('Choose an unused item flag from 51 to 84')
+        if not all(type(n) is int and -32768 <= n <= 32767 for n in (x, y, z)):
+            raise ValueError('Expected signed 16-bit item coordinates')
+        self.lines.append(f'item {flag} {x} {y} {z}')
+        self._items.add(flag)
+        return flag
+
+    def lock(self, button, flag):
+        """Require a collectible flag on an existing switch. Scripts can grant it too."""
+        if type(flag) is not int or not 51 <= flag <= 84:
+            raise ValueError('Expected an item flag from 51 to 84')
+        if (not isinstance(button, str) or button.split() != [button] or len(button.encode()) > 23
+                or f'button {button}' not in self.lines or button in self._locks):
+            raise ValueError('Choose an existing button without a lock')
+        self.lines.append(f'lock {button} {flag}')
+        self._locks.add(button)
 
     def pickup(self, level, source, at):
         """Place an idle pickup at absolute XYZ without changing the packed LVL."""

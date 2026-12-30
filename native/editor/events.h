@@ -6,6 +6,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "../items.h"
 
 typedef struct {
     int line,rule,fields;
@@ -41,6 +42,8 @@ static const EdEventSpec edEventSpecs[]={
     {"rock",1,0,"",{"Piece"}},
     {"shuttle",1,0,"",{"Piece",ED_EVENT_TRAVEL,"Travel time (ticks)","Pause (ticks)","Running (0/1)"}},
     {"pickup",1,1,".xyz",{"","Source actor","X","Y","Z"}},
+    {"item",1,1,".xyz",{"Item flag","X","Y","Z"}},
+    {"lock",1,0,"",{"Button","Item flag"}},
     {"group",1,0,"",{"Group","Actor IDs"}},
     {"smoke",0,1,"xyz",{"X","Y","Z","Interval (ticks)","Size","Colour (BBGGRR)"}},
     {"embers",0,1,"xyz",{"X","Y","Z","Interval (ticks)","","Colour (BBGGRR)"}},
@@ -223,7 +226,16 @@ static int edEventBind(EdEventSpan line,int number,int *rule,EdEvent *e,EdEventS
         e->labels[j]=s->labels[i];
         memcpy(e->values[j],value.p,value.n);
     }
-    return token==n && edEventTranslate(e,s,0,0,0)?1:-1;
+    if(token!=n || !edEventTranslate(e,s,0,0,0))return -1;
+    int lock=edEventIs(t[0],"lock");
+    if(lock || edEventIs(t[0],"item")){
+        char *end;
+        long flag=strtol(e->values[lock],&end,10);
+        if(*end || flag<ITEM_FIRST_FLAG || flag>ITEM_LAST_FLAG)return -1;
+        if(lock)snprintf(e->title,sizeof e->title,"lock %.23s: %s",e->values[0],itemName((int)flag));
+        else snprintf(e->title,sizeof e->title,"item %s",itemName((int)flag));
+    }
+    return 1;
 }
 
 static int edEvents(const char *mis,size_t len,EdEvent **out){

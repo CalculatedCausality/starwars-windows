@@ -160,6 +160,15 @@ def run(lib):
                 b'pit 1 2 3 4', b'do 1 blast 0 1 32768', b'floor 1 2'):
         parse(b'\nwhen\n' + bad, False)
     assert parse(b'') == parse(b'\t \n\r\n') == []
+    raw = b'item 80 1 2 3\r\nlock console 80'
+    item, lock = parse(raw)
+    assert item.title == b'item White Key (Coruscant)'
+    assert lock.title == b'lock console: White Key (Coruscant)' and not lock.shape
+    assert lib.moveEvent(item, 3, -4, 1) and edit(raw, item) == raw.replace(b'1 2 3', b'4 -2 4')
+    lock.values[1].value = b'84'
+    assert edit(raw, lock) == raw[:-2] + b'84'
+    parse(b'item 50 1 2 3', False)
+    parse(b'lock gate 85', False)
     for original, expected, shape, coords in [
         (b'if enter 1 2 3 4', b'if enter 2 3 5 6', 2, (2, 5, 0, 3, 6, 0)),
         (b'pit 1 2 3 4 5', b'pit 2 3 5 6 8', 2, (2, 5, 8, 3, 6, 0)),
