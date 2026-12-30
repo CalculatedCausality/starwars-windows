@@ -48,7 +48,8 @@ static const char *edReadRecording(int speech){
     discImage=NULL;
     Clip clip=ok?decodeClip(raw,bytes,1):(Clip){0};
     free(raw);
-    if(!clip.data)return "Cannot read this recording. Check the EU disc image in the disc folder.";
+    if(!ok)return "Cannot read this recording. Check the EU disc image in the disc folder.";
+    if(!clip.data)return "Not enough memory to preview this recording.";
     int i=0;
     while(i<clip.frames && !clip.data[i])i++;
     if(i==clip.frames){free(clip.data);return "This recording is silent.";}

@@ -48,8 +48,10 @@ static int clampSample(int x){return max(-32768,min(32767,x));}
 static Clip decodeClip(const u8 *src,unsigned bytes,int channels){
     Clip c={NULL,0,channels,-1};
     if(!bytes || bytes>16000000 || bytes%16 || (channels==2 && bytes%4096))return c;
-    c.frames=bytes/16*28/channels;
-    c.data=malloc(c.frames*channels*sizeof(s16));CHECK(c.data);
+    int frames=bytes/16*28/channels;
+    c.data=malloc(frames*channels*sizeof(s16));
+    if(!c.data)return c;
+    c.frames=frames;
     static const int filters[][2]={{0,0},{60,0},{115,-52},{98,-55},{122,-60}};
     for(int ch=0;ch<channels;ch++){
         int prev=0,older=0;
