@@ -212,11 +212,13 @@ and sound mix approximate the PlayStation presentation.
 
 ![The browser map editor showing the player start and its coordinates aboard the Trade Federation ship](docs/images/editor.jpg)
 
-Open **Bonus Games → Map editor**. Select a level and **Player start**,
-change a coordinate and choose **Apply**. Choose **Save & playtest** in
-the browser or press **F5** in the [Windows editor](native/README.md#level-editor).
-Use **Esc → End playtest** to return to your changes. Playtests leave
-your campaign save alone.
+Choose **Bonus Games → Map editor**. In the browser, select a level and
+choose **Open**. On a phone, tap **Properties** to see the object list.
+
+Select **Player start**, change a coordinate and choose **Apply**.
+Choose **Save & playtest** (**Playtest** on a phone) or press **F5** in
+the [Windows editor](native/README.md#level-editor). Use **Esc → End playtest**
+to return to your changes. Playtests leave your campaign save alone.
 
 Switch between the overhead map and 3D view to check a route. You can
 also listen to dialogue, change replies, link switches to platforms and
