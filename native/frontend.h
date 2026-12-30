@@ -1,6 +1,6 @@
 // A paused game and the title share one menu. Keep a fixed aspect ratio so
 // the disc artwork, text and mouse hit targets use the same coordinates.
-enum { PLAYING, ROOT_MENU, LEVELS, ARMIES, LOADING, MOVIES, CREDITS, LOSS_MENU, RATING, INVENTORY_MENU, SHIP_LOG };
+enum { PLAYING, ROOT_MENU, LEVELS, ARMIES, LOADING, MOVIES, CREDITS, LOSS_MENU, RATING, INVENTORY_MENU, SHIP_LOG, DEFENCE_MAPS };
 enum { MENU_W=1280,MENU_HEIGHT=720, MENU_MID=MENU_W/2, MENU_HALF=198 };
 static int menuPage,menuRow,menuEnabled,titleScreen,menuOriginal,saveSuccess;
 static int menuDirty,hasSave;
@@ -40,6 +40,7 @@ static int menuRows(void){
     if(menuPage==LOSS_MENU)return sizeof lossOptions/sizeof *lossOptions;
     if(menuPage==LEVELS)return levelRows;
     if(menuPage==ARMIES)return armyCount+1;
+    if(menuPage==DEFENCE_MAPS)return sizeof defenceOptions/sizeof *defenceOptions;
     if(menuPage==MOVIES)return MOVIE_COUNT+1;
     return titleScreen?sizeof titleOptions/sizeof *titleOptions:sizeof pauseOptions/sizeof *pauseOptions;
 }
@@ -47,11 +48,11 @@ static int rowTop(void){
     if(menuPage==LEVELS)return 132;
     if(menuPage==MOVIES)return 182;
     if(menuPage==LOSS_MENU || playEdited)return 320;
-    if(menuPage==ARMIES)return 280;
+    if(menuPage==ARMIES || menuPage==DEFENCE_MAPS)return 280;
     return titleScreen?252:242;
 }
 static int rowStep(void){
-    if(menuPage==LEVELS)return 26;
+    if(menuPage==LEVELS)return 24;
     if(menuPage==MOVIES)return 36;
     return titleScreen?60:56;
 }
@@ -74,6 +75,7 @@ static const char *menuText(int i){
     if(menuPage==MOVIES)return movieRows[i].name?movieRows[i].name:levelNames[movieRows[i].level];
     if(menuPage==LEVELS)return levelNames[i];
     if(menuPage==ARMIES)return armyOptions[i];
+    if(menuPage==DEFENCE_MAPS)return defenceOptions[i];
     return titleScreen?titleOptions[i]:pauseOptions[i];
 }
 static void menuShow(int page){
@@ -92,9 +94,10 @@ static void openFailure(HWND hwnd){
 }
 #include "credits.h"
 #include "rating_screen.h"
-static void backToBattleRow(void){
+static void backToLevelRow(void){
+    int row=menuPage==DEFENCE_MAPS?defenceRow:campaignCount;
     menuShow(LEVELS);
-    menuRow=campaignCount;
+    menuRow=row;
 }
 static void backToMoviesRow(void){
     menuShow(ROOT_MENU);
@@ -195,10 +198,16 @@ static void menuChoose(HWND hwnd){
     }else if(menuPage==MOVIES){
         if(menuRow==MOVIE_COUNT)backToMoviesRow();
         else openMovie=movieRows[menuRow].id;
+    }else if(menuPage==DEFENCE_MAPS){
+        if(menuRow==menuRows()-1)backToLevelRow();
+        else if(!defenceReady(!menuRow)){
+            menuNotice=menuRow?"Hangar files missing.":"Generator files missing.";menuDirty=1;
+        }
+        else menuLaunch(hwnd,"",menuOriginal,menuRow?" --defence":" --catwalks");
     }else if(menuPage==LEVELS || menuPage==ARMIES){
         int id;
         if(menuPage==ARMIES){
-            if(menuRow==armyCount){backToBattleRow();return;}
+            if(menuRow==armyCount){backToLevelRow();return;}
             id=battleIds[menuRow];
         }else{
             if(menuRow==backRow){menuShow(ROOT_MENU);return;}
@@ -210,6 +219,12 @@ static void menuChoose(HWND hwnd){
             if(menuRow==spaceRow){
                 if(!spaceReady()){menuNotice="Space battle files missing.";menuDirty=1;return;}
                 menuLaunch(hwnd,"",menuOriginal," --space --assault");return;
+            }
+            if(menuRow==defenceRow){menuShow(DEFENCE_MAPS);return;}
+            if(menuRow==hangarRow){
+                if(!defenceReady(0)){menuNotice="Hangar files missing.";menuDirty=1;return;}
+                menuLaunch(hwnd,"",menuOriginal," --hangar");
+                return;
             }
             if(menuRow==podRow){
                 if(!podRaceReady()){menuNotice="Mos Espa Arena files missing.";menuDirty=1;return;}
@@ -292,7 +307,7 @@ static int menuInput(HWND hwnd,UINT msg,WPARAM key,LPARAM l){
         if(!menuPage){
             if(device)waveOutPause(device);
             menuShow(ROOT_MENU);
-        }else if(menuPage==ARMIES)backToBattleRow();
+        }else if(menuPage==ARMIES || menuPage==DEFENCE_MAPS)backToLevelRow();
         else if(menuPage==MOVIES)backToMoviesRow();
         else if(menuPage==LEVELS)menuShow(ROOT_MENU);
         else if(menuPage==ROOT_MENU && !titleScreen)resumeGame();

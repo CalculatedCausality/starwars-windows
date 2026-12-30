@@ -78,7 +78,30 @@ static int missionOverlay(const char *line){
 static int missionRetained(const char *line){
     return !strcmp(line,"retain\n") || !strcmp(line,"retain\r\n");
 }
-static FILE *missionOpen(const char *level,int standalone,int *retainedOnly){
+enum { MISSION_FULL, MISSION_RETAINED, MISSION_FREIGHT_1CDBD94 };
+#ifdef _WIN32
+// Only the pinned gun overlay has the record layout used below. Verify
+// its exact bytes on the already locked stream before translating an old save.
+static int missionGunOverlay(FILE *f){
+    static const BYTE expected[32]={
+        0x88,0xcf,0xe4,0xda,0xb0,0xa8,0xc9,0x5a,0x39,0xa3,0x5c,0x08,0x2b,0x99,0x0a,0xaa,
+        0xd7,0xad,0x96,0x0b,0x9c,0x35,0x78,0xa4,0x53,0xa6,0xac,0xde,0x97,0xd5,0x8b,0x74
+    };
+    BYTE data[9576],digest[32];
+    DWORD size=sizeof digest;
+    if(ftell(f)!=sizeof data)return 0;
+    CHECK(!fseek(f,0,SEEK_SET) && fread(data,1,sizeof data,f)==sizeof data);
+    HMODULE dll=LoadLibraryExW(L"crypt32.dll",NULL,LOAD_LIBRARY_SEARCH_SYSTEM32);
+    if(!dll)return 0;
+    BOOL (WINAPI *hash)(LPCWSTR,DWORD,void*,const BYTE*,DWORD,BYTE*,DWORD*)=
+        (__typeof__(hash))GetProcAddress(dll,"CryptHashCertificate2");
+    int match=hash && hash(L"SHA256",0,NULL,data,sizeof data,digest,&size) &&
+              size==sizeof digest && !memcmp(digest,expected,sizeof digest);
+    FreeLibrary(dll);
+    return match;
+}
+#endif
+static FILE *missionOpen(const char *level,int standalone,int *mode){
     char path[MAX_PATH];
     CHECK(snprintf(path,sizeof path,"%s%s.MIS",useBuilt || standalone?"modding/built/":"",level)<MAX_PATH);
     if(standalone && restoring && levelHash==saved.levelHash)return NULL;
@@ -98,7 +121,7 @@ static FILE *missionOpen(const char *level,int standalone,int *retainedOnly){
             CHECK(!ferror(f));
             if(!retain){fclose(f);return NULL;}
             CHECK(!fseek(f,0,SEEK_SET));
-            *retainedOnly=1;
+            *mode=MISSION_RETAINED;
             return f;
         }
     }
@@ -108,6 +131,15 @@ static FILE *missionOpen(const char *level,int standalone,int *retainedOnly){
     while((n=fread(bytes,1,sizeof bytes,f))!=0)hash=extendFingerprint(hash,bytes,n);
     CHECK(!ferror(f));
     if(!ftell(f)){fclose(f);return NULL;}
+    // v2 stores FNV(LVL + MIS). Keep the freight fingerprint on resave,
+    // so continuing an old game never enables the new console mid-route.
+    if(restoring && !standalone && useBuilt && !battlefield && !_stricmp(level,"FEDSHIP") &&
+       saved.version==0x504d0002 && !saved.original && !saved.battle &&
+       levelHash==0x812913c6u && saved.levelHash==0xe425b5b7u && hash==0x3c7fab5fu &&
+       missionGunOverlay(f)){
+        *mode=MISSION_FREIGHT_1CDBD94;
+        hash=saved.levelHash;
+    }
     CHECK(!fseek(f,0,SEEK_SET));
     levelHash=hash!=levelHash?hash:~hash;
     return f;
@@ -163,7 +195,7 @@ static int missionDuration(const char *duration){
     CHECK(limit>=1 && limit<=32767);
     return (int)limit;
 }
-static void missionLoad(const char *level,FILE *f,int retainedOnly){
+static void missionLoad(const char *level,FILE *f,int mode){
     char line[512];
     memset(&mission,0,sizeof mission);
     mission.on=1;
@@ -191,7 +223,16 @@ static void missionLoad(const char *level,FILE *f,int retainedOnly){
                 rule=NULL;retained=begin;sawRetain=1;
                 continue;
             }
-            if(retainedOnly && !retained)continue;
+            if(mode==MISSION_RETAINED && !retained)continue;
+            if(mode==MISSION_FREIGHT_1CDBD94){
+                // Omit both pieces, the button and both show actions.
+                if((number>=75 && number<=77) || number==216 || number==217)continue;
+                if(number==218){
+                    char *tail=strstr(line,"||Lower hangar guns switched to|local control.");
+                    CHECK(tail);
+                    strcpy(tail,"||Receipt confirmed by Naboo|flight control.\n");
+                }
+            }
         }
         char word[24]={0},a[24]={0},b[24]={0};
         int used=0;

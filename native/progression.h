@@ -25,6 +25,11 @@ static int spaceReady(void){
     const char *files[]={"QUEEN.LVL","QUEEN.VRM","FEDSHIP.LVL","FEDSHIP.VRM","FEDSHIP.VRJ","FRONT.VRM",NULL};
     return originalFilesReady(files);
 }
+static int defenceReady(int catwalks){
+    const char *files[]={"ASSAULT.LVL","ASSAULT.VRM","FRONT.VRM",
+                        catwalks?"FINAL.LVL":"FEDSHIP.LVL",catwalks?"FINAL.VRJ":"FEDSHIP.VRJ",NULL};
+    return originalFilesReady(files);
+}
 static int customLevelReady(int id){
     const char *name=customLevelName(id);
     if(!name)return 0;

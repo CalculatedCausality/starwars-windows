@@ -376,13 +376,15 @@ static unsigned ticks;
 #include "render_benchmark.h"
 #include "pods/play.h"
 #include "space/play.h"
+#include "defence/play.h"
 #include "scatter.h"
 
-static const MissionPiece *bridgeLeaf,*scannerKey,*radioKey;
+static const MissionPiece *bridgeLeaf,*scannerKey,*radioKey,*gunKey;
 static void shipConsoles(void){
     for(int i=0;i<mission.pieces;i++){
         const MissionPiece *p=mission.piece+i;
         if(!strcmp(p->name,"leaf0"))bridgeLeaf=p;
+        if(!strcmp(p->name,"hangarGuns") && p->button>=0 && !playEdited)gunKey=p;
         if(p->button<0 || shipViewCount>=3)continue;
         Vec hand={(p->min[0]+p->max[0])*.5f,(p->min[1]+p->max[1])*.5f,
                   (p->min[2]+p->max[2])*.5f};
@@ -396,6 +398,34 @@ static void shipConsoles(void){
             shipViews[shipViewCount++]=(ConsoleView){hand,0,1,-140};
         }
     }
+}
+/* Keep the campaign's own world, input recording, audio and GL context
+   intact while the gunnery room runs. Never enter from replay playback. */
+static int visitHangar(HWND hwnd,int test){
+    HANDLE child;
+    if(!defenceReady(0) || launchProcess("",0,test?" --test-hangar":" --hangar --return-ship",
+                                         NULL,NULL,NULL,&child)){
+        if(!test)MessageBoxA(hwnd,"Check the extracted hangar files.","Hangar guns",MB_ICONERROR);
+        return 0;
+    }
+    if(device)waveOutPause(device);
+    resetMouse();gamepadDeactivate();
+    if(!test)ShowWindow(hwnd,SW_HIDE);
+    int quit=0;
+    while(MsgWaitForMultipleObjects(1,&child,FALSE,INFINITE,QS_ALLINPUT)==WAIT_OBJECT_0+1){
+        MSG msg;
+        while(PeekMessageA(&msg,NULL,0,0,PM_REMOVE)){
+            if(msg.message==WM_QUIT || msg.message==WM_CLOSE)quit=1;
+            else if(msg.message==WM_PAINT)DispatchMessageA(&msg);
+        }
+    }
+    DWORD code;
+    int success=GetExitCodeProcess(child,&code) && code==0;
+    CloseHandle(child);
+    if(!test && !quit){ShowWindow(hwnd,SW_SHOW);SetForegroundWindow(hwnd);}
+    if(device)waveOutRestart(device);
+    if(quit)PostQuitMessage(0);
+    return success;
 }
 // Derive the pictures from the same pieces the player operates. A restored
 // save or a route that skipped rendering needs no separate animation clock.
@@ -479,6 +509,7 @@ int main(int argc,char **argv){
     int title=argc==1,load=0,testCarry=0,testTransition=0,testResume=0,declineExit=0;
     int endCredits=0,cinemaTest=0,returnTitle=0,failureTest=0,editor=0,podrace=0;
     int spaceMode=0,spaceMap=0,spaceTeam=0,spaceAssault=0;
+    int defence=0,defenceMap=TD_HANGAR,returnShip=0;
     const char *history=NULL;
     HANDLE restored=NULL;
     int movie=-1,modelsOnly=0,modelReel=0,rollTest=0,carrierTest=0;
@@ -510,6 +541,15 @@ int main(int argc,char **argv){
             CHECK(!spaceMode);
             spaceMode=!strcmp(argv[i],"--test-space")?2:1;
         }
+        else if(!strcmp(argv[i],"--defence") || !strcmp(argv[i],"--test-defence") ||
+                !strcmp(argv[i],"--catwalks") || !strcmp(argv[i],"--test-catwalks") ||
+                !strcmp(argv[i],"--hangar") || !strcmp(argv[i],"--test-hangar")){
+            CHECK(!defence);
+            defence=!strncmp(argv[i],"--test-",7)?2:1;
+            if(strstr(argv[i],"hangar"))defenceMap=TD_GUNS;
+            if(strstr(argv[i],"catwalks"))defenceMap=TD_SHAFT;
+        }
+        else if(!strcmp(argv[i],"--return-ship")){CHECK(!returnShip);returnShip=1;}
         else if(!strcmp(argv[i],"--debris")){CHECK(!spaceMap);spaceMap=1;}
         else if(!strcmp(argv[i],"--federation")){CHECK(!spaceTeam);spaceTeam=1;}
         else if(!strcmp(argv[i],"--assault")){CHECK(!spaceAssault);spaceAssault=1;}
@@ -615,6 +655,16 @@ int main(int argc,char **argv){
         else if(!name && argv[i][0]!='-')name=argv[i];
         else {fprintf(stderr,"Unexpected argument: %s\n",argv[i]);return 2;}
     }
+    CHECK(!returnShip || (defenceMap==TD_GUNS && defence==1 && !original && !tour));
+    if(defence){
+        CHECK(argc==2+original+returnShip+3*!!tourLast && (!tour || (tourLast && defence==1)));
+        if(!defenceReady(defenceMap==TD_SHAFT)){
+            const char *missing=defenceMap==TD_SHAFT?"Generator files missing.":"Hangar files missing.";
+            fprintf(stderr,"%s\n",missing);
+            if(defence==1 && !tour)MessageBoxA(NULL,missing,defenceMap==TD_GUNS?"Hangar guns":"Tower defence",MB_ICONERROR);
+            return 1;
+        }
+    }
     CHECK(spaceMode==1 || (!spaceMap && !spaceTeam && !spaceAssault));
     if(spaceMode){
         CHECK(argc==2+original+spaceMap+spaceTeam+spaceAssault+3*!!tourLast);
@@ -689,8 +739,8 @@ int main(int argc,char **argv){
         !exitProof && !captureProof && !testTransition && !testCarry));
     CHECK(!modelsOnly || !(name || route || load || saveTest || original || battle || scenario ||
                            walkProof || fight || initialCarry.level || exitProof || movie>=0));
-    CHECK(!tour || spaceMode || podrace || (route && !routeFrame && !testTransition && !load && !saveTest));
-    if(!spaceMode && !podrace && !playEdited && !modelsOnly && !tour && movie<0 && !cinemaTest && !weaponTest)saveLocation();
+    CHECK(!tour || spaceMode || podrace || defence || (route && !routeFrame && !testTransition && !load && !saveTest));
+    if(!spaceMode && !podrace && !defence && !playEdited && !modelsOnly && !tour && movie<0 && !cinemaTest && !weaponTest)saveLocation();
     if(tour)tourOpen();
     if(load){
         if(!readSave(1)){
@@ -756,10 +806,10 @@ int main(int argc,char **argv){
     CHECK(!fight || garden || !_stricmp(base,"FEDSHIP"));
     WNDCLASSA wc={0};
     wc.style=CS_OWNDC;wc.hInstance=GetModuleHandle(NULL);
-    wc.lpfnWndProc=spaceMode?spaceProc:podrace?podProc:(renderFrames || tour)?benchmarkProc:proc;
+    wc.lpfnWndProc=defence?tdProc:spaceMode?spaceProc:podrace?podProc:(renderFrames || tour)?benchmarkProc:proc;
     wc.hCursor=LoadCursor(NULL,IDC_ARROW);wc.lpszClassName="LevelView";
     CHECK(RegisterClassA(&wc));
-    int fixedSize=tour || weaponTest || spaceMode==2 || podrace==2 || renderFrames || (modelsOnly && (captureProof || modelReel));
+    int fixedSize=tour || weaponTest || spaceMode==2 || defence==2 || podrace==2 || renderFrames || (modelsOnly && (captureProof || modelReel));
     HWND hwnd=CreateWindowExA(renderBench.visible?WS_EX_NOACTIVATE:0,wc.lpszClassName,"Star Wars Episode I: The Phantom Menace",
         fixedSize?WS_POPUP:WS_OVERLAPPEDWINDOW,CW_USEDEFAULT,CW_USEDEFAULT,1280,fixedSize?720:800,NULL,NULL,wc.hInstance,NULL);
     CHECK(hwnd);
@@ -778,6 +828,11 @@ int main(int argc,char **argv){
     CHECK(rc && wglMakeCurrent(dc,rc));
     fprintf(modelReel?stderr:stdout,"%s %s\n",glGetString(GL_VERSION),glGetString(GL_RENDERER));
     int exitCode=0;
+    if(defence){
+        useBuilt=0;
+        exitCode=tdPlay(hwnd,dc,original,defenceMap,returnShip,defence==2);
+        goto done;
+    }
     if(spaceMode){
         useBuilt=0;
         exitCode=spacePlay(hwnd,dc,original,spaceMode==2,spaceMap,spaceTeam,spaceAssault);
@@ -815,11 +870,10 @@ int main(int argc,char **argv){
     if(campaignMap && !restoring)ratingEntry();
     int standalone=campaignMap && !original && name==path && !packedCampaignLevel(base);
     const char *missionName=playEdited?(battle?customLevelName(battle):base):standalone?base:mapName;
-    // Only missionOpen can distinguish an older LVL-only save: after it
-    // fingerprints the script, both kinds of valid save match levelHash.
-    int retainedOnly=0;
+    // Choose the script variant before comparing the replay fingerprint.
+    int missionMode=MISSION_FULL;
     FILE *script=playEdited?editedScript:
-                 standalone || useBuilt || battle?missionOpen(missionName,standalone,&retainedOnly):NULL;
+                 standalone || useBuilt || battle?missionOpen(missionName,standalone,&missionMode):NULL;
     if(customRoute && !routeFrame)CHECK(script);
     if(load && levelHash!=saved.levelHash){
         if(script)fclose(script);
@@ -839,7 +893,7 @@ int main(int argc,char **argv){
     spiderInstall(D_8009A9A0,original);
     initCrates(D_8009A9A0);
     initMoving();
-    if(script)missionLoad(missionName,script,retainedOnly);
+    if(script)missionLoad(missionName,script,missionMode);
     if(freightSlot)shipConsoles();
     if(battle==1)cameraDistance=950;
     if(battle>=2){
@@ -916,6 +970,10 @@ int main(int argc,char **argv){
         while(D_800B6AD8!=3 && (!routeFrame || ticks<routeFrame)){
             advanceMoving();runTick(0,0,0);audioTick();
             CHECK(!D_800B7818 && !D_8007A7A8->dead && !levelFailed());
+            if(gunKey && gunKey->activated){
+                printf("Hangar gun console at tick %u\n",ticks);
+                if(saveTest==3)CHECK(visitHangar(hwnd,1));
+            }
             if(traceView){
                 const Player *p=D_8007A7A8;
                 follow();
@@ -1155,6 +1213,10 @@ int main(int argc,char **argv){
             if(saveTest && battle)CHECK(D_800B6AD8!=3);
             if((!proof || scenario==FINISH) && progressionAfterTick(hwnd,original))goto done;
             if(menuPage){pending=0;break;}
+            if(!proof && !saveTest && gunKey && gunKey->activated){
+                visitHangar(hwnd,0);
+                now=GetTickCount();pending=0;break;
+            }
             pending-=1.f/30;
         }
         if(menuPage){prev=now;continue;}

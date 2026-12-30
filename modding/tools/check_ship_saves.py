@@ -19,6 +19,9 @@ from check_population import EXE, benchmark_env
 from check_story import DEFEATS, defeat_args, verify_defeat
 
 OLD = 'b475b0393e3a254a991eb2d355d54f0ec62d63b03347e7c644ad434f9dda11bd'
+FREIGHT = '57e5689596377b1b2807ca56987a76b961ee6e83806b3d7884e73207494c7e95'
+GUNS = '88cfe4dab0a8c95a39a35c082b990aaad7ad960b9c3578a453a6acde97d58b74'
+FREIGHT_COUNTS = 'Mission FEDSHIP: 57 pieces, 6 switches, 18 rules'
 RELAY = 'Mission FEDSHIP: 9 pieces, 3 switches, 5 rules'
 ROUTES = Path('native/routes')
 
@@ -34,6 +37,17 @@ def scripts(raw):
     assert len(re.findall(rb'^do \d+ log ', overlay, re.M)) == 12
     assert overlay.count(b' signal 41\n') == 1
     return original, overlay
+
+
+def freight_script(overlay):
+    """Undo the gun additions in memory and verify the exact 1cdbd94 fixture."""
+    assert sha256(overlay).hexdigest() == GUNS
+    previous = b''.join(line for line in overlay.splitlines(keepends=True)
+                        if b'hangarGuns' not in line and b'gunSocket' not in line)
+    previous = previous.replace(b'Lower hangar guns switched to|local control.',
+                                b'Receipt confirmed by Naboo|flight control.')
+    assert sha256(previous).hexdigest() == FREIGHT
+    return previous
 
 
 # Rejoin the original route in the vent and again at the lower lift. T and I
@@ -97,7 +111,8 @@ def check(root, built, exe=EXE):
     assert exe.with_suffix('.exe.sha256').read_text().split() == [digest, 'build/level.exe']
     print('Native build:', digest, flush=True)
     for asset in (Path('disc/SLES_020.34'), *(Path('modding/extracted') / n for n in
-                  ('FRONT.VRM', 'TPAGE1.BTP', 'ETITLE.VRM', 'FEDSHIP.VRJ', 'FEDSHIP.VRM', 'FEDSHIP.LVL'))):
+                  ('FRONT.VRM', 'TPAGE1.BTP', 'ETITLE.VRM', 'FEDSHIP.VRJ', 'FEDSHIP.VRM', 'FEDSHIP.LVL',
+                   'ASSAULT.LVL', 'ASSAULT.VRM'))):
         (root / asset).parent.mkdir(parents=True, exist_ok=True)
         copyfile(asset, root / asset)
     script = root / 'modding/built/FEDSHIP.MIS'
@@ -179,13 +194,32 @@ def check(root, built, exe=EXE):
     assert slot.read_bytes() == new
     print('Freight save: five log entries and bacta restored; changed script rejected')
 
+    previous = freight_script(overlay)
+    script.write_bytes(previous)
+    log, freight = save(3255, level + previous)
+    assert FREIGHT_COUNTS in log and records(log) == entries
+    # Even a change confined to a piece the old replay skips must fail.
+    script.write_bytes(overlay.replace(b'piece gunSocket 3620', b'piece gunSocket 3621'))
+    failure = run('--test-load', expected=1)
+    assert 'mission script has changed' in failure and 'Restored' not in failure
+    assert slot.read_bytes() == freight
     script.write_bytes(overlay)
+    resume = run('--test-resume')
+    assert FREIGHT_COUNTS in resume and 'Resaved 3355 ticks' in resume
+    resumed = slot.read_bytes()
+    assert unpack_from('<I', resumed)[0] == 0x504d0002
+    assert unpack_from('<II', resumed, 16) == (3355, fingerprint(level + previous))
+    replay = run('--test-load')
+    assert FREIGHT_COUNTS in replay and 'Restored 3355 ticks:' in replay
+    assert records(replay) == entries and slot.read_bytes() == resumed
+    print('1cdbd94 freight save: edited socket rejected; resumed and reloaded without gun pieces')
+
     target = DEFEATS['FEDSHIP']
     for upper, lower in [(False, False), (True, False), (False, True), (True, True)]:
         route.write_text(freight_route(upper, lower), encoding='ascii')
         log = run('FEDSHIP', '--route', route.name, *defeat_args(target))
         win = re.search(r'Route won FEDSHIP at tick (\d+) health ([1-9]\d*)', log)
-        assert win and 'EU disc image unavailable' not in log and 'Plate ' not in log
+        assert win and 'EU disc image unavailable' not in log and 'Plate ' not in log and 'Hangar gun console' not in log
         verify_defeat(target, log, int(win[1]))
         expected = ['Customs seizure 314', 'Inspection bay']
         if upper:
@@ -200,6 +234,22 @@ def check(root, built, exe=EXE):
         assert ('ammo 1 250 0 5 1 ' in log) == (upper and lower)
         assert [title for _, title in records(log)] == expected, records(log)
         print(f'Freight {upper}, recorder {lower}: {win[0]}, {len(expected)} entries', flush=True)
+
+    # Approach the second hand after the transmitter recedes. Only an
+    # explicit Use launches the gun room. Its waves never enter the save.
+    steps = freight_route(True, True).splitlines()
+    i = steps.index('3712 -2944 45 490 RT')
+    steps[i:i] = ['0 0 0 5 TI', '0 0 0 40 ETI']
+    route.write_text('\n'.join(steps) + '\n', encoding='ascii')
+    log, visit = save(9180, level + overlay)
+    assert log.count('Hangar gun console at tick ') == 1
+    assert 'Hangar controls, waves and rendering passed' in log
+    replay = run('--test-load')
+    assert 'Restored 9180 ticks:' in replay and slot.read_bytes() == visit
+    assert 'Hangar controls' not in replay and records(replay) == records(log)
+    win = run('FEDSHIP', '--route', route.name, *defeat_args(target))
+    assert 'Route won FEDSHIP' in win and win.count('Hangar gun console at tick ') == 1
+    print('Gun room entered once; ship save restored without restarting it; escape clear')
 
 
 if __name__ == '__main__':

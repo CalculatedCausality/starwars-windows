@@ -10,7 +10,7 @@ Double-click `Play Base.cmd` in the project folder for the Base campaign
 or `native/build/level.exe` for Expanded. The game locates the repository
 from the executable. Click a menu item or use arrows and Enter. Level select
 includes all eleven campaign levels, four custom missions, Podrace, Space
-battle, the model viewer and the 3D map editor.
+battle, Tower defence, Hangar guns, the model viewer and the 3D map editor.
 Esc pauses or goes back. The widescreen menu uses the EU title painting,
 logo, bitmap lettering and blue selection bar. The bar slides between
 neighbouring choices and jumps when the selection wraps.
@@ -82,20 +82,70 @@ recorder. Use the transmitter to send the firing order to Theed. If you
 also corrected the cargo manifest, the infirmary shuttle gets clearance
 and extra rockets appear on your way back. You can skip either detour.
 
+When the transmitter slides down, step up to the second lit hand and
+press **E** again to take control of the [hangar guns](#hangar-guns).
+Choose **Esc → Return to ship** to continue at the recorder. Your
+campaign stays paused while you play. The waves have their own score
+and don't go into the campaign save.
+
 Press **J** or open **Inventory** and select **Ship log** to read the
 records you've found. The west security office and power relay have
 their own clues. The log opens at the latest discovery.
 
 The mission editors preserve the original locker and relay rules inside
 `retain` sections of `FEDSHIP.MIS`. Older saves that identify only the
-LVL replay those sections. New saves check the complete script, including
-the records, and rebuild the log from your actions. Back up the matching
+LVL replay those sections. Saves from the first freight mission (`1cdbd94`)
+keep the original recorder and log when loaded or saved again. Start a
+fresh ship mission to use the new gun console. New saves check the complete
+script and rebuild the log from your actions. Back up the matching
 script with your save before editing. To undo the expansion, rebuild the
 pack and executable from `ec5c85f` and use a pre-expansion save.
 
 Run `python -IB modding/tools/check_ship_saves.py` from the repository
-root on Windows to check all four routes, supplies, the log and save
-compatibility in a private folder.
+root on Windows to check all four routes, supplies, the log, the gun
+room and save compatibility in a private folder.
+
+## Tower defence
+
+Choose **Level select → Tower defence**. In **Generator catwalks**, the
+new 21 × 15 layout sits inside the generator chamber from The Final Battle.
+The room, overhead platforms, columns and walkway sections come from
+`modding/extracted/FINAL.LVL` and `FINAL.VRJ`. Press **R** between waves
+to raise one crossing and lower the other. The outer paths stay open.
+**Lower hangar** has a smaller 13 × 9 deck with two entrances.
+
+Start with 180 credits. The arrows show how droids will reach the generator
+after you place a defender. Every placement must leave a path from each
+entrance. Keep the moving spans clear.
+
+| Between waves | Controls |
+| --- | --- |
+| Select a barricade, blaster or ion cannon | **1**, **2** or **3** |
+| Recruit Obi-Wan, Qui-Gon, Amidala or Panaka | **4**, **5**, **6** or **7** |
+| Place or upgrade | Left click, or move with the arrows and press **Enter** |
+| Remove a post for a full refund | Right click or **Delete** |
+| Start a wave | **Space**, or **E** to start at a gun |
+
+Blasters shoot automatically. Ion cannons slow groups and strip shields.
+Amidala can pierce shields from a distance. Every fifth wave, Darth Maul
+can deflect shots and stun nearby defenders. Put a Jedi near a bend to
+intercept him. Press **E** during a wave to switch between a gun and the
+deck view.
+
+### Hangar guns
+
+Choose **Level select → Hangar guns** for endless waves without building.
+Press **E** to mount a gun. Aim with the mouse or arrows, hold right click
+to zoom and fire with left click or **Ctrl**. **Tab** switches guns.
+Press **Esc** to pause or restart. If you came from the berth recorder,
+**Return to ship** takes you back to the console.
+
+`level.exe --test-catwalks`, `--test-defence` and `--test-hangar` exercise
+each mode with the extracted game files. For a simulation check without
+graphics, compile `modding/tools/check_defence.c` as C11 and link with `-lm`.
+To remove the defence modes and keep the original freight investigation,
+rebuild the executable and pack from `1cdbd94`. Use a save made before
+the gun console was added.
 
 ## Base campaign: spider droids
 
@@ -647,11 +697,14 @@ nice -n 10 python3 -IB modding/tools/record_route.py --podrace 1 1110 native/bui
 nice -n 10 python3 -IB modding/tools/record_route.py --space 1 720 native/build/orbit.mp4
 nice -n 10 python3 -IB modding/tools/record_route.py --space --debris --federation 1 720 native/build/field.mp4
 nice -n 10 python3 -IB modding/tools/record_route.py --space --assault 1 2400 native/build/boarding.mp4
+nice -n 10 python3 -IB modding/tools/record_route.py --catwalks 1 360 native/build/catwalks.mp4
+nice -n 10 python3 -IB modding/tools/record_route.py --defence 1 360 native/build/defence.mp4
+nice -n 10 python3 -IB modding/tools/record_route.py --hangar 1 360 native/build/guns.mp4
 ```
 
 The recorder plays from the entrance and keeps both endpoints. Add
 `--original` for a fresh Base campaign route. The standalone
-tours use automatic driving or piloting with the normal game physics.
+tours drive, fly, place defenders or aim the guns using the normal game rules.
 The MP4 contains the game's 720p view at 30 frames per second and its
 stereo mix, lowered by 2.5 dB before AAC encoding to leave headroom.
 Allow 84 frames after a flagship explodes to capture the whole sequence.

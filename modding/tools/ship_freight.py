@@ -150,12 +150,19 @@ def _recorder(m, level, manifest):
     open_stores = []
     for part in (off, plate, stores):
         open_stores.extend([move(part, z=-248, ticks=15), after(16, hide(part))])
+    # A second working socket on the rear wall is exposed when the drawer
+    # lowers. It uses a separate Use animation, never the transmitter press.
+    gun = m.button(m.piece('hangarGuns', (3684, 3740, 2136, 2140), z+154, 56,
+                           'dark', 'lamp', hidden=True))
+    socket = m.piece('gunSocket', (3620, 3818, 2140, 2148), z+108, 136,
+                     'dark', 'terminal', hidden=True)
     m.when(press(comm), then=[
         hide(comm), show(off), *open_stores, after(17, wake('ordnance')),
+        after(17, show(gun)), after(17, show(socket)),
         ship_log('Firing record sent',
                  'A copy of the gun log reached Theed before the channel closed. The entry for '
                  'the cruiser still bears the seal of the Trade Federation.',
-                 'Receipt confirmed by Naboo flight control.')])
+                 'Lower hangar guns switched to local control.')])
 
     # The same transmission carries the amended manifest if we found it.
     # The extra stores are only released when the two records agree.

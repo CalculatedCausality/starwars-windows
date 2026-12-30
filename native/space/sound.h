@@ -174,6 +174,7 @@ static void spaceEvents(const SpaceMatch *m,int seat){
     spaceAudio.tick=m->tick;
 }
 
+static void spaceMix(void);
 static void spaceSoundTick(const SpaceMatch *m,int seat){
     if((unsigned)seat>=SPACE_SEATS)seat=0;
     const SpaceShip *p=&m->ship[seat];
@@ -210,6 +211,9 @@ static void spaceSoundTick(const SpaceMatch *m,int seat){
         double rate=spaceAudio.rate[k]*(.76+.58*speed+(p->boost?.22:0));
         voices[i].step+=.18*(rate-voices[i].step);
     }
+    spaceMix();
+}
+static void spaceMix(void){
     /* Bound even coherent full-scale samples. Music crossfades are linear
        and occupy at most .23. Retain unscaled gains as voices finish. */
     float left=0,right=0;

@@ -26,6 +26,9 @@ class RecordingModes(unittest.TestCase):
             (['--original', 'SWAMP', 'native/routes/SWAMP.txt'],
              ['SWAMP', '--route', 'native/routes/SWAMP.txt', '--original']),
             (['--podrace'], ['--podrace']),
+            (['--defence'], ['--defence']),
+            (['--hangar'], ['--hangar']),
+            (['--catwalks'], ['--catwalks']),
             (['--space'], ['--space']),
             (['--space', '--debris'], ['--space', '--debris']),
             (['--space', '--federation'], ['--space', '--federation']),
@@ -57,6 +60,11 @@ class RecordingModes(unittest.TestCase):
         with patch.object(recorder.shutil, 'which', side_effect=AssertionError('unexpected startup')), \
                 patch.object(recorder.subprocess, 'Popen') as launch, redirect_stderr(StringIO()):
             for args in ([], ['--space', '--podrace'], ['--podrace', '--debris'],
+                         ['--hangar', '--defence'], ['--defence', '--assault'], ['--space', '--hangar'],
+                         ['--defence', '--entry', 'save'], ['--hangar', '--hangar'], route + ['--defence'],
+                         ['--catwalks', '--catwalks'], ['--catwalks', '--entry', 'save'], route + ['--catwalks'],
+                         *(['--catwalks', flag] for flag in ('--podrace', '--space', '--hangar', '--defence',
+                                                            '--original', '--debris', '--federation', '--assault')),
                          ['--original'], ['--original', '--space'], ['--podrace', '--original'],
                          ['--original'] + route, ['--original', 'BATTLE2048', 'native/routes/BATTLE2048.txt'],
                          ['--original', '--original'] + campaign, ['--original', '--debris'] + campaign,

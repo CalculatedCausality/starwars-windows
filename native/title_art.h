@@ -49,7 +49,7 @@ static void drawOptions(void){
     int title=titleScreen && menuPage==ROOT_MENU;
     if(!title){
         const char *heading=playEdited?"Playtest Paused":menuPage==LEVELS?"Level Select":
-            menuPage==ARMIES?"Gungan Battle":menuPage==MOVIES?"Movies":
+            menuPage==ARMIES?"Gungan Battle":menuPage==DEFENCE_MAPS?"Tower defence":menuPage==MOVIES?"Movies":
             menuPage==LOADING?"Restoring Game":menuPage==LOSS_MENU?"Mission Failed":"Paused";
         int y=menuPage==LEVELS?96:menuPage==MOVIES?139:menuPage==LOADING?319:192;
         frontLine(heading,MENU_MID,y,menuPage==LEVELS?2.7f:3.25f,menuPage==LEVELS?2.05f:2.65f,390,FONT_BIG,HUD_GOLD);
@@ -91,7 +91,7 @@ static void drawOptions(void){
         }
     }else{
         const char *hint=menuNotice?menuNotice:menuPage==ARMIES?"Counts include reinforcements":
-            menuPage==LEVELS || menuPage==MOVIES?"Esc to go back":
+            menuPage==LEVELS || menuPage==MOVIES || menuPage==DEFENCE_MAPS?"Esc to go back":
             menuPage==LOSS_MENU?"Click or use arrows and Enter":"I for inventory     Esc to resume";
         frontLine(hint,MENU_MID,680,2,2,558,FONT_SMALL,menuNotice?HUD_GOLD:0xcac4b4);
     }

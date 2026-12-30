@@ -4,7 +4,7 @@ Run from the repository root in WSL. Ticks start at 1 and include both ends.
 Example: python3 -IB modding/tools/record_route.py GEONOSIS native/routes/GEONOSIS.txt 3407 4507 native/build/pens.mp4
 Use --original for a fresh Base campaign start, or --entry FILE from
 check_story.py --entries for a connected pack campaign.
-Standalone: (--podrace | --space [--debris] [--federation] [--assault]) FIRST LAST OUTPUT.mp4
+Standalone: (--podrace | --defence | --hangar | --catwalks | --space [--debris] [--federation] [--assault]) FIRST LAST OUTPUT.mp4
 """
 import argparse
 import os
@@ -45,25 +45,28 @@ def mux_clip(encode, video, audio, clip):
                     '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', clip], check=True)
 
 
-def record(level, route, first, last, output, *, entry_save=None, podrace=False,
-           space=False, debris=False, federation=False, assault=False, original=False):
+def record(level, route, first, last, output, *, entry_save=None, podrace=False, defence=False, hangar=False,
+           catwalks=False, space=False, debris=False, federation=False, assault=False, original=False):
     """For standalone tours pass None for both level and route and select one mode."""
     if not 1 <= first <= last <= 180000:
         raise ValueError('Expected 1 <= first <= last <= 180000')
     if output.suffix.lower() != '.mp4' or output.exists() or output.is_symlink():
         raise ValueError('Choose a new .mp4 file')
-    if podrace and space:
-        raise ValueError('Choose either --podrace or --space')
-    if original and (podrace or space or level not in CAMPAIGN):
+    modes = [flag for flag, active in (('--podrace', podrace), ('--space', space),
+                                      ('--defence', defence), ('--hangar', hangar),
+                                      ('--catwalks', catwalks)) if active]
+    if len(modes) > 1:
+        raise ValueError('Choose a single standalone mode')
+    if original and (modes or level not in CAMPAIGN):
         raise ValueError('--original requires a campaign level')
     if original and entry_save is not None:
         raise ValueError('--entry checks pack saves and cannot be used with --original')
     if (debris or federation or assault) and not space:
         raise ValueError('--debris, --federation and --assault require --space')
-    if podrace or space:
+    if modes:
         if level is not None or route is not None or entry_save is not None:
             raise ValueError('Standalone tours cannot take a level, route or --entry')
-        source = ['--podrace' if podrace else '--space']
+        source = modes
         if debris:
             source.append('--debris')
         if federation:
@@ -72,7 +75,7 @@ def record(level, route, first, last, output, *, entry_save=None, podrace=False,
             source.append('--assault')
     else:
         if level not in LEVELS:
-            raise ValueError(f'Expected a known level, --podrace or --space; got {level}')
+            raise ValueError(f'Expected a known level or a standalone mode; got {level}')
         if route is None or not route.is_file():
             raise ValueError(f'Expected a route file: {route}')
         source = [level, '--route', route.resolve(strict=True).relative_to(ROOT).as_posix()]
@@ -123,6 +126,9 @@ def main(argv=None):
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument('--podrace', action='count', default=0)
     mode.add_argument('--space', action='count', default=0)
+    mode.add_argument('--defence', action='count', default=0)
+    mode.add_argument('--hangar', action='count', default=0)
+    mode.add_argument('--catwalks', action='count', default=0)
     mode.add_argument('--original', action='count', default=0, help='use the Base campaign level')
     parser.add_argument('--debris', action='count', default=0, help='space only')
     parser.add_argument('--federation', action='count', default=0, help='space only')
@@ -134,14 +140,14 @@ def main(argv=None):
     args = parser.parse_args(argv)
     if args.entry and len(args.entry) > 1:
         parser.error('--entry may only be specified once')
-    for flag in ('podrace', 'space', 'original', 'debris', 'federation', 'assault'):
+    for flag in ('podrace', 'space', 'defence', 'hangar', 'catwalks', 'original', 'debris', 'federation', 'assault'):
         if getattr(args, flag) > 1:
             parser.error(f'--{flag} may only be specified once')
     try:
         record(args.level, args.route, args.first, args.last, args.output,
                entry_save=args.entry[0] if args.entry else None, original=args.original,
                podrace=args.podrace, space=args.space, debris=args.debris, federation=args.federation,
-               assault=args.assault)
+               assault=args.assault, defence=args.defence, hangar=args.hangar, catwalks=args.catwalks)
     except (ValueError, OSError, RuntimeError, subprocess.CalledProcessError) as exc:
         parser.exit(1, f'Recording failed: {exc}\n')
 

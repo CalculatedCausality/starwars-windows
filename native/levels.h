@@ -46,11 +46,12 @@ static const char *const levelNames[]={
     "Escape from Theed","Mos Espa","Mos Espa Arena","Encounter in the Desert",
     "Coruscant","Assault on Theed","The Final Battle","Gungan battle",
     "Clone Wars: Canyon assault","Clone Wars: Relay defence","Clone Wars: Geonosis",
-    "Podrace","Space battle","Model viewer","Map editor","Back"
+    "Podrace","Space battle","Tower defence","Hangar guns","Model viewer","Map editor","Back"
 };
 enum { levelRows=sizeof levelNames/sizeof levelNames[0],
-       podRow=levelRows-5,spaceRow,galleryRow,editorRow,backRow };
+       podRow=levelRows-7,spaceRow,defenceRow,hangarRow,galleryRow,editorRow,backRow };
 _Static_assert(podRow==campaignCount+customCount-(armyCount-1),"level menu");
+static const char *const defenceOptions[]={"Generator catwalks","Lower hangar","Back"};
 static const char *const armyOptions[]={
     "Standard (271)","Large (512)","Massive (1,024)","Maximum (2,048)","Back"
 };
