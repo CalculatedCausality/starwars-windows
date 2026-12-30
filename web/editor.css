@@ -1,0 +1,99 @@
+.tpm-editor {
+    position: absolute;
+    inset: 0;
+    z-index: 5;
+    display: grid;
+    grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr) clamp(270px, 24vw, 360px);
+    background: #111b24;
+    color: #e0e9ef;
+    font: 15px/1.4 system-ui, sans-serif;
+    color-scheme: dark;
+    text-align: left;
+    overflow: auto;
+}
+.tpm-editor *, .tpm-editor *::before { box-sizing: border-box }
+.tpm-editor [hidden] { display: none !important }
+.tpm-editor fieldset, .tpm-editor footer {
+    margin: 0;
+    padding: 10px;
+    min-width: 0;
+    min-height: 0;
+    border: 0;
+    background: #162631;
+}
+.tpm-editor [data-ed=tools], .tpm-editor footer, .tpm-editor .ed-nav {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+    grid-column: 1/-1;
+}
+.tpm-editor [data-ed=tools] { border-bottom: 1px solid #456070 }
+.tpm-editor [data-ed=level] { flex: 1 1 200px; min-width: 120px }
+.tpm-editor strong { color: #ffe7a2; padding: 0 6px; font: bold 18px/1.2 Georgia, serif }
+.tpm-editor :is(button, input, select) {
+    margin: 0;
+    border-radius: 2px;
+    border: 1px solid #557688;
+    background: #091620;
+    padding: 6px;
+    color: inherit;
+    font: inherit;
+    min-width: 0;
+    max-width: 100%;
+}
+.tpm-editor button { background: #233d4c; padding-inline: 10px; cursor: pointer }
+.tpm-editor option { padding: 3px 4px }
+.tpm-editor [data-ed=play], .tpm-editor [data-ed=edits] button:first-child {
+    color: #ffe6a2;
+    border-color: #bca269;
+}
+.tpm-editor :focus-visible { outline: 2px solid #fee59a; outline-offset: -2px }
+.tpm-editor button:hover:enabled { background: #34566a }
+.tpm-editor button:disabled { opacity: .52; cursor: default }
+.tpm-editor .ed-view { position: relative; min-height: 0; min-width: 0; background: #101820 }
+.tpm-editor .ed-view canvas {
+    position: absolute;
+    inset: 0;
+    display: block;
+    width: 100%;
+    height: 100%;
+    touch-action: none;
+    cursor: grab;
+}
+.tpm-editor .ed-view canvas:active { cursor: grabbing }
+.tpm-editor .ed-nav {
+    position: absolute;
+    left: 6px;
+    bottom: 6px;
+    padding: 5px;
+    background: #091620e8;
+}
+.tpm-editor .ed-nav input[type=number] { width: 6em }
+.tpm-editor [data-ed=inspector] { overflow-y: auto; border-left: 1px solid #456070 }
+.tpm-editor [data-ed=inspector] :is(button, select) { margin-block: 5px }
+.tpm-editor [data-ed=edits] { display: flex; gap: 6px }
+.tpm-editor [data-ed=inspector] :is(select, input[type=search]) { width: 100% }
+.tpm-editor [data-ed=hint] { color: #b0c7d4; font-size: 14px }
+.tpm-editor [data-ed=title] { display: block; margin: 16px 0 10px; padding: 0; overflow-wrap: anywhere }
+.tpm-editor [data-ed=fields] label {
+    display: grid;
+    grid-template-columns: 1fr minmax(8em, 48%);
+    align-items: center;
+    gap: 6px;
+    margin-block: 4px;
+}
+.tpm-editor [data-ed=fields] input { font-variant-numeric: tabular-nums }
+.tpm-editor footer { justify-content: space-between; border-top: 1px solid #456070; overflow-wrap: anywhere }
+.tpm-editor [data-ed=dirty] { color: #ffe7a2 }
+@media (max-width: 710px) and (orientation: portrait) {
+    .tpm-editor { grid-template: auto minmax(240px, 1fr) minmax(150px, 32%) auto / 100% }
+    .tpm-editor [data-ed=tools] strong { display: none }
+    .tpm-editor [data-ed=tools] [data-ed=level] { flex-basis: 206px }
+    .tpm-editor [data-ed=list] { height: 6em }
+}
+@media (max-width: 900px), (max-height: 560px) {
+    .tpm-editor { font-size: 14px }
+    .tpm-editor [data-ed=tools], .tpm-editor footer, .tpm-editor .ed-nav { padding: 4px; gap: 4px }
+    .tpm-editor :is(button, input, select) { padding: 5px }
+}
