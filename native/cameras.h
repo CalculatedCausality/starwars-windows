@@ -1,6 +1,6 @@
 // object2.c: keep the scripted viewer separate from the player's manual
-// orbit and the gameplay listener/trigger position. Replay advances this
-// state once per simulation tick, including ticks with no rendered frame.
+// orbit and the gameplay listener. Replay advances this viewer once per
+// simulation tick, including ticks with no rendered frame.
 static struct {
     LevelCamera slots[16];
     Viewer view;

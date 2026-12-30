@@ -51,6 +51,8 @@ source += function(particles, 'void spawnTriggeredEffect(SVec *at,int what){')
 source += '#define spawnTriggeredEffect(at,id) (record(at,id),spawnTriggeredEffect(at,id))\n'
 adapted = subprocess.check_output(['bash', native / 'recovered.sh', '--level-effects'], text=True)
 source += function(adapted, '#define NEAR_TRIGGER')
+source += 'typedef SVec Viewer; static struct {Viewer view;} shotCamera;\n'
+source += function((native / 'play.h').read_text(), 'static void cameraEffectTriggers(void){')
 source += next(line for line in target.splitlines() if line.startswith('#define BY_VALUE(')) + '\n'
 source += function(actor, '#define TRIGGER_OFF')
 source += 'static const int ids[]={' + ','.join(effects) + '};\n'
@@ -73,6 +75,19 @@ int main(void){
     viewer=(SVec){10,-10,30,0};
     tick(0,0);
     level.triggerCount=1;
+    // FEDSHIP, both campaigns: walk to the chair beside Qui-Gon, tick 1180.
+    *t=(Trigger){-1152,6528,-22016,1,0,256};
+    viewer=(SVec){-1178,6549,-22016,0};
+    shotCamera.view=(Viewer){-1391,6338,-21330,0};
+    cameraEffectTriggers();
+    assert(!calls && !sparks && D_8007A08C==&viewer);
+    // The effect is still live when the viewer itself enters its radius.
+    shotCamera.view=viewer;
+    viewer=(SVec){10,-10,30,0};
+    expected=t;
+    cameraEffectTriggers();
+    assert(calls==1 && sparks==1 && D_8007A08C==&viewer);
+    *t=storage[0];
     for(unsigned i=0;i<sizeof ids/sizeof *ids;i++){
         int id=ids[i];
         t->what=id;

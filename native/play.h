@@ -279,6 +279,16 @@ static void dialogueTrace(unsigned frame){
     }
     puts("");
 }
+// main.c updates the camera transform before MSG_DRAW checks proximity.
+// Use the authored eye even on replay ticks without a draw. The gameplay
+// listener sits at the player's feet, inside FEDSHIP's floor spark trigger.
+static void cameraEffectTriggers(void){
+    Viewer *listener=D_8007A08C;
+    D_8007A08C=&shotCamera.view;
+    updateEffectTriggers();
+    D_8007A08C=listener;
+}
+
 static void runTick(int keys,int walk,int fight){
     Player *p=D_8007A7A8;
     if(ticks)noticeTick();
@@ -412,7 +422,7 @@ static void runTick(int keys,int walk,int fight){
         worldGroupsTick(&terrainGroups,ground!=NULL,ground?ground->flags:0,playerGroupTag(p));
         terrainFadeRefresh();
     }
-    updateEffectTriggers();
+    cameraEffectTriggers();
     stepsTick();
     if(p->blocked && p->action==updatePlayerShotBlock)parries++;
     D_800B84F8=D_800B84F4.on;
