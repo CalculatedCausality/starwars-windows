@@ -1,6 +1,6 @@
 // A paused game and the title share one menu. Keep a fixed aspect ratio so
 // the disc artwork, text and mouse hit targets use the same coordinates.
-enum { PLAYING, ROOT_MENU, LEVELS, ARMIES, LOADING, MOVIES, CREDITS, LOSS_MENU, RATING, INVENTORY_MENU, SHIP_LOG, DEFENCE_MAPS };
+enum { PLAYING, ROOT_MENU, LEVELS, BONUS_GAMES, ARMIES, LOADING, MOVIES, CREDITS, LOSS_MENU, RATING, INVENTORY_MENU, SHIP_LOG, DEFENCE_MAPS };
 enum { MENU_W=1280,MENU_HEIGHT=720, MENU_MID=MENU_W/2, MENU_HALF=198 };
 static int menuPage,menuRow,menuEnabled,titleScreen,menuOriginal,saveSuccess;
 static int menuDirty,hasSave;
@@ -21,8 +21,20 @@ static const char *currentLevelName(void){
     }
     return levelNames[campaignCount+menuBattle-1];
 }
-static const char *titleOptions[]={"New Game","Level Select","Load Game","Movies","Credits","Quit"};
-static const char *pauseOptions[]={"Resume","Save Game","Load Game","Restart Level","Level Select","Inventory","Quit"};
+enum { titleLevelsRow=1,titleBonusRow,titleLoadRow,moviesRow,creditsRow,
+       pauseLoadRow=2,pauseLevelsRow=4,pauseBonusRow };
+static const char *const titleOptions[]={
+    "New Game",[titleLevelsRow]="Campaign Levels",[titleBonusRow]="Bonus Games",
+    [titleLoadRow]="Load Game",[moviesRow]="Movies",[creditsRow]="Credits","Quit"
+};
+static const char *const pauseOptions[]={
+    "Resume","Save Game",[pauseLoadRow]="Load Game","Restart Level",
+    [pauseLevelsRow]="Campaign Levels",[pauseBonusRow]="Bonus Games","Inventory","Quit"
+};
+static int loadRow(void){return titleScreen?titleLoadRow:pauseLoadRow;}
+static int levelsRow(void){return titleScreen?titleLevelsRow:pauseLevelsRow;}
+static int bonusRow(void){return titleScreen?titleBonusRow:pauseBonusRow;}
+static int listPage(void){return menuPage==LEVELS || menuPage==BONUS_GAMES || menuPage==MOVIES;}
 static const char *playtestOptions[]={"Resume","Inventory","End playtest"};
 static const char *lossOptions[]={"Load game","Restart level","Main menu"};
 static WCHAR failureReason[64];
@@ -38,22 +50,22 @@ static int menuRows(void){
     if(menuPage==LOADING)return 0;
     if(playEdited)return sizeof playtestOptions/sizeof *playtestOptions;
     if(menuPage==LOSS_MENU)return sizeof lossOptions/sizeof *lossOptions;
-    if(menuPage==LEVELS)return levelRows;
+    if(menuPage==LEVELS)return campaignCount+1;
+    if(menuPage==BONUS_GAMES)return bonusRows;
     if(menuPage==ARMIES)return armyCount+1;
     if(menuPage==DEFENCE_MAPS)return sizeof defenceOptions/sizeof *defenceOptions;
     if(menuPage==MOVIES)return MOVIE_COUNT+1;
     return titleScreen?sizeof titleOptions/sizeof *titleOptions:sizeof pauseOptions/sizeof *pauseOptions;
 }
 static int rowTop(void){
-    if(menuPage==LEVELS)return 132;
-    if(menuPage==MOVIES)return 182;
+    if(listPage())return 182;
     if(menuPage==LOSS_MENU || playEdited)return 320;
     if(menuPage==ARMIES || menuPage==DEFENCE_MAPS)return 280;
     return titleScreen?252:242;
 }
 static int rowStep(void){
-    if(menuPage==LEVELS)return 24;
-    if(menuPage==MOVIES)return 36;
+    if(listPage())return 468/menuRows();
+    if(menuPage==ROOT_MENU && !playEdited)return titleScreen?52:50;
     return titleScreen?60:56;
 }
 static void selectRow(int row,int slide){
@@ -73,7 +85,8 @@ static const char *menuText(int i){
     if(playEdited)return playtestOptions[i];
     if(menuPage==LOSS_MENU)return lossOptions[i];
     if(menuPage==MOVIES)return movieRows[i].name?movieRows[i].name:levelNames[movieRows[i].level];
-    if(menuPage==LEVELS)return levelNames[i];
+    if(menuPage==LEVELS)return i==campaignCount?"Back":levelNames[i];
+    if(menuPage==BONUS_GAMES)return levelNames[campaignCount+i];
     if(menuPage==ARMIES)return armyOptions[i];
     if(menuPage==DEFENCE_MAPS)return defenceOptions[i];
     return titleScreen?titleOptions[i]:pauseOptions[i];
@@ -94,14 +107,18 @@ static void openFailure(HWND hwnd){
 }
 #include "credits.h"
 #include "rating_screen.h"
-static void backToLevelRow(void){
-    int row=menuPage==DEFENCE_MAPS?defenceRow:campaignCount;
-    menuShow(LEVELS);
-    menuRow=row;
-}
-static void backToMoviesRow(void){
-    menuShow(ROOT_MENU);
-    menuRow=3;
+static void menuBack(void){
+    int parent=ROOT_MENU,row;
+    switch(menuPage){
+    case DEFENCE_MAPS:parent=BONUS_GAMES;row=defenceRow;break;
+    case ARMIES:parent=BONUS_GAMES;row=0;break;
+    case LEVELS:row=levelsRow();break;
+    case BONUS_GAMES:row=bonusRow();break;
+    case MOVIES:row=moviesRow;break;
+    default:return;
+    }
+    menuShow(parent);
+    selectRow(row,0);
 }
 static int menuPlayMovie(HWND hwnd,HDC dc){
     int id=openMovie;
@@ -127,17 +144,22 @@ static void resumeGame(void){
 }
 #include "inventory.h"
 // Capture the actual launch request without replacing the menu test process.
-static int armyTestLaunches;
+static struct { const char *level,*option; int original; } testLaunch;
 static void menuLaunch(HWND hwnd,const char *level,int original,const char *option){
-    if(saveTest==1 && menuBattle==7){
-        CHECK(menuPage==ARMIES && !original && !*option);
-        CHECK(level && !strcmp(level,"BATTLE2048") && customLevelId(level)==7);
-        armyTestLaunches++;
+    if(saveTest==1){
+        CHECK(!testLaunch.level);
+        testLaunch.level=level;testLaunch.option=option;testLaunch.original=original;
         return;
     }
     DWORD error=launchGame(level,original,option);
-    if(error)MessageBoxA(hwnd,"Windows could not start the level.","Level select",MB_ICONERROR);
+    if(error)MessageBoxA(hwnd,"Windows could not start the level.",
+                         menuPage==LEVELS?"Campaign Levels":"Bonus Games",MB_ICONERROR);
     else PostQuitMessage(0);
+}
+static void checkLaunch(const char *level,int original,const char *option){
+    CHECK(testLaunch.level && !strcmp(testLaunch.level,level) && testLaunch.original==original &&
+          !strcmp(testLaunch.option,option) && !menuNotice);
+    testLaunch.level=NULL;
 }
 static void menuLoad(void){
     SECURITY_ATTRIBUTES sa={sizeof sa,NULL,TRUE};
@@ -195,22 +217,22 @@ static void menuChoose(HWND hwnd){
         else if(launchGame("",menuOriginal,transitionTest?" --title --test-cinema":" --title")){
             menuNotice="Windows could not open the main menu.";menuDirty=1;
         }else PostQuitMessage(0);
+    }else if((listPage() || menuPage==ARMIES || menuPage==DEFENCE_MAPS) && menuRow==menuRows()-1){
+        menuBack();
     }else if(menuPage==MOVIES){
-        if(menuRow==MOVIE_COUNT)backToMoviesRow();
-        else openMovie=movieRows[menuRow].id;
+        openMovie=movieRows[menuRow].id;
+    }else if(menuPage==LEVELS){
+        menuLaunch(hwnd,campaignLevels[menuRow],menuOriginal,"");
     }else if(menuPage==DEFENCE_MAPS){
-        if(menuRow==menuRows()-1)backToLevelRow();
-        else if(!defenceReady(!menuRow)){
+        if(!defenceReady(!menuRow)){
             menuNotice=menuRow?"Hangar files missing.":"Generator files missing.";menuDirty=1;
         }
         else menuLaunch(hwnd,"",menuOriginal,menuRow?" --defence":" --catwalks");
-    }else if(menuPage==LEVELS || menuPage==ARMIES){
+    }else if(menuPage==BONUS_GAMES || menuPage==ARMIES){
         int id;
         if(menuPage==ARMIES){
-            if(menuRow==armyCount){backToLevelRow();return;}
             id=battleIds[menuRow];
         }else{
-            if(menuRow==backRow){menuShow(ROOT_MENU);return;}
             if(menuRow==editorRow){openEditor=1;return;}
             if(menuRow==galleryRow){
                 if(!unitsReady(UNIT_COUNT)){menuNotice=missingPack;menuDirty=1;return;}
@@ -230,17 +252,18 @@ static void menuChoose(HWND hwnd){
                 if(!podRaceReady()){menuNotice="Mos Espa Arena files missing.";menuDirty=1;return;}
                 menuLaunch(hwnd,"",menuOriginal," --podrace");return;
             }
-            if(menuRow<campaignCount){menuLaunch(hwnd,campaignLevels[menuRow],menuOriginal,"");return;}
-            if(menuRow==campaignCount){menuShow(ARMIES);return;}
-            id=menuRow-campaignCount+1;
+            if(!menuRow){menuShow(ARMIES);return;}
+            id=menuRow+1;
         }
         if(!customLevelReady(id)){menuNotice=missingPack;menuDirty=1;return;}
         menuLaunch(hwnd,customLevelName(id),0,"");
     }else if(!menuRow)resumeGame();
-    else if(menuRow==2)chooseLoad();
+    else if(menuRow==loadRow())chooseLoad();
     else if(menuRow==menuRows()-1)PostQuitMessage(0);
-    else if(titleScreen && menuRow==3)menuShow(MOVIES);
-    else if(titleScreen && menuRow==4)openCredits(0);
+    else if(menuRow==levelsRow())menuShow(LEVELS);
+    else if(menuRow==bonusRow())menuShow(BONUS_GAMES);
+    else if(titleScreen && menuRow==moviesRow)menuShow(MOVIES);
+    else if(titleScreen && menuRow==creditsRow)openCredits(0);
     else if(!titleScreen && menuRow==1){
         if(hasSave && !saveTest && MessageBoxA(hwnd,"Replace your saved game?","Save game",
                MB_YESNO|MB_DEFBUTTON2|MB_ICONQUESTION)!=IDYES)return;
@@ -256,7 +279,6 @@ static void menuChoose(HWND hwnd){
         if(saveSuccess && ratingSaveMissed)menuNotice="Game saved without the rating.";
         hasSave=readSave(0);menuDirty=1;
     }else if(!titleScreen && menuRow==3)chooseRestart();
-    else menuShow(LEVELS);
 }
 static RECT menuBounds(HWND hwnd){
     RECT r;GetClientRect(hwnd,&r);
@@ -307,10 +329,8 @@ static int menuInput(HWND hwnd,UINT msg,WPARAM key,LPARAM l){
         if(!menuPage){
             if(device)waveOutPause(device);
             menuShow(ROOT_MENU);
-        }else if(menuPage==ARMIES || menuPage==DEFENCE_MAPS)backToLevelRow();
-        else if(menuPage==MOVIES)backToMoviesRow();
-        else if(menuPage==LEVELS)menuShow(ROOT_MENU);
-        else if(menuPage==ROOT_MENU && !titleScreen)resumeGame();
+        }else if(menuPage==ROOT_MENU && !titleScreen)resumeGame();
+        else menuBack();
         return 1;
     }
     if(!menuPage)return 0;
@@ -345,7 +365,7 @@ static void menuImage(void){
     static int previous=-1;
     int title=menuPage==ROOT_MENU && titleScreen;
     int backdrop=menuPage==CREDITS || menuPage==RATING?-1:title?ROOT_MENU:
-                 menuPage==LEVELS || menuPage==MOVIES?menuPage:LOADING;
+                 listPage()?MOVIES:LOADING;
     menuDirty=0;
     if(backdrop>=0 && previous==backdrop)return;
     previous=backdrop;
@@ -399,7 +419,8 @@ static void drawMenu(HWND hwnd,HDC dc){
         captureTo(cinemaCapture,client.right,client.bottom);cinemaCapture=NULL;
     }else if(saveTest==1){
         capture(client.right,client.bottom);
-        CopyFileA("native/build/level.bmp",menuPage==LEVELS?"native/build/select.bmp":menuPage==ARMIES?"native/build/army.bmp":
+        CopyFileA("native/build/level.bmp",menuPage==LEVELS?"native/build/select.bmp":menuPage==BONUS_GAMES?"native/build/bonus.bmp":
+            menuPage==ARMIES?"native/build/army.bmp":
             titleScreen?"native/build/title.bmp":"native/build/pause.bmp",FALSE);
     }
     CHECK(glGetError()==GL_NO_ERROR && SwapBuffers(dc));
@@ -408,32 +429,28 @@ static void drawMenu(HWND hwnd,HDC dc){
 // Exercise both ways into the submenu and leave the current game intact.
 static void checkArmyMenu(HWND hwnd,HDC dc){
     CHECK(customLevelId("BATTLE2048")==7);
-    for(int i=0;i<campaignCount;i++)SendMessageA(hwnd,WM_KEYDOWN,VK_DOWN,0);
-    CHECK(menuPage==LEVELS && !strcmp(menuText(menuRow),"Gungan battle"));
+    CHECK(menuPage==BONUS_GAMES && !menuRow && !strcmp(menuText(menuRow),"Gungan battle"));
     SendMessageA(hwnd,WM_KEYDOWN,VK_RETURN,0);
     CHECK(menuPage==ARMIES && !menuRow);
     for(int i=0;i<armyCount && battleIds[menuRow]!=menuBattle;i++)
         SendMessageA(hwnd,WM_KEYDOWN,VK_DOWN,0);
     CHECK(menuRow<armyCount && battleIds[menuRow]==menuBattle && customLevelReady(menuBattle));
     drawMenu(hwnd,dc);
-    if(menuBattle==7){
-        CHECK(!strcmp(menuText(menuRow),"Maximum (2,048)") && !armyTestLaunches);
-        SendMessageA(hwnd,WM_KEYDOWN,VK_RETURN,0);
-        CHECK(armyTestLaunches==1 && !menuNotice);
-    }
+    if(menuBattle==7)CHECK(!strcmp(menuText(menuRow),"Maximum (2,048)"));
+    SendMessageA(hwnd,WM_KEYDOWN,VK_RETURN,0);
+    checkLaunch(customLevelName(menuBattle),0,"");
     SendMessageA(hwnd,WM_KEYDOWN,VK_ESCAPE,0);
-    CHECK(menuPage==LEVELS && menuRow==campaignCount);
+    CHECK(menuPage==BONUS_GAMES && !menuRow);
     RECT r=menuBounds(hwnd);
     int x=r.left+MENU_MID*(r.right-r.left)/MENU_W;
-    int y=r.top+(rowTop()+rowStep()*campaignCount+12)*(r.bottom-r.top)/MENU_HEIGHT;
+    int y=r.top+(rowTop()+rowStep()/2)*(r.bottom-r.top)/MENU_HEIGHT;
     SendMessageA(hwnd,WM_LBUTTONDOWN,0,MAKELPARAM(x,y));
     CHECK(menuPage==ARMIES && !menuRow);
     SendMessageA(hwnd,WM_KEYDOWN,VK_END,0);
     CHECK(menuRow==armyCount && !strcmp(menuText(menuRow),"Back"));
     SendMessageA(hwnd,WM_KEYDOWN,VK_RETURN,0);
-    CHECK(menuPage==LEVELS && menuRow==campaignCount);
+    CHECK(menuPage==BONUS_GAMES && !menuRow);
     if(menuBattle==7){
-        CHECK(armyTestLaunches==1);
         puts("Maximum (2,048) menu launch: BATTLE2048 deployment 7; Escape and Back passed");
     }
 }

@@ -53,7 +53,7 @@ static void openCredits(int ending){
 }
 static void leaveCredits(void){
     menuShow(hasResults()?RATING:ROOT_MENU);
-    if(!credits.ending)menuRow=4;
+    if(!credits.ending)menuRow=creditsRow;
 }
 static void advanceCredits(DWORD now){
     if(credits.paused)return;

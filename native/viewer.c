@@ -901,7 +901,7 @@ int main(int argc,char **argv){
         if(!unitsReady(count)){
             const char *message="Missing unit models. Rebuild the level pack.";
             fprintf(stderr,"%s\n",message);
-            if(!proof && !saveTest)MessageBoxA(hwnd,message,"Level select",MB_ICONERROR);
+            if(!proof && !saveTest)MessageBoxA(hwnd,message,"Bonus Games",MB_ICONERROR);
             return 1;
         }
         loadUnits(count);
@@ -1129,7 +1129,7 @@ int main(int argc,char **argv){
                 }
             }else if(saveTest==4){
                 CHECK(menuPage==ROOT_MENU && ticks==100);
-                menuRow=2;
+                menuRow=pauseLoadRow;
                 SendMessageA(hwnd,WM_KEYDOWN,VK_RETURN,0);
                 CHECK(loadWait[0]);
             }
@@ -1162,14 +1162,14 @@ int main(int argc,char **argv){
             if(saveTest==1){
                 if(!ticks){
                     checkTitleInput(hwnd,dc);
-                    SendMessageA(hwnd,WM_KEYDOWN,VK_DOWN,0);
-                    SendMessageA(hwnd,WM_KEYDOWN,VK_RETURN,0);
-                    CHECK(menuPage==LEVELS);
-                    drawMenu(hwnd,dc);
-                    if(battle==1)checkArmyMenu(hwnd,dc);
-                    SendMessageA(hwnd,WM_KEYDOWN,VK_ESCAPE,0);
-                    SendMessageA(hwnd,WM_KEYDOWN,VK_HOME,0);
-                    SendMessageA(hwnd,WM_KEYDOWN,VK_RETURN,0);
+                    if(battle==1){
+                        clickMenuRow(hwnd,titleBonusRow);
+                        checkArmyMenu(hwnd,dc);
+                        cinemaKey(hwnd,VK_ESCAPE);
+                        CHECK(menuPage==ROOT_MENU && menuRow==titleBonusRow);
+                        cinemaKey(hwnd,VK_HOME);
+                    }
+                    cinemaKey(hwnd,VK_RETURN);
                     CHECK(!menuPage);
                 }else{
                     checkInventoryInput(hwnd,dc);

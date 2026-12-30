@@ -66,7 +66,7 @@ static int tdTrack(TdMatch *m){
 }
 static void tdCheckMenu(HWND hwnd,HDC dc){
     menuEnabled=titleScreen=1;
-    menuShow(LEVELS);
+    menuShow(BONUS_GAMES);
     int y=rowTop()+defenceRow*rowStep()+rowStep()/2;
     menuInput(hwnd,WM_MOUSEMOVE,0,MAKELPARAM(640,y));
     CHECK(menuRow==defenceRow && !strcmp(menuText(hangarRow),"Hangar guns"));
@@ -77,11 +77,11 @@ static void tdCheckMenu(HWND hwnd,HDC dc){
     menuInput(hwnd,WM_KEYDOWN,VK_DOWN,0);
     CHECK(menuRow==1 && !strcmp(menuText(menuRow),"Lower hangar"));
     menuInput(hwnd,WM_KEYDOWN,VK_ESCAPE,0);
-    CHECK(menuPage==LEVELS && menuRow==defenceRow);
+    CHECK(menuPage==BONUS_GAMES && menuRow==defenceRow);
     menuInput(hwnd,WM_KEYDOWN,VK_RETURN,0);
     menuInput(hwnd,WM_KEYDOWN,VK_END,0);
     menuInput(hwnd,WM_KEYDOWN,VK_RETURN,0);
-    CHECK(menuPage==LEVELS && menuRow==defenceRow);
+    CHECK(menuPage==BONUS_GAMES && menuRow==defenceRow);
     menuEnabled=titleScreen=menuPage=0;
 }
 static void tdCheckFinal(void){

@@ -41,6 +41,8 @@ static const char *customLevelName(int id){
     return (unsigned)id<=customCount?customLevels[id]:NULL;
 }
 
+/* The editor addresses the maps in one list. In the game the first
+   campaignCount entries have their own page, with a separate Back row. */
 static const char *const levelNames[]={
     "The Trade Federation Ship","Swamps of Naboo","Otoh Gunga","Gardens of Theed",
     "Escape from Theed","Mos Espa","Mos Espa Arena","Encounter in the Desert",
@@ -48,9 +50,9 @@ static const char *const levelNames[]={
     "Clone Wars: Canyon assault","Clone Wars: Relay defence","Clone Wars: Geonosis",
     "Podrace","Space battle","Tower defence","Hangar guns","Model viewer","Map editor","Back"
 };
-enum { levelRows=sizeof levelNames/sizeof levelNames[0],
-       podRow=levelRows-7,spaceRow,defenceRow,hangarRow,galleryRow,editorRow,backRow };
-_Static_assert(podRow==campaignCount+customCount-(armyCount-1),"level menu");
+enum { bonusRows=sizeof levelNames/sizeof levelNames[0]-campaignCount,
+       podRow=bonusRows-7,spaceRow,defenceRow,hangarRow,galleryRow,editorRow,backRow };
+_Static_assert(podRow==customCount-(armyCount-1),"bonus games");
 static const char *const defenceOptions[]={"Generator catwalks","Lower hangar","Back"};
 static const char *const armyOptions[]={
     "Standard (271)","Large (512)","Massive (1,024)","Maximum (2,048)","Back"

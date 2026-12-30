@@ -2,7 +2,7 @@
 #define NATIVE_DEFENCE_DISPLAY_H
 
 /* The planning view is an orthographic projection of the actual deck.
-   Keep picking and rendering in the same 1280 x 720 space as Level Select. */
+   Keep picking and rendering in the same 1280 x 720 space as Bonus Games. */
 enum { TD_MID=470,TD_CENTRE=360,TD_PANEL=940 };
 static const float tdSlope=.85f;
 static float tdScale(void){return td.match.mode==TD_SHAFT?13.4f:22.f;}

@@ -8,10 +8,11 @@ Build from the repository root in WSL with `bash native/build.sh`. This requires
 Clang and LLVM 14 in WSL and `toolchain/bin/i686-w64-mingw32-clang.exe`.
 Double-click `Play Base.cmd` in the project folder for the Base campaign
 or `native/build/level.exe` for Expanded. The game locates the repository
-from the executable. Click a menu item or use arrows and Enter. Level select
-includes all eleven campaign levels, four custom missions, Podrace, Space
-battle, Tower defence, Hangar guns, the model viewer and the 3D map editor.
-Esc pauses or goes back. The widescreen menu uses the EU title painting,
+from the executable. Click a menu item or use arrows and Enter. On the title
+and pause menus, **Campaign Levels** lists all eleven missions in story order.
+**Bonus Games** has the four custom missions, Podrace, Space battle, Tower
+defence, Hangar guns, the model viewer and the 3D map editor. Esc pauses or
+returns to the choice that opened a submenu. The widescreen menu uses the EU title painting,
 logo, bitmap lettering and blue selection bar. The bar slides between
 neighbouring choices and jumps when the selection wraps.
 
@@ -107,7 +108,7 @@ room and save compatibility in a private folder.
 
 ## Tower defence
 
-Choose **Level select → Tower defence**. In **Generator catwalks**, the
+Choose **Bonus Games → Tower defence**. In **Generator catwalks**, the
 new 21 × 15 layout sits inside the generator chamber from The Final Battle.
 The room, overhead platforms, columns and walkway sections come from
 `modding/extracted/FINAL.LVL` and `FINAL.VRJ`. Press **R** between waves
@@ -134,7 +135,7 @@ deck view.
 
 ### Hangar guns
 
-Choose **Level select → Hangar guns** for endless waves without building.
+Choose **Bonus Games → Hangar guns** for endless waves without building.
 Press **E** to mount a gun. Aim with the mouse or arrows, hold right click
 to zoom and fire with left click or **Ctrl**. **Tab** switches guns.
 Press **Esc** to pause or restart. If you came from the berth recorder,
@@ -168,7 +169,7 @@ change, rebuild `6a076ec` and use a save from before these encounters.
 
 ## Gungan battle
 
-Choose **Level select → Gungan battle** and select Standard (271), Large
+Choose **Bonus Games → Gungan battle** and select Standard (271), Large
 (512), Massive (1,024) or Maximum (2,048). These are placements, including
 troops waiting inside the carrier. The four deployments share terrain,
 artwork and a mission script. Maximum adds ranks on both flanks and reserves
@@ -368,7 +369,7 @@ using disc coefficients and estimated room assignments. It defaults to off.
 
 ## Podrace
 
-Choose **Level select → Podrace** or run `level.exe --podrace`. Race six
+Choose **Bonus Games → Podrace** or run `level.exe --podrace`. Race six
 other pods over three laps. The circuit runs under the original Mos Espa
 Arena bridge, through a new canyon and back past the pits. The gold dot
 on the map is your pod. Green marks the finish line.
@@ -394,7 +395,7 @@ and both story paths with the original speech.
 
 ## Space battle
 
-Choose **Level select → Space battle** for **Flagship assault**. Pick Naboo
+Choose **Bonus Games → Space battle** for **Flagship assault**. Pick Naboo
 or the Trade Federation, then **Naboo orbit** for open space or **Debris
 field** for asteroid cover. Select **Fly solo**, host or join. To start
 with fighters already in space, change the third row to **Dogfight**.
@@ -500,7 +501,7 @@ that load. Scoring leaves combat damage and enemy placement unchanged.
 
 You can still play a version 1 or 2 save without a matching rating file.
 The results show just the times recorded from that mission onwards. This
-also applies if you start partway through the story from **Level select**.
+also applies if you start partway through the story from **Campaign Levels**.
 The optional `.rating` file is tied to the exact save. If writing it fails,
 the game confirms the save and warns you that the rating was left out.
 To undo the rating change, rebuild `3fade14` and keep the same pack. That
@@ -558,7 +559,7 @@ With carried inventory the checker uses `ASSAULT_story.txt` and
 entrance save. That route left the generator alone, defeated Maul at tick
 30,099 and finished at tick 30,477 with 22 health. Only the first win
 counts towards the campaign time and rating. For a fresh start from
-Level select, use the corresponding route without `_story`.
+**Campaign Levels**, use the corresponding route without `_story`.
 
 **Otoh Gunga:** Step inside a transport bubble, face the button and press
 E. Stay on the deck while the panels close and the bubble moves. Wait for
@@ -650,7 +651,7 @@ pointer and callback macros for the gameplay build.
 
 ## Model viewer
 
-Choose **Level select → Model viewer**. Use 0 for the squad, 1–3 for an
+Choose **Bonus Games → Model viewer**. Use 0 for the squad, 1–3 for an
 individual soldier, 4–5 for the walkers, 6 to compare scale and 7 for the B2.
 Enter changes the animation, Space pauses, S shows the side and C follows the
 helmet on 1–3. Drag to turn, scroll to zoom and press Home to reset the view.
@@ -671,7 +672,7 @@ lower the two gates, then stand on the lit exit. **Relay defence** (`RELAY`)
 has three successive waves. Each cleared wave raises a signal bar. Each map
 needs its matching `.MIS` file, including when launching with an explicit path.
 
-Choose **Geonosis** in Level select or run `level.exe GEONOSIS`. Use both
+Choose **Clone Wars: Geonosis** in **Bonus Games** or run `level.exe GEONOSIS`. Use both
 consoles on the landing field, cross the breaking bridge in the gorge and
 fight through the ambush. In the foundry, start the ferry, extend the bridge
 and time your run through the crushers. The grating drops you into the holding
@@ -724,7 +725,7 @@ The check is `nice -n 10 python3 -IB modding/tools/check_record_route.py`.
 
 ## Level editor
 
-Choose **Level select → Map editor**, including from a paused game. The
+Choose **Bonus Games → Map editor**, including from a paused game. The
 editor opens in its own window. Choose **Base** for the eleven original
 levels or **Expanded** for the pack, including the separate army sizes.
 You can also start it with `native/build/level.exe ESPA --editor --original`.
@@ -950,7 +951,7 @@ earlier standalone script, then regenerate the editors. The earlier game
 cannot run catapult orders. In the new game a pre-orders save without a
 script replays the original open battle. Restart to play the new mission.
 
-Start the level from **Level select** or by name. GUNGA, ESPA, RACE, MAUL
+Start the level from **Campaign Levels** or by name. GUNGA, ESPA, RACE, MAUL
 and BIGCITY use the extracted level and artwork with the script.
 `--original` and explicit paths to these extracted levels skip the script.
 Saves made on these five maps before a script was added still load without

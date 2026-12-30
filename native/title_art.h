@@ -15,8 +15,8 @@ static void titleSample(const u16 art[240][320],float x,float y,float rgb[3]){
         rgb[k]=((1-v)*((a&31)*(1-u)+(c&31)*u)+v*((d&31)*(1-u)+(e&31)*u))*(255.f/31);
 }
 static void titleBackdrop(u32 *pixels,const u16 art[240][320],int title){
-    float scale=title?3.55f:menuPage==LEVELS?1.16f:menuPage==MOVIES?1.94f:2.32f;
-    float top=title?-33:menuPage==LEVELS?-19:menuPage==MOVIES?-31:-34;
+    float scale=title?3.55f:listPage()?1.94f:2.32f;
+    float top=title?-33:listPage()?-31:-34;
     for(int x=0;x<MENU_W;x++){
         float dx=x+.5f-MENU_MID;
         float sx=160+(fabsf(dx)<192?dx/18:(dx+(dx<0?160:-160))/3);
@@ -48,11 +48,11 @@ static void titleBackdrop(u32 *pixels,const u16 art[240][320],int title){
 static void drawOptions(void){
     int title=titleScreen && menuPage==ROOT_MENU;
     if(!title){
-        const char *heading=playEdited?"Playtest Paused":menuPage==LEVELS?"Level Select":
+        const char *heading=playEdited?"Playtest Paused":menuPage==LEVELS?"Campaign Levels":menuPage==BONUS_GAMES?"Bonus Games":
             menuPage==ARMIES?"Gungan Battle":menuPage==DEFENCE_MAPS?"Tower defence":menuPage==MOVIES?"Movies":
             menuPage==LOADING?"Restoring Game":menuPage==LOSS_MENU?"Mission Failed":"Paused";
-        int y=menuPage==LEVELS?96:menuPage==MOVIES?139:menuPage==LOADING?319:192;
-        frontLine(heading,MENU_MID,y,menuPage==LEVELS?2.7f:3.25f,menuPage==LEVELS?2.05f:2.65f,390,FONT_BIG,HUD_GOLD);
+        int y=listPage()?139:menuPage==LOADING?319:192;
+        frontLine(heading,MENU_MID,y,3.25f,2.65f,390,FONT_BIG,HUD_GOLD);
     }
     if(menuPage==LOADING){
         char progress[64];
@@ -71,15 +71,15 @@ static void drawOptions(void){
         }
         if(level)frontLine(level,MENU_MID,255,2.25f,2.25f,396,FONT_SMALL,HUD_ICE);
     }
-    int step=rowStep(),bar=menuPage==LEVELS || menuPage==MOVIES?step-2:54;
+    int step=rowStep(),bar=min(54,step-2);
     int first=rowTop()+step/2;
     int offset=(int)roundf(slideOffset(GetTickCount()));
     frontPicture(7,MENU_MID-MENU_HALF,first+menuRow*step+offset-bar/2,
                  2*MENU_HALF,bar,0,10);
-    float sx=menuPage==LEVELS?2.1f:menuPage==MOVIES?2.65f:3.35f;
-    float sy=menuPage==LEVELS?1.36f:menuPage==MOVIES?1.86f:2.7f;
+    float sx=listPage()?2.65f:3.35f;
+    float sy=listPage()?1.86f:2.7f;
     for(int i=0;i<menuRows();i++){
-        int disabled=!hasSave && !playEdited && ((menuPage==ROOT_MENU && i==2) || (menuPage==LOSS_MENU && !i));
+        int disabled=!hasSave && !playEdited && ((menuPage==ROOT_MENU && i==loadRow()) || (menuPage==LOSS_MENU && !i));
         unsigned ink=disabled?0x9698a5:i==menuRow && !offset?0xffef26:0xf7f4e9;
         frontLine(menuText(i),MENU_MID,first+i*step,sx,sy,368,FONT_BIG,ink);
     }
@@ -91,7 +91,7 @@ static void drawOptions(void){
         }
     }else{
         const char *hint=menuNotice?menuNotice:menuPage==ARMIES?"Counts include reinforcements":
-            menuPage==LEVELS || menuPage==MOVIES || menuPage==DEFENCE_MAPS?"Esc to go back":
+            listPage() || menuPage==DEFENCE_MAPS?"Esc to go back":
             menuPage==LOSS_MENU?"Click or use arrows and Enter":"I for inventory     Esc to resume";
         frontLine(hint,MENU_MID,680,2,2,558,FONT_SMALL,menuNotice?HUD_GOLD:0xcac4b4);
     }

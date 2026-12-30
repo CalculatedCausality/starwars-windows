@@ -10,17 +10,64 @@ static void menuTestClick(HWND hwnd,int x,int y){
     SendMessageA(hwnd,WM_LBUTTONDOWN,0,MAKELPARAM(px,py));
     SendMessageA(hwnd,WM_LBUTTONUP,0,MAKELPARAM(px,py));
 }
+static void clickMenuRow(HWND hwnd,int row){
+    menuTestClick(hwnd,MENU_MID,rowTop()+rowStep()*row+rowStep()/2);
+}
+static void checkLevelPages(HWND hwnd,HDC dc){
+    CHECK(menuPage==ROOT_MENU && !strcmp(menuText(levelsRow()),"Campaign Levels"));
+    CHECK(!strcmp(menuText(bonusRow()),"Bonus Games") && !strcmp(menuText(loadRow()),"Load Game"));
+    clickMenuRow(hwnd,levelsRow());
+    CHECK(menuPage==LEVELS && !menuRow && menuRows()==12);
+    CHECK(!strcmp(menuText(0),"The Trade Federation Ship") && !strcmp(menuText(10),"The Final Battle"));
+    CHECK(!strcmp(menuText(6),"Mos Espa Arena") && !strcmp(menuText(11),"Back"));
+    if(titleScreen)drawMenu(hwnd,dc);
+    for(int i=0;i<campaignCount;i++){
+        clickMenuRow(hwnd,i);
+        checkLaunch(campaignLevels[i],menuOriginal,"");
+    }
+    clickMenuRow(hwnd,campaignCount);
+    CHECK(menuPage==ROOT_MENU && menuRow==levelsRow());
+    cinemaKey(hwnd,VK_DOWN);
+    cinemaKey(hwnd,VK_RETURN);
+    CHECK(menuPage==BONUS_GAMES && !menuRow && menuRows()==11);
+    const char *const games[]={"Gungan battle","Clone Wars: Canyon assault","Clone Wars: Relay defence",
+        "Clone Wars: Geonosis","Podrace","Space battle","Tower defence","Hangar guns","Model viewer","Map editor","Back"};
+    for(int i=0;i<menuRows();i++)CHECK(!strcmp(menuText(i),games[i]));
+    if(titleScreen)drawMenu(hwnd,dc);
+    for(int i=1;i<podRow;i++)if(customLevelReady(i+1)){
+        clickMenuRow(hwnd,i);
+        checkLaunch(customLevelName(i+1),0,"");
+    }
+    if(podRaceReady()){clickMenuRow(hwnd,podRow);checkLaunch("",menuOriginal," --podrace");}
+    if(spaceReady()){clickMenuRow(hwnd,spaceRow);checkLaunch("",menuOriginal," --space --assault");}
+    if(defenceReady(0)){clickMenuRow(hwnd,hangarRow);checkLaunch("",menuOriginal," --hangar");}
+    clickMenuRow(hwnd,defenceRow);
+    CHECK(menuPage==DEFENCE_MAPS && !menuRow);
+    if(defenceReady(1)){clickMenuRow(hwnd,0);checkLaunch("",menuOriginal," --catwalks");}
+    if(defenceReady(0)){clickMenuRow(hwnd,1);checkLaunch("",menuOriginal," --defence");}
+    cinemaKey(hwnd,VK_ESCAPE);
+    CHECK(menuPage==BONUS_GAMES && menuRow==defenceRow);
+    clickMenuRow(hwnd,backRow);
+    CHECK(menuPage==ROOT_MENU && menuRow==bonusRow());
+    cinemaKey(hwnd,VK_UP);
+    cinemaKey(hwnd,VK_RETURN);
+    CHECK(menuPage==LEVELS && !menuRow);
+    cinemaKey(hwnd,VK_ESCAPE);
+    CHECK(menuPage==ROOT_MENU && menuRow==levelsRow());
+    cinemaKey(hwnd,VK_HOME);
+    printf("%s: campaign and bonus lists, launches, tower defence and Back passed\n",titleScreen?"Title":"Pause");
+}
 static void checkTitleInput(HWND hwnd,HDC dc){
     CHECK(titleScreen && menuPage==ROOT_MENU && !menuRow && !IsWindowVisible(hwnd));
     cinemaKey(hwnd,VK_UP);
-    CHECK(menuRow==5 && !menuSlide);
+    CHECK(menuRow==6 && !strcmp(menuText(menuRow),"Quit") && !menuSlide);
     cinemaKey(hwnd,VK_DOWN);
     CHECK(!menuRow && !menuSlide);
     cinemaKey(hwnd,VK_DOWN);
-    CHECK(menuRow==1 && slideOffset(slideStart)==-60 && slideOffset(slideStart+80)>-60 &&
+    CHECK(menuRow==1 && slideOffset(slideStart)==-rowStep() && slideOffset(slideStart+80)>-rowStep() &&
           slideOffset(slideStart+160)<0 && !slideOffset(slideStart+180));
     cinemaKey(hwnd,VK_UP);
-    CHECK(!menuRow && slideOffset(slideStart)==60);
+    CHECK(!menuRow && slideOffset(slideStart)==rowStep());
     RECT old;
     CHECK(GetWindowRect(hwnd,&old));
     UINT flags=SWP_NOMOVE|SWP_NOZORDER|SWP_NOACTIVATE;
@@ -28,15 +75,16 @@ static void checkTitleInput(HWND hwnd,HDC dc){
     menuTestClick(hwnd,950,345);
     CHECK(!menuRow && titleScreen && menuPage==ROOT_MENU);
     if(!hasSave){
-        menuTestClick(hwnd,640,402);
-        CHECK(menuRow==2 && menuNotice && !loadWait[0]);
+        clickMenuRow(hwnd,titleLoadRow);
+        CHECK(menuRow==titleLoadRow && menuNotice && !loadWait[0]);
         cinemaCapture="native/build/no-save.bmp";drawMenu(hwnd,dc);
     }
-    menuTestClick(hwnd,640,341);
-    CHECK(menuPage==LEVELS && !menuRow);
-    menuTestClick(hwnd,640,rowTop()+rowStep()*backRow+rowStep()/2);
-    CHECK(menuPage==ROOT_MENU && !menuRow);
+    clickMenuRow(hwnd,titleBonusRow);
+    CHECK(menuPage==BONUS_GAMES && !menuRow);
+    clickMenuRow(hwnd,backRow);
+    CHECK(menuPage==ROOT_MENU && menuRow==titleBonusRow);
     CHECK(SetWindowPos(hwnd,NULL,0,0,old.right-old.left,old.bottom-old.top,flags));
+    checkLevelPages(hwnd,dc);
     puts("Title slide, wrap, resized mouse targets and Back passed");
 }
 
@@ -44,6 +92,7 @@ static void checkTitleInput(HWND hwnd,HDC dc){
 // inventories byte-identical to the actual 100 ticks that will be saved.
 static void checkInventoryInput(HWND hwnd,HDC dc){
     CHECK(!IsWindowVisible(hwnd) && !titleScreen && menuPage==ROOT_MENU && !playEdited);
+    checkLevelPages(hwnd,dc);
     NativeStatus players[4];
     memcpy(players,D_800B8630,sizeof players);
     u8 flags[itemBytes];
@@ -199,7 +248,7 @@ static void checkCinema(HWND hwnd,HDC dc,int ending){
     }
     cinemaCapture="native/build/title.bmp";
     drawMenu(hwnd,dc);
-    for(int i=0;i<3;i++)cinemaKey(hwnd,VK_DOWN);
+    for(int i=0;i<moviesRow;i++)cinemaKey(hwnd,VK_DOWN);
     cinemaKey(hwnd,VK_RETURN);
     CHECK(menuPage==MOVIES && !menuRow && movieRows[0].id==11);
     cinemaCapture="native/build/movies.bmp";
@@ -236,7 +285,7 @@ static void checkCinema(HWND hwnd,HDC dc,int ending){
     }
     CHECK(seen==(1u<<MOVIE_COUNT)-1 && menuRow==MOVIE_COUNT);
     cinemaKey(hwnd,VK_RETURN);
-    CHECK(menuPage==ROOT_MENU && menuRow==3);
+    CHECK(menuPage==ROOT_MENU && menuRow==moviesRow && !strcmp(menuText(menuRow),"Movies"));
     cinemaKey(hwnd,VK_DOWN);cinemaKey(hwnd,VK_RETURN);
     CHECK(menuPage==CREDITS && !credits.ending && credits.first==11 && credits.end==357);
     advanceCredits(credits.start+5000);
@@ -251,7 +300,7 @@ static void checkCinema(HWND hwnd,HDC dc,int ending){
     cinemaKey(hwnd,VK_SPACE);
     CHECK(!credits.paused);
     cinemaKey(hwnd,VK_ESCAPE);
-    CHECK(menuPage==ROOT_MENU && menuRow==4 && !ticks && titleScreen);
+    CHECK(menuPage==ROOT_MENU && menuRow==creditsRow && !strcmp(menuText(menuRow),"Credits") && !ticks && titleScreen);
     unsigned full=statusCreditBytes;
     statusCreditBytes=full-1;
     cinemaKey(hwnd,VK_RETURN);

@@ -6,7 +6,7 @@ generator on Naboo. You need your own **SLES-02034** disc. No emulator or BIOS i
 
 ![Sparks fly as Obi-Wan and Darth Maul duel at the end of a walkway in The Final Battle](docs/images/duel.jpg)
 
-[Build and play](#build-and-play) · [Controls](#campaign-controls) · [Level Select](#level-select) · [Tower defence](#defend-the-generator) · [Editors](#editors) · [Saves](#saves-and-backups)
+[Build and play](#build-and-play) · [Controls](#campaign-controls) · [Bonus Games](#bonus-games) · [Tower defence](#defend-the-generator) · [Editors](#editors) · [Saves](#saves-and-backups)
 
 ## Build and play
 
@@ -62,9 +62,10 @@ Once built, double-click one of these files in Windows:
 - **Expanded** · `native/build/level.exe` adds squad tactics, a scatter
   blaster and optional routes through the campaign.
 
-Choose **New Game** to start aboard the Trade Federation ship. Click a
-menu item or use the arrow keys and Enter. **Level Select** lets you
-jump straight to a mission, a battle or an editor.
+Choose **New Game** to start aboard the Trade Federation ship. On the title
+and pause menus, **Campaign Levels** lists the eleven story missions in order.
+**Bonus Games** has the extra battles, race and editors. Click a choice or
+use the arrow keys and Enter. **Esc** takes you back one menu.
 
 ### Optional routes in Expanded
 
@@ -100,10 +101,10 @@ You can [skip either detour](native/README.md#expanded-freight-and-flight-contro
 | Check items and records | **I** for [Inventory](native/README.md#keycards-and-quest-items), **J** for the Expanded ship log |
 | Pause, save or go back | **Esc** |
 
-## Level Select
+## Bonus Games
 
-**Mos Espa Arena** opens the story mission. Choose **Podrace** to go straight
-to the starting grid. For a dogfight, choose **Space battle** and change
+Choose **Podrace** to go straight to the starting grid. The story mission
+is under **Campaign Levels → Mos Espa Arena**. For a dogfight, choose **Space battle** and change
 the third row from **Flagship assault** to **Dogfight**.
 
 <table>
@@ -148,7 +149,7 @@ network: TCP port `37642` has no password check.
 
 ![View from the left gun across the illuminated walkways and energy columns](docs/images/generator.jpg)
 
-Choose **Level Select → Tower defence → Generator catwalks** to fight in
+Choose **Bonus Games → Tower defence → Generator catwalks** to fight in
 the generator chamber from The Final Battle. The 21 × 15 layout uses the
 original walkways, upper galleries and animated columns. Press **R** between
 waves to swap the bridges. Watch the gold arrows to see which way the
@@ -192,7 +193,7 @@ Right-click a post between waves for a full refund. During a wave, press
 
 </details>
 
-For endless waves at the guns, choose **Level Select → Hangar guns**.
+For endless waves at the guns, choose **Bonus Games → Hangar guns**.
 Hold right click to zoom. The next wave starts automatically while the
 generator is still standing.
 
@@ -229,11 +230,11 @@ and sound mix approximate the PlayStation presentation.
 
 ![The 3D map editor with the player start selected aboard the Trade Federation ship](docs/images/editor.jpg)
 
-**Level Select → Map editor:** Select **Player start**, drag an axis and press
+**Bonus Games → Map editor:** Select **Player start**, drag an axis and press
 **F5** to save and playtest a copy. Playtests leave your campaign save alone.
 You can also change dialogue and link switches to platforms. On custom maps
 you can place mounted guns.
-Open **Model viewer** from Level Select to inspect units and animations.
+Open **Model viewer** from **Bonus Games** to inspect units and animations.
 
 For the [offline mission editors](native/README.md#offline-mission-editors),
 run `python3 -IB modding/tools/edit_mission.py modding/built --all` after
