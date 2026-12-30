@@ -1,7 +1,6 @@
-/* A game instance has one Wasm heap, one GPU and one virtual filesystem.
-   Assets are read only from this computer. */
+/* A game instance has one Wasm heap, one GPU and one virtual filesystem. */
 "use strict";
-importScripts("gpu.js", "game.js");
+importScripts("gpu.js", "gl.js", "renderer.js", "game.js");
 
 self.active = true;
 self.keys = new Set();
@@ -18,13 +17,13 @@ function finish(code, error) {
     postMessage({type:"exit", code, error:error?.message || (code === 1 && lastError)});
 }
 
-// C reads the disc in 2,048-byte sectors and seeks to movie frames. Keep a
-// bounded working set of chunks, never materialise the disc or reels in Wasm.
+// Pages serves individual 1 MiB parts. The loopback server supports ranges
+// and the offline player reads slices. Keep the same bounded cache for all.
 function mount(FS, manifest) {
     const chunks = new Map(), block = 1024 * 1024;
     let used = 0;
-    function get(url, start, size) {
-        const key = (Array.isArray(url) ? url[1] + ":" + url[0] : url) + ":" + start;
+    function get(path, url, start, size) {
+        const key = path + ":" + start;
         let bytes = chunks.get(key);
         if (bytes) chunks.delete(key);
         else {
@@ -32,14 +31,16 @@ function mount(FS, manifest) {
             if (self.tpmReadFile) bytes = self.tpmReadFile(url,start,end);
             else {
                 const req = new XMLHttpRequest();
-                req.open("GET", new URL(url, self.location.href).href, false); // Dedicated worker only.
+                const parts = Array.isArray(url);
+                const file = parts ? url[start / block] : url;
+                req.open("GET", new URL(file, self.location.href).href, false); // Dedicated worker only.
                 req.responseType = "arraybuffer";
-                req.setRequestHeader("Range", `bytes=${start}-${end}`);
+                if (!parts) req.setRequestHeader("Range", `bytes=${start}-${end}`);
                 req.send();
-                if (req.status === 206) bytes = new Uint8Array(req.response);
+                if (req.status === (parts ? 200 : 206)) bytes = new Uint8Array(req.response);
             }
             if (bytes?.byteLength !== end - start + 1)
-                throw new Error("Could not read the local game files. Restart the server and reload.");
+                throw new Error(`Could not load ${path}. Reload the game to try again.`);
             used += bytes.length;
             while (used > 32 * block) {
                 const oldest = chunks.keys().next().value;
@@ -52,29 +53,29 @@ function mount(FS, manifest) {
     }
     for (const dir of ["disc","refs","modding/built","modding/extracted","modding/movies",
                         "native/build","native/routes","PhantomMenaceNative"]) FS.mkdirTree("/" + dir);
-    // The same data record answers the engine's original filenames. This
-    // keeps the gameplay code shared and avoids shipping raw disc images.
-    const records = {
-        "refs/EU.DAT": "disc/SLES_020.34",
-        "refs/FILE.001": "disc/Star Wars - Episode I - The Phantom Menace (Europe).bin"
-    };
+    self.movies = [];
     for (const [path, [url, size]] of Object.entries(manifest)) {
+        const movie = /^modding\/movies\/movie(0[0-9]|1[01])\.mp4$/.exec(path);
+        if (movie) {
+            self.movies[Number(movie[1])] = new URL(url, self.location.href).href;
+            continue;
+        }
         const stream_ops = {read(stream, out, offset, length, pos) {
             const count = Math.max(0, Math.min(length, size - pos));
             for (let n = 0; n < count;) {
                 const at = (pos + n) % block;
-                const chunk = get(url, pos + n - at, size);
+                const chunk = get(path, url, pos + n - at, size);
                 const take = Math.min(count - n, chunk.length - at);
                 out.set(chunk.subarray(at, at + take), offset + n);
                 n += take;
             }
             return count;
         }};
-        for (const name of [path, records[path]].filter(Boolean)) {
-            const node = FS.create("/" + name, 0o444);
-            node.usedBytes = size;
-            node.stream_ops = {...node.stream_ops, ...stream_ops};
-        }
+        // Only the zero-filled table file answers the shared engine's seeks.
+        const name = path === "refs/EU.DAT" ? "disc/SLES_020.34" : path;
+        const node = FS.create("/" + name, 0o444);
+        node.usedBytes = size;
+        node.stream_ops = {...node.stream_ops, ...stream_ops};
     }
 }
 
@@ -148,7 +149,7 @@ self.ask = (text, title, flags) => new Promise(resolve => {
 });
 
 async function start({canvas, args, manifest}) {
-    const gpu = args.includes("--editor") ? null : createTPMGPU(canvas);
+    const gpu = args.includes("--editor") ? null : createTPMRenderer(canvas);
     const [module, device] = await Promise.all([createTPM({
         ...self.tpmModuleOptions,
         noInitialRun:true,
@@ -209,6 +210,7 @@ self.onmessage = ({data}) => {
         break;
     }
     case "pad": self.padState = data.state; break;
+    case "movieEnd": if (data.serial === self.movieSerial) self.movieResult = data.result; break;
     case "answer": clearKeys(); answering?.(data.value); answering = null; break;
     case "restored": self.child.ready = true; break;
     case "returned": clearKeys(); self.child.exit = data.code; break;

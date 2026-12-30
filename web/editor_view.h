@@ -12,7 +12,7 @@ static int edMissing(const char *path){return GetFileAttributesA(path)==INVALID_
 #include "../native/editor/mesh.h"
 #include "../native/editor/pick.h"
 
-/* Use the game's WebGPU draw stream for the Windows editor's mesh, actor
+/* Use the game's draw stream for the Windows editor's mesh, actor
    display lists and guides. Z slicing is available in the overhead rasteriser.
    The guide pass ends the frame. Apply its coplanar edge bias directly
    to the projection (edViewDraw starts with a fresh matrix each frame). */
@@ -56,7 +56,7 @@ typedef struct {
 
 EM_ASYNC_JS(int, editorDevice,(void),{
     try {
-        if(!self.tpmGPU)self.tpmGPU=await createTPMGPU(self.tpmMap.canvas);
+        if(!self.tpmGPU)self.tpmGPU=await self.createTPMRenderer(self.tpmMap.canvas);
         return 1;
     }catch(error){
         console.error(error);
@@ -66,7 +66,7 @@ EM_ASYNC_JS(int, editorDevice,(void),{
 
 static int editorPrepare(WebScene *s,EdDoc *d,const EdFiles *files,char error[160]){
     if(!s->mesh.draw.texture){
-        if(!editorDevice())return edFail(error,"Could not start WebGPU. You can still edit in the overhead view.");
+        if(!editorDevice())return edFail(error,"Could not start the 3D view. You can still edit in the overhead view.");
         if(!edMeshLoad(&s->mesh,files,d,error))return 0;
     }else if(s->serial!=d->now.serial && !edMeshRefresh(&s->mesh,d,error))return 0;
     s->serial=d->now.serial;

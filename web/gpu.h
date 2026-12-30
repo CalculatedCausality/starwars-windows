@@ -1,5 +1,4 @@
-/* Worker-local WebGPU interface. The draw stream stays in WebAssembly
-   memory until the renderer uploads it. Matrices are column-major. */
+/* Shared WebGPU and WebGL draw stream. Matrices are column-major. */
 #ifndef TPM_GPU_H
 #define TPM_GPU_H
 
@@ -29,11 +28,11 @@ typedef struct {
        COPY: viewport=source rectangle, scissor[0..1]=destination xy, texture=target. */
 } WebDraw;
 
-_Static_assert(sizeof(WebVertex)==28 && sizeof(WebDraw)==280, "WebGPU stream layout");
+_Static_assert(sizeof(WebVertex)==28 && sizeof(WebDraw)==280, "Browser draw stream layout");
 
 /* Implemented by the C draw stream via EM_JS (HEAPU8 is a Uint8Array,
-   pointers are byte offsets). Worker loads web/gpu.js as a classic script
-   then sets self.tpmGPU = await createTPMGPU(offscreenCanvas) before main.
+   pointers are byte offsets). renderer.js supplies either a worker device
+   or an ordered proxy to the page when a worker canvas is unavailable.
 
    tpmGPU.upload(HEAPU8, id, level, width, height, rgbaPointer)
        tightly packed RGBA8; zero pointer allocates an empty texture.
@@ -41,7 +40,7 @@ _Static_assert(sizeof(WebVertex)==28 && sizeof(WebDraw)==280, "WebGPU stream lay
    tpmGPU.submit(HEAPU8, vertexPointer, vertexCount, drawPointer, drawCount)
        submit synchronously in order; calls may happen mid-frame before
        texture changes. The renderer uses a persistent color attachment.
-   tpmGPU.present()   once per SwapBuffers, copies to the canvas.
+   tpmGPU.present()   once per SwapBuffers; await the page for remote devices.
    tpmGPU.info        serializable adapter information.
 */
 void webPresent(void);

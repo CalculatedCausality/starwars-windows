@@ -15,13 +15,14 @@ EM_JS(void, submit, (const void *v,int n,const void *d,int count), {
     self.tpmGPU.submit(HEAPU8,v,n,d,count);
 });
 EM_JS(void, present, (void), { self.tpmGPU.present(); });
+EM_ASYNC_JS(void, presentOnPage, (void), { await self.tpmGPU.present(); });
 
 #define COUNT(a) (sizeof(a)/sizeof((a)[0]))
 static GLenum error;
 static void fail(GLenum reason){if(!error)error=reason;}
 GLenum glGetError(void){GLenum e=error;error=0;return e;}
 const GLubyte *glGetString(GLenum key){
-    return (const GLubyte *)(key==GL_VERSION?"1.1 TPM":"WebGPU");
+    return (const GLubyte *)(key==GL_VERSION?"1.1 TPM":"TPM Browser");
 }
 
 static void *resize(void *data,size_t n,size_t size){
@@ -306,7 +307,7 @@ void glInterleavedArrays(GLenum format,int step,const void *p){
     glVertexPointer(3,GL_FLOAT,step,(const uint8_t*)p+12);
 }
 
-/* Bounded packets can split even a large terrain pass. The WebGPU color
+/* Bounded packets can split even a large terrain pass. The renderer's color
    and depth attachments persist between submissions. */
 static WebDraw packets[4096];
 static WebVertex vertices[196608];
@@ -315,7 +316,11 @@ void glFinish(void){
     if(nd)submit(vertices,nv,packets,nd);
     nd=nv=0;
 }
-void webPresent(void){glFinish();present();}
+void webPresent(void){
+    glFinish();
+    if(EM_ASM_INT({return +!!self.tpmGPU.remote;}))presentOnPage();
+    else present();
+}
 static void enqueue(WebDraw d){
     if(nd==COUNT(packets))glFinish();
     packets[nd++]=d;

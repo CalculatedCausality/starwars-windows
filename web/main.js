@@ -5,6 +5,7 @@ const notice = document.querySelector("#notice");
 const dialog = document.querySelector("dialog");
 const gameTitle = document.title;
 const sound = document.querySelector("#sound");
+const runtimeScript = document.currentScript.src;
 let manifest, current, context, controller;
 const touch = createTouchControls(host, document.querySelector("#touch"), () => playing() && current.worker);
 
@@ -39,6 +40,7 @@ function audioForLevel() {
 
 function enableAudio() {
     sound.hidden = true;
+    if (current?.video) current.video.muted = false;
     context ??= new AudioContext();
     if (context.state !== "running") context.resume().catch(console.warn);
     for (let level = current; level; level = level.parent) {
@@ -60,6 +62,10 @@ function syncFocus() {
     if (active === current.active) return;
     current.active = active;
     current.audio?.mute(!active);
+    if (current.video) {
+        if (active) current.resumeMovie();
+        else current.video.pause();
+    }
     const pause = !active && !dialog.open && touch.playing();
     current.worker.postMessage({type:"focus", active, pause});
     if (!active) {
@@ -73,6 +79,56 @@ window.addEventListener("focus", syncFocus);
 window.addEventListener("blur", syncFocus);
 document.addEventListener("visibilitychange", syncFocus);
 
+function stopMovie(level) {
+    const video = level.video;
+    if (!video) return;
+    level.video = level.resumeMovie = null;
+    video.onended = video.onerror = null;
+    video.pause();
+    video.removeAttribute("src");
+    video.load();
+    video.remove();
+    level.view.style.opacity = "";
+    sound.hidden = true;
+}
+
+function startMovie(level, {url, serial}) {
+    stopMovie(level);
+    const video = level.video = document.createElement("video");
+    const complete = result => {
+        if (level.video === video) level.worker.postMessage({type:"movieEnd", serial, result});
+    };
+    video.onended = () => complete(1);
+    video.onerror = () => complete(0);
+    video.playsInline = true;
+    video.muted = !context;
+    video.onloadedmetadata = () => {
+        // Same centred, double-scanned 4:3 picture as native movieDraw.
+        const h = video.videoHeight;
+        video.style.width = `${video.videoWidth / 320 * 75}%`;
+        video.style.height = `${(h > 240 ? h / 2 : h) / 240 * 100}%`;
+    };
+    video.src = url;
+    host.append(video);
+    level.view.style.opacity = "0";
+    level.painted = true;
+    notice.hidden = true;
+    touch.show(level.controls);
+    sound.hidden = !video.muted;
+    level.resumeMovie = async () => {
+        try {
+            await video.play();
+        } catch (err) {
+            if (level.video !== video || !level.active) return;
+            if (err.name !== "NotAllowedError" || video.muted) return complete(0);
+            video.muted = true;
+            sound.hidden = false;
+            try { await video.play(); } catch { if (level.active) complete(0); }
+        }
+    };
+    if (level.active) level.resumeMovie();
+}
+
 function activate(level) {
     touch.show(null);
     sound.hidden = true;
@@ -83,11 +139,14 @@ function activate(level) {
         current.worker.postMessage({type:"focus", active:false});
         current.active = false;
         current.pad = null;
-        current.view.remove();
+        // Detaching a transferred canvas while the level waits can destroy
+        // its presentation surface. Only dispose() removes the view.
+        current.view.hidden = true;
     }
     current = level;
     if (!level) return;
-    host.append(level.view);
+    if (!level.view.isConnected) host.prepend(level.view);
+    level.view.hidden = false;
     document.title = level.title;
     notice.hidden = level.painted;
     if (!level.painted) showNotice(level.loading);
@@ -97,7 +156,9 @@ function activate(level) {
 }
 
 function dispose(level) {
+    stopMovie(level);
     level.worker.terminate();
+    level.display.close();
     for (const message of level.pending) message.port?.close();
     level.audio?.close();
     level.editor?.close();
@@ -162,6 +223,10 @@ function waitsForChild(args) {
 function receive(level, data) {
     if (level.closed) return;
     if (data.type === "exit") return finish(level, data.code, data.error);
+    if (data.type === "display") {
+        level.display.receive(data).catch(error => finish(level, 1, error.message));
+        return;
+    }
     if (data.type === "audio") {
         if (level.audio) level.audio.receive(data);
         else if (data.op === "reset" || data.op === "close") {
@@ -178,11 +243,13 @@ function receive(level, data) {
     }
     if (level !== current) return;
     switch (data.type) {
+    case "movie": startMovie(level, data); break;
+    case "movieStop": stopMovie(level); break;
     case "controls":
         level.controls = data;
         if (level.painted) touch.show(data);
         break;
-    case "gpu": console.info("WebGPU", data.info); break;
+    case "gpu": console.info(data.info.backend, data.info); break;
     case "title": document.title = level.title = data.title; break;
     case "editor":
         level.editor.receive(data);
@@ -228,7 +295,7 @@ function launch(args) {
     const nested = waitsForChild(args);
     const previous = current;
     const level = {
-        worker: globalThis.tpmPortable ? tpmPortable.worker() : new Worker("worker.js"),
+        worker: globalThis.tpmPortable ? tpmPortable.worker() : new Worker(new URL("worker.js", runtimeScript)),
         pending: [],
         fromEditor: editor || args.includes("--play-edited"),
         parent: nested ? previous : previous?.parent,
@@ -236,6 +303,7 @@ function launch(args) {
         title: gameTitle,
         loading: editor ? "Opening map editor…" : load ? "Restoring saved game…" : "Loading game…"
     };
+    level.display = createTPMDisplay(level.worker);
     level.worker.onerror = e => finish(level, 1, e.message || "Could not start the game worker.");
     level.worker.onmessageerror = () => finish(level, 1, "Could not read the game response.");
     level.worker.onmessage = ({data}) => {
@@ -243,15 +311,16 @@ function launch(args) {
         catch (error) { finish(level, 1, error.message); }
     };
     try {
-        let canvas;
-        if (editor) level.editor = createTPMEditor(level.view, level.worker);
-        else {
+        const message = {type:"start", args, manifest};
+        if (editor) {
+            level.editor = createTPMEditor(level.view, level.worker, level.display);
+            level.worker.postMessage(message);
+        } else {
             if (context) level.audio = audioForLevel();
             Object.assign(level.view, {width:1280, height:720, tabIndex:0});
             level.view.setAttribute("aria-label", gameTitle);
-            canvas = level.view.transferControlToOffscreen();
+            level.display.attach(level.view, view => { level.view = view; }, message);
         }
-        level.worker.postMessage({type:"start", canvas, args, manifest}, canvas ? [canvas] : []);
         activate(level);
         if (previous && !nested) dispose(previous);
     } catch (error) {
@@ -363,12 +432,10 @@ function rumble(strong, weak) {
 }
 
 async function start() {
-    if (!navigator.gpu || !HTMLCanvasElement.prototype.transferControlToOffscreen)
-        throw new Error("This game needs WebGPU and OffscreenCanvas. Open it in an up-to-date browser on a supported device.");
     if (globalThis.tpmPortable) manifest = await tpmPortable.files(notice);
     else {
-        const response = await fetch("assets");
-        if (!response.ok) throw new Error("Could not read the game files. Restart the local server and reload.");
+        const response = await fetch(new URL("assets", runtimeScript));
+        if (!response.ok) throw new Error("Could not load the game files. Reload the page to try again.");
         manifest = await response.json();
     }
     const query = new URLSearchParams(location.search);

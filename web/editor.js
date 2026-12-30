@@ -1,5 +1,5 @@
 /* Classic script. Leave the game canvas alone until --editor actually starts. */
-function createTPMEditor(host,worker){
+function createTPMEditor(host,worker,display){
     let root,ctx,canvas,observer,levels,count,state,drag,timer,bitmap,request;
     let actions,gpu,mode3d=false,placing=false,ratio=1,flight,previousTime;
     const keys=new Set(),touches=new Map();
@@ -38,9 +38,8 @@ function createTPMEditor(host,worker){
     }
     function options(original,index){
         $("edition").value=String(+original);
-        const compact=matchMedia("(max-width: 900px)").matches;
         $("level").replaceChildren(...levels.slice(0,original?count:levels.length).map((s,i)=>
-            new Option(compact?s.replace(/^Clone Wars: /,""):s,i)));
+            new Option(s,i)));
         $("level").selectedIndex=index<$("level").length?index:0;
     }
     function start(data){
@@ -232,14 +231,13 @@ function createTPMEditor(host,worker){
             gpu.className="ed-scene";gpu.width=1440;gpu.height=1024;
             gpu.setAttribute("aria-hidden","true");
             canvas.after(gpu);
-            const surface=gpu.transferControlToOffscreen();
-            worker.postMessage({type:"editor",op:"surface",canvas:surface},[surface]);
+            display.attach(gpu,view=>{gpu=view;},{type:"editor",op:"surface"});
         }
         if(gpu)gpu.hidden=!on;
         filter();resize();
         canvas.focus({preventScroll:true});
     }
-    // The worker retains a fixed WebGPU attachment. The active viewport
+    // The renderer retains a fixed attachment. The active viewport
     // occupies its bottom left; only that part is visible in the map pane.
     function scene(op,...values){
         if(!w || !h || !mode3d)return;
@@ -319,7 +317,6 @@ function createTPMEditor(host,worker){
     function select(item){send("select",[item.type,item.id,item.point]);}
     function resize(){
         w=canvas.width=canvas.clientWidth;h=canvas.height=canvas.clientHeight;
-        if(w && levels)options(+$("edition").value,+$("level").value);
         if(mode3d && w && h){
             ratio=Math.min(1,1440/w,1024/h);
             gpu.style.width=1440/ratio+"px";

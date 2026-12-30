@@ -2,17 +2,10 @@
    conversation and status lettering still come from the original textures. */
 typedef struct {GLuint texture;int cell,advance[256];} WebFont;
 static WebFont browserFonts[4];
-EM_JS(void,webAtlas,(unsigned char *pixels,int cell,int height,int bold,int *advance),{
-    const size=cell*16;
-    const ctx=new OffscreenCanvas(size,size).getContext('2d');
-    ctx.font=(bold?"bold ":"")+height+"px Arial, sans-serif";
-    ctx.fillStyle='#fff';
-    for(let i=0;i<256;i++){
-        const s=String.fromCharCode(i);
-        ctx.fillText(s,(i%16)*cell,Math.floor(i/16)*cell+height);
-        HEAP32[(advance>>2)+i]=Math.round(ctx.measureText(s).width);
-    }
-    HEAPU8.set(ctx.getImageData(0,0,size,size).data,pixels);
+EM_ASYNC_JS(void,webAtlas,(unsigned char *pixels,int cell,int height,int bold,int *advance),{
+    const atlas=await self.drawTPMText({cell,height,bold});
+    HEAP32.set(atlas.advance,advance>>2);
+    HEAPU8.set(atlas.pixels,pixels);
 });
 static unsigned webFont(int height,int bold,int *widths){
     static int count;
@@ -70,12 +63,8 @@ static int SelectObject(HDC dc,HFONT font){
 static void SetTextAlign(HDC dc,int align){webAlign=align;}
 static void SetTextColor(HDC dc,unsigned color){webInk=color;}
 EM_JS(void,webLine,(int x,int y,int align,int face,int color,const wchar_t *s,int n),{
-    const c=self.creditInk;
-    c.textAlign=align===6?'center':align===2?'right':'left';
-    c.textBaseline='top';
-    c.font=Math.floor(face/100)+' '+(face%100)+'px '+(face%100===38?'Georgia,serif':'"Segoe UI",sans-serif');
-    c.fillStyle='rgb('+(color&255)+','+((color>>8)&255)+','+((color>>16)&255)+')';
-    c.fillText(String.fromCodePoint(...HEAPU32.subarray(s>>2,(s>>2)+n)),x,y);
+    const line=String.fromCodePoint(...HEAPU32.subarray(s>>2,(s>>2)+n));
+    self.creditInk.push([x,y,align,face,color,line]);
 });
 static void TextOutW(HDC dc,int x,int y,const WCHAR *s,int n){
     webLine(x,y,webAlign,webFace,webInk,s,n);
@@ -87,10 +76,10 @@ static void TextOutA(HDC dc,int x,int y,const char *s,int n){
     TextOutW(dc,x,y,line,n);
 }
 EM_JS(void,webCreditsBegin,(void),{
-    self.creditInk=new OffscreenCanvas(1280,720).getContext('2d',{willReadFrequently:true});
+    self.creditInk=[];
 });
-EM_JS(void,webCreditsEnd,(void *bgra),{
-    const p=self.creditInk.getImageData(0,0,1280,720).data;
+EM_ASYNC_JS(void,webCreditsEnd,(void *bgra),{
+    const p=(await self.drawTPMText({lines:self.creditInk})).pixels;
     for(let i=0;i<p.length;i+=4){
         const a=p[i+3];
         if(a)for(let j=0;j<3;j++)
