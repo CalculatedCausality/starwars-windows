@@ -81,8 +81,8 @@ function createEditorActions(root,worker){
     function open(i){
         if(pending)return;
         if(placement)endPlacement();
-        const form=get("form");
-        if(form && Array.from(form.querySelectorAll("input")).some(x=>x.value!==x.defaultValue)){
+        const fields=get("fields");
+        if(fields && Array.from(fields.querySelectorAll("input")).some(x=>x.value!==x.defaultValue)){
             get("status").textContent="Apply or reset the property changes first.";
             return;
         }

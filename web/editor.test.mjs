@@ -1,0 +1,172 @@
+// node web/editor.test.mjs [playwright-core module] [snapshot folder] [base URL]
+// Use a fresh, disposable browser profile. All map saves stay in its IndexedDB.
+import assert from "node:assert/strict";
+import {spawn} from "node:child_process";
+import {once} from "node:events";
+import {mkdir} from "node:fs/promises";
+import {join} from "node:path";
+import {fileURLToPath} from "node:url";
+
+const args = process.argv.slice(2);
+let url = /^https?:\/\//.test(args.at(-1)) ? args.pop() : null;
+const {chromium} = await import(args[0] || "playwright-core");
+const out = args[1];
+if (out) await mkdir(out,{recursive:true});
+let server, browser, page;
+async function snapshot(name) {
+    if (out && page) await page.screenshot({path:join(out,`editor-${name}.png`)});
+}
+
+// Wait for native input processing and a rendered frame, including after pause.
+function frame(worker,game=false) {
+    return worker.evaluate(game => new Promise((resolve,reject) => {
+        const target=self.frames+2, end=performance.now()+30000;
+        function check() {
+            if (!self.inputs.length && self.frames>=target && (!game || self.gameFrame))
+                return resolve(self.gameFrame);
+            if (performance.now()>end) return reject(Error(`Stalled at ${self.frames}`));
+            requestAnimationFrame(check);
+        }
+        check();
+    }),game);
+}
+
+try {
+    if (!url) {
+        server=spawn("python3",["-IB",fileURLToPath(new URL("serve.py",import.meta.url)),"--port","0"],
+            {stdio:["ignore","pipe","inherit"]});
+        url=await Promise.race([
+            once(server.stdout,"data").then(([b])=>b.toString().match(/http:\/\/127\.0\.0\.1:\d+\//)[0]),
+            once(server,"exit").then(([code])=>{throw Error(`Local server exited (${code})`);})
+        ]);
+    }
+    browser=await chromium.launch({args:["--enable-unsafe-webgpu","--use-angle=vulkan",
+        "--enable-features=Vulkan","--disable-vulkan-surface","--use-vulkan=swiftshader",
+        "--enable-unsafe-swiftshader"]});
+    page=await browser.newPage({viewport:{width:1280,height:720}});
+    const errors=[];
+    page.on("pageerror",e=>errors.push(e.message));
+    page.on("response",r=>{if(r.status()>=400) errors.push(`${r.status()} ${r.url()}`);});
+    page.on("console",m=>{if(m.type()==="error") errors.push(m.text());});
+    await page.addInitScript(()=>{
+        // Exclude muted parent menu music from the preview measurement.
+        const gains=new WeakMap(), proto=AudioBufferSourceNode.prototype;
+        const connect=proto.connect, start=proto.start;
+        proto.connect=function(to,...args) {
+            gains.set(this,to);
+            return connect.call(this,to,...args);
+        };
+        proto.start=function(...args) {
+            const gain=gains.get(this);
+            if (gain?.gain.value>0 && this.buffer.getChannelData(0).some(x=>Math.abs(x)>.0001))
+                window.lastSound=this;
+            return start.apply(this,args);
+        };
+    });
+    const ed=id=>page.locator(`[data-ed="${id}"]`);
+    const ready=()=>page.locator("#notice").waitFor({state:"hidden",timeout:60000});
+    const starting=page.waitForEvent("worker");
+    await page.goto(url);
+    const title=await starting;
+    await ready();
+    await frame(title);
+    await page.mouse.click(640,384); // Bonus Games
+    await frame(title);
+    title.on("console",m=>{if(m.type()==="error") console.error("Title worker:",m.text());});
+    await page.mouse.click(640,580); // Map editor
+    await ed("undo").waitFor();
+    await page.waitForFunction(()=>{
+        const c=document.querySelector(".ed-view canvas");
+        const pixels=c.getContext("2d").getImageData(0,0,c.width,c.height).data;
+        let filled=0;
+        for(let i=3;i<pixels.length;i+=64) if(pixels[i]) filled++;
+        return filled>pixels.length/640;
+    });
+    console.log(await ed("status").innerText(),await ed("title").innerText());
+    await snapshot("map");
+    const sceneReady=()=>page.waitForFunction(()=>{
+        const scene=document.querySelector(".ed-scene");
+        if (!scene || scene.hidden) return false;
+        const c=document.createElement("canvas"), ctx=c.getContext("2d");
+        ctx.drawImage(scene,0,0,300,150);
+        if (new Set(new Uint32Array(ctx.getImageData(0,0,300,150).data.buffer)).size<=100) return false;
+        const image=c.toDataURL();
+        if (image===window.lastScene) return false;
+        window.lastScene=image;
+        return true;
+    });
+    await ed("mode").click();
+    await sceneReady();
+    await snapshot("3d");
+    await ed("mode").click();
+    const x=ed("fields").getByLabel("X",{exact:true});
+    const original=Number(await x.inputValue()), edited=original+16;
+    const checkX=async expected=>{
+        await page.locator('[data-ed="tools"]:enabled').waitFor();
+        assert.equal(Number(await x.inputValue()),expected);
+    };
+    await x.fill(String(edited));
+    const dialogue=ed("actions").getByText("Dialogue",{exact:true});
+    await dialogue.click();
+    assert.equal(await ed("status").innerText(),"Apply or reset the property changes first.");
+    assert.equal(await x.inputValue(),String(edited));
+    await ed("form").getByText("Apply",{exact:true}).click();
+    await checkX(edited);
+    assert.equal(await ed("dirty").innerText(),"Unsaved changes");
+    await ed("undo").click();
+    await checkX(original);
+    await ed("redo").click();
+    await checkX(edited);
+    console.log("Player X: apply, undo, redo",edited,original,edited);
+    await dialogue.click();
+    const dialog=page.getByRole("dialog",{name:"Dialogue"});
+    await page.evaluate(()=>{window.lastSound=null;});
+    await dialog.getByText("Play prompt",{exact:true}).click();
+    await page.waitForFunction(()=>window.lastSound?.context.state==="running");
+    console.log("Preview seconds",await page.evaluate(()=>window.lastSound.buffer.duration));
+    await snapshot("dialogue");
+    await dialog.getByText("Stop audio",{exact:true}).click();
+    await dialog.getByText("Close",{exact:true}).click();
+    const play=page.waitForEvent("worker");
+    await ed("play").click();
+    const worker=await play;
+    await ready();
+    if (!await worker.evaluate(()=>!!self.gameFrame)) await page.keyboard.press("Space");
+    const first=await frame(worker,true);
+    console.log("Playtest",first);
+    await snapshot("play");
+    assert.equal(first.x,edited);
+    await page.keyboard.press("Escape");
+    await frame(worker);
+    await snapshot("pause");
+    const closed=worker.waitForEvent("close");
+    await page.mouse.click(640,459); // End playtest
+    await closed;
+    await checkX(edited);
+    assert.equal(await ed("dirty").innerText(),"Saved in this browser");
+    await snapshot("return");
+    await ed("undo").click();
+    await checkX(original);
+    await ed("mode").click();
+    await ed("in").click();
+    await sceneReady();
+    await snapshot("after-undo");
+    console.log("Passed: overhead and 3D, edit history, dialogue preview, playtest and return");
+    await ed("redo").click();
+    await checkX(edited);
+    await ed("exit").click();
+    await frame(title);
+    await snapshot("menu");
+    const menu=await page.screenshot();
+    await page.keyboard.press("Escape");
+    for(let i=0;i<6 && menu.equals(await page.screenshot());i++) await frame(title);
+    await snapshot("title");
+    assert.ok(!menu.equals(await page.screenshot()),"Title stopped rendering after editor exit");
+    assert.deepEqual(errors,[]);
+} catch (error) {
+    await snapshot("failure");
+    throw error;
+} finally {
+    await browser?.close();
+    server?.kill();
+}
