@@ -6,6 +6,9 @@ Play all eleven missions of the European game in your browser or on Windows.
 Start aboard the Trade Federation ship, race through Mos Espa or join the
 Gungans on the plains of Naboo.
 
+Open **[Bonus Games → Lost missions](#lost-missions)** from the title or pause
+menu to ride a STAP through the swamp or drive an AAT through Theed.
+
 ![Sparks fly as Obi-Wan and Darth Maul duel at the end of a walkway in The Final Battle](docs/images/duel.jpg)
 
 [Controls](#campaign-controls) · [Bonus Games](#bonus-games) · [Tower defence](#defend-the-generator) · [Performance Test](#performance-test) · [Editors](#editors) · [Saves](#saves-and-backups) · [Build](#build-and-play)
@@ -13,7 +16,8 @@ Gungans on the plains of Naboo.
 ## Play in a browser
 
 [Open the game](https://calculatedcausality.github.io/starwars-windows/)
-and choose **New Game**. Levels, speech, music and movies load as you play.
+and choose **New Game** to start the campaign or **Bonus Games** to pick
+a standalone mission. Levels, speech, music and movies load as you play.
 You can start without a disc or an install.
 
 Windows and the browser share one campaign, **Base**. It uses the eleven
@@ -67,26 +71,71 @@ a choice.
 
 ## Bonus Games
 
-Choose **[Lost missions](native/README.md#lost-missions)** to play three
-reconstructed encounters as Obi-Wan. You can start with any of them.
+### Lost missions
 
-- **Swamp STAP:** Press **E** to board the speeder. Steer around the trees
-  with **WASD** and hold **Space** to boost. Press **E** on the far bank
-  to join Qui-Gon and Jar Jar.
-- **Across the river:** Talk to the Naboo soldiers, find their captain on
-  the left and take the proton missile launcher. Step clear of the pillars
-  and left-click to fire at the tank.
-- **Obi-Wan's AAT:** Press **E** to climb aboard. Left-click to fire the
-  side guns and press **Space** to blast through both barricades on the
-  way to the palace.
+Choose **Bonus Games → Lost missions** on Windows or
+[in your browser](https://calculatedcausality.github.io/starwars-windows/).
+You can play any of the three reconstructed missions as Obi-Wan. To play
+them in order, start with **Swamp STAP** and choose the next mission after
+each win. Your campaign save stays where you left it.
 
-On a phone, tap **Use** to board and **Exit** to get off. Pause to see
-your current objective. Your campaign save stays where you left it.
+| Action | Keyboard and mouse | Phone |
+| --- | --- | --- |
+| Move or steer | **WASD** or arrow keys | Left stick |
+| Board or get off | **E** | **Use** or **Exit** |
+| Blasters or launcher | Left click or **Ctrl** | **Fire** |
+| STAP boost | Hold **Space** | Hold **Boost** |
+| AAT cannon | **Space** | **Cannon** |
 
-In **[Theed river run](native/README.md#theed-river-run)**, tanks fire as
-you approach each bridge. Run towards the palace with **WASD** or the
-**arrow keys**. Tap **Space** to jump as the paving breaks apart. On a
-phone, keep the stick pushed forward and tap **Jump**.
+Pause to check your objective.
+[Controller buttons and Windows launch options](native/README.md#lost-missions)
+
+#### Swamp STAP
+
+Board the empty speeder. Fire the twin blasters at the scouts or hold
+forward and boost past them. Steer between the trees to the far bank.
+Get off on dry land and walk over to Qui-Gon and Jar Jar.
+
+![Obi-Wan fires the STAP’s twin blasters at a scout between the swamp trees](docs/images/swamp-stap.jpg)
+
+#### Across the river
+
+Walk up to the two Naboo soldiers, then head left to find their captain.
+If you met him first, return to him after speaking to the soldiers.
+Pick up the proton missile launcher beside him. It aims at the tank across
+the river, so step clear of the pillars before you fire.
+
+![Obi-Wan fires a proton missile between the pillars at the tank across the river](docs/images/across-the-river.jpg)
+
+#### Obi-Wan's AAT
+
+Climb into the tank. Left-click or tap **Fire** to use the side guns against
+the battle droids. Each barricade takes two hits from the main cannon.
+Break through both and drive under the palace arch.
+
+![Obi-Wan’s AAT faces battle droids and an enemy tank on the road to the first barricade in Theed](docs/images/obi-wans-aat.jpg)
+
+<details>
+<summary>What survived on the original disc?</summary>
+
+The European PlayStation disc contains the STAP and AAT models and textures.
+It also has two unused recordings explaining how to board a STAP. **Swamp
+STAP** plays the one that mentions the action key.
+
+The 18 original voice recordings in **Across the river** include different
+replies depending on whether you meet the captain or the soldiers first.
+The routes, encounters and vehicle controls were built for this version.
+
+</details>
+
+### Theed river run
+
+Choose **Bonus Games → [Theed river run](native/README.md#theed-river-run)**.
+Tanks fire as you approach each bridge. Run towards the palace with **WASD**
+or the **arrow keys**. Tap **Space** to jump as the paving breaks apart.
+On a phone, keep the stick pushed forward and tap **Jump**.
+
+### Podrace and space battle
 
 Choose **Podrace** to go straight to the starting grid. The story mission
 is under **Campaign Levels → Mos Espa Arena**. For a dogfight, choose **Space battle** and change
