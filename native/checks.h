@@ -19,10 +19,11 @@ static int doorBlocked(void){
     return !!findSphereSweepHitFace(&a,&b,124,8,3,2,0);
 }
 static int pushed,swam,ride,chain,guarded;
-enum { GARDEN_BRIDGE=4 };
+enum { GARDEN_BRIDGE=4, FEDSHIP_HALL_Y=9150 };
 static void checkMoverInput(unsigned tick){
-    // Walk clear of the full pressure plate, even with the dialogue pause.
-    if(scenario==DOOR && tick>=60 && tick<200)stickY=-4096;
+    // Backing up stops on the plate. Follow the campaign route through the
+    // open door and release the stick in the hall on the far side.
+    if(scenario==DOOR && tick>=60 && tick<200 && D_8007A7A8->at.y<FEDSHIP_HALL_Y)stickY=4096;
     // The bridge extends from underneath the fixed floor. Board and release.
     if(scenario==PLATFORM && tick<45)stickY=4096;
 }
@@ -143,6 +144,7 @@ static void checkWorld(void){
         p->hero.under.thing,D_800B6AC8,swam,D_8007AC48,pushed,D_800B2F10->health);
     CHECK(!D_800B7818);
     if(scenario==DOOR){
+        CHECK(p->at.y>=FEDSHIP_HALL_Y);
         CHECK(p->hero.under.face && !(*(u32*)p->hero.under.face&FACE_BUTTON));
         // Isolate the return timer: nearby actors can keep calling the door.
         for(int i=0;i<410;i++)advanceMoving();
