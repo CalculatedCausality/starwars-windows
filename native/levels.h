@@ -43,10 +43,10 @@ static const char *const levelNames[]={
     "Escape from Theed","Mos Espa","Mos Espa Arena","Encounter in the Desert",
     "Coruscant","Assault on Theed","The Final Battle","Gungan battle",
     "Canyon assault","Relay defence",
-    "Podrace","Space battle","Tower defence","Hangar guns","Map editor","Back"
+    "Podrace","Space battle","Tower defence","Hangar guns","Theed river run","Map editor","Back"
 };
 enum { bonusRows=sizeof levelNames/sizeof levelNames[0]-campaignCount,
-       podRow=bonusRows-6,spaceRow,defenceRow,hangarRow,editorRow,backRow };
+       podRow=bonusRows-7,spaceRow,defenceRow,hangarRow,riverRow,editorRow,backRow };
 _Static_assert(podRow==customCount-(armyCount-1),"bonus games");
 static const char *const defenceOptions[]={"Generator catwalks","Lower hangar","Back"};
 static const char *const armyOptions[]={

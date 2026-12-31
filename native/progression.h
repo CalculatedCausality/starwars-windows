@@ -26,6 +26,10 @@ static int defenceReady(int catwalks){
                         catwalks?"FINAL.LVL":"FEDSHIP.LVL",catwalks?"FINAL.VRJ":"FEDSHIP.VRJ",NULL};
     return originalFilesReady(files);
 }
+static int riverReady(void){
+    const char *files[]={"GARDEN.LVL","GARDEN.VRM","GARDEN.VRJ","FRONT.VRM",NULL};
+    return originalFilesReady(files);
+}
 static int customLevelReady(int id){
     const char *name=customLevelName(id);
     if(!name)return 0;

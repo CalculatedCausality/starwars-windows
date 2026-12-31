@@ -5,7 +5,7 @@ function createTouchControls(host, root, activeWorker) {
     let enabled = phone.matches, screen, stick, tray;
     const touches = new Map(), held = new Map();
     const arrows = [37,39,38,40], walk = [65,68,87,83];
-    const live = ["walk","scene","reply","parked","flying","flight","boarding","race","gun","build","wave"];
+    const live = ["walk","scene","reply","parked","flying","flight","boarding","race","river","gun","build","wave"];
     const play = () => enabled && live.includes(screen?.mode);
     const pointing = ["menu","choices","build","wave","hangar","inventory","log","movie","continue"];
     const pause = ["Pause",27,"Ⅱ"], back = ["Back",27,"↶"], ok = ["Select",13,"Select"];
@@ -18,6 +18,7 @@ function createTouchControls(host, root, activeWorker) {
         scene:    {top:[pause], buttons:[use]},
         reply:    {top:[pause], buttons:[prev,next,["Reply",13]]},
         race:     {stick:walk, top:[pause], buttons:[["Brake",83],boost,["Gas",87]]},
+        river:    {stick:walk, top:[pause], buttons:[jump]},
         parked:   {top:[pause], buttons:[["Exit",69],["Take off",87]]},
         flying:   {stick:arrows, top:[pause], buttons:[["Land",69],["Brake",83],["Faster",87],boost,fire]},
         flight:   {stick:arrows, top:[pause,["Scores",9]], buttons:[use,["Brake",83],["Launch",87],boost,["Missile",2],fire]},

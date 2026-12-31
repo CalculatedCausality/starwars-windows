@@ -29,10 +29,10 @@ static void checkLevelPages(HWND hwnd,HDC dc){
     CHECK(menuPage==ROOT_MENU && menuRow==levelsRow());
     cinemaKey(hwnd,VK_DOWN);
     cinemaKey(hwnd,VK_RETURN);
-    CHECK(menuPage==BONUS_GAMES && !menuRow && menuRows()==9);
+    CHECK(menuPage==BONUS_GAMES && !menuRow && menuRows()==10);
     CHECK(!customLevelName(4) && !customLevelReady(4));
     const char *const games[]={"Gungan battle","Canyon assault","Relay defence",
-        "Podrace","Space battle","Tower defence","Hangar guns","Map editor","Back"};
+        "Podrace","Space battle","Tower defence","Hangar guns","Theed river run","Map editor","Back"};
     for(int i=0;i<menuRows();i++)CHECK(!strcmp(menuText(i),games[i]));
     if(titleScreen)drawMenu(hwnd,dc);
     for(int i=1;i<podRow;i++)if(customLevelReady(i+1)){
@@ -42,6 +42,9 @@ static void checkLevelPages(HWND hwnd,HDC dc){
     if(podRaceReady()){clickMenuRow(hwnd,podRow);checkLaunch("",0," --podrace");}
     if(spaceReady()){clickMenuRow(hwnd,spaceRow);checkLaunch("",0," --space --assault");}
     if(defenceReady(0)){clickMenuRow(hwnd,hangarRow);checkLaunch("",0," --hangar");}
+    clickMenuRow(hwnd,riverRow);
+    if(riverReady())checkLaunch("",0," --river");
+    else CHECK(menuPage==BONUS_GAMES && menuNotice);
     clickMenuRow(hwnd,defenceRow);
     CHECK(menuPage==DEFENCE_MAPS && !menuRow);
     if(defenceReady(1)){clickMenuRow(hwnd,0);checkLaunch("",0," --catwalks");}

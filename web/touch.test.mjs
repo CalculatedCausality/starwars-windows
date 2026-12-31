@@ -60,7 +60,7 @@ try {
         const next = page.waitForEvent("worker");
         await tap(name);
         worker = await next;
-        await page.locator('#touch:is([data-mode="movie"],[data-mode="walk"],[data-mode="scene"],[data-mode="hangar"])').waitFor();
+        await page.locator('#touch:is([data-mode="movie"],[data-mode="walk"],[data-mode="scene"],[data-mode="hangar"],[data-mode="river"])').waitFor();
         if (await button("Skip").isVisible()) await tap("Skip");
     };
     // Await rendered worker frames, including the game's own input sampling.
@@ -154,7 +154,7 @@ try {
     await button("Gungan battle").waitFor();
     assert.deepEqual(await page.locator("#touch .rows button").allTextContents(),[
         "Gungan battle","Canyon assault","Relay defence","Podrace","Space battle",
-        "Tower defence","Hangar guns","Map editor","Back"
+        "Tower defence","Hangar guns","Theed river run","Map editor","Back"
     ]);
     await shot("bonus");
     await tap("Gungan battle");
@@ -241,6 +241,22 @@ try {
     await mode("choices");
     await shot("gun-pause");
     console.log("Passed: hangar, mount, leave to choices");
+
+    await title();
+    await tap("Bonus Games");
+    await start("Theed river run");
+    await mode("river");
+    const forward=await point(page.locator("#touch .stick"),1);
+    forward.y-=36;
+    await touch("touchStart",forward);
+    await touch("touchStart",forward,await point(button("Jump"),2));
+    await frame();
+    assert.deepEqual(await worker.evaluate(()=>[...self.touchHeld].sort()),[32,87]);
+    await touch("touchEnd");
+    await tap("Pause");
+    await mode("choices");
+    assert.deepEqual(await worker.evaluate(()=>[...self.touchHeld]),[]);
+    console.log("Passed: Theed river run, move and jump together, release and pause");
 
     await title();
     await tap("Campaign Levels");

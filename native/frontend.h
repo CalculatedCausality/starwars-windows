@@ -265,6 +265,10 @@ static void menuChoose(HWND hwnd){
                 menuLaunch(hwnd,"",0," --hangar");
                 return;
             }
+            if(menuRow==riverRow){
+                if(!riverReady()){menuNotice="Gardens of Theed files missing.";menuDirty=1;return;}
+                menuLaunch(hwnd,"",0," --river");return;
+            }
             if(menuRow==podRow){
                 if(!podRaceReady()){menuNotice="Mos Espa Arena files missing.";menuDirty=1;return;}
                 menuLaunch(hwnd,"",0," --podrace");return;
