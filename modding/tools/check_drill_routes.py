@@ -11,7 +11,7 @@ drill = (native / 'drill.h').read_text()
 squad = (native / 'squad.h').read_text()
 # Reuse the host's world grid, surface builder, and actual hull sweep.
 source = source[:source.index('#include "drill_sites.h"')]
-source = source.replace('Face *kind;', 'Face *kind; int crate;')
+source = source.replace('Face *kind;', 'Face *kind; int crate; unsigned char mirrored;')
 source = source.replace('SVec at; int around;', 'SVec at; int around,mode;')
 source += r'''
 #include <stdint.h>
@@ -19,6 +19,7 @@ enum { PLAYER_WAITS=1 };
 static unsigned ticks,probes;
 static SVec nativeNormal,nativeContact;
 static int crateVisible(int i){return 1;}
+static int swimWallSweep(const SVec *from,const SVec *to){return 0;} // NPC paths only
 static Face *carrierSweep(Vec a,Vec b,int r,int mask,float *best){return NULL;}
 static float squadDistance(SVec a,SVec b){return hypotf(a.x-b.x,a.y-b.y);}
 static const struct { int radius; } drillTypes[]={{55},{105},{168}};
