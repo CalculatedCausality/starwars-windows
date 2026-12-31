@@ -22,23 +22,34 @@ function finish(code, error) {
 function mount(FS, manifest) {
     const chunks = new Map(), block = 1024 * 1024;
     let used = 0;
+    function download(url, start, end) {
+        const parts = Array.isArray(url);
+        const file = parts ? url[start / block] : url;
+        const address = new URL(file, self.location.href).href;
+        // A network change can interrupt a synchronous read mid-level.
+        // Retry that GET once, keeping the same file and byte range.
+        for (let attempt = 0; attempt < 2; attempt++) {
+            const req = new XMLHttpRequest();
+            req.open("GET", address, false); // Dedicated worker only.
+            req.responseType = "arraybuffer";
+            if (!parts) req.setRequestHeader("Range", `bytes=${start}-${end}`);
+            try {
+                req.send();
+            } catch (error) {
+                if (attempt === 0 && error.name === "NetworkError") continue;
+                throw error;
+            }
+            if (req.status === (parts ? 200 : 206)) return new Uint8Array(req.response);
+            return;
+        }
+    }
     function get(path, url, start, size) {
         const key = path + ":" + start;
         let bytes = chunks.get(key);
         if (bytes) chunks.delete(key);
         else {
             const end = Math.min(start + block, size) - 1;
-            if (self.tpmReadFile) bytes = self.tpmReadFile(url,start,end);
-            else {
-                const req = new XMLHttpRequest();
-                const parts = Array.isArray(url);
-                const file = parts ? url[start / block] : url;
-                req.open("GET", new URL(file, self.location.href).href, false); // Dedicated worker only.
-                req.responseType = "arraybuffer";
-                if (!parts) req.setRequestHeader("Range", `bytes=${start}-${end}`);
-                req.send();
-                if (req.status === (parts ? 200 : 206)) bytes = new Uint8Array(req.response);
-            }
+            bytes = self.tpmReadFile ? self.tpmReadFile(url, start, end) : download(url, start, end);
             if (bytes?.byteLength !== end - start + 1)
                 throw new Error(`Could not load ${path}. Reload the game to try again.`);
             used += bytes.length;
