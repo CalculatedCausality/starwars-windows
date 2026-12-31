@@ -86,7 +86,7 @@ static void respawn(void){
     // A previous firing pose alone is not permission to hold the turn.
     inputs[0].pad=1;
     restoring=1;
-    assert(!replayRifle(KEEP_BURST) && !replayRifle(BREAK_RIFLE));
+    assert(!replayPad(KEEP_BURST) && !replayPad(BREAK_RIFLE));
     restoring=0;
     ticks=4;a->target=&hero;
     squadAimed(a);
@@ -115,11 +115,11 @@ static void respawn(void){
         assert(!squad[0].visible && squad[0].seen==1 && squad[0].contact.x==1750);
     }
     inputs[ticks].pad=KEEP_BURST;
-    assert(replayRifle(BREAK_RIFLE));
+    assert(replayPad(BREAK_RIFLE));
     restoring=1;
-    assert(replayRifle(BREAK_RIFLE) && replayRifle(KEEP_BURST));
+    assert(replayPad(BREAK_RIFLE) && replayPad(KEEP_BURST));
     inputs[ticks].pad=BREAK_RIFLE;
-    assert(!replayRifle(KEEP_BURST));
+    assert(!replayPad(KEEP_BURST));
     restoring=recording=battlefield=0;
     D_8007A7A8=NULL;
     // The allocator can return the very same address before the next

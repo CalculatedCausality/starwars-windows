@@ -6,6 +6,7 @@ from tempfile import TemporaryDirectory
 native = Path(__file__).resolve().parents[2] / 'native'
 world = (native / 'world.h').read_text()
 viewer = (native / 'viewer.c').read_text()
+save = (native / 'save.h').read_text()
 source = r'''
 #include <assert.h>
 #include <math.h>
@@ -15,10 +16,16 @@ source = r'''
 #define FACE_BUTTON 0x40000
 #define FACE_TWO_SIDES 0x800
 #define PLAYER_WAITS 1
+#define STATE_SWIM 2
 typedef unsigned u32;
+typedef unsigned char u8;
 typedef struct {short x,y,z;} SVec;
 typedef struct {unsigned flags;} Face;
-static struct Player {int mode;} *D_8007A7A8;
+typedef struct {int mode,state;SVec at,to;} Player;
+static Player *D_8007A7A8;
+static unsigned ticks;
+static int recording,restoring;
+static struct {u8 pad;} inputs[2];
 static SVec nativeContact,nativeNormal;
 static Face floorFace={3},plate={FACE_BUTTON|FACE_TWO_SIDES|3},crate={3},carrier;
 static int visits,calls;
@@ -26,6 +33,7 @@ static float carrierTime;
 static int crateVisible(int i){return i==7;}
 '''
 source += viewer[viewer.index('typedef struct {float x,y,z;} Vec;'):viewer.index('static Vec eye;')]
+source += save[save.index('enum { KEEP_BURST='):save.index('// Keep the same handle')]
 source += world[world.index('typedef struct {Vec a,u,v,n;'):world.index('void beginFaceSearch')]
 source += r'''
 static Face *carrierSweep(Vec a,Vec dir,int radius,int mask,float *best){
@@ -56,6 +64,49 @@ static void check(SVec a,SVec b,int r,int count,Face *face,int z,int nz,int orig
     assert(!memcmp(&nativeNormal,face?&n:&keep,sizeof n));
     assert(!memcmp(&corner,face?&c:&keep,sizeof c));
     assert(lastCrate==(face?(face==&crate?7:-1):9));
+}
+static void swim(void){
+    // Outward normal -X, as on the west side of the Gardens. A step
+    // starts outside the collision radius and crosses into it.
+    static Face wall={1};
+    vertices=3;
+    contacts[0]=(Contact){.kind=&wall,.crate=-1};
+    mesh[0].p=(Vec){0,256,0};mesh[1].p=(Vec){0,0,0};mesh[2].p=(Vec){0,256,256};
+    buildSurfaces(1);
+    Player p={.state=STATE_SWIM,.at={80,192,0},.to={49,192,0}};
+    D_8007A7A8=&p;
+    #define HIT() findSphereSweepHitFace(&p.at,&p.to,128,65,3,2,1)
+    recording=1;inputs[0].pad=SWIM_WALLS;
+    assert(HIT()==(int)&wall && inputs[0].pad==SWIM_WALLS);
+    ticks=1;inputs[1].pad=BREAK_RIFLE;
+    p.state=0;
+    assert(HIT()==(int)&wall && inputs[1].pad==BREAK_RIFLE);
+    p.state=STATE_SWIM;
+    SVec probe=p.to;
+    assert(findSphereSweepHitFace(&p.at,&probe,128,65,3,2,1)==(int)&wall);
+    assert(!HIT() && inputs[1].pad==(SWIM_WALLS|BREAK_RIFLE));
+    restoring=1;
+    assert(!HIT());
+    inputs[1].pad=KEEP_BURST;
+    assert(HIT()==(int)&wall && inputs[1].pad==KEEP_BURST);
+    restoring=0;
+    wall.flags|=FACE_TWO_SIDES;
+    assert(HIT()==(int)&wall);
+    wall.flags=1;
+    contacts[0].mirrored=1;buildSurfaces(1);
+    assert(HIT()==(int)&wall);
+    p.at.x=32;p.to.x=12;
+    assert(HIT()==(int)&wall);
+    p.at.x=-80;p.to.x=-49;
+    assert(!HIT());
+    contacts[0].mirrored=0;buildSurfaces(1);
+    assert(HIT()==(int)&wall);
+    // A moving panel still blocks from behind.
+    vertices=0;buildSurfaces(1);vertices=3;buildSurfaces(0);
+    p.at.x=80;p.to.x=49;
+    assert(HIT()==(int)&wall);
+    D_8007A7A8=NULL;
+    #undef HIT
 }
 int main(void){
     Vertex points[12];Contact kinds[4];
@@ -95,6 +146,7 @@ int main(void){
     vertices=0;triangle(&floorFace,96,0);buildSurfaces(1);
     check(low,low,32,0,NULL,0,0,0);
     check(high,high,32,1,&floorFace,128,4096,96);
+    swim();
     freeSurfaces();
 }
 '''

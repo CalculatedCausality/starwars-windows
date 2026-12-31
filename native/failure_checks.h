@@ -1,5 +1,23 @@
 // Hidden-window checks run the normal loop, including the final tick of
 // the death animation. No calls to saveLocation use the player's slot.
+// Resume a real swim below the collapsing bridge and let the current
+// carry the player over the western lip without touching the controls.
+static void checkWaterfall(HWND hwnd){
+    Player *p=D_8007A7A8;
+    CHECK(!IsWindowVisible(hwnd) && !menuBattle && D_800B6AD4==3 && !restoring);
+    CHECK(p->state==STATE_SWIM && p->at.x>=-9216 && D_800B2F10->health>0);
+    unsigned fall=0;
+    for(int i=0;i<240 && !p->dead;i++){
+        advanceMoving();runTick(0,0,0);audioTick();
+        CHECK(!D_800B7818 && !levelFailed() && D_800B6AD8!=3);
+        if(!fall && p->state==STATE_FALL && p->at.x<-9216)fall=ticks;
+    }
+    CHECK(fall && p->dead && p->death==DEATH_DEPTH && D_800B2F10->health==0);
+    advanceMoving();runTick(0,0,0);audioTick();
+    CHECK(!D_800B7818 && D_800B6AD8==5 && !progressionAfterTick(hwnd,menuOriginal));
+    CHECK(menuPage==LOSS_MENU && hasSave && !menuDisabled(0));
+    printf("Waterfall: fall %u, depth death %u, loss menu %u\n",fall,ticks-1,ticks);
+}
 static void stageFailure(int why){
     CHECK(ticks<300 && !D_800B7818);
     if(ticks!=31)return;

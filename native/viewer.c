@@ -102,7 +102,7 @@ static void relocate(const char *name){
 typedef struct {float x,y,z;} Vec;
 typedef struct {Vec p; float u,v;} Vertex;
 static Vertex *mesh;
-typedef struct {Face *kind;int thing,crate;Vec origin;unsigned char tag;} Contact;
+typedef struct {Face *kind;int thing,crate;Vec origin;unsigned char tag,mirrored;} Contact;
 static Contact *contacts;
 static unsigned vertices,capacity,faces;
 static Vec eye;
@@ -171,6 +171,7 @@ static void terrainPolygon(Vec *points,int *ids,unsigned kind,Contact contact,un
         CHECK(mesh && contacts && worldReserve(&terrainDraw,capacity));
     }
     unsigned first=vertices,count=ids[2]==ids[3]?3:6;
+    contact.mirrored=flip;
     for(unsigned j=0;j<count;j++){
         if(j%3==0)contacts[vertices/3]=contact;
         mesh[vertices++].p=points[ids[triangleOrder[j]]];
@@ -493,7 +494,7 @@ int main(int argc,char **argv){
 #ifdef __EMSCRIPTEN__
     if(argc==2 && !strcmp(argv[1],"--original"))title=1;
 #endif
-    int endCredits=0,cinemaTest=0,returnTitle=0,failureTest=0,editor=0,podrace=0;
+    int endCredits=0,cinemaTest=0,returnTitle=0,failureTest=0,waterfallTest=0,editor=0,podrace=0;
     int spaceMode=0,spaceMap=0,spaceTeam=0,spaceAssault=0;
     int defence=0,defenceMap=TD_HANGAR;
     const char *history=NULL;
@@ -607,6 +608,7 @@ int main(int argc,char **argv){
         else if(!strcmp(argv[i],"--test-menu")){CHECK(!saveTest);saveTest=title=1;}
         else if(!strcmp(argv[i],"--test-load")){CHECK(!saveTest);saveTest=2;load=1;}
         else if(!strcmp(argv[i],"--test-resume")){CHECK(argc==2);saveTest=2;testResume=load=1;}
+        else if(!strcmp(argv[i],"--test-waterfall")){CHECK(argc==2);saveTest=2;waterfallTest=load=1;}
         else if(!strcmp(argv[i],"--test-route-save")){CHECK(!saveTest);saveTest=3;}
         else if(!strcmp(argv[i],"--test-menu-load")){CHECK(!saveTest);saveTest=4;}
         else if(!strcmp(argv[i],"--test-failure") && i+1<argc){
@@ -1040,6 +1042,7 @@ int main(int argc,char **argv){
             ratingEntry();
         }
         printf("Restored %u ticks: %d,%d,%d health %d actors %d\n",ticks,p->at.x,p->at.y,p->at.z,saved.health,actors.count);
+        if(waterfallTest){checkWaterfall(hwnd);goto done;}
         if(testResume){
             // Continue a private menu-test save through the live input path.
             // A second load must reproduce both halves of the recording.

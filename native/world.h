@@ -179,8 +179,10 @@ int findLowCeilingClearance(SVec *at,int unused){
 }
 void copyLastHitNormal(SVec *unused,SVec *normal){*normal=nativeNormal;}
 SVec *getLastHitFaceCorner(void){return &corner;}
+static int swimWallSweep(const SVec *from,const SVec *to);
 int findSphereSweepHitFace(SVec *from,SVec *to,int up,int radius,int mask,int how,int all){
     Vec a={from->x,from->y,from->z+up},b={to->x,to->y,to->z+up},dir=sub(b,a);
+    int swimming=mask==3 && radius && swimWallSweep(from,to);
     float best=1.0001f;
     Surface *hit=NULL;
     for(int y=cell(fminf(a.y,b.y)-radius);y<=cell(fmaxf(a.y,b.y)+radius);y++)
@@ -203,9 +205,15 @@ int findSphereSweepHitFace(SVec *from,SVec *to,int up,int radius,int mask,int ho
             if(mask==3 && up==102 && radius && d<0 && v>0 &&
                g->items[i]<fixedVertices/3 && !(flags&FACE_TWO_SIDES) &&
                D_8007A7A8 && D_8007A7A8->mode==PLAYER_WAITS)continue;
-            // A closing panel can leave a body partly behind its front
-            // face. Let it step back out unless both sides are solid.
-            if(radius && mask==3 && d<0 && d>-radius && v>0 && !(flags&FACE_TWO_SIDES))continue;
+            // GARDEN's waterfall faces out of the river. As in cell_faces
+            // and sweepSphereAgainstFaceAndEdges, a swimmer can pass through
+            // its back. Mirrored blocks reverse the mesh winding.
+            if(swimming && !s->n.z && g->items[i]<fixedVertices/3 && !(flags&FACE_TWO_SIDES)){
+                if(s->contact.mirrored?d>0:d<0)continue;
+            }else if(radius && mask==3 && d<0 && d>-radius && v>0 && !(flags&FACE_TWO_SIDES)){
+                // Let a body trapped behind a closing panel step back out.
+                continue;
+            }
             if(d*v>=0 && dot(dir,dir)>0)continue;
             if(fabsf(d)>radius+fabsf(v))continue;
             float t=fabsf(d)<=radius?0:(fabsf(d)-radius)/fabsf(v);

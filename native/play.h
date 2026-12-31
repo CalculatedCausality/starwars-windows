@@ -108,7 +108,7 @@ int battleRifleBreaks(Actor *a){
     return battlefield==1 && a->what==2 && (a->kind->model.flags&1) &&
            squadLabel(a->script,a->label,"di") &&
            (squadLabel(a->script,1,"hu") || squadLabel(a->script,0,"on")) &&
-           replayRifle(BREAK_RIFLE);
+           replayPad(BREAK_RIFLE);
 }
 static int infantry(Actor *a){
     if(!a || a->health<=0 || !a->body || !a->body->kind)return 0;

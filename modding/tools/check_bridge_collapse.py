@@ -58,14 +58,14 @@ def editor_copy(root, edition, name='GARDEN'):
     return folder
 
 
-def run(root, tick, mode, view=()):
+def run(root, tick, mode, view=(), route=ROUTE):
     env = benchmark_env()
     env.update(TPM_MOVER_TRACE=f'1:{tick}:1,2,4', TPM_SURFACE_TRACE=PROBES, TPM_DIALOG_TRACE='1')
     env['WSLENV'] += ':TPM_MOVER_TRACE/w:TPM_SURFACE_TRACE/w:TPM_DIALOG_TRACE/w'
     args = ['GARDEN', '--original']
-    args += ['--route', ROUTE.as_posix(), '--route-frame', str(tick), *view]
-    if mode == 'replay':
-        args = ['--test-load']
+    args += ['--route', route.as_posix(), '--route-frame', str(tick), *view]
+    if mode in ('replay', 'waterfall'):
+        args = ['--test-load' if mode == 'replay' else '--test-waterfall']
     elif mode == 'save':
         args.append('--test-route-save')
     else:
@@ -77,8 +77,12 @@ def run(root, tick, mode, view=()):
     require(not (root/'PhantomMenaceNative').exists(), 'unexpected ordinary save directory')
     require('Mission GARDEN:' not in log, 'unexpected mission')
     marker = {'save': f'Saved route at tick {tick}', 'replay': f'Restored {tick} ticks:',
+              'waterfall': 'Waterfall: fall ',
               'editor': 'Playing edited Base GARDEN'}[mode]
     require(marker in log and 'EU disc image unavailable' not in log, f'{marker} or speech missing')
+    if mode == 'waterfall':
+        require(f'Restored {tick} ticks:' in log, 'wrong river save')
+        print(next(s for s in log.splitlines() if s.startswith(marker)), flush=True)
     return [s for s in log.splitlines() if s.startswith(('Control ', 'Mover ', 'Deck ', 'Speech '))]
 
 
@@ -140,6 +144,14 @@ def check(root, frames=None):
                     f'capture diverged at {tick}')
             with Image.open(root/'native/build/level.bmp') as image:
                 image.save(frames/f'Base-{tick}.png')
+    # Stop before the jump. The bridge drops us safely into the river.
+    river = Path('river.txt')
+    approach = (root/ROUTE).read_text().splitlines()[:4]
+    (root/river).write_text('\n'.join(approach + ['0 0 0 360 -']) + '\n')
+    run(root, 765, 'save', route=river)
+    swim = (root/SAVE).read_bytes()
+    run(root, 765, 'waterfall')
+    require((root/SAVE).read_bytes() == swim, 'fall changed river save')
 
 
 if __name__ == '__main__':

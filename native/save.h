@@ -61,14 +61,18 @@ static int replayEffect(u8 bit){
     if(recording)inputs[ticks].combo|=bit;
     return 1;
 }
-// Frame zero owns the rating tag and precedes any rifle turn or casualty.
+// Frame zero owns the rating tag and precedes any rifle turn or swim.
 // Preserve each decision when an older recording is resumed and resaved.
-enum { KEEP_BURST=1, BREAK_RIFLE=2 };
-static int replayRifle(u8 bit){
+enum { KEEP_BURST=1, BREAK_RIFLE=2, SWIM_WALLS=4 };
+static int replayPad(u8 bit){
     if(!ticks)return 0;
     if(restoring)return (inputs[ticks].pad&bit)!=0;
     if(recording)inputs[ticks].pad|=bit;
     return 1;
+}
+static int swimWallSweep(const SVec *from,const SVec *to){
+    Player *p=D_8007A7A8;
+    return p && from==&p->at && to==&p->to && p->state==STATE_SWIM && replayPad(SWIM_WALLS);
 }
 // Keep the same handle across both renames. A second game must not truncate
 // our temporary files or choose a tag while the companion is still pending.
