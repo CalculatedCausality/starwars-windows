@@ -419,6 +419,7 @@ static void drillThink(Player *p);
 #include "field_fighter.h"
 #include "defence/play.h"
 #include "crossing/play.h"
+#include "lost/play.h"
 #include "scatter.h"
 
 static void drawFrame(int w,int h,int battle,int shieldTest,const CameraView *inspect){
@@ -499,7 +500,7 @@ int main(int argc,char **argv){
 #endif
     int endCredits=0,cinemaTest=0,returnTitle=0,failureTest=0,waterfallTest=0,editor=0,podrace=0;
     int spaceMode=0,spaceMap=0,spaceTeam=0,spaceAssault=0;
-    int defence=0,defenceMap=TD_HANGAR,riverMode=0;
+    int defence=0,defenceMap=TD_HANGAR,riverMode=0,lostMode=0,lostTest=0;
     const char *history=NULL;
     HANDLE restored=NULL;
     int movie=-1,rollTest=0,carrierTest=0;
@@ -532,6 +533,11 @@ int main(int argc,char **argv){
         else if(!strcmp(argv[i],"--river") || !strcmp(argv[i],"--test-river")){
             CHECK(!riverMode);
             riverMode=!strcmp(argv[i],"--test-river")?2:1;
+        }
+        else if(lostOption(argv[i])){
+            CHECK(!lostMode);
+            lostMode=lostOption(argv[i]);
+            lostTest=!strncmp(argv[i],"--test-",7);
         }
         else if(!strcmp(argv[i],"--space") || !strcmp(argv[i],"--test-space")){
             CHECK(!spaceMode);
@@ -647,6 +653,15 @@ int main(int argc,char **argv){
         else if(!name && argv[i][0]!='-')name=argv[i];
         else {fprintf(stderr,"Unexpected argument: %s\n",argv[i]);return 2;}
     }
+    if(lostMode){
+        CHECK(argc==2+original);
+        if(!lostReady(lostMode)){
+            const char *missing="Lost mission files missing.";
+            fprintf(stderr,"%s\n",missing);
+            if(!lostTest)MessageBoxA(NULL,missing,"Lost missions",MB_ICONERROR);
+            return 1;
+        }
+    }
     if(riverMode){
         CHECK(argc==2+original);
         if(!riverReady()){
@@ -735,7 +750,7 @@ int main(int argc,char **argv){
         !captureProof && !testTransition && !testCarry));
     CHECK(!tour || spaceMode || podrace || defence || (route && !routeFrame && !testTransition && !load && !saveTest));
     if(drillTest)CHECK(name && argc==3 && !title && !load && !saveTest && !route);
-    if(!spaceMode && !podrace && !defence && !riverMode && !playEdited && !tour && movie<0 && !cinemaTest && !weaponTest && !drillTest)saveLocation();
+    if(!spaceMode && !podrace && !defence && !riverMode && !lostMode && !playEdited && !tour && movie<0 && !cinemaTest && !weaponTest && !drillTest)saveLocation();
     if(tour)tourOpen();
     if(load){
         if(!readSave(1)){
@@ -802,16 +817,16 @@ int main(int argc,char **argv){
     battlefield=battle;
     CHECK(!fight || garden || !_stricmp(base,"FEDSHIP"));
 #ifdef __EMSCRIPTEN__
-    HWND hwnd=webWindow(riverMode?riverProc:defence?tdProc:spaceMode?spaceProc:podrace?podProc:proc);
+    HWND hwnd=webWindow(lostMode?lostProc:riverMode?riverProc:defence?tdProc:spaceMode?spaceProc:podrace?podProc:proc);
     HDC dc=wglGetCurrentDC();
     int fixedSize=0;
 #else
     WNDCLASSA wc={0};
     wc.style=CS_OWNDC;wc.hInstance=GetModuleHandle(NULL);
-    wc.lpfnWndProc=riverMode?riverProc:defence?tdProc:spaceMode?spaceProc:podrace?podProc:(renderFrames || tour)?benchmarkProc:proc;
+    wc.lpfnWndProc=lostMode?lostProc:riverMode?riverProc:defence?tdProc:spaceMode?spaceProc:podrace?podProc:(renderFrames || tour)?benchmarkProc:proc;
     wc.hCursor=LoadCursor(NULL,IDC_ARROW);wc.lpszClassName="LevelView";
     CHECK(RegisterClassA(&wc));
-    int fixedSize=tour || weaponTest || drillTest || spaceMode==2 || defence==2 || riverMode==2 || podrace==2 || renderFrames;
+    int fixedSize=tour || weaponTest || drillTest || spaceMode==2 || defence==2 || riverMode==2 || lostTest || podrace==2 || renderFrames;
     HWND hwnd=CreateWindowExA(renderBench.visible?WS_EX_NOACTIVATE:0,wc.lpszClassName,"Star Wars Episode I: The Phantom Menace",
         fixedSize?WS_POPUP:WS_OVERLAPPEDWINDOW,CW_USEDEFAULT,CW_USEDEFAULT,1280,fixedSize?720:800,NULL,NULL,wc.hInstance,NULL);
     CHECK(hwnd);
@@ -831,6 +846,11 @@ int main(int argc,char **argv){
 #endif
     printf("%s %s\n",glGetString(GL_VERSION),glGetString(GL_RENDERER));
     int exitCode=0;
+    if(lostMode){
+        useBuilt=0;
+        exitCode=lostPlay(hwnd,dc,original,lostMode,lostTest);
+        goto done;
+    }
     if(riverMode){
         useBuilt=0;
         exitCode=riverPlay(hwnd,dc,original,riverMode==2);

@@ -132,7 +132,7 @@ static void riverTick(void){
 static int riverPlay(HWND hwnd,HDC dc,int original,int test){
     char error[160]={0};
     loadTables();
-    if(!riverCastLoad(error)){
+    if(!riverCastLoad(error,riverBakeCast)){
         fprintf(stderr,"Theed river run: %s\n",error);
         if(!test)MessageBoxA(hwnd,error,"Theed river run",MB_ICONERROR);
         return 1;

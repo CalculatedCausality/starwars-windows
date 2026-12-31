@@ -111,6 +111,7 @@ static float swampEdge(float y,int side){
 static void swampBank(int side){
     Vec last[5]={0};
     for(int y=-13;y<=199;y+=2){
+        if((y+13)%14==0)riverSection(y-7,y+21);
         float x=swampEdge(y,side),a=.39f*y+side*3.8f;
         float rise=1.7f+1.1f*sinf(a)+.36f*cosf(3*a);
         Vec bank[]={{x,y,-.7f},{x+side*.54f,y,.38f+.14f*cosf(a*2)},
@@ -152,8 +153,10 @@ static unsigned swampShade(float x,float y){
     float k=.59f+.32f*fminf(1,fmaxf(0,d*.27f))+.08f*sinf(x*1.7f+y*.45f);
     return 0xff000000u|((unsigned)(255*k)<<16)|((unsigned)(250*k)<<8)|(unsigned)(223*k);
 }
+static int swampIslands;
 static void lostSwampBuild(void){
     for(int y=-17;y<199;y+=4){
+        if((y+17)%20==0)riverSection(y,y+20);
         int wet=y>=7 && y<171;
         for(int x=-24;x<24;x+=4){
             int tile=wet?SW_MUD:fabsf(x+2.f)<4?SW_STONES:SW_MOSS;
@@ -170,12 +173,15 @@ static void lostSwampBuild(void){
     }
     swampBank(-1);
     swampBank(1);
+    swampIslands=riverGroups;
     for(unsigned i=0;i<sizeof swampTrees/sizeof *swampTrees;i++){
         const float *t=swampTrees[i];
+        riverSection(t[1]-5,t[1]+5);
         swampTree((Vec){t[0],t[1],0},t[2],2.4f*i,1);
     }
     for(int end=0;end<2;end++){
         float y=end?194:-15;
+        riverSection(y-6,y+6);
         for(int x=-14;x<=14;x+=4){
             float a=x*1.3f;
             swampTree((Vec){x,y+sinf(a),0},1.9f,a,0);

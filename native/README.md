@@ -12,7 +12,8 @@ missions and dialogue, with two extra [spider droids](#base-campaign-spider-droi
 Click a menu item or use arrows and Enter. On the title
 and pause menus, **Campaign Levels** lists all eleven missions in story order.
 **Bonus Games** has Gungan battle, Canyon assault, Relay defence, Podrace,
-Space battle, Tower defence, Hangar guns, Theed river run and the 3D map editor. Esc pauses or
+Space battle, Tower defence, Hangar guns, Theed river run, Lost missions
+and the 3D map editor. Esc pauses or
 returns to the choice that opened a submenu. The widescreen menu uses the EU title painting,
 logo, bitmap lettering and blue selection bar. The bar slides between
 neighbouring choices and jumps when the selection wraps.
@@ -95,6 +96,43 @@ nice -n 10 native/build/level.exe FEDSHIP
 nice -n 10 native/build/level.exe BATTLE
 nice -n 10 native/build/level.exe GARDEN
 ```
+
+## Lost missions
+
+Choose **Bonus Games → Lost missions** on the title or pause menu. Pick
+any mission, or play them in order by choosing the next one after a win.
+These reconstructions use the European game's models, textures and sound,
+including the STAP tutorial and the soldiers' unused dialogue. The routes,
+encounters and vehicle controls are new. They leave Base and its saves alone.
+
+| Action | Keyboard and mouse | XInput controller |
+| --- | --- | --- |
+| Move or steer | WASD or arrows | Left stick or D-pad |
+| Board, get off or speak | E | B |
+| Swing the lightsaber or fire | Left click or Ctrl | X or right trigger |
+| Deflect blaster bolts with the lightsaber | Hold right mouse button or B | Hold left trigger or left stick button |
+| Jump, boost the STAP or fire the AAT cannon | Space | A |
+| Pause and check the objective | Esc | Start |
+
+**Swamp STAP** (`level.exe --stap`). Board the empty STAP and follow the
+channel. Hold forward and boost to get past the scouts, or fire the twin
+blasters as you steer around the trunks. You need dry land to get off.
+Walk over to Qui-Gon and Jar Jar on the far bank.
+
+**Across the river** (`level.exe --antitank`). Approach the two Naboo
+soldiers near the entrance. Find their captain on the left and collect
+the launcher beside him. If you meet him first, speak to the soldiers
+and return to him. Step into the open between the pillars. The launcher
+tracks the tank across the water, but the pillars can stop a missile.
+
+**Obi-Wan's AAT** (`level.exe --aat`). Drive through Theed and under the
+palace arch. Use the side guns against battle droids. The main cannon
+tracks enemy tanks and barricades ahead. Each barricade takes two hits.
+The health bar shows the vehicle's armour while you're aboard.
+
+`--test-stap`, `--test-antitank` and `--test-aat` each run two routes in
+a hidden Windows game window. They also check failure, retry, focus loss,
+pause and the choice of where to go after a win.
 
 ## Theed river run
 

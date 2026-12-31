@@ -23,7 +23,8 @@ ship and one in the Gardens of Theed. Old bookmarks ending in `?base` or
 `?expanded` open the same game without an edition selector.
 
 On the title and pause menus, **Campaign Levels** lists the story missions
-in order. **Bonus Games** opens the battles, Podrace, Theed river run and map editor.
+in order. **Bonus Games** opens the battles, Podrace, Theed river run,
+Lost missions and the map editor.
 Choose **Movies** on the title screen to replay a scene.
 
 Use a browser with WebAssembly and hardware acceleration enabled. The game
@@ -65,6 +66,22 @@ a choice.
 [Controller bindings](native/README.md#campaign-controls)
 
 ## Bonus Games
+
+Choose **[Lost missions](native/README.md#lost-missions)** to play three
+reconstructed encounters as Obi-Wan. You can start with any of them.
+
+- **Swamp STAP:** Press **E** to board the speeder. Steer around the trees
+  with **WASD** and hold **Space** to boost. Press **E** on the far bank
+  to join Qui-Gon and Jar Jar.
+- **Across the river:** Talk to the Naboo soldiers, find their captain on
+  the left and take the proton missile launcher. Step clear of the pillars
+  and left-click to fire at the tank.
+- **Obi-Wan's AAT:** Press **E** to climb aboard. Left-click to fire the
+  side guns and press **Space** to blast through both barricades on the
+  way to the palace.
+
+On a phone, tap **Use** to board and **Exit** to get off. Pause to see
+your current objective. Your campaign save stays where you left it.
 
 In **[Theed river run](native/README.md#theed-river-run)**, tanks fire as
 you approach each bridge. Run towards the palace with **WASD** or the

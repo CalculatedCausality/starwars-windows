@@ -122,7 +122,7 @@ static void theedGallery(float x,float y,float dx,float dy,float backX,float bac
     theedColumn(x,y,.95f,5.8f);
 }
 static void theedFalls(float x,float y){
-    riverWall(164,x-3,y,6,0,-4,6,THEED_SHADE);
+    riverWall(164,x-3,y-.06f,6,0,-4,6,THEED_SHADE);
     riverWall(406,x-3,y-.15f,6,0,0,7,THEED_IVORY);
     for(int j=-1;j<=1;j++){
         float z=2.8f*j;
@@ -165,14 +165,16 @@ static void theedSquare(void){
     for(int i=-7;i<7;i++)for(int j=0;j<5;j++)
         riverPave(130,i*4,41+j*4,4,4,0,THEED_IVORY);
     theedGallery(-27,55,6,0,0,4,9);
-    theedTower(0,65,8,14);
+    theedTower(0,70,8,14);
     for(int s=-1;s<=1;s+=2){
         theedGallery(s*21,-6,0,6,s*4,0,5);
         theedFountain(s*17.25f,10);
         for(int j=0;j<2;j++)theedTree(16*s,1+j*19,2.45f);
         theedFalls(s*13,41);
         theedTower(s*19,46,4,10);
-        theedTower(s*9,58,3,17);
+        theedTower(s*9,63,3,17);
+        theedGallery(s*27,41,0,4.67f,s*4,0,3);
+        theedTower(s*25,50,4,13);
         for(int j=0;j<5;j++){
             riverWall(41,s*14,-6+j*6,0,6,.82f,0,THEED_IVORY);
             riverPave(18,s*14,-6+j*6,s*7,6,.025f,THEED_IVORY);
@@ -241,7 +243,7 @@ static void theedGate(void){
     }
     riverWall(17,-7,161,14,0,14,15,THEED_IVORY);
     riverWall(714,-7,174,14,0,0,14,0xff76635c);
-    theedTower(0,182,9,19);
+    theedTower(0,185,9,19);
 }
 static void theedAvenue(void){
     theedRoad();

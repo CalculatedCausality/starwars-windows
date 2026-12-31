@@ -24,8 +24,6 @@ static const LostModel lostModels[LOST_CAST_COUNT]={
 static TdPose lostPoses[LOST_CAST_COUNT][LOST_FRAMES];
 static float lostScales[LOST_CAST_COUNT];
 static EdPreview lostBike,lostRider,lostPilot;
-static Material *lostTextures;
-static unsigned lostTextureCount;
 
 static void lostCastFree(void){
     for(int i=0;i<LOST_CAST_COUNT;i++)for(int j=0;j<LOST_FRAMES;j++){
@@ -37,8 +35,7 @@ static void lostCastFree(void){
     if(lostPilot.list)glDeleteLists(lostPilot.list,1);
     lostBike=lostRider=lostPilot=(EdPreview){0};
     memset(lostPoses,0,sizeof lostPoses);
-    freeMaterialData(lostTextures,lostTextureCount);
-    lostTextures=NULL;lostTextureCount=0;
+    riverCastFree();
 }
 
 /* The STAP's two branches share bone 1. Bones 2..20 are the entire
@@ -124,54 +121,16 @@ static int lostBakeActor(int id){
     return 1;
 }
 
-static int lostBakeCast(void){
-    unsigned points=word(file),faces=word(file+4);
-    if(!edModelSpan(points,0) || !edModelSpan(faces,0) || word(file+24)<=26 ||
-       !edModelSpan(word(file+28),27*4))return 0;
-    D_8009A9A0->modelPoints=(u32*)(file+points);
-    D_8009A9A0->modelFaces=(u32*)(file+faces);
-    if(!lostBakeBike())return 0;
-    for(int id=0;id<LOST_CAST_COUNT;id++)if(!lostBakeActor(id))return 0;
-    return 1;
+static int lostBakeSwamp(void){
+    return lostBakeBike() && lostBakeActor(LOST_OBI) && lostBakeActor(LOST_QUI) &&
+           lostBakeActor(LOST_JAR) && lostBakeActor(LOST_DROID);
 }
-
-static int lostCastLoad(char error[160]){
-    lostCastFree();
-    FILE *f=fopen("modding/extracted/GARDEN.LVL","rb");
-    long n=f && !fseek(f,0,SEEK_END)?ftell(f):-1;
-    u8 *data=n==672612?malloc(n):NULL;
-    int ok=data && !fseek(f,0,SEEK_SET) && fread(data,1,n,f)==(size_t)n;
-    if(f)fclose(f);
-    if(!ok){
-        free(data);
-        snprintf(error,160,"Could not read the EU GARDEN.LVL cast.");
-        return 0;
-    }
-    u8 *oldFile=file;
-    unsigned oldLength=length,oldCount=materialCount;
-    Material *oldMaterials=materials;
-    Level *oldLevel=D_8009A9A0;
-    Vec oldEye=eye;
-    SinCos oldAngles[1024];
-    memcpy(oldAngles,D_800828E4,sizeof oldAngles);
-    file=data;length=(unsigned)n;D_8009A9A0=(Level*)file;
-    materials=NULL;materialCount=0;
-    eye=(Vec){0,-1024,512};
-    initModelAngles();
-    glPushAttrib(GL_TEXTURE_BIT);
-    ok=edModelMaterials("GARDEN",0) && lostBakeCast();
-    glPopAttrib();
-    lostTextures=materials;lostTextureCount=materialCount;
-    memcpy(D_800828E4,oldAngles,sizeof oldAngles);
-    eye=oldEye;
-    materials=oldMaterials;materialCount=oldCount;
-    file=oldFile;length=oldLength;D_8009A9A0=oldLevel;
-    free(data);
-    if(!ok){
-        lostCastFree();
-        snprintf(error,160,"Could not compile GARDEN cast and STAP.");
-    }else error[0]=0;
-    return ok;
+static int lostBakeAvenue(void){
+    return riverBakeTank(1) && lostBakeActor(LOST_OBI) && lostBakeActor(LOST_DROID);
+}
+static int lostBakePlaza(void){
+    return lostBakeAvenue() && lostBakeActor(LOST_LAUNCHER) && lostBakeActor(LOST_GUARD) &&
+           lostBakeActor(LOST_CAPTAIN) && lostBakeActor(LOST_PICKUP);
 }
 
 static const TdPose *lostFrame(int id,int running,int action,unsigned tick){
@@ -191,7 +150,8 @@ static void lostActor(int id,SpaceVec feet,float bearing,int running,int action,
     riverCastBegin(feet,bearing,lostScales[id]);
     glTranslatef(p->dx,p->dy,p->dz-p->low[2]);
     glCallList(p->list);
-    if(id==LOST_OBI || id==LOST_QUI)tdBlade(&pose->grip,id==LOST_OBI?TD_OBI:TD_QUI,1);
+    if((id==LOST_OBI && action>=0) || id==LOST_QUI)
+        tdBlade(&pose->grip,id==LOST_OBI?TD_OBI:TD_QUI,1);
     glPopMatrix();
     glPopAttrib();
 }
@@ -229,9 +189,10 @@ static void lostSTAP(SpaceVec base,float bearing,float lean,int aboard,unsigned 
 static void lostScout(SpaceVec base,float bearing,unsigned tick){
     lostDrawBike(base,bearing,0,lostPilot.list,tick);
 }
-static SpaceVec lostSTAPMuzzle(SpaceVec base,float bearing,int side){
-    /* Neutral bank, mean hover height. End vertices of the two barrels. */
-    return lostCastPoint(base,bearing,(side<0?-38:36)*lostBikeScale,
-                         211*lostBikeScale,lostHover+187*lostBikeScale);
+static SpaceVec lostSTAPMuzzle(SpaceVec base,float bearing,float lean,int side,unsigned tick){
+    /* Rotate the barrel tips about the same pivot as the footboard. */
+    float x=side<0?-38:36,s=sinf(lean),c=cosf(lean);
+    return lostCastPoint(base,bearing,(x*c+95*s)*lostBikeScale,211*lostBikeScale,
+                         lostHover+.032f*sinf(tick*.12f)+(92+95*c-x*s)*lostBikeScale);
 }
 #endif

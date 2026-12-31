@@ -73,7 +73,10 @@ try {
                 if (self.frames>=first+2 && !self.inputs.length &&
                     (until==="ready" || (until==="control" && f?.control) ||
                     (until==="flying" && f?.fighter===0) ||
-                    (until==="jumping" && f?.air>0 && f.y>0 && f.z>0) ||
+                     (until==="jumping" && f?.air>0 && f.y>0 && f.z>0) ||
+                     (until==="riding" && f?.aboard && f.y>origin.y && f.shots>=2 &&
+                         (f.mode===1 ? f.boost : f.cannon)) ||
+                     (until==="blocking" && f?.guard && f.briefed) ||
                     (until==="hit" && f?.gunHits>0) ||
                     (until==="attack" && f?.attack && f.strikes>origin.strikes && f.blade>0 &&
                         Math.hypot(f.x-origin.x,f.y-origin.y)>64)))
@@ -292,21 +295,49 @@ try {
     assert.equal((await frame()).paused,1);
     console.log("Passed: Theed river run, move and jump together, release, pause, resume and blur");
 
-    const actions={
-        lostFoot:["Use","Jump","Block","Attack"], lostRocket:["Use","Jump","Fire"],
-        lostSTAP:["Exit","Boost","Fire"], lostAAT:["Exit","Cannon","Fire"]
-    };
-    for (const name of ["Swamp STAP","Across the river","Obi-Wan's AAT"]) {
+    const missions=["Swamp STAP","Across the river","Obi-Wan's AAT"];
+    for (const [index,name] of missions.entries()) {
         await title();
         await tap("Bonus Games");
         await tap("Lost missions");
         await tap(name);
+        await mode("lostFoot");
         const controls=page.locator('#touch[data-mode^="lost"]');
-        await controls.waitFor();
-        const layout=await controls.getAttribute("data-mode");
-        assert.deepEqual(await controls.locator(".buttons button").allTextContents(),actions[layout]);
-        await point(controls.locator(".stick"),1);
+        const buttons=controls.locator(".buttons button");
+        assert.deepEqual(await buttons.allTextContents(),["Use","Jump","Block","Attack"]);
+        assert.equal((await frame()).mode,index+1);
         await point(button("Pause"),2);
+        await page.setViewportSize(landscape);
+        if (index!==1) {
+            await tap("Use");
+            await mode(index===0?"lostSTAP":"lostAAT");
+            await tap("Exit");
+            await mode("lostFoot");
+            await tap("Use");
+            await mode(index===0?"lostSTAP":"lostAAT");
+        }
+        const before=await frame();
+        const pad=controls.locator(".stick");
+        const stickBox=await pad.boundingBox();
+        assert.ok(stickBox.y+stickBox.height<landscape.height*.86,"Stick covers the health bar");
+        const move=await point(pad,1);
+        move.y-=36;
+        await touch("touchStart",move);
+        if (index===1) {
+            await touch("touchStart",move,await point(button("Block"),2));
+            await frame("blocking");
+        } else {
+            const special=index===0?"Boost":"Cannon";
+            assert.deepEqual(await buttons.allTextContents(),["Exit",special,"Fire"]);
+            const fire=await point(button("Fire"),2);
+            await touch("touchStart",move,fire);
+            await touch("touchStart",move,fire,await point(button(special),3));
+            await frame("riding",before);
+        }
+        await shot(`lost-${index+1}`);
+        await touch("touchEnd");
+        await frame();
+        assert.deepEqual(await worker.evaluate(()=>[...self.touchHeld]),[]);
         await page.evaluate(()=>{
             document.hasFocus=()=>false;
             window.dispatchEvent(new Event("blur"));
@@ -316,9 +347,10 @@ try {
             delete document.hasFocus;
             window.dispatchEvent(new Event("focus"));
         });
-        await frame();
-        assert.equal(await worker.evaluate(()=>self.controls.mode),"choices");
-        console.log("Passed:",name,layout,"and pause on blur");
+        const stopped=await frame();
+        assert.equal(stopped.paused,1);
+        assert.equal((await frame()).tick,stopped.tick);
+        console.log("Passed:",name,"movement, combat, release and pause on blur");
     }
 
     await title();

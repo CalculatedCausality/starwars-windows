@@ -5,14 +5,15 @@
    step samples two key units. Keep the original lift of the feet in flight. */
 enum { RIVER_IDLE=29, RIVER_RUN=33, RIVER_RISE=11, RIVER_FALL=2,
        RIVER_HULL=RIVER_IDLE+RIVER_RUN+RIVER_RISE+RIVER_FALL, RIVER_GUN };
-static EdPreview riverMesh[RIVER_GUN+1];
+enum { AAT_TURRET=RIVER_GUN+1 };
+static EdPreview riverMesh[AAT_TURRET+1];
 static Material *riverTextures;
 static unsigned riverTextureCount;
-static SpaceVec riverPivot;
+static SpaceVec riverPivot,aatRing,aatSide[2];
 static float riverReach,riverScale;
 
 static void riverCastFree(void){
-    for(int i=0;i<=RIVER_GUN;i++)
+    for(int i=0;i<=AAT_TURRET;i++)
         if(riverMesh[i].list)glDeleteLists(riverMesh[i].list,1);
     memset(riverMesh,0,sizeof riverMesh);
     freeMaterialData(riverTextures,riverTextureCount);
@@ -27,12 +28,7 @@ static int riverKind(BodyKind *kind,int index,const char *name,int bones){
            edPreparePreview(kind,&remaining) && remaining<1024;
 }
 
-static int riverBakeCast(void){
-    unsigned points=word(file),faces=word(file+4);
-    if(!edModelSpan(points,0) || !edModelSpan(faces,0) ||
-       word(file+24)<=21 || !edModelSpan(word(file+28),22*4))return 0;
-    D_8009A9A0->modelPoints=(u32*)(file+points);
-    D_8009A9A0->modelFaces=(u32*)(file+faces);
+static int riverBakeRunner(void){
     BodyKind kind;
     ModelBone pose[32];
     if(!riverKind(&kind,21,"obiwan.baf",26))return 0;
@@ -45,16 +41,36 @@ static int riverBakeCast(void){
         if(!edSamplePose(&kind,clips[i],2*j,pose) || !edBakePreview(p,&kind,pose) ||
            !(p->high[2]>p->low[2]))return 0;
     }
+    return 1;
+}
 
+static int riverBakeTank(int separateTurret){
     /* Bake the barrel separately. Bone 9 is its socket on the turret,
        10 the tube and 11 the zero-area muzzle marker. */
+    BodyKind kind;
+    ModelBone pose[32];
     Matrix bones[32];
     EdPreview *h=riverMesh+RIVER_HULL;
     if(!riverKind(&kind,1,"tank.baf",12) || kind.model.bones[11].kind!=28 ||
        !edSamplePose(&kind,0,0,pose))return 0;
     ModelBone *rig=kind.model.bones;
-    for(int j=9;j<12;j++)rig[j].part=-1;
+    for(int j=separateTurret?7:9;j<12;j++)rig[j].part=-1;
     if(!edBakePose(h,&kind,pose,bones) || !(h->high[0]>h->low[0]))return 0;
+    if(separateTurret){
+        /* The captured tank can traverse the main gun while its skirt
+           keeps moving. The crossing batteries still turn as one piece. */
+        aatRing=scV(bones[7].t[0],bones[7].t[1],bones[7].t[2]);
+        for(int i=0;i<2;i++){
+            int j=4+i*2;
+            if(rig[j].kind!=26+i || rig[j].part<0)return 0;
+            ModelPart *part=kind.model.parts+rig[j].part;
+            SVec c=part->center;
+            Vec v=transform(bones+j,c.x,c.y,c.z);
+            aatSide[i]=scV(v.x,v.y+part->radius,v.z);
+        }
+        for(int j=0;j<9;j++)rig[j].part=j<7?-1:pose[j].part;
+        if(!edBakePose(riverMesh+AAT_TURRET,&kind,pose,bones))return 0;
+    }
     for(int j=0;j<12;j++)rig[j].part=j<9?-1:pose[j].part;
     if(!edBakePose(h+1,&kind,pose,bones) || !(h[1].high[1]>h[1].low[1]))return 0;
     riverScale=5.6f/(h->high[0]-h->low[0]);
@@ -63,7 +79,11 @@ static int riverBakeCast(void){
     return riverReach>0 && bones[11].t[0]==riverPivot.x && bones[11].t[2]==riverPivot.z;
 }
 
-static int riverCastLoad(char error[160]){
+static int riverBakeCast(void){return riverBakeRunner() && riverBakeTank(0);}
+
+/* Use one copy of the Garden texture atlas for the whole cast, including
+   any additional actors baked by the lost missions. */
+static int riverCastLoad(char error[160],int (*bake)(void)){
     riverCastFree();
     FILE *f=fopen("modding/extracted/GARDEN.LVL","rb");
     long n=f && !fseek(f,0,SEEK_END)?ftell(f):-1;
@@ -85,7 +105,14 @@ static int riverCastLoad(char error[160]){
     eye=(Vec){0,-1024,512};
     initModelAngles();
     glPushAttrib(GL_TEXTURE_BIT);
-    ok=edModelMaterials("GARDEN",0) && riverBakeCast();
+    unsigned points=word(file),faces=word(file+4);
+    ok=edModelSpan(points,0) && edModelSpan(faces,0) && word(file+24)>26 &&
+       edModelSpan(word(file+28),27*4) && edModelMaterials("GARDEN",0);
+    if(ok){
+        D_8009A9A0->modelPoints=(u32*)(file+points);
+        D_8009A9A0->modelFaces=(u32*)(file+faces);
+        ok=bake();
+    }
     glPopAttrib();
     riverTextures=materials;riverTextureCount=materialCount;
     eye=oldEye;
@@ -94,7 +121,7 @@ static int riverCastLoad(char error[160]){
     free(data);
     if(!ok){
         riverCastFree();
-        snprintf(error,160,"Could not compile GARDEN player and tank models.");
+        snprintf(error,160,"Could not load the GARDEN characters and vehicles.");
     }else error[0]=0;
     return ok;
 }
