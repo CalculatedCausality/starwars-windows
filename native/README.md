@@ -12,7 +12,7 @@ missions and dialogue, with two extra [spider droids](#base-campaign-spider-droi
 Click a menu item or use arrows and Enter. On the title
 and pause menus, **Campaign Levels** lists all eleven missions in story order.
 **Bonus Games** has Gungan battle, Canyon assault, Relay defence, Podrace,
-Space battle, Tower defence, Hangar guns and the 3D map editor. Esc pauses or
+Space battle, Tower defence, Hangar guns, Theed river run and the 3D map editor. Esc pauses or
 returns to the choice that opened a submenu. The widescreen menu uses the EU title painting,
 logo, bitmap lettering and blue selection bar. The bar slides between
 neighbouring choices and jumps when the selection wraps.
@@ -95,6 +95,24 @@ nice -n 10 native/build/level.exe FEDSHIP
 nice -n 10 native/build/level.exe BATTLE
 nice -n 10 native/build/level.exe GARDEN
 ```
+
+## Theed river run
+
+Choose **Bonus Games → Theed river run**, or launch `level.exe --river`.
+Get across three river channels and through the palace arch. At each fork
+you can take either bridge. The tanks fire as you approach. Watch the
+paving underfoot: each stone can still carry you as it tilts.
+
+Run with **WASD**, the **arrow keys**, the left stick or the D-pad. Tap
+**Space** or **A** on a controller to jump. Press **Esc** or **Start** to
+pause. After you reach either garden terrace with a square mosaic,
+**Retry from terrace** keeps your time and falls. **Start over** clears both.
+The run leaves your campaign save alone.
+
+All twelve spans share the two moving pieces from the Gardens of Theed
+bridge. The game uses the same animation and checks landings against the
+moving paving. `level.exe --test-river` runs both routes in a hidden window
+and checks the collapse, a fall, a retry and the menus.
 
 ## Tower defence
 

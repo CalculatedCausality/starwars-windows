@@ -27,7 +27,7 @@ static int defenceReady(int catwalks){
     return originalFilesReady(files);
 }
 static int riverReady(void){
-    const char *files[]={"GARDEN.LVL","GARDEN.VRM","GARDEN.VRJ","FRONT.VRM",NULL};
+    const char *files[]={"GARDEN.LVL","GARDEN.VRM","GARDEN.VRJ","FRONT.VRM","TPAGE1.BTP",NULL};
     return originalFilesReady(files);
 }
 static int customLevelReady(int id){

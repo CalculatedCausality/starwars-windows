@@ -119,7 +119,7 @@ done
 roots+=,handleActorTouch,handlePlayerTouch,updatePlayerMeleeBlock,tryBeginPlayerShotBlock,tryBeginPlayerMeleeBlock,enterPlayerStandState,createBody,assignBodyKind,destroyBody,playBodyAnimation,findBodyBoneByKind,updatePlayerAttackAndJumpTimers,endPlayerMeleeStrike,resetDialogState
 roots+=,updateShotFlight,handleShotTouch,dispatchShotFrameEvents,destroyShot,fireShot,endDialog,extendDialogTimeout,isDialogLineActive,releaseDialogInput
 roots+=,notifyBodyOfContact,getBoneBoundingSphere,resolveShotImpact
-roots+=,updatePlayerMovementEffects,updateEffectTriggers
+roots+=,updatePlayerMovementEffects,spawnLandingDustOrSplash,updateEffectTriggers
 roots+=,createActorWithKind,despawnActor,aimAndFireActorWeapon,advanceActorScriptAnimation,resolveActorTarget
 # Keep camera, effects and linked-list storage on the Windows side.
 host=()

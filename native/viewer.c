@@ -160,9 +160,7 @@ static unsigned take(u8 **p){
     *p+=4;
     return word(*p-4);
 }
-static void terrainPolygon(Vec *points,int *ids,unsigned kind,Contact contact,unsigned flip,const unsigned *colors){
-    CHECK(kind<(D_80099128-D_8009A994)/8);
-    unsigned tex=word(D_8009A994+8*kind+4)&4095;
+static void terrainTile(Vec *points,int *ids,unsigned tex,Contact contact,unsigned flip,const unsigned *colors){
     CHECK(tex<terrainDraw.tiles.count);
     if(vertices+6>capacity){
         capacity=capacity?capacity*2:65536;
@@ -178,6 +176,10 @@ static void terrainPolygon(Vec *points,int *ids,unsigned kind,Contact contact,un
     }
     paintFace(first,count,tex,flip,colors,ids);
     faces++;
+}
+static void terrainPolygon(Vec *points,int *ids,unsigned kind,Contact contact,unsigned flip,const unsigned *colors){
+    CHECK(kind<(D_80099128-D_8009A994)/8);
+    terrainTile(points,ids,word(D_8009A994+8*kind+4)&4095,contact,flip,colors);
 }
 static void polygon(Vec *points,int *ids,unsigned kind,Contact contact){
     terrainPolygon(points,ids,kind,contact,0,NULL);
@@ -416,6 +418,7 @@ static void drillThink(Player *p);
 #include "space/play.h"
 #include "field_fighter.h"
 #include "defence/play.h"
+#include "crossing/play.h"
 #include "scatter.h"
 
 static void drawFrame(int w,int h,int battle,int shieldTest,const CameraView *inspect){
@@ -496,7 +499,7 @@ int main(int argc,char **argv){
 #endif
     int endCredits=0,cinemaTest=0,returnTitle=0,failureTest=0,waterfallTest=0,editor=0,podrace=0;
     int spaceMode=0,spaceMap=0,spaceTeam=0,spaceAssault=0;
-    int defence=0,defenceMap=TD_HANGAR;
+    int defence=0,defenceMap=TD_HANGAR,riverMode=0;
     const char *history=NULL;
     HANDLE restored=NULL;
     int movie=-1,rollTest=0,carrierTest=0;
@@ -525,6 +528,10 @@ int main(int argc,char **argv){
         else if(!strcmp(argv[i],"--podrace") || !strcmp(argv[i],"--test-podrace")){
             CHECK(!podrace);
             podrace=!strcmp(argv[i],"--test-podrace")?2:1;
+        }
+        else if(!strcmp(argv[i],"--river") || !strcmp(argv[i],"--test-river")){
+            CHECK(!riverMode);
+            riverMode=!strcmp(argv[i],"--test-river")?2:1;
         }
         else if(!strcmp(argv[i],"--space") || !strcmp(argv[i],"--test-space")){
             CHECK(!spaceMode);
@@ -640,6 +647,15 @@ int main(int argc,char **argv){
         else if(!name && argv[i][0]!='-')name=argv[i];
         else {fprintf(stderr,"Unexpected argument: %s\n",argv[i]);return 2;}
     }
+    if(riverMode){
+        CHECK(argc==2+original);
+        if(!riverReady()){
+            const char *missing="Gardens of Theed files missing.";
+            fprintf(stderr,"%s\n",missing);
+            if(riverMode==1)MessageBoxA(NULL,missing,"Theed river run",MB_ICONERROR);
+            return 1;
+        }
+    }
     if(defence){
         CHECK(argc==2+original+3*!!tourLast && (!tour || (tourLast && defence==1)));
         if(!defenceReady(defenceMap==TD_SHAFT)){
@@ -719,7 +735,7 @@ int main(int argc,char **argv){
         !captureProof && !testTransition && !testCarry));
     CHECK(!tour || spaceMode || podrace || defence || (route && !routeFrame && !testTransition && !load && !saveTest));
     if(drillTest)CHECK(name && argc==3 && !title && !load && !saveTest && !route);
-    if(!spaceMode && !podrace && !defence && !playEdited && !tour && movie<0 && !cinemaTest && !weaponTest && !drillTest)saveLocation();
+    if(!spaceMode && !podrace && !defence && !riverMode && !playEdited && !tour && movie<0 && !cinemaTest && !weaponTest && !drillTest)saveLocation();
     if(tour)tourOpen();
     if(load){
         if(!readSave(1)){
@@ -786,16 +802,16 @@ int main(int argc,char **argv){
     battlefield=battle;
     CHECK(!fight || garden || !_stricmp(base,"FEDSHIP"));
 #ifdef __EMSCRIPTEN__
-    HWND hwnd=webWindow(defence?tdProc:spaceMode?spaceProc:podrace?podProc:proc);
+    HWND hwnd=webWindow(riverMode?riverProc:defence?tdProc:spaceMode?spaceProc:podrace?podProc:proc);
     HDC dc=wglGetCurrentDC();
     int fixedSize=0;
 #else
     WNDCLASSA wc={0};
     wc.style=CS_OWNDC;wc.hInstance=GetModuleHandle(NULL);
-    wc.lpfnWndProc=defence?tdProc:spaceMode?spaceProc:podrace?podProc:(renderFrames || tour)?benchmarkProc:proc;
+    wc.lpfnWndProc=riverMode?riverProc:defence?tdProc:spaceMode?spaceProc:podrace?podProc:(renderFrames || tour)?benchmarkProc:proc;
     wc.hCursor=LoadCursor(NULL,IDC_ARROW);wc.lpszClassName="LevelView";
     CHECK(RegisterClassA(&wc));
-    int fixedSize=tour || weaponTest || drillTest || spaceMode==2 || defence==2 || podrace==2 || renderFrames;
+    int fixedSize=tour || weaponTest || drillTest || spaceMode==2 || defence==2 || riverMode==2 || podrace==2 || renderFrames;
     HWND hwnd=CreateWindowExA(renderBench.visible?WS_EX_NOACTIVATE:0,wc.lpszClassName,"Star Wars Episode I: The Phantom Menace",
         fixedSize?WS_POPUP:WS_OVERLAPPEDWINDOW,CW_USEDEFAULT,CW_USEDEFAULT,1280,fixedSize?720:800,NULL,NULL,wc.hInstance,NULL);
     CHECK(hwnd);
@@ -815,6 +831,11 @@ int main(int argc,char **argv){
 #endif
     printf("%s %s\n",glGetString(GL_VERSION),glGetString(GL_RENDERER));
     int exitCode=0;
+    if(riverMode){
+        useBuilt=0;
+        exitCode=riverPlay(hwnd,dc,original,riverMode==2);
+        goto done;
+    }
     if(defence){
         useBuilt=0;
         exitCode=tdPlay(hwnd,dc,original,defenceMap,defence==2);

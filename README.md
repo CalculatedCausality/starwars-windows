@@ -23,7 +23,7 @@ ship and one in the Gardens of Theed. Old bookmarks ending in `?base` or
 `?expanded` open the same game without an edition selector.
 
 On the title and pause menus, **Campaign Levels** lists the story missions
-in order. **Bonus Games** opens the standalone battles, race and map editor.
+in order. **Bonus Games** opens the battles, Podrace, Theed river run and map editor.
 Choose **Movies** on the title screen to replay a scene.
 
 Use a browser with WebAssembly and hardware acceleration enabled. The game
@@ -65,6 +65,11 @@ a choice.
 [Controller bindings](native/README.md#campaign-controls)
 
 ## Bonus Games
+
+In **[Theed river run](native/README.md#theed-river-run)**, tanks fire as
+you approach each bridge. Run towards the palace with **WASD** or the
+**arrow keys**. Tap **Space** to jump as the paving breaks apart. On a
+phone, keep the stick pushed forward and tap **Jump**.
 
 Choose **Podrace** to go straight to the starting grid. The story mission
 is under **Campaign Levels → Mos Espa Arena**. For a dogfight, choose **Space battle** and change

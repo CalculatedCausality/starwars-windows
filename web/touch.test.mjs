@@ -73,6 +73,7 @@ try {
                 if (self.frames>=first+2 && !self.inputs.length &&
                     (until==="ready" || (until==="control" && f?.control) ||
                     (until==="flying" && f?.fighter===0) ||
+                    (until==="jumping" && f?.air>0 && f.y>0 && f.z>0) ||
                     (until==="hit" && f?.gunHits>0) ||
                     (until==="attack" && f?.attack && f.strikes>origin.strikes && f.blade>0 &&
                         Math.hypot(f.x-origin.x,f.y-origin.y)>64)))
@@ -246,17 +247,42 @@ try {
     await tap("Bonus Games");
     await start("Theed river run");
     await mode("river");
+    const bank=await frame();
+    assert.equal(bank.time,0);
+    assert.equal(bank.pose,0);
+    await shot("river");
+    await page.setViewportSize(landscape);
     const forward=await point(page.locator("#touch .stick"),1);
     forward.y-=36;
     await touch("touchStart",forward);
     await touch("touchStart",forward,await point(button("Jump"),2));
-    await frame();
+    const jumping=await frame("jumping");
+    assert.ok(jumping.y>bank.y && jumping.air>0 && jumping.z>0);
     assert.deepEqual(await worker.evaluate(()=>[...self.touchHeld].sort()),[32,87]);
     await touch("touchEnd");
+    await frame();
+    await shot("river-landscape");
+    assert.deepEqual(await worker.evaluate(()=>[...self.touchHeld]),[]);
     await tap("Pause");
     await mode("choices");
+    const paused=await frame();
+    assert.equal(paused.paused,1);
+    assert.equal((await frame()).tick,paused.tick);
     assert.deepEqual(await worker.evaluate(()=>[...self.touchHeld]),[]);
-    console.log("Passed: Theed river run, move and jump together, release and pause");
+    await tap("Select");
+    await mode("river");
+    assert.equal((await frame()).paused,0);
+    await page.evaluate(()=>{
+        document.hasFocus=()=>false;
+        window.dispatchEvent(new Event("blur"));
+    });
+    await mode("choices");
+    await page.evaluate(()=>{
+        delete document.hasFocus;
+        window.dispatchEvent(new Event("focus"));
+    });
+    assert.equal((await frame()).paused,1);
+    console.log("Passed: Theed river run, move and jump together, release, pause, resume and blur");
 
     await title();
     await tap("Campaign Levels");
