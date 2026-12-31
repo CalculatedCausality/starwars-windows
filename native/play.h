@@ -1,21 +1,17 @@
-void spawnPlayer(int who,SVec *at,int angle),resetDialogState(int all);
+void spawnPlayer(int who,SVec *at,int angle);
 int updatePlayerProcess(void),updateShotFlight(void),processBodyContacts(void);
 int tryBeginPlayerShotBlock(void),tryBeginPlayerMeleeBlock(void);
-void updateDialogSelection(int time),endDialog(int speaks);
-int areDialogAnswersReady(void),claimDialogInput(int important),isDialogLineActive(void),dispatchShotFrameEvents(void);
+int dispatchShotFrameEvents(void);
 static unsigned font;
 static int glyphWidth[256];
 #include "status.h"
 #include "item_data.h"
-static s32 D_800B85FC,D_800B8604,D_800B8600,D_800B8628,D_800B861C;
-static u8 D_8007AB1C[4][4];
-static s16 D_8007AB04[12];
 static int scatterEnabled;
 static void startScatterAmmo(void){
     // Keep the exact old loadout when replaying a pre-scatter save.
     // A campaign handoff already has a balance, which may be zero.
     if(scatterEnabled && !initialCarry.level && replayEffect(COMBO_SCATTER))
-        for(int i=0;i<4;i++)D_800B8630[i].ammo[WEAPON_SCATTER]=12;
+        for(int i=0;i<4;i++)characterStatus[i].ammo[WEAPON_SCATTER]=12;
 }
 void nativeScatterRefill(void){
     if(scatterEnabled && replayEffect(COMBO_SCATTER) &&
@@ -26,23 +22,6 @@ static int scatterAction(int buttons){
     return scatterEnabled && (buttons&BUTTON_SCATTER) &&
            D_800B2F10->ammo[WEAPON_SCATTER]>0 ? ACTION_SCATTER : 0;
 }
-// Bind the campaign's shared storage once; player selection can change mid-level.
-typedef struct HudFade { s32 *light, *target; } HudFade;
-static const struct {
-    HudFade health, force, weapon, enemy;
-    s32 *shownHealth, *shownForce, *shownEnemy, *enemyHealth, *clock, *character;
-    NativeStatus **player;
-    u8 (*frameColors)[4];
-    s16 *weaponIcons;
-} campaignHud = {
-    .health = {&D_800B85FC, &D_800B860C},
-    .force = {&D_800B8604, &D_800B8614},
-    .weapon = {&D_800B8600, &D_800B8610},
-    .enemy = {&D_800B8608, &D_800B8618},
-    .shownHealth = &D_800B8620, .shownForce = &D_800B8624, .shownEnemy = &D_800B8628,
-    .enemyHealth = &D_800B8760, .clock = &D_800B861C, .character = &D_800B8894,
-    .player = &D_800B2F10, .frameColors = D_8007AB1C, .weaponIcons = D_8007AB04
-};
 #include "clones/status_bars.h"
 static unsigned parries,jumped,spoke,swings;
 static int traceDialogue;
@@ -52,9 +31,16 @@ static void noticeStart(int level);
 static void stepsLoad(FILE *exe);
 static void fxSourcesLoad(FILE *art);
 static void loadBarColours(FILE *art){
-    table(art,0x7ab48-0xf800,D_8007AB1C,sizeof D_8007AB1C);
+    table(art,0x7ab48-0xf800,campaignHud.frameColors,sizeof campaignHud.frameColors);
 }
 #include "shocks.h"
+Body *getTargetablePlayerBody(void);
+int disableChildBones(Body *body,u32 bone),enableBodyBone(Body *body,u32 bone);
+void extinguishScriptedPlayerSaber(void),igniteScriptedPlayerSaber(void);
+void playPlayerSaberImpactEffects(SVec *point);
+#define scriptOutcome D_800B6AD8
+#include "clones/script_effects.h"
+#undef scriptOutcome
 #include "interaction_trace.h"
 #include "spiders.h"
 static void startGame(HDC dc,int encounter,int battle){
@@ -66,11 +52,11 @@ static void startGame(HDC dc,int encounter,int battle){
     FILE *art=fopen("disc/SLES_020.34","rb");CHECK(art);
     loadItemArt(art);
     loadBarColours(art);
-    table(art,0x7ab30-0xf800,D_8007AB04,sizeof D_8007AB04);
+    table(art,0x7ab30-0xf800,campaignHud.weaponIcons,sizeof campaignHud.weaponIcons);
     if(scatterEnabled){
         D_8007A258[WEAPON_SCATTER]=D_8007A258[3];
         D_8007A258[WEAPON_SCATTER].wait=3072;
-        D_8007AB04[WEAPON_SCATTER]=D_8007AB04[3];
+        campaignHud.weaponIcons[WEAPON_SCATTER]=campaignHud.weaponIcons[3];
     }
     table(art,0x82740-0xf800,heights,sizeof heights);
     stepsLoad(art);
@@ -78,11 +64,11 @@ static void startGame(HDC dc,int encounter,int battle){
     CHECK(hazeLoad(art));
     fclose(art);
     noticeStart(campaignMap?D_800B6AD4:-1);
-    D_800B8620=100;
+    campaignHud.shownHealth=100;
     D_80077B34.subtitles=1;
     Level *l=D_8009A9A0;
     CHECK((unsigned)l->who<4);
-    for(int i=0;i<4;i++)D_800B8630[i].health=D_800B8630[i].force=100;
+    for(int i=0;i<4;i++)characterStatus[i].health=characterStatus[i].force=100;
     SVec start=l->cameraAt;
     int angle=l->unk34.y;
     if(scenario){start=starts[scenario].at;angle=0;}
@@ -381,7 +367,7 @@ static void runTick(int keys,int walk,int fight){
     if(dialogueTick(actions,buttons,D_800B7780) || taken)
         stickX=stickY=D_80086814=D_80086374=block=0;
     if(taken){resetMouse();use=0;}
-    D_800B84F8=D_800B84F4.on;
+    dialogueActiveForScripts=D_800B84F4.on;
     int beforeZ=p->at.z,falling=p->state==STATE_FALL;
     int fading=p->mode==PLAYER_FADES;
     int piloting=battlefield==1 && fieldPilot(p,use,buttons);
@@ -451,7 +437,7 @@ static void runTick(int keys,int walk,int fight){
     emitAndUpdateParticles();
     stepsTick();
     if(p->blocked && p->action==updatePlayerShotBlock)parries++;
-    D_800B84F8=D_800B84F4.on;
+    dialogueActiveForScripts=D_800B84F4.on;
     // video.c: advance once per simulation tick, even without a draw.
     if(D_8008897C){
         if(D_80088A0C==(D_8008897C>0?32:0)){
@@ -556,9 +542,9 @@ static void overlay(int w,int h){
     else if(!cinematicBars)statusDraw();
     // Captions can fill the rows down to 209. Keep the name below the
     // original ammo display and fade it with the weapon icon.
-    if(!fieldAboard() && !cinematicBars && scatterEnabled && D_800B2F10->weapon==WEAPON_SCATTER && D_800B8600>0){
+    if(!fieldAboard() && !cinematicBars && scatterEnabled && D_800B2F10->weapon==WEAPON_SCATTER && campaignHud.weapon.light>0){
         hudBegin(320);
-        unsigned light=min(D_800B8600,BRIGHT)*255/BRIGHT;
+        unsigned light=min(campaignHud.weapon.light,BRIGHT)*255/BRIGHT;
         hudLabel("Scatter blaster",294,236,1,88,FONT_SMALL,light*0x010101);
         hudEnd();
     }

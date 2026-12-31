@@ -6,6 +6,7 @@
 #include "player.h"
 #include "target.h"
 #include "shot.h"
+#include "talk.h"
 #include "task.h"
 
 #ifndef NON_MATCHING
@@ -282,19 +283,9 @@ enum {
     ASK_WATER,     /* the actor is in the water, deeper than 76 */
     ASK_AMMO       /* the player has something for that weapon */
 };
-typedef struct {
-    /* 0x00 */ s32 health, force;
-    /* 0x08 */ s32 weapon, firstWeapon;
-    /* 0x10 */ s32 ammo[13];
-} Status;                    /* (hud.c) */
-extern Status* D_800B2F10;   /* the player's */
 s32 hasBufferedActivatePress(void);
 s32 takeDialogueSkippedFlag(void);
-extern s32 D_800B84F8;       /* (the talk is on: hud.c) */
 extern s32 D_800B8938;       /* how hard the game is: 0 to 9 */
-s32 hasDialogInputPriority(s32 a);    /* is the talk at least so important? */
-s32 isPlayerDialogAnswerActive(void);
-s32 isDialogLineActive(void);
 s32 getWaterDepthAtPoint(SVec* at); /* how far a place is below the water's surface; FAR_AWAY: there is no water */
 s32 evaluateActorScriptCondition(Actor* a, s32 what, s32 n) {
     s32 answer = 0;
@@ -312,7 +303,7 @@ s32 evaluateActorScriptCondition(Actor* a, s32 what, s32 n) {
         answer = hasDialogInputPriority(5);
         break;
     case ASK_TALK:
-        answer = D_800B84F8;
+        answer = dialogueActiveForScripts;
         break;
     case ASK_TOLD:
         answer = takeDialogueSkippedFlag();
@@ -1187,7 +1178,6 @@ void handlePlayerSaberContact(s32 what, Body* by) {
 INCLUDE_ASM("asm/us/nonmatchings/actor4", handlePlayerShotHit);
 #else
 extern s32 D_800B88B0;         /* how often he was hurt (Skills.unk0[4], level.c) */
-void decreasePlayerHealth(s32 less);  /* health */
 void applyPlayerShotKnockback(Body* by, s32 force);
 void spawnImpactEffectAtPoint(s32 unused, SVec* at, s32 what); /* something at a place (level.c) */
 #define SOUND_HURT 0x8135
@@ -1229,8 +1219,6 @@ INCLUDE_ASM("asm/us/nonmatchings/actor4", handlePlayerItemPickup);
 #define ITEM_HEALTH 13  /* to 15 (tryCollectHealth) */
 #define ITEM_WEAPONS 17 /* to 27: weapon 2 on */
 #define SOUND_TAKEN 0x8136
-s32 tryCollectHealth(s32 item); /* he is better; 0: he was well */
-s32 collectWeaponAmmo(s32 item); /* he has more for a weapon; 1 */
 void selectPlayerWeapon(s32 how, s32 weapon); /* another weapon; 2: this one */
 s32 createBodyHalo(Body* b, void* owner); /* a halo; -1: there are too many */
 /* something lies there, and he picks it up */
@@ -1317,7 +1305,6 @@ INCLUDE_ASM("asm/us/nonmatchings/actor4", updatePlayerTimersAndAction);
 #else
 void playerTimerUpdateHookNoOp(void); /* (nothing) */
 void removeBodyHalo(s32 halo); /* it goes out */
-void setStatusWeapon(s32 weapon); /* the one that is shown */
 void updatePlayerSpeechGestures(void);
 void updatePlayerGroundContact(void);
 void updatePlayerStagger(void);

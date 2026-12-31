@@ -350,19 +350,24 @@ above and the port's existing behaviour. Edit the shared modules directly:
 | --- | --- | --- |
 | [level_data.h](clones/level_data.h) | Resolve LVL tables, nested models, scripts and world offsets | `viewer.c`, `drill_models.h` |
 | [actor_state.h](clones/actor_state.h) | Buffer Use for three ticks, consume dialogue skips, look up spawns and suspend or resume actors | `runtime.h` |
+| [dialogue_answers.h](clones/dialogue_answers.h) | Collect replies, handle confirmation and skips, and advance answer timing | `dialogue_tick.h` |
+| [script_effects.h](clones/script_effects.h) | Apply scripted wins, failures, halos, saber effects, enemy health, sounds and item messages | `play.h` |
 | [motion_math.h](clones/motion_math.h) | Measure the shortest turn and smooth movement in fixed point | `runtime.h`, `cameras.h`, `ledges.h` |
 | [ground.h](clones/ground.h) | Select a supporting face and trace sight lines | `world.h` |
 | [ledges.h](clones/ledges.h) | Find the nearest reachable edge and retain its camera face and terrain tag | `world.h`, `cameras.h` |
 | [movers.h](clones/movers.h) | Signal doors and platforms, exchange faces and sample movement keys | `moving.h`, `mission.h` |
 | [level_audio.h](clones/level_audio.h) | Schedule emitters, select tracks and handle animation sounds | `audio.h` |
 | [particles.h](clones/particles.h) | Emit, age and snapshot particles for redraws | `plumes.h` |
-| [status_bars.h](clones/status_bars.h) | Advance meters at 30 Hz and draw the HUD | `play.h` |
+| [player_status.h](clones/player_status.h) | Update health, Force, weapon selection, pickups, ammunition and enemy health | `runtime.h` |
+| [status_bars.h](clones/status_bars.h) | Advance meters at 30 Hz and draw the HUD from the same state | `play.h` |
 | [animation_tracks.h](clones/animation_tracks.h), [animation_pose.h](clones/animation_pose.h), [animation_matrices.h](clones/animation_matrices.h), [animation_interpolation.h](clones/animation_interpolation.h) | Blend four tracks, sample keys and compose bone transforms | `models.h`, `editor/models.h` |
 
-`src/task.c`, `src/object2.c` and `src/game_57738.c` remain as references.
-Neither build compiles them. The port still uses the record layouts in
-`include/`. `recovered.sh` compiles eleven units: `actor1` through `actor6`,
-`body`, `level`, `hud`, `object1` and `main`. It applies platform changes
+`src/task.c`, `src/object2.c`, `src/game_57738.c` and `src/hud.c` remain as
+references outside both game builds. Actors and the shared modules use the
+same `Talk` and `NativeStatus` records in `include/`. The dialogue test
+compares the shared code with the reference, including older replay inputs.
+`recovered.sh` compiles ten units: `actor1` through `actor6`,
+`body`, `level`, `object1` and `main`. It applies platform changes
 and keeps the reachable actor scripts, player actions, dialogue, shots and
 crate physics. Recheck its source ranges when updating upstream.
 `runtime.h` connects that code to native objects. Keep the original disc
@@ -373,7 +378,7 @@ uses Emscripten, Node, the eleven extracted EU levels and the six maps
 prepared by `web/records.py`. The HUD and particle checks use EU data too.
 
 ```bash
-python3 -IB modding/tools/check_clones.py actors motion
+python3 -IB modding/tools/check_clones.py actors script_effects motion
 python3 -IB modding/tools/check_contact_tags.py
 python3 -IB modding/tools/check_dialogue_tick.py
 python3 -IB modding/tools/check_clones.py ground movers audio animation

@@ -4,7 +4,7 @@
 #include "common.h"
 #include "game.h"
 
-/* A talk: what somebody says, and up to nine answers to choose from (actor6.c begins and ends it, hud.c shows it). */
+/* A talk: the speaker's line and up to nine answers. actor6.c begins and ends it. */
 typedef struct {
     /* 0x0 */ s32 taken;  /* it has been said */
     /* 0x4 */ s32 color;  /* ANSWER_ */
@@ -32,7 +32,7 @@ typedef struct {
     /* 0x30 */ s32 down;    /* the button is still down */
     /* 0x34 */ s32 color;   /* ANSWER_, of the one the buttons are at */
     /* 0x38 */ s32 lines;   /* of all together */
-    /* 0x3C */ s32 unk3C;
+    /* 0x3C */ s32 answerHandled; /* start a fresh line even for the same speaker */
     /* 0x40 */ s32 asks;    /* there are answers */
     /* 0x44 */ s32 speech, answerSpeech; /* what is to be heard */
     /* 0x4C */ s32 said;
@@ -41,6 +41,7 @@ typedef struct {
     /* 0x60 */ Answer answers[ANSWERS];
 } Talk; /* size = 0xF0 */
 AT(Talk, blink, 0x18);
+AT(Talk, answerHandled, 0x3C);
 AT(Talk, asks, 0x40);
 AT(Talk, text, 0x5C);
 SIZE(Talk, 0xF0);
@@ -55,5 +56,22 @@ typedef struct {
 extern s32 D_8007AAD0; /* how important the talk is, 0: there is none */
 extern s32 D_8007774C; /* who has the input: */
 #define INPUT_TALK 4
+
+/* The actor pass samples this once. A speaker can change Talk.on mid-pass. */
+extern s32 dialogueActiveForScripts;
+s32 claimDialogInput(s32 important);
+s32 releaseDialogInput(s32 important);
+s32 hasDialogInputPriority(s32 important);
+void resetDialogState(s32 all);
+s32 tryPrepareDialogForSpeaker(void* speaker, s32 camera);
+s32 beginOrRefreshDialogLine(void* speaker, s32 camera, s32 text, s32 unused);
+void playDialogSpeechIfChanged(s32 text, s32 answer);
+s32 isDialogLineActive(void);
+s32 isPlayerDialogAnswerActive(void);
+void endDialog(s32 keepSpeech);
+void extendDialogTimeout(void);
+void addDialogAnswer(s32 text);
+s32 wasDialogAnswerChosen(s32 text);
+void markDialogAnswerHandled(void* speaker);
 
 #endif

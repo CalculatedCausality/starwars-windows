@@ -6,6 +6,31 @@
 #include "actor.h"
 #include "task.h"
 
+/* Shared by player actions, the HUD and the per-character campaign save. */
+typedef struct {
+    s32 health, force, weapon, firstWeapon;
+    s32 ammo[13];
+    u8 items[6];
+    u8 reserved[2];
+} NativeStatus;
+AT(NativeStatus, firstWeapon, 0x0C);
+AT(NativeStatus, ammo, 0x10);
+AT(NativeStatus, items, 0x44);
+SIZE(NativeStatus, 0x4C);
+extern NativeStatus* D_800B2F10;
+
+s32 tryCollectHealth(s32 item);
+s32 collectWeaponAmmo(s32 item);
+void setPlayerHealth(s32 health);
+void setPlayerHealthAndDisplay(s32 health);
+void decreasePlayerHealth(s32 less);
+void restorePlayerHealth(s32 more);
+void setStatusWeapon(s32 weapon);
+void addWeaponAmmo(s32 weapon, s32 more);
+void spendWeaponAmmo(s32 weapon, s32 less);
+void setPlayerForceMeter(s32 force);
+void setEnemyHealthBar(s32 percent);
+
 /* Who is played (actor4.c from handlePlayerTaskMessage on, actor5.c, actor6.c). In each frame a list of functions runs for him
  * (D_8007A7AC). What he does just now (his state) is a list as well: of what runs instead of them. */
 typedef void (*PlayerFunc)(void);

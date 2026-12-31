@@ -29,7 +29,7 @@ if [[ ${1:-} == --web ]]; then
 fi
 mkdir -p "$build"
 export TMPDIR="$PWD/$build"
-units=(actor{1..6} body level hud object1 main)
+units=(actor{1..6} body level object1 main)
 objects=()
 for unit in "${units[@]}"; do
     out="$build/$unit.bc"
@@ -47,8 +47,7 @@ for unit in "${units[@]}"; do
                 -e '348,401c\    if(anim_marks(p,MARK_ENDED) || (p->strike>=12 && p->strike<=17 && anim_marks(p,MARK_PASSED))){\
         extern int saberNext(int); int strike=saberNext(1);\
         if(strike>=0)startPlayerMeleeStrike(strike); else then=ENDS;\
-    }' -e '1287s/PLAYER_WAITS/PLAYER_WAITS || p->mode == PLAYER_FADES/' \
-                -e '1445c\    return \&D_8007A7A8->hero;' "$source" >"$build/actor6-native.c"
+    }' "$source" >"$build/actor6-native.c"
             source="$build/actor6-native.c"
         elif [[ $unit == actor3 ]]; then
             # Reserve the unused body word for the shooter's spawn index.
@@ -105,21 +104,23 @@ done
 nice -n 10 llvm-link-14 "${objects[@]}" -o "$build/all.bc"
 roots=runActorScript,updateActors,spawnNearbyActors,createActorFromSpawn,tryBeginPlayerSaberAttack,updatePlayerSaberAttack,beginPlayerJediJump,updatePlayerJediJump,updatePlayerStandWalkRun,updatePlayerShotBlock,processBodyContacts,checkBodyPairContact
 roots+=,updatePlayerProcess,spawnPlayer,equipPendingPlayerWeapon
-roots+=,applyLevelScriptEffect,requestPlayerCharacterChange,decreasePlayerHealth
+roots+=,requestPlayerCharacterChange
+# The shared script and dialogue handlers call these directly.
+roots+=,getTargetablePlayerBody,disableChildBones,enableBodyBone,extinguishScriptedPlayerSaber,igniteScriptedPlayerSaber,playPlayerSaberImpactEffects
+roots+=,hasDialogInputPriority,playDialogSpeechIfChanged,claimDialogInput
 roots+=,nativeCrateStorage,crateVisible,initializeCratePool,registerActorCrate,unregisterActorCrate,collectNearbyCrateFaces,updateCratePhysics,tryPushCrate,handlePlayerItemPickup
-roots+=,updateDialogSelection,areDialogAnswersReady,claimDialogInput
 roots+=,aimAndDrawHomingLightningShot,handleGrenadeShot,handleSpinShot,handleLightningBallShot,handleThermalDetonatorShot,handleMissileShot,handleExplosionSphereShot,handleForceWaveShot
 for f in $(sed -n 's/^PLAYER(\(\w*\)).*/\1/p' player-functions.inc); do
     roots+=,$f
 done
 roots+=,handleActorTouch,handlePlayerTouch,updatePlayerMeleeBlock,tryBeginPlayerShotBlock,tryBeginPlayerMeleeBlock,enterPlayerStandState,createBody,assignBodyKind,destroyBody,playBodyAnimation,findBodyBoneByKind,updatePlayerAttackAndJumpTimers,endPlayerMeleeStrike,resetDialogState
-roots+=,updateShotFlight,handleShotTouch,dispatchShotFrameEvents,destroyShot,fireShot,endDialog,extendDialogTimeout,isDialogLineActive,releaseDialogInput
+roots+=,updateShotFlight,handleShotTouch,dispatchShotFrameEvents,destroyShot,fireShot,endDialog,isDialogLineActive,releaseDialogInput
 roots+=,notifyBodyOfContact,getBoneBoundingSphere,resolveShotImpact
 roots+=,updatePlayerMovementEffects,spawnLandingDustOrSplash,updateEffectTriggers
 roots+=,createActorWithKind,despawnActor,aimAndFireActorWeapon,advanceActorScriptAnimation,resolveActorTarget
 # Only remove definitions in the units above that the host already provides.
 host=()
-for f in addWorldLight switchPlayerInventory releaseObjectList copyListCursor prependListItem firstListItem nextListItem removeListItem spawnImpactEffectAtCoords spawnTriggeredEffect spawnImpactEffectAtPoint; do
+for f in addWorldLight spawnImpactEffectAtCoords spawnTriggeredEffect spawnImpactEffectAtPoint; do
     host+=("--func=$f")
 done
 nice -n 10 llvm-extract-14 --delete "${host[@]}" "$build/all.bc" -o "$build/logic.bc"

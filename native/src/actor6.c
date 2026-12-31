@@ -697,7 +697,6 @@ extern SVec D_8007A238, D_8007A240, D_8007A248, D_8007A250;
 void beginPlayerDeath(s32 death);
 void finishPlayerFrameWithAction(PlayerFunc last);            /* this, and nothing more in this frame */
 void stopBodyOverlayAnimation(Body* b, s32 time, s32 fades); /* the animation at the same time ends */
-void decreasePlayerHealth(s32 less);                   /* less health */
 /* he comes down on the ground */
 static void land(Player* p) {
     move_effects(p, MOVE_LAND);
@@ -970,7 +969,6 @@ void updatePlayerSidestepOrRoll(void) {
 #ifndef NON_MATCHING
 INCLUDE_ASM("asm/us/nonmatchings/actor6", beginPlayerDeath);
 #else
-void setPlayerHealthAndDisplay(s32 health);
 void setFallbackMusicTrack(s32 id); /* the music ends (setPriorityMusicTrack begins some) */
 void setPriorityMusicTrack(s32 id);
 #define MUSIC_DEATH 131
@@ -1104,7 +1102,6 @@ INCLUDE_ASM("asm/us/nonmatchings/actor6", updatePlayerTripodGun);
 void advancePlayerMoveToPose(void);
 s32 setBoneRotationOffsetY(Body* b, u32 bone, s32 angle); /* a bone is turned: around, */
 s32 setBoneRotationOffsetX(Body* b, u32 bone, s32 angle); /* up */
-extern s32* D_800B2F10; /* what he has: the first is his health (hud.c) */
 /* and fires it, until he goes or is dead */
 void updatePlayerTripodGun(void) {
     Player* p = D_8007A7A8;
@@ -1145,7 +1142,7 @@ void updatePlayerTripodGun(void) {
     }
     setBoneRotationOffsetY(p->gun, p->gunBone, p->gunAround);
     setBoneRotationOffsetX(p->gun, p->gunBone, p->gunUp);
-    if (((D_80086814 & ACTION_USE) || *D_800B2F10 <= 0) && p->gunWait <= 0) {
+    if (((D_80086814 & ACTION_USE) || D_800B2F10->health <= 0) && p->gunWait <= 0) {
         restorePreviousActorState(p->gun->actor);
         clearLevelCameraOverride();
         p->gunWait = 4096;
@@ -1284,7 +1281,7 @@ INCLUDE_ASM("asm/us/nonmatchings/actor6", tryGiveScriptControlOfPlayer);
 /* he is not played for now, a script has him (updateActors); 0: not now: he does something else */
 s32 tryGiveScriptControlOfPlayer(void) {
     Player* p = D_8007A7A8;
-    if (p->body == NULL || p->mode == PLAYER_WAITS) {
+    if (p->body == NULL || p->mode == PLAYER_WAITS || p->mode == PLAYER_FADES) {
         return 0;
     }
     if (p->state == STATE_SABRE_ATTACK || p->state == STATE_PANAKA_ATTACK) {
@@ -1440,9 +1437,8 @@ s32 isPlayerHangingFromLedge(void) {
 #ifndef NON_MATCHING
 INCLUDE_ASM("asm/us/nonmatchings/actor6", getPlayerHero);
 #else
-extern Hero D_800B8448;
 Hero* getPlayerHero(void) {
-    return &D_800B8448;
+    return &D_8007A7A8->hero;
 }
 #endif
 
@@ -1464,8 +1460,6 @@ void updateDialogSelection(s32 time);
 s32 drawDialogOverlay(void);
 s32 saveDialogAudioState(s32 task);
 s32 loadDialogAudioState(s32 what);
-void endDialog(s32 speaks);
-s32 releaseDialogInput(s32 important);
 #define TALK_ANY 99
 /* the part "Dialog" */
 s32 handleDialogMessage(s32 message, s32 a, s32 b) {
@@ -1502,15 +1496,13 @@ s32 handleDialogMessage(s32 message, s32 a, s32 b) {
 INCLUDE_ASM("asm/us/nonmatchings/actor6", beginOrRefreshDialogLine);
 #else
 u32 strlen(const char* s);
-void playDialogSpeechIfChanged(s32 text, s32 answer);
-void resetDialogState(s32 all);
 /* somebody says something (camera: the level's to look from; -1: none). 1: that is new */
 s32 beginOrRefreshDialogLine(void* with, s32 camera, s32 text, s32 unused) {
     Talk* t = &D_800B84F4;
     s32 isNew = 0;
     /* the time it takes to read it: a twentieth of a second for each letter, but the end comes after two seconds at the earliest */
     s32 time = (strlen((char*)TALK_TEXT(text)) << 12) * 204 >> 12;
-    if (t->with != with || t->unk3C != 0) {
+    if (t->with != with || t->answerHandled != 0) {
         resetDialogState(0);
         t->with = with;
         playDialogSpeechIfChanged(text, 0);
@@ -1610,7 +1602,7 @@ void resetDialogState(s32 all) {
     t->answersAt = 0;
     t->color = ANSWER_1;
     t->answersNow = 0;
-    t->unk3C = 0;
+    t->answerHandled = 0;
     t->asks = 0;
     if (all) {
         t->speech = -1;

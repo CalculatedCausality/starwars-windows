@@ -76,7 +76,6 @@ static void checkStep(int frame){
         puts("Door open, passage clear");
     }
     if(scenario==FINISH && frame==5){
-        extern int applyLevelScriptEffect(Actor*,u32,int,int);
         Actor a={0};a.body=p->body;
         applyLevelScriptEffect(&a,1,0,0);
         CHECK(D_800B6AD8==3);

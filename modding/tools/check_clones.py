@@ -11,7 +11,7 @@ from level_names import BATTLE_VARIANTS, CAMPAIGN, CUSTOM
 
 ROOT = TOOLS.parents[1]
 NATIVE = ROOT / "native"
-CHECKS = ("actors", "motion", "ground", "movers", "audio", "animation", "levels")
+CHECKS = ("actors", "script_effects", "motion", "ground", "movers", "audio", "animation", "levels")
 
 
 def check(name, directory):
@@ -28,7 +28,7 @@ def check(name, directory):
     else:
         output = directory / name
         compiler = ["cc", "-fsanitize=undefined", "-fno-sanitize-recover=all"]
-        if name in ("actors", "animation", "motion"):
+        if name in ("actors", "script_effects", "animation", "motion"):
             compiler.append("-DM2CTX")
         if name == "animation":
             compiler.append("-no-pie")

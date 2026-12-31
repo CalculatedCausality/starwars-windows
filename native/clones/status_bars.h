@@ -1,40 +1,40 @@
 #pragma once
 
 // Light above full brightness extends the hold before the visible fade.
-enum { BRIGHT = 4096, BAR_BRIGHT = 3 * BRIGHT, BAR_WIDTH = 52,
+enum { BAR_WIDTH = 52,
        PIECE_FRAME = 58, PIECE_BAR = 59, PIECE_DIGIT = 243 };
 
 static s32 hudFollow(s32 shown, s32 value) {
     return shown + (shown < value) - (shown > value);
 }
 
-static void hudFade(HudFade fade, s32 time, int hold) {
-    s32 light = *fade.light;
-    if (light <= *fade.target) {
+static void hudFade(HudFade *fade, s32 time, int hold) {
+    s32 light = fade->light;
+    if (light <= fade->target) {
         light += time * 4;
-        if (light >= *fade.target) {
-            light = *fade.target;
-            if (!hold) *fade.target = 0;
+        if (light >= fade->target) {
+            light = fade->target;
+            if (!hold) fade->target = 0;
         }
     } else {
         light -= time * 819 >> 12;
         if (light < 0) light = 0;
     }
-    *fade.light = light;
+    fade->light = light;
 }
 
 static void statusTick(s32 time) {
-    const NativeStatus *player = *campaignHud.player;
-    *campaignHud.shownHealth = hudFollow(*campaignHud.shownHealth, player->health);
-    *campaignHud.shownForce = hudFollow(*campaignHud.shownForce, player->force);
-    *campaignHud.shownEnemy = hudFollow(*campaignHud.shownEnemy, *campaignHud.enemyHealth);
-    *campaignHud.clock += time;
+    const NativeStatus *player = activePlayerStatus();
+    campaignHud.shownHealth = hudFollow(campaignHud.shownHealth, player->health);
+    campaignHud.shownForce = hudFollow(campaignHud.shownForce, player->force);
+    campaignHud.shownEnemy = hudFollow(campaignHud.shownEnemy, campaignHud.enemyHealth);
+    campaignHud.clock += time;
     // Cinematics pause fades, but the meters and blink clock keep moving.
     if (cinematicBars) return;
-    hudFade(campaignHud.health, time, player->health < 16 || player->weapon != 0);
-    hudFade(campaignHud.force, time, 0);
-    hudFade(campaignHud.weapon, time, 0);
-    hudFade(campaignHud.enemy, time, *campaignHud.enemyHealth != 0);
+    hudFade(&campaignHud.health, time, player->health < 16 || player->weapon != 0);
+    hudFade(&campaignHud.force, time, 0);
+    hudFade(&campaignHud.weapon, time, 0);
+    hudFade(&campaignHud.enemy, time, campaignHud.enemyHealth != 0);
 }
 
 static void hudFill(s32 x, s32 y, s32 fraction, u8 *color) {
@@ -74,7 +74,8 @@ static void drawPlayerHealth(s32 light, s32 health, s32 shown, s32 clock, const 
 static void hudWeapon(const NativeStatus *player, s32 light) {
     s32 slot = player->weapon;
     if (light > BRIGHT) light = BRIGHT;
-    s32 icon = campaignHud.weaponIcons[slot];
+    // Slot 12 has ammunition but no entry in the icon table.
+    s32 icon = slot < 12 ? campaignHud.weaponIcons[slot] : 0;
     if (icon) {
         u8 gray = light * 200 >> 12;
         u8 color[4] = {gray, gray, gray};
@@ -90,22 +91,22 @@ static void hudWeapon(const NativeStatus *player, s32 light) {
 }
 
 static void statusDraw(void) {
-    const NativeStatus *player = *campaignHud.player;
-    s32 character = *campaignHud.character;
-    s32 light = *campaignHud.health.light;
+    const NativeStatus *player = activePlayerStatus();
+    s32 character = activeCharacterIndex();
+    s32 light = campaignHud.health.light;
     if (light)
-        drawPlayerHealth(light, player->health, *campaignHud.shownHealth,
-                         *campaignHud.clock, campaignHud.frameColors[character]);
-    light = *campaignHud.force.light;
+        drawPlayerHealth(light, player->health, campaignHud.shownHealth,
+                         campaignHud.clock, campaignHud.frameColors[character]);
+    light = campaignHud.force.light;
     if (light && (u32)character < 2) {
         if (light > BRIGHT) light = BRIGHT;
         hudFrame(194, light, campaignHud.frameColors[character], 0, 0);
         u8 blue[4] = {0, 0, light * 255 >> 12};
-        hudFill(25, 196, *campaignHud.shownForce * BRIGHT / 100, blue);
+        hudFill(25, 196, campaignHud.shownForce * BRIGHT / 100, blue);
     }
-    light = *campaignHud.weapon.light;
-    if (light && player->weapon > 0) hudWeapon(player, light);
-    light = *campaignHud.enemy.light;
+    light = campaignHud.weapon.light;
+    if (light && player->weapon > 0 && player->weapon <= 12) hudWeapon(player, light);
+    light = campaignHud.enemy.light;
     if (light) {
         // The enemy frame uses eight bits of the fixed-point light directly.
         if (light >= BRIGHT) light = BRIGHT - 1;
@@ -113,6 +114,6 @@ static void statusDraw(void) {
         u8 frame[4] = {gray, gray, gray};
         u8 red[4] = {light * 255 >> 12, 0, 0};
         drawOverlaySprite(140, 20, 0, PIECE_FRAME, frame);
-        hudFill(145, 22, *campaignHud.shownEnemy * BRIGHT / 100, red);
+        hudFill(145, 22, campaignHud.shownEnemy * BRIGHT / 100, red);
     }
 }

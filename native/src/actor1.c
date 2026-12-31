@@ -8,6 +8,7 @@ INCLUDE_ASM("asm/us/nonmatchings/actor1", saveActorState);
 #else
 #include "actor.h"
 #include "shot.h"
+#include "talk.h"
 #include "task.h"
 
 #define ACTORS_VERSION 7
@@ -734,8 +735,6 @@ extern s32 D_800B7800;   /* (trackNearestActorForDebug) how far the nearest one 
 extern Actor* D_800B7820; /* and who */
 extern s32 D_800B7818;   /* a script was not understood */
 extern s16 D_800B77FC;   /* a sound's channel nobody asks for */
-extern Body* D_800B84F4; /* who talks, */
-extern s32 D_800B84F8;   /* if somebody does */
 s32 ratan2(s32 y, s32 x);
 s32 computeShortestAngleDelta(s32 from, s32 to); /* how far an angle is from another: -2048..2048 */
 void playActorBoneEffect(Actor* actor, s32 what, s32 unused, s32 bone);
@@ -762,7 +761,6 @@ s32 checkActorHostileShotDistance(Actor* actor, s32 compare, s32 distance);
 void setActorWaypoint(Actor* actor, s32 point);
 void handleActorBoneCommandStub(void);
 s32 tryActorTouchAttack(Actor* actor, s32 whom, s32 a, s32 b, s32 c, s32 d);
-s32 applyLevelScriptEffect(Actor* actor, u32 what, s32 a, s32 b);
 s32 evaluateActorScriptCondition(Actor* actor, s32 what, s32 a);
 /* the level's */
 Actor* getActorBySpawnIndex(s32 n);                     /* who has come from spawn n */
@@ -785,19 +783,6 @@ void toggleSkeletonBreakup(Skeleton* s);                 /* it comes apart */
 void overrideLevelCamera(s32 n);
 void clearLevelCameraOverride(void);
 void setCinematicLetterbox(s32 a);
-/* and talking (hud.c) */
-s32 hasDialogInputPriority(s32 a);        /* somebody talks (as important as that) */
-void claimDialogInput(s32 a);
-s32 releaseDialogInput(s32 a);
-s32 isPlayerDialogAnswerActive(void);
-void extendDialogTimeout(void);
-void beginOrRefreshDialogLine(Body* b, s32 camera, s32 text, SVec* at);
-void addDialogAnswer(s32 text);    /* an answer to choose, */
-s32 wasDialogAnswerChosen(s32 text);     /* and it was chosen */
-void markDialogAnswerHandled(Body* b);
-s32 isDialogLineActive(void);         /* it still speaks */
-s32 tryPrepareDialogForSpeaker(Body* b, s32 a);
-void endDialog(Body* b);
 /* where a step's `other` leads; NULL: nowhere */
 static inline ScriptStep* otherStep(Actor* actor, ScriptStep* step) {
     s32 n = step->other;
@@ -880,7 +865,7 @@ static inline s32 talk(Actor* actor, ScriptStep* step, s16* d) {
     s32 count = 0;
     ScriptStep* s;
     actor->text = d[2];
-    beginOrRefreshDialogLine(actor->body, d[0], d[2], &actor->at);
+    beginOrRefreshDialogLine(actor->body, d[0], d[2], 0);
     for (s = step + 1; s != NULL && STEP(s) == STEP_ANSWER; s = otherStep(actor, s)) {
         count++;
         addDialogAnswer(s->data);
@@ -1281,12 +1266,12 @@ void runActorScript(Actor* actor) {
             break;
         case STEP_SET_HEALTH:
             if (d[1] == 0) {
-                actor->health = actor->spawn->unk6;
+                actor->health = actor->spawn->startingHealth;
             } else {
                 modifyActorScriptVariable(&actor->health, d[0], d[1]);
             }
-            if (actor->health > actor->spawn->unk6) {
-                actor->health = actor->spawn->unk6;
+            if (actor->health > actor->spawn->startingHealth) {
+                actor->health = actor->spawn->startingHealth;
             }
             break;
         case STEP_SIZE:
@@ -1381,7 +1366,8 @@ void runActorScript(Actor* actor) {
             break;
         case STEP_TALK:
             answer = 0;
-            if (D_800B6AD8 != OVER_PLAYS || (D_800B84F8 != 0 && hasDialogInputPriority(1) && D_800B84F4 != actor->body)) {
+            if (D_800B6AD8 != OVER_PLAYS ||
+                (dialogueActiveForScripts && hasDialogInputPriority(1) && D_800B84F4.with != actor->body)) {
                 break;
             }
             if (!hasDialogInputPriority(1)) {
@@ -1402,13 +1388,13 @@ void runActorScript(Actor* actor) {
             }
             break;
         case STEP_TALK_END:
-            endDialog(actor->body);
+            endDialog(actor->body != NULL);
             actor->unk44 = D_8009A9A0->time;
             break;
         case STEP_SAY:
             if (tryPrepareDialogForSpeaker(actor->body, d[0])) {
                 actor->text = d[1];
-                beginOrRefreshDialogLine(actor->body, d[0] < 16 ? d[0] : -1, d[1], &actor->at);
+                beginOrRefreshDialogLine(actor->body, d[0] < 16 ? d[0] : -1, d[1], 0);
             }
             break;
         case STEP_SET_DONE:

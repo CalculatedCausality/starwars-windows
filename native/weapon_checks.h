@@ -61,7 +61,7 @@ static void checkWeaponModel(int slot){
     Model *model=&body->kind->model;
     int kind=D_8007A258[slot].bone,i=findBodyBoneByKind(body,kind);
     SVec at;
-    CHECK(p->weapon==slot && D_800B2F10->weapon==slot && D_8007AB04[slot] && D_800B8600>0);
+    CHECK(p->weapon==slot && D_800B2F10->weapon==slot && campaignHud.weaponIcons[slot] && campaignHud.weapon.light>0);
     CHECK(i>0 && movementBone(body,kind,&at));
     ModelBone b=model->bones[i];
     CHECK(b.unk4==p->handBone && model->parts[b.part].faces>0);
@@ -107,7 +107,7 @@ static void checkScatterReplay(void){
     CHECK(D_800B2F10->ammo[WEAPON_SCATTER]==18);
     restoring=0;
     inputs=NULL;
-    for(int i=0;i<4;i++)D_800B8630[i].ammo[WEAPON_SCATTER]=0;
+    for(int i=0;i<4;i++)characterStatus[i].ammo[WEAPON_SCATTER]=0;
 }
 static void checkWeapons(int slot){
     extern void handlePlayerItemPickup(int,Body*);
@@ -139,9 +139,9 @@ static void checkWeapons(int slot){
     Body item={0};
     CHECK(D_800B2F10->ammo[WEAPON_SCATTER]==(scatter?12:0));
     if(scatter){
-        CHECK(D_8007AB04[slot] && p->who==OBI_WAN);
+        CHECK(campaignHud.weaponIcons[slot] && p->who==OBI_WAN);
     }else if(slot==9){
-        CHECK(p->who==QUEEN && D_800B2F10->first==9);
+        CHECK(p->who==QUEEN && D_800B2F10->firstWeapon==9);
     }else{
         CHECK(D_800B2F10->ammo[slot]==(slot==10?200:0));
         handlePlayerItemPickup(15+slot,&item);

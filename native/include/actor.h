@@ -42,7 +42,7 @@ typedef struct Actor {
     /* 0x028 */ s16 unk28;
     /* 0x02A */ s16 pause;     /* so long at least between two of its blows (`time`; the spawn's unk1A, which is also the
                                 * most between two shots) */
-    /* 0x02C */ s16 health; /* (spawn->unk6: at the start) */
+    /* 0x02C */ s16 health; /* starts at spawn->startingHealth */
     /* 0x02E */ s16 stepNumber; /* the last one it came to by a jump */
     /* 0x030 */ s16 place;      /* the one of its spawn's places that it goes to (setActorWaypoint) */
     /* 0x032 */ s16 frames;     /* since it has got another label */
@@ -112,6 +112,7 @@ AT(Actor, bones, 0x10A);
 AT(Actor, until, 0x118);
 AT(Actor, target, 0x128);
 SIZE(Actor, 0x12C);
+s32 applyLevelScriptEffect(Actor* actor, u32 command, s32 value, s32 size);
 #if defined(TPM_PORT) || defined(M2CTX)
 void invalidateActorTargets(void);
 void refreshBattleTarget(Actor* a);

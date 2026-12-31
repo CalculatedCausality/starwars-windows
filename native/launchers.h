@@ -294,7 +294,7 @@ static void slingBurst(Vec p,float t){
 // A small gold pointer follows each live order. Draw it in world space so a
 // hill or a shield generator still occludes the vehicle behind it.
 static void slingMarker(Actor *a){
-    if(!a || !slingEnemy(a) || !a->spawn || a->spawn->unk6<=0)return;
+    if(!a || !slingEnemy(a) || !a->spawn || a->spawn->startingHealth<=0)return;
     Vec p=slingHull(a);
     if(a==battleCarrier()){
         // Keep the marker on the front armour when the roof is out of view.
@@ -303,7 +303,7 @@ static void slingMarker(Actor *a){
     float pixel=fxPixel(p);
     if(pixel<1)return;
     Vec left=fxOffset(p,fxRight,-10*pixel),right=fxOffset(p,fxRight,10*pixel);
-    Vec end=fxOffset(left,fxRight,20*pixel*fminf(1,a->health/(float)a->spawn->unk6));
+    Vec end=fxOffset(left,fxRight,20*pixel*fminf(1,a->health/(float)a->spawn->startingHealth));
     glBegin(GL_QUADS);
     for(int fill=0;fill<2;fill++){
         float inset=fill?0:pixel;

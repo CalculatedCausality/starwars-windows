@@ -220,7 +220,7 @@ static void lostDraw(HWND hwnd){
             tdChoice(lostChoice(i),640,tdOptionY(i),440,i==lost.row);
     }else{
         glScalef(MENU_W/320.f,1,1);
-        drawPlayerHealth(BRIGHT,lostHP(m),m->shown,(m->tick%30)*4096/30,D_8007AB1C[0]);
+        drawPlayerHealth(BRIGHT,lostHP(m),m->shown,(m->tick%30)*4096/30,campaignHud.frameColors[0]);
     }
     hudEnd();
 #ifdef __EMSCRIPTEN__

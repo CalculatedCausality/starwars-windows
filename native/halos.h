@@ -27,6 +27,7 @@ int createBodyHalo(Body *b,void *owner){
     return i;
 }
 void setHaloColorRgb(int i,int r,int g,int b,int unused){
+    (void)unused; // Scripts pass 255; the halo stores only RGB.
     NativeHalo *h=haloAt(i);
     if(h)h->color=(r&255)|((g&255)<<8)|((b&255)<<16);
 }

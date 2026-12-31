@@ -29,7 +29,7 @@ static void spiderInstall(Level *l,int original){
     CHECK(!_stricmp(k->name,"drdfitr.baf") && k->animCount==10 &&
           k->bones[0]==16 && k->bones[2]==17 && k->model.boneCount>17);
     s->flags=ACTOR_FIRM|ACTOR_NOT_ROUND|ACTOR_KNOWS_DEATH|ACTOR_KNOWS_HIT;
-    s->what=2;s->shots[0]=13;s->unk6=12;
+    s->what=2;s->shots[0]=13;s->startingHealth=12;
     s->unkA=2304;s->unkC=12;s->unkE=2048; /* weight, turn speed and field of view */
     s->speed=439;s->wayCount=1;s->script=l->scriptCount;
     spider.spawns=malloc((l->spawnCount+1)*sizeof *l->spawns);

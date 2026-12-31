@@ -602,7 +602,7 @@ static void missionDo(MissionAction *x){
         break;
     }
 }
-void requestPlayerCharacterChange(int who,SVec *at,int around),decreasePlayerHealth(int amount);
+void requestPlayerCharacterChange(int who,SVec *at,int around);
 static void missionReturn(Player *p){
     SVec to={mission.checkpoint[0],mission.checkpoint[1],mission.checkpointZ};
     requestPlayerCharacterChange(p->who,&to,(int)mission.checkpoint[2]);

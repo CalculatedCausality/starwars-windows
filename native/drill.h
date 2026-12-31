@@ -423,7 +423,7 @@ static int drillAdd(int kind,int want,int ahead){
         *u=(DrillUnit){.kind=kind,.first=first,.leader=first,.ready=ticks+9+i%12};
         u->post=(Spawn){.x=at.x,.y=at.y,.z=at.z,.around=sites[i].angle,.what=2,
             .flags=ACTOR_KNOWS_DEATH|ACTOR_KNOWS_HIT|ACTOR_NOT_ROUND|(kind?ACTOR_FIRM:0),
-            .unk6=drillTypes[kind].hp,.unkA=kind?2304:256,.unkC=kind==DR_VULTURE?16:55,
+            .startingHealth=drillTypes[kind].hp,.unkA=kind?2304:256,.unkC=kind==DR_VULTURE?16:55,
             .unkE=1536,.speed=drillTypes[kind].speed,.made=1};
         if(kind==DR_VULTURE)u->post.shots[0]=13;
         Actor *a=createActorWithKind(&u->post,base+count+i,255,model,&nativeDrillScript);

@@ -8,6 +8,7 @@ INCLUDE_ASM("asm/us/nonmatchings/actor2", handleActorTouch);
 #else
 #include "actor.h"
 #include "shot.h"
+#include "talk.h"
 #include "task.h"
 
 /* what is counted (menu2.c's Statistics), and how hard the game is (level.c) */
@@ -18,13 +19,6 @@ extern struct {
     /* 0x0C */ s32 unkC[35];
     /* 0x98 */ s32 skill;
 } D_800B88A0;
-/* who talks (hud.c's Talk) */
-extern struct {
-    /* 0x00 */ Body* with;
-    /* 0x04 */ s32 on;
-    /* 0x08 */ s32 unk8[15];
-    /* 0x44 */ s32 speech; /* -1: nothing is to be heard */
-} D_800B84F4;
 extern s32 D_800B81F0;     /* counts touches, to 5; nobody reads it */
 Body* getTargetablePlayerBody(void); /* the player; NULL: he is not there */
 s32 findBodyAnimationByKind(Body* b, s32 what); /* which of its animations is for that? 0: none */
@@ -37,7 +31,6 @@ s32 lookupHitDamageAndFlags(s32 kind, s32 bySkill, s32* damage, s32* flag0, s32*
 void clearActorMeleeHitbox(Actor* actor);            /* its body hits nobody */
 void playActorSaberBlockEffects(Actor* actor, s32 how);   /* sparks where its weapon is, and a sound */
 void startActorShock(Actor* actor);            /* ACTOR_SHOCKED */
-void endDialog(Body* b);                 /* the talk is over */
 #define BODY_THINGS_END 28 /* from BODY_WALKS_END to here: what can be picked up (but not BODY_CRATE) */
 /* what touches them besides bodies (body.c): parts that hit (Body.partWhat), */
 #define PART_SABER 28      /* one that is held up against a blow, */
@@ -61,7 +54,7 @@ static inline void endTalk(Body* b) {
     if (D_800B84F4.with == b) {
         D_800B84F4.speech = -1;
         if (D_800B84F4.on) {
-            endDialog(b);
+            endDialog(b != NULL);
         }
     }
 }
@@ -475,7 +468,7 @@ Actor* createActorWithKind(Spawn* s, s32 number, s32 script, BodyKind* kind, Scr
     actor->labels[1] = s->unk4;
     actor->labels[2] = s->unk4;
     actor->moves = s->unk5;
-    actor->health = s->unk6;
+    actor->health = s->startingHealth;
     actor->speed = s->speed;
     actor->weight = s->unkA;
     actor->turnSpeed = s->unkC * 3 >> 1;

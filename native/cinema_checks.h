@@ -118,7 +118,7 @@ static void checkInventoryInput(HWND hwnd,HDC dc){
     CHECK(!IsWindowVisible(hwnd) && !titleScreen && menuPage==ROOT_MENU && !playEdited);
     checkLevelPages(hwnd,dc);
     NativeStatus players[4];
-    memcpy(players,D_800B8630,sizeof players);
+    memcpy(players,characterStatus,sizeof players);
     u8 flags[itemBytes];
     memcpy(flags,D_800B7D0C+itemOffset,itemBytes);
     int who=D_800B8894;
@@ -157,7 +157,7 @@ static void checkInventoryInput(HWND hwnd,HDC dc){
     CHECK(!menuPage);
     switchPlayerInventory(who);
     CHECK(carryingItem(51) && carryingItem(84));
-    memcpy(D_800B8630,players,sizeof players);
+    memcpy(characterStatus,players,sizeof players);
     memcpy(D_800B7D0C+itemOffset,flags,itemBytes);
     playEdited=1;
     cinemaKey(hwnd,VK_ESCAPE);cinemaKey(hwnd,VK_DOWN);cinemaKey(hwnd,VK_RETURN);
@@ -166,7 +166,7 @@ static void checkInventoryInput(HWND hwnd,HDC dc){
     CHECK(menuPage==ROOT_MENU && menuRow==1 && !strcmp(menuText(2),"End playtest"));
     playEdited=0;
     menuShow(ROOT_MENU);
-    CHECK(ticks==100 && D_800B2F10==D_800B8630+who);
+    CHECK(ticks==100 && D_800B2F10==characterStatus+who);
     puts("Inventory: 34 slots, grid, paging, mouse, character switch, empty and playtest passed");
 }
 static void checkShipLog(HWND hwnd,HDC dc){

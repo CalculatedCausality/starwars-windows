@@ -103,7 +103,7 @@ typedef struct {
 typedef struct {
     /* 0x00 */ s32 flags;
     /* 0x04 */ u8 unk4, unk5;
-    /* 0x06 */ s16 unk6;
+    /* 0x06 */ s16 startingHealth;
     /* 0x08 */ s16 speed; /* so far in a second */
     /* 0x0A */ s16 unkA, unkC, unkE, unk10;
     /* 0x12 */ s16 around; /* (an angle) */
@@ -128,6 +128,7 @@ typedef struct {
     /* 0x62 */ s16 wayCount;
     /* 0x64 */ SVec way[1]; /* the points it goes to, one after the other (wayCount) */
 } Spawn;
+AT(Spawn, startingHealth, 0x6);
 AT(Spawn, speed, 0x8);
 AT(Spawn, radius, 0x14);
 AT(Spawn, emitters, 0x1C);

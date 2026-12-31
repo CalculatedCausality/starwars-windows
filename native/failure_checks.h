@@ -24,7 +24,6 @@ static void stageFailure(int why){
     CHECK(D_800B6AD8==2 && !D_8007A7A8->dead);
     if(why==5)decreasePlayerHealth(100);
     else{
-        extern int applyLevelScriptEffect(Actor*,u32,int,int);
         Actor a={.body=D_8007A7A8->body};
         applyLevelScriptEffect(&a,14,why-5,0);
     }

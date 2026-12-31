@@ -39,7 +39,6 @@ void updatePlayerAttackAndJumpTimers(void) {
 #ifndef NON_MATCHING
 INCLUDE_ASM("asm/us/nonmatchings/actor5", updatePlayerForceAndSaber);
 #else
-void setPlayerForceMeter(s32 force);
 void updatePlayerSaberExtension(void);
 void emitPlayerSaberLight(void);
 /* a Jedi's: the Force comes back in 4 seconds; the lightsaber */
@@ -593,7 +592,6 @@ void handlePlayerJumpSidestepAndUse(void) {
 #ifndef NON_MATCHING
 INCLUDE_ASM("asm/us/nonmatchings/actor5", handlePlayerWeaponInput);
 #else
-extern struct { s32 health, force, weapon, firstWeapon, ammo[13]; } *D_800B2F10; /* what he has (hud.c's Status) */
 void selectPlayerWeapon(s32 how, s32 weapon);
 void equipPendingPlayerWeapon(void);
 void beginPlayerWeaponFire(void);
@@ -771,7 +769,6 @@ void updatePlayerWeaponChange(void) {
 #ifndef NON_MATCHING
 INCLUDE_ASM("asm/us/nonmatchings/actor5", equipPendingPlayerWeapon);
 #else
-void restorePlayerHealth(s32 more);          /* more health; it is shown */
 s32 switchBodyAnimationAtHalfPreviousKey(Body* b, s32 n);     /* another animation, at half the key the one before was at */
 /* the next weapon is in his hand: it is to be seen, and he stands or walks as one does with it */
 void equipPendingPlayerWeapon(void) {
@@ -879,7 +876,6 @@ void aimPlayerWeaponAtNearestEnemy(s32 how) {
 INCLUDE_ASM("asm/us/nonmatchings/actor5", updatePlayerWeaponFire);
 #else
 extern struct { s32 shots; } D_800B88A0; /* what is counted (menu2.c's Statistics) */
-void spendWeaponAmmo(s32 weapon, s32 less);
 /* (action) "Fire Weapon": the shot, when the animation is so far */
 void updatePlayerWeaponFire(void) {
     Player* p = D_8007A7A8;

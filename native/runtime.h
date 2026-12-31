@@ -24,7 +24,7 @@ SVec D_8007A238,D_8007A240,D_8007A248,D_8007A250;
 s32 D_8007788C,D_80077890,D_80077894,D_80077898,D_8007789C[28],D_8007790C;
 s32 D_8007A6F8[4],D_8007AC48,D_80086374,D_800B6AC8,D_800B6AD0=FAR_AWAY,D_800B6AE4;
 s16 D_8008897C,D_80088A10,D_80088A0C=32;
-s32 D_800B8614,D_800B8624,D_800B8894;
+s32 D_800B8894;
 char *D_8007A708[]={"obiwan.baf","quigon.baf","panaka.baf","queen.baf"};
 static int stickX,stickY;
 int readStickAxis(int axis){return axis==1?stickX:stickY;}
@@ -35,13 +35,18 @@ void *requireLevelModelByName(int unused,const char *name){
     }
     fprintf(stderr,"Missing player model: %s\n",name);exit(1);
 }
-s32 D_80086364,D_8008635C;
 static Viewer camera;
 Viewer *D_8007A08C=&camera;
 Options D_80077B34;
 Talk D_800B84F4;
-typedef struct {s32 health,force,weapon,first,ammo[13];u8 items[8];} NativeStatus;
-NativeStatus D_800B8630[4],*D_800B2F10;
+static NativeStatus characterStatus[4];
+NativeStatus *D_800B2F10;
+// Characters can switch during a level. Resolve the current inventory at use.
+static NativeStatus *activePlayerStatus(void){return D_800B2F10;}
+static s32 activeCharacterIndex(void){return D_800B8894;}
+int isLastHudMessageItem(int item);
+void showItemHudMessage(int item,int unused);
+#include "clones/player_status.h"
 PlayerWeapon D_8007A258[12];
 static PlayerAnims stances[6];
 ShotKind D_80079354[41];
@@ -70,7 +75,7 @@ Shot *D_800B6DDC;
 SVec D_80079EDC[6],D_800B6B7C,D_800B6B84,D_800B6B8C,D_800B7810,nativeNormal,nativeContact;
 s32 D_8007A378[28][8],D_8007AC4C[21][12],D_800792FC[16][2];
 FirstWeapon D_8007A748[4];
-s32 D_8007A718[4],D_8007A728[4],D_8007A738[4],D_8007A788[4],D_8007A798[4],D_8007AB2C[12];
+s32 D_8007A718[4],D_8007A728[4],D_8007A738[4],D_8007A788[4],D_8007A798[4];
 s32 D_8007774C,D_8007A148,D_8007A1B8,D_8007AAD0,D_80086814;
 Body *D_8007A1BC;
 char D_800801D4[]="obiwan.baf",D_800801E0[]="quigon.baf",D_800801EC[]="quiweap.baf",
@@ -82,7 +87,7 @@ Actor *D_800B781C,*D_800B7820;
 u8 D_800B7D0C[1250];
 s32 D_800B81F8[4],D_800B8214[4],D_800B8224[4],D_800B8208,D_800B820C,D_800B8210,D_800B8234;
 struct {s32 who,around;SVec at;} D_800B84E0;
-s32 D_800B84F8,D_800B8608,D_800B860C,D_800B8610,D_800B8618,D_800B8620,D_800B8760;
+s32 dialogueActiveForScripts;
 s32 D_800B88A0[39],D_800B88B0,D_800B88C4,D_800B8938=4,D_800BBCC0;
 
 // Read just the EU data records. File pointers are discarded; CPU code
@@ -126,7 +131,7 @@ static void loadTables(void){
     STATE(7A868);STATE(7A888);STATE(7A8B4);STATE(7A8E0);STATE(7A90C);
     STATE(7A938);STATE(7A964);STATE(7A980);STATE(7A9B0);STATE(7A9E8);
 #undef STATE
-    GET(0x7ab58,D_8007AB2C);
+    GET(0x7ab58,campaignHud.ammoPerPickup);
     GET(0x7a744,D_8007A718);
     GET(0x7a754,D_8007A728);
     GET(0x7a764,D_8007A738);
@@ -402,7 +407,6 @@ void *nativeFunction(u32 address){
 #include "gamepad.h"
 static int cinematicBars;
 void setCinematicLetterbox(int n){cinematicBars=!!n;}
-void showItemHudMessage(int item,int unused);
 SVec D_80079288,D_800B6B9C[4][9];
 s32 D_8007A058[9],D_8007A07C,D_800B6CBC[2][36];
 u8 D_80078A64[88],D_80078ABC[88],D_80078B14[88];
@@ -411,7 +415,6 @@ SVec *startParticleSource(SVec *p,SVec *v,void *kind,int how){return NULL;}
 void stopParticleSource(SVec *p){}
 int startLightningBolt(Body *a,Body *b,u32 c,u32 d,u32 e,u32 f,int life);
 SVec *getActiveFlyer(int i){return NULL;}
-int isLastHudMessageItem(int n);
 void spawnOrQueueExplosion(SVec *at,int size,int speed,int delay,int kind);
 void stopLightningBoltsByMask(int n){}
 int spawnFlyer(int k,SVec *at,u32 a,u32 b,int c,int d,int e,int f,SVec *v,SVec *w,void *fn){return -1;}

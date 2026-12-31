@@ -142,7 +142,6 @@ void updateDialogSelection(s32 time) {
 #ifndef NON_MATCHING
 INCLUDE_ASM("asm/us/nonmatchings/hud", drawDialogOverlay);
 #else
-void claimDialogInput(s32 a);
 s32 isDialogLineActive(void);      /* is there still something to be heard? */
 void endDialog(s32 a);    /* the talk is over */
 void drawDialogBackground(s32 x, s32 y, s32 width, s32 height, s32 green);
@@ -250,7 +249,7 @@ INCLUDE_ASM("asm/us/nonmatchings/hud", markDialogAnswerHandled);
 #else
 void markDialogAnswerHandled(void* with) {
     if (D_800B84F4.with == with) {
-        D_800B84F4.unk3C = 1;
+        D_800B84F4.answerHandled = 1;
     }
 }
 #endif
@@ -452,7 +451,7 @@ s32 applyLevelScriptEffect(Actor* actor, u32 what, s32 a, s32 b) {
         }
         break;
     case 15:
-        setEnemyHealthBar(actor->health * 100 / actor->spawn->unk6);
+        setEnemyHealthBar(actor->health * 100 / actor->spawn->startingHealth);
         break;
     case 17:
         stopSoundChannel(actor->sound);

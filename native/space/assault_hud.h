@@ -238,7 +238,7 @@ static void spaceDeckHud(const SpaceMatch *m,const SpaceView *v,const SpaceShip 
            the first level's frame colour and the same 30 Hz warning pulse. */
         glPushMatrix();
         glScalef(width/320.f,1,1);
-        drawPlayerHealth(BRIGHT,p->hp,sortie.shownHealth,(m->tick%SPACE_HZ)*4096/SPACE_HZ,D_8007AB1C[0]);
+        drawPlayerHealth(BRIGHT,p->hp,sortie.shownHealth,(m->tick%SPACE_HZ)*4096/SPACE_HZ,campaignHud.frameColors[0]);
         glPopMatrix();
         return;
     }

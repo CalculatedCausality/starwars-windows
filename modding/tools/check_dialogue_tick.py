@@ -44,7 +44,8 @@ static u8 strings[12][8];
 static Level level={0,texts,&strings[0][0]}, *D_8009A9A0=&level;
 #define OR_RAM(p) (p)
 Talk D_800B84F4;
-int D_8007AAD0,D_8007774C,D_80086364,D_8008635C;
+int D_8007AAD0,D_8007774C;
+static int referenceActions,referenceButtons;
 static struct { int subtitles,speechOn; } D_80077B34;
 static int skipped,stream,drawn;
 static void setDialogueSkippedFlag(int n){ skipped=n; }
@@ -78,6 +79,24 @@ static State state(void){ return (State){T,D_8007AAD0,D_8007774C,skipped,stream}
 static void restore(State s){
     T=s.talk; D_8007AAD0=s.priority; D_8007774C=s.owner; skipped=s.skip; stream=s.audio;
 }
+static void checkState(State expected){
+    // Talk is zero-initialised, including its host pointer alignment padding.
+    CHECK(!memcmp(&expected.talk,&T,sizeof T));
+    CHECK(expected.priority==D_8007AAD0 && expected.owner==D_8007774C);
+    CHECK(expected.skip==skipped && expected.audio==stream);
+}
+#define COMPARE_CALL(reference,actual) do { \
+    State beforeCall=state(); reference; State afterCall=state(); \
+    restore(beforeCall); actual; checkState(afterCall); \
+} while(0)
+static void addAnswer(int text){
+    COMPARE_CALL(hud_addDialogAnswer(text),addDialogAnswer(text));
+}
+static int chosen(int text){
+    int result=wasDialogAnswerChosen(text);
+    CHECK(result==hud_wasDialogAnswerChosen(text));
+    return result;
+}
 static int previousActions,previousButtons;
 static void start(const char *name,int count,int speech){
     scenario=name; frame=0;
@@ -88,26 +107,37 @@ static void start(const char *name,int count,int speech){
     D_80077B34.subtitles=1; D_80077B34.speechOn=speech;
     resetDialogState(1);
     CHECK(beginOrRefreshDialogLine(&level,-1,0,0));
-    for(int i=1;i<=count;i++)addDialogAnswer(i);
+    for(int i=1;i<=count;i++)addAnswer(i);
 }
 static void compare(int actions,int buttons,int delta){
     frame++;
     level.time+=delta;
     State before=state();
-    D_80086364=(actions&~previousActions)&ACTION_USE;
-    D_8008635C=buttons&~previousButtons;
+    int legacy=restoring && !(inputs[ticks].combo&COMBO_DIALOG);
+    referenceActions=legacy?0:(actions&~previousActions)&ACTION_USE;
+    referenceButtons=buttons&~previousButtons;
+    if(!T.asks)referenceButtons&=BUTTON_CROSS;
     previousActions=actions; previousButtons=buttons;
     drawn=0;
-    updateDialogSelection(delta);
-    drawDialogOverlay();
+    if(legacy && T.on){
+        // Old saves performed the expiry and wait checks before selection.
+        if(T.asks){
+            claimDialogInput(1);
+            if(hud_areDialogAnswersReady())T.answersNow=1;
+        }
+        if(T.asks?T.end<level.time:!isDialogLineActive())endDialog(0);
+        else if(T.wait>0)T.wait--;
+        else hud_updateDialogSelection(delta);
+    }else{
+        hud_updateDialogSelection(delta);
+        hud_drawDialogOverlay();
+    }
     State expected=state();
     restore(before);
-    D_80086364=D_8008635C=0;
+    referenceActions=referenceButtons=0;
     CHECK(dialogueTick(actions,buttons,delta)==(before.talk.on && before.talk.asks));
-    // Talk is zero-initialised, including its host pointer alignment padding.
-    CHECK(!memcmp(&expected.talk,&T,sizeof T));
-    CHECK(expected.priority==D_8007AAD0 && expected.owner==D_8007774C);
-    CHECK(expected.skip==skipped && expected.audio==stream);
+    checkState(expected);
+    CHECK(areDialogAnswersReady()==hud_areDialogAnswersReady());
 }
 static void controls(void){
     start("hidden wrap and independent confirm",10,1);
@@ -128,9 +158,9 @@ static void controls(void){
     compare(0,BUTTON_UP,137);
     CHECK(T.at==1 && T.chosen==1 && !T.answers[1].taken);
     compare(0,0,1024-T.time);
-    CHECK(!wasDialogAnswerChosen(2));
+    CHECK(!chosen(2));
     compare(0,BUTTON_DOWN,1);
-    CHECK(wasDialogAnswerChosen(2) && !wasDialogAnswerChosen(1) && T.at==1);
+    CHECK(chosen(2) && !chosen(1) && T.at==1);
     T.answerSpeech=-1;
     CHECK(!isPlayerDialogAnswerActive());
 
@@ -149,6 +179,27 @@ static void controls(void){
     start("non-question skip",0,1);
     compare(ACTION_USE,0,136);
     CHECK(skipped && !T.on);
+    start("priority blocks skip",0,1);
+    claimDialogInput(5);
+    compare(0,BUTTON_CROSS|BUTTON_UP,136);
+    CHECK(!skipped && T.on && !T.at);
+    compare(0,0,137);
+    releaseDialogInput(5);
+    compare(0,BUTTON_CROSS,136);
+    CHECK(skipped && !T.on);
+    start("extended timeout without subtitles",2,0);
+    D_80077B34.subtitles=0;
+    level.time=300;
+    COMPARE_CALL(hud_extendDialogTimeout(),extendDialogTimeout());
+    CHECK(T.end==4396);
+    compare(0,0,4096);
+    CHECK(T.on && T.lines==2);
+    compare(0,0,1);
+    CHECK(!T.on);
+    addAnswer(3);
+    CHECK(!T.count && !T.asks);
+    T.count=1; T.answers[0].taken=1;
+    CHECK(!chosen(1));
 }
 static void timing(void){
     start("silent answer and next prompt",2,0);
@@ -157,7 +208,7 @@ static void timing(void){
     compare(0,BUTTON_CROSS,1);
     CHECK(T.chosen==0 && isPlayerDialogAnswerActive());
     compare(0,0,2046);
-    CHECK(isPlayerDialogAnswerActive() && wasDialogAnswerChosen(1));
+    CHECK(isPlayerDialogAnswerActive() && chosen(1));
     compare(0,0,1);
     CHECK(!isPlayerDialogAnswerActive());
     compare(0,0,819);
@@ -166,11 +217,14 @@ static void timing(void){
     CHECK(T.wait==2 && !drawn);
     compare(0,0,136);
     CHECK(T.wait==2 && !drawn);
-    markDialogAnswerHandled(&level);
+    COMPARE_CALL(hud_markDialogAnswerHandled(&T),markDialogAnswerHandled(&T));
+    CHECK(!T.answerHandled);
+    COMPARE_CALL(hud_markDialogAnswerHandled(&level),markDialogAnswerHandled(&level));
+    CHECK(T.answerHandled);
     CHECK(beginOrRefreshDialogLine(&level,-1,3,0));
-    addDialogAnswer(4);
-    addDialogAnswer(4);
-    CHECK(T.wait==2 && T.chosen==-1 && !wasDialogAnswerChosen(4));
+    addAnswer(4);
+    addAnswer(4);
+    CHECK(T.wait==2 && T.chosen==-1 && !chosen(4));
     compare(ACTION_USE,0,136);
     CHECK(T.wait==1 && !T.answersNow && !drawn);
     compare(0,BUTTON_DOWN,137);
@@ -180,7 +234,7 @@ static void timing(void){
     compare(0,BUTTON_UP,T.answersAt-level.time);
     CHECK(T.at==1 && T.answersNow && drawn==3);
     compare(ACTION_USE,0,1025);
-    CHECK(T.chosen==1 && wasDialogAnswerChosen(4));
+    CHECK(T.chosen==1 && chosen(4));
 }
 
 static void recorded(unsigned i,int actions,int buttons,int delta){
@@ -188,8 +242,8 @@ static void recorded(unsigned i,int actions,int buttons,int delta){
     Player p={1};
     int block=0;
     recordInput(i,&actions,&buttons,&block,&p);
-    level.time+=delta;
-    CHECK(dialogueTick(actions,buttons,delta));
+    CHECK(T.on && T.asks);
+    compare(actions,buttons,delta);
 }
 static void replay(void){
     InputFrame old[]={
@@ -207,7 +261,7 @@ static void replay(void){
         start(pass?"restored mixed save":"append to legacy save",2,0);
         restoring=1;
         recorded(0,0,0,136);
-        CHECK(T.answersNow && T.chosen==-1 && !D_80086364);
+        CHECK(T.answersNow && T.chosen==-1 && T.down);
         recorded(1,0,0,137);
         recorded(2,0,0,136);
         CHECK(T.chosen==-1);
@@ -234,7 +288,7 @@ static void replay(void){
     inputs[0].buttons=0;
     T.answersNow=1;
     recorded(0,0,0,136);
-    CHECK(T.chosen==-1 && !D_80086364);
+    CHECK(T.chosen==-1 && !T.down && !stream);
     free(inputs);
 }
 int main(void){
@@ -253,6 +307,11 @@ int main(void){
 
 def main():
     save = (NATIVE / "save.h").read_text()
+    hud = ("addDialogAnswer wasDialogAnswerChosen markDialogAnswerHandled "
+           "extendDialogTimeout areDialogAnswersReady updateDialogSelection drawDialogOverlay")
+    # Keep all calls within hud.c on the reference path, including readiness.
+    aliases = {name: "hud_" + name for name in hud.split()}
+    aliases.update(D_80086364="referenceActions", D_8008635C="referenceButtons")
     source = "\n".join([
         PRELUDE,
         *constants("include/menu.h", "BUTTON_UP BUTTON_DOWN BUTTON_CROSS"),
@@ -266,10 +325,9 @@ def main():
             isDialogLineActive isPlayerDialogAnswerActive playDialogSpeechIfChanged
             beginOrRefreshDialogLine endDialog
         """),
-        *functions("src/hud.c", """
-            addDialogAnswer wasDialogAnswerChosen markDialogAnswerHandled
-            areDialogAnswersReady updateDialogSelection drawDialogOverlay
-        """),
+        *(f"#define {name} {alias}" for name, alias in aliases.items()),
+        *functions("src/hud.c", hud),
+        *(f"#undef {name}" for name in aliases),
         TESTS,
     ])
     with tempfile.TemporaryDirectory(prefix="dialogue-tick-") as tmp:

@@ -191,7 +191,7 @@ static int progressionAfterTick(HWND hwnd,int original){
         openFailure(hwnd);
         return 0;
     }
-    if(D_800B6AD8!=3)return 0; /* OVER_WON, set by src/hud.c script action 1 */
+    if(D_800B6AD8!=3)return 0; /* OVER_WON, set by script action 1 */
     if(drillStarted){
         MessageBoxA(hwnd,"Level complete. Your saved game is unchanged.","Performance Test",MB_OK|MB_ICONINFORMATION);
         return 1;
@@ -235,11 +235,11 @@ static int progressionAfterTick(HWND hwnd,int original){
         CHECK(D_800B8894==0);
         D_800B2F10->health=73;
         D_8007A7A8->force=2048;
-        CHECK(D_800B2F10->first==1);
+        CHECK(D_800B2F10->firstWeapon==1);
         D_800B2F10->ammo[1]=0;
         D_800B2F10->ammo[2]=37;
         D_800B7D0C[itemOffset]|=8; // menu2.c: FIRST_ITEM = bit 51
-        D_800B8630[2].health=61;
+        characterStatus[2].health=61;
         D_800B7D0C[121]=0xff; // two active firing turns and six neighbouring flags
         D_800B7D0C[1249]=0x52;
     }
