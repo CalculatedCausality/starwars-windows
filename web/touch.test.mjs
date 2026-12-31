@@ -95,9 +95,11 @@ try {
         return {id,x:r.x+r.width/2,y:r.y+r.height/2};
     };
     const released = async () => {
-        assert.equal((await frame()).attack,0);
+        const f=await frame();
+        assert.equal(f.attack,0);
         assert.deepEqual(await worker.evaluate(()=>[...self.touchHeld]),[]);
         assert.equal(await page.locator("#touch .pressed").count(),0);
+        return f;
     };
 
     await title();
@@ -190,10 +192,16 @@ try {
     await touch("touchStart",brake,await point(button("Fire"),2));
     const hit=await frame("hit");
     assert.ok(hit.rounds>=2 && hit.tick>flying.tick);
-    await shot("fighter");
     await touch("touchEnd");
-    await released();
-    await tap("Land");
+    // Check release before a layout change can clear the contacts for us.
+    assert.equal((await released()).fighter,0);
+    // Stay clear of advancing troops during a slow screenshot and landing.
+    await touch("touchStart",brake);
+    await frame();
+    assert.deepEqual(await worker.evaluate(()=>[...self.touchHeld]),[83]);
+    await shot("fighter");
+    await touch("touchStart",brake,await point(button("Land"),2));
+    await touch("touchEnd");
     await mode("parked");
     assert.equal((await frame()).fighter,1);
     await tap("Exit");
@@ -216,6 +224,8 @@ try {
     await touch("touchStart",stick,attack);
     const moved=await frame("attack",origin);
     console.log("Gungan strike",moved.tick,moved.strikes,"blade",moved.blade);
+    // Keep attacking without walking into the enemy ranks during capture.
+    await touch("touchMove",{...stick,y:stick.y+36},attack);
     await shot("battle");
     await touch("touchEnd");
     await released();
@@ -225,11 +235,15 @@ try {
     await released();
     await tap("Pause");
     await mode("menu");
+    assert.equal(await worker.evaluate(()=>self.controls.rows[0]?.label),"Resume");
+    const stoppedBattle=await frame();
+    assert.ok(stoppedBattle.hp>0 && stoppedBattle.tick>=moved.tick);
     await shot("pause");
+    assert.equal((await frame()).tick,stoppedBattle.tick);
     await tap("Back");
     await mode("walk");
     const resumed=await frame("control");
-    assert.ok(resumed.tick>moved.tick);
+    assert.ok(resumed.tick>stoppedBattle.tick);
     assert.ok(resumed.audible[0]>0,"Missing battle music");
     await audio();
     console.log("Passed: portrait, rotation, movement with attack, release, cancel, pause and resume");
