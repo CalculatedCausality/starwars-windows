@@ -135,7 +135,8 @@ static void lostRide(HWND hwnd,HDC dc,int detour){
             if(!m->aboard)buttons=0;
             if(t==45){buttons|=LC_USE;CHECK(y>8 && y<25);}
         }else{
-            x=theedCentre(y+2)+(detour && y<142?-2:0);
+            x=theedCentre(y+2);
+            if(detour)x+=y<142?-2:3;
             if(!detour || y<21 || blocked>6)buttons|=LC_SPECIAL;
             if(y>50 && !m->breaks){
                 blocked++;
@@ -146,6 +147,10 @@ static void lostRide(HWND hwnd,HDC dc,int detour){
         int dx=lostAxis(x-m->p.x-m->velocity.x*(swamp?2.2f:3.9f),.32f);
         lostDrive(hwnd,dx,1,buttons);
         if(swamp && t==45)CHECK(m->aboard);
+        if(!swamp && detour && y<161 && m->p.y>=161){
+            CHECK(m->p.x>2.5f && m->p.x+lostRadius(LM_TANK)<=7);
+            lostCapture(hwnd,dc,"arch-right");
+        }
         if(!detour){
             if(t==15)lostCapture(hwnd,dc,"ride");
             if(y<17 && m->p.y>=17)lostCapture(hwnd,dc,"battle");
@@ -160,7 +165,7 @@ static void lostRide(HWND hwnd,HDC dc,int detour){
     CHECK(m->phase==LM_WON && m->kills && m->shots);
     if(swamp)CHECK(!m->aboard && m->cued && m->p.y>179);
     else CHECK(m->aboard && m->breaks==2 && m->p.y>=161 &&
-               (!detour || (blocked>6 && m->collisions)));
+               (!detour || (blocked>6 && m->collisions && m->p.x>2.5f)));
 }
 static void lostChecks(HWND hwnd,HDC dc){
     const LostMission *m=&lost.run;

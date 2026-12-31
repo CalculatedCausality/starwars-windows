@@ -76,8 +76,9 @@ static int lostOverlaps(SpaceDeckBox b,SpaceVec p,float r){
 }
 static int lostClear(int mode,SpaceVec p,float r){
     if(p.y< -6+r || p.y>(mode==LM_RIVER?24:mode==LM_TANK?172:190)-r)return 0;
+    /* The avenue narrows to the arch's seven-metre half-width at the
+       first column. Its road edges continue through the palace vault. */
     if(fabsf(p.x-lostTrack(mode,p.y))+r>lostHalf(mode,p.y))return 0;
-    if(mode==LM_TANK && p.y>160-r && fabsf(p.x)>5-r)return 0;
     for(int i=0;i<lostObstacles(mode);i++){
         if(mode==LM_SWAMP){
             const float *t=swampTrees[i];
