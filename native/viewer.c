@@ -1313,7 +1313,7 @@ int main(int argc,char **argv){
             }
             CHECK(glGetError()==GL_NO_ERROR && SwapBuffers(dc));
             drillFrame();
-            if(++frames==(battle?180:fight?(garden?330:150):scenario==DOOR?540:scenario==AUDIO||scenario==MOUSE||scenario==GUARD?120:scenario==LIFT||scenario==PLATFORM?170:31) && proof){
+            if(++frames==checkFrameCount(battle,fight,garden) && proof){
                 if(scenario)checkWorld();
                 if(fight)checkFight(garden);
                 if(battle==1){
