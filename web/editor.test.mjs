@@ -93,7 +93,8 @@ try {
     await frame(title);
     title.on("console",m=>{if(m.type()==="error") console.error("Title worker:",m.text());});
     const opening=page.waitForEvent("worker");
-    await page.mouse.click(640,572); // Map editor
+    const editorY=await title.evaluate(()=>self.controls.rows.find(row=>row.label==="Map editor").y);
+    await page.mouse.click(640,editorY);
     const editor=await opening;
     await ed("undo").waitFor();
     await page.waitForFunction(()=>{

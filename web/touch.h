@@ -5,6 +5,8 @@ static const char *webControlMode(void){
     if(moviePlaying)return "movie";
     if(circuit.ready)return podMenuOpen()?"choices":"race";
     if(river.ready)return riverMenu()?"choices":"river";
+    const char *lost=lostControlMode();
+    if(lost)return lost;
     if(sortie.ready){
         if(sortie.page!=SB_FLIGHT)return "choices";
         return sortie.match.ship[sortie.seat].mode==SPACE_FOOT?"boarding":"flight";

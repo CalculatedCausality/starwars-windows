@@ -29,10 +29,10 @@ static void checkLevelPages(HWND hwnd,HDC dc){
     CHECK(menuPage==ROOT_MENU && menuRow==levelsRow());
     cinemaKey(hwnd,VK_DOWN);
     cinemaKey(hwnd,VK_RETURN);
-    CHECK(menuPage==BONUS_GAMES && !menuRow && menuRows()==10);
+    CHECK(menuPage==BONUS_GAMES && !menuRow && menuRows()==11);
     CHECK(!customLevelName(4) && !customLevelReady(4));
     const char *const games[]={"Gungan battle","Canyon assault","Relay defence",
-        "Podrace","Space battle","Tower defence","Hangar guns","Theed river run","Map editor","Back"};
+        "Podrace","Space battle","Tower defence","Hangar guns","Theed river run","Lost missions","Map editor","Back"};
     for(int i=0;i<menuRows();i++)CHECK(!strcmp(menuText(i),games[i]));
     if(titleScreen)drawMenu(hwnd,dc);
     for(int i=1;i<podRow;i++)if(customLevelReady(i+1)){
@@ -45,6 +45,26 @@ static void checkLevelPages(HWND hwnd,HDC dc){
     clickMenuRow(hwnd,riverRow);
     if(riverReady())checkLaunch("",0," --river");
     else CHECK(menuPage==BONUS_GAMES && menuNotice);
+    cinemaKey(hwnd,VK_DOWN);
+    cinemaKey(hwnd,VK_RETURN);
+    CHECK(menuPage==LOST_MISSIONS && !menuRow && menuRows()==4);
+    CHECK(!strcmp(menuText(0),"Swamp STAP") && !strcmp(menuText(1),"Across the river"));
+    CHECK(!strcmp(menuText(2),"Obi-Wan's AAT") && !strcmp(menuText(3),"Back"));
+    if(titleScreen){cinemaCapture="native/build/lost-missions.bmp";drawMenu(hwnd,dc);}
+    const char *const flags[]={" --stap"," --antitank"," --aat"};
+    for(int i=0;i<3;i++){
+        clickMenuRow(hwnd,i);
+        if(lostReady(i+1))checkLaunch("",0,flags[i]);
+        else CHECK(menuPage==LOST_MISSIONS && menuNotice && !testLaunch.level);
+    }
+    cinemaKey(hwnd,VK_ESCAPE);
+    CHECK(menuPage==BONUS_GAMES && menuRow==lostRow);
+    clickMenuRow(hwnd,lostRow);
+    clickMenuRow(hwnd,3);
+    CHECK(menuPage==BONUS_GAMES && menuRow==lostRow);
+    clickMenuRow(hwnd,editorRow);
+    CHECK(openEditor && !testLaunch.level);
+    openEditor=0;
     clickMenuRow(hwnd,defenceRow);
     CHECK(menuPage==DEFENCE_MAPS && !menuRow);
     if(defenceReady(1)){clickMenuRow(hwnd,0);checkLaunch("",0," --catwalks");}

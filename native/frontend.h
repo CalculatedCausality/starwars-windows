@@ -1,6 +1,6 @@
 // A paused game and the title share one menu. Keep a fixed aspect ratio so
 // the disc artwork, text and mouse hit targets use the same coordinates.
-enum { PLAYING, ROOT_MENU, LEVELS, BONUS_GAMES, ARMIES, LOADING, MOVIES, CREDITS, LOSS_MENU, RATING, INVENTORY_MENU, SHIP_LOG, DEFENCE_MAPS, DRILL_MENU };
+enum { PLAYING, ROOT_MENU, LEVELS, BONUS_GAMES, ARMIES, LOADING, MOVIES, CREDITS, LOSS_MENU, RATING, INVENTORY_MENU, SHIP_LOG, DEFENCE_MAPS, DRILL_MENU, LOST_MISSIONS };
 enum { MENU_W=1280,MENU_HEIGHT=720, MENU_MID=MENU_W/2, MENU_HALF=198 };
 static int menuPage,menuRow,menuEnabled,titleScreen,menuOriginal,saveSuccess;
 static int menuDirty,hasSave;
@@ -37,6 +37,10 @@ static int loadRow(void){return titleScreen?titleLoadRow:pauseLoadRow;}
 static int levelsRow(void){return titleScreen?titleLevelsRow:pauseLevelsRow;}
 static int bonusRow(void){return titleScreen?titleBonusRow:pauseBonusRow;}
 static int listPage(void){return menuPage==LEVELS || menuPage==BONUS_GAMES || menuPage==MOVIES;}
+static int bonusSubmenu(void){return menuPage==ARMIES || menuPage==DEFENCE_MAPS || menuPage==LOST_MISSIONS;}
+static const struct {const char *name,*option;} lostRows[]={
+    {"Swamp STAP"," --stap"},{"Across the river"," --antitank"},{"Obi-Wan's AAT"," --aat"},{"Back",NULL}
+};
 static const char *playtestOptions[]={"Resume","Inventory","End playtest"};
 static const char *lossOptions[]={"Load game","Restart level","Main menu"};
 static WCHAR failureReason[64];
@@ -55,6 +59,7 @@ static int menuRows(void){
     if(menuPage==LOSS_MENU)return sizeof lossOptions/sizeof *lossOptions;
     if(menuPage==LEVELS)return campaignCount+1;
     if(menuPage==BONUS_GAMES)return bonusRows;
+    if(menuPage==LOST_MISSIONS)return sizeof lostRows/sizeof *lostRows;
     if(menuPage==ARMIES)return armyCount+1;
     if(menuPage==DEFENCE_MAPS)return sizeof defenceOptions/sizeof *defenceOptions;
     if(menuPage==MOVIES)return MOVIE_COUNT+1;
@@ -64,7 +69,7 @@ static int rowTop(void){
     if(menuPage==DRILL_MENU)return 263;
     if(listPage())return 182;
     if(menuPage==LOSS_MENU || playEdited)return 320;
-    if(menuPage==ARMIES || menuPage==DEFENCE_MAPS)return 280;
+    if(bonusSubmenu())return 280;
     return titleScreen?252:242;
 }
 static int rowStep(void){
@@ -93,6 +98,7 @@ static const char *menuText(int i){
     if(menuPage==MOVIES)return movieRows[i].name?movieRows[i].name:levelNames[movieRows[i].level];
     if(menuPage==LEVELS)return i==campaignCount?"Back":levelNames[i];
     if(menuPage==BONUS_GAMES)return levelNames[campaignCount+i];
+    if(menuPage==LOST_MISSIONS)return lostRows[i].name;
     if(menuPage==ARMIES)return armyOptions[i];
     if(menuPage==DEFENCE_MAPS)return defenceOptions[i];
     return titleScreen?titleOptions[i]:pauseOptions[i];
@@ -125,6 +131,7 @@ static void openFailure(HWND hwnd){
 static void menuBack(void){
     int parent=ROOT_MENU,row;
     switch(menuPage){
+    case LOST_MISSIONS:parent=BONUS_GAMES;row=lostRow;break;
     case DEFENCE_MAPS:parent=BONUS_GAMES;row=defenceRow;break;
     case ARMIES:parent=BONUS_GAMES;row=0;break;
     case LEVELS:row=levelsRow();break;
@@ -238,12 +245,15 @@ static void menuChoose(HWND hwnd){
         else if(launchGame("",1,transitionTest?" --title --test-cinema":" --title")){
             menuNotice="Windows could not open the main menu.";menuDirty=1;
         }else PostQuitMessage(0);
-    }else if((listPage() || menuPage==ARMIES || menuPage==DEFENCE_MAPS) && menuRow==menuRows()-1){
+    }else if((listPage() || bonusSubmenu()) && menuRow==menuRows()-1){
         menuBack();
     }else if(menuPage==MOVIES){
         openMovie=movieRows[menuRow].id;
     }else if(menuPage==LEVELS){
         menuLaunch(hwnd,campaignLevels[menuRow],1,"");
+    }else if(menuPage==LOST_MISSIONS){
+        if(!lostReady(menuRow+1)){menuNotice="Mission files missing.";menuDirty=1;return;}
+        menuLaunch(hwnd,"",0,lostRows[menuRow].option);
     }else if(menuPage==DEFENCE_MAPS){
         if(!defenceReady(!menuRow)){
             menuNotice=menuRow?"Hangar files missing.":"Generator files missing.";menuDirty=1;
@@ -255,6 +265,7 @@ static void menuChoose(HWND hwnd){
             id=battleIds[menuRow];
         }else{
             if(menuRow==editorRow){openEditor=1;return;}
+            if(menuRow==lostRow){menuShow(LOST_MISSIONS);return;}
             if(menuRow==spaceRow){
                 if(!spaceReady()){menuNotice="Space battle files missing.";menuDirty=1;return;}
                 menuLaunch(hwnd,"",0," --space --assault");return;

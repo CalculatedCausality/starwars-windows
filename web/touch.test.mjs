@@ -155,9 +155,17 @@ try {
     await button("Gungan battle").waitFor();
     assert.deepEqual(await page.locator("#touch .rows button").allTextContents(),[
         "Gungan battle","Canyon assault","Relay defence","Podrace","Space battle",
-        "Tower defence","Hangar guns","Theed river run","Map editor","Back"
+        "Tower defence","Hangar guns","Theed river run","Lost missions","Map editor","Back"
     ]);
     await shot("bonus");
+    await tap("Lost missions");
+    await button("Swamp STAP").waitFor();
+    assert.deepEqual(await page.locator("#touch .rows button").allTextContents(),[
+        "Swamp STAP","Across the river","Obi-Wan's AAT","Back"
+    ]);
+    await shot("lost-missions");
+    await tap("Back");
+    await page.locator("#touch .rows .selected").filter({hasText:"Lost missions"}).waitFor();
     await tap("Gungan battle");
     await button("Standard (271)").waitFor();
     await page.setViewportSize(landscape);
@@ -283,6 +291,35 @@ try {
     });
     assert.equal((await frame()).paused,1);
     console.log("Passed: Theed river run, move and jump together, release, pause, resume and blur");
+
+    const actions={
+        lostFoot:["Use","Jump","Block","Attack"], lostRocket:["Use","Jump","Fire"],
+        lostSTAP:["Exit","Boost","Fire"], lostAAT:["Exit","Cannon","Fire"]
+    };
+    for (const name of ["Swamp STAP","Across the river","Obi-Wan's AAT"]) {
+        await title();
+        await tap("Bonus Games");
+        await tap("Lost missions");
+        await tap(name);
+        const controls=page.locator('#touch[data-mode^="lost"]');
+        await controls.waitFor();
+        const layout=await controls.getAttribute("data-mode");
+        assert.deepEqual(await controls.locator(".buttons button").allTextContents(),actions[layout]);
+        await point(controls.locator(".stick"),1);
+        await point(button("Pause"),2);
+        await page.evaluate(()=>{
+            document.hasFocus=()=>false;
+            window.dispatchEvent(new Event("blur"));
+        });
+        await mode("choices");
+        await page.evaluate(()=>{
+            delete document.hasFocus;
+            window.dispatchEvent(new Event("focus"));
+        });
+        await frame();
+        assert.equal(await worker.evaluate(()=>self.controls.mode),"choices");
+        console.log("Passed:",name,layout,"and pause on blur");
+    }
 
     await title();
     await tap("Campaign Levels");

@@ -30,6 +30,12 @@ static int riverReady(void){
     const char *files[]={"GARDEN.LVL","GARDEN.VRM","GARDEN.VRJ","FRONT.VRM","TPAGE1.BTP",NULL};
     return originalFilesReady(files);
 }
+static int lostReady(int mode){
+    if(mode==2 || mode==3)return riverReady();
+    const char *files[]={"GARDEN.LVL","GARDEN.VRM","FRONT.VRM","TPAGE1.BTP",
+                         "SWAMP.LVL","SWAMP.VRM","SWAMP.VRJ",NULL};
+    return mode==1 && originalFilesReady(files);
+}
 static int customLevelReady(int id){
     const char *name=customLevelName(id);
     if(!name)return 0;
