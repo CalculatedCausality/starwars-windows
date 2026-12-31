@@ -1,5 +1,6 @@
 #include "ids.h"
 #include "player.h"
+#include "gameplay.h"
 #include "shot.h"
 #include "talk.h"
 #include "menu.h"
@@ -9,11 +10,11 @@
 #undef actorLevel
 int updateActors(void);
 
-// Ordinary host objects for the globals referenced by the recovered C.
+// Host storage shared by the game loop and gameplay modules.
 static List actors={.size=sizeof(Actor)}, bodies={.size=sizeof(Body)};
 List *D_8007A144=&actors,*D_8007A094=&bodies;
 static Process enemies,bolts,controls;
-Process *D_800B7790=&enemies,*D_800B77F8=&enemies,*D_800B6AF0=&bolts,*D_800B84DC=&controls;
+Process *D_800B7790=&enemies,*D_800B77F8=&enemies,*D_800B84DC=&controls;
 Touch D_800B77C4;
 Player D_800B8248,*D_8007A7A8=&D_800B8248;
 PlayerFunc D_8007A7AC[14],STATE_STAND[6],STATE_SWIM[10],STATE_SLIDE[9],STATE_SABRE_ATTACK[8],
@@ -21,7 +22,8 @@ PlayerFunc D_8007A7AC[14],STATE_STAND[6],STATE_SWIM[10],STATE_SLIDE[9],STATE_SAB
     STATE_FALL[11],STATE_HANG[11],STATE_SIDLE[7],STATE_FIXED_JUMP[12],STATE_DEATH[14],STATE_TRIPOD_GUN[12];
 PlayerAnims D_8007A1C8;
 SVec D_8007A238,D_8007A240,D_8007A248,D_8007A250;
-s32 D_8007788C,D_80077890,D_80077894,D_80077898,D_8007789C[28],D_8007790C;
+s32 D_8007788C,D_80077890,D_80077894,D_80077898,D_8007790C;
+DemoStart demoStarts[4];
 s32 D_8007A6F8[4],D_8007AC48,D_80086374,D_800B6AC8,D_800B6AD0=FAR_AWAY,D_800B6AE4;
 s16 D_8008897C,D_80088A10,D_80088A0C=32;
 s32 D_800B8894;
@@ -49,7 +51,7 @@ void showItemHudMessage(int item,int unused);
 #include "clones/player_status.h"
 PlayerWeapon D_8007A258[12];
 static PlayerAnims stances[6];
-ShotKind D_80079354[41];
+static ShotKind shotKinds[41];
 typedef int (*ShotAction)(Shot *,int);
 int aimAndDrawHomingLightningShot(Shot*,int),handleGrenadeShot(Shot*,int),handleSpinShot(Shot*,int),
     handleLightningBallShot(Shot*,int),handleThermalDetonatorShot(Shot*,int),handleMissileShot(Shot*,int),
@@ -71,33 +73,35 @@ static ShotAction shotAction(u32 eu){
     default:fprintf(stderr,"Unknown shot callback %08x\n",eu);exit(1);
     }
 }
-Shot *D_800B6DDC;
-SVec D_80079EDC[6],D_800B6B7C,D_800B6B84,D_800B6B8C,D_800B7810,nativeNormal,nativeContact;
-s32 D_8007A378[28][8],D_8007AC4C[21][12],D_800792FC[16][2];
+Shot *activeShots;
+static SVec muzzleOffsets[6];
+static s32 nextMuzzle,shotTick;
+SVec D_800B7810,nativeNormal,nativeContact;
+PlayerStrike playerStrikes[28];
+s32 D_800792FC[16][2];
 FirstWeapon D_8007A748[4];
 s32 D_8007A718[4],D_8007A728[4],D_8007A738[4],D_8007A788[4],D_8007A798[4];
 s32 D_8007774C,D_8007A148,D_8007A1B8,D_8007AAD0,D_80086814;
 Body *D_8007A1BC;
 char D_800801D4[]="obiwan.baf",D_800801E0[]="quigon.baf",D_800801EC[]="quiweap.baf",
      D_800801F8[]="panaka.baf",D_80080204[]="queen.baf";
-s32 D_800B6AD4,D_800B6AD8=2,D_800B6AE8,D_800B6B74,D_800B6B94,D_800B7780,D_800B77F0;
+s32 D_800B6AD4,D_800B6AD8=2,D_800B6AE8,D_800B7780,D_800B77F0;
 s16 D_800B77FC;
 s32 D_800B7800,D_800B7804,D_800B780C,D_800B7818,D_800B7824,D_800B81F0,D_800B81F4;
 Actor *D_800B781C,*D_800B7820;
 u8 D_800B7D0C[1250];
 s32 D_800B81F8[4],D_800B8214[4],D_800B8224[4],D_800B8208,D_800B820C,D_800B8210,D_800B8234;
-struct {s32 who,around;SVec at;} D_800B84E0;
+PlayerChange pendingCharacter;
 s32 dialogueActiveForScripts;
-s32 D_800B88A0[39],D_800B88B0,D_800B88C4,D_800B8938=4,D_800BBCC0;
+CombatStats combatStats;
+s32 gameDifficulty=4;
+#include "clones/hit_damage.h"
 
 // Read just the EU data records. File pointers are discarded; CPU code
 // is never loaded. The EU strike, hit and jump tables are 44 bytes later.
 static void table(FILE *exe,long offset,void *out,size_t n){
     CHECK(!fseek(exe,offset,SEEK_SET) && fread(out,1,n,exe)==n);
 }
-#define PLAYER(name) extern void name(void);
-#include "player-functions.inc"
-#undef PLAYER
 static PlayerFunc playerFunction(u32 address){
     if(address<=2)return (PlayerFunc)address;
     switch(address){
@@ -119,8 +123,8 @@ static void loadTables(void){
     FILE *exe=fopen("disc/SLES_020.34","rb");
     CHECK(exe);
 #define GET(at,dest) table(exe,(at)-0xf800,dest,sizeof(dest))
-    GET(0x7a3a4,D_8007A378);
-    GET(0x7ac78,D_8007AC4C);
+    GET(0x7a3a4,playerStrikes);
+    GET(0x7ac78,hitProfiles);
     GET(0x7a7c4,D_8007A798);
     GET(0x7a1f4,stances);
     D_8007A1C8=stances[0];
@@ -141,21 +145,21 @@ static void loadTables(void){
     table(exe,0x7a274-0xf800,&D_8007A248,sizeof(SVec));
     table(exe,0x7a27c-0xf800,&D_8007A250,sizeof(SVec));
     GET(0x7a284,D_8007A258);
-    GET(0x79380,D_80079354);
-    GET(0x79f08,D_80079EDC);
+    GET(0x79380,shotKinds);
+    GET(0x79f08,muzzleOffsets);
 #undef GET
     fclose(exe);
-    CHECK(D_8007A378[6][0]==71 && D_8007A798[0]==2048 && D_80079354[1].how==45);
+    CHECK(playerStrikes[6].animation==71 && D_8007A798[0]==2048 && shotKinds[1].how==45);
     for(int i=0;i<12;i++){
         unsigned delta=(u32)D_8007A258[i].anims-0x8007a1f4;
         CHECK(delta<sizeof stances && delta%sizeof(PlayerAnims)==0);
         D_8007A258[i].anims=&stances[delta/sizeof(PlayerAnims)];
     }
     for(int i=0;i<41;i++){
-        D_80079354[i].act=shotAction((u32)D_80079354[i].act);
-        D_80079354[i].model=NULL;
+        shotKinds[i].act=shotAction((u32)shotKinds[i].act);
+        shotKinds[i].model=NULL;
     }
-    D_800B88A0[38]=D_800B8938;
+    combatStats.skill=gameDifficulty;
 }
 
 void fillMemoryBytes(void *p,int c,int n){memset(p,c,n);}
@@ -382,10 +386,8 @@ void rotateByTransposeAndTranslate(SVec *out,SVec *a,Matrix *m){
 void buildDirectionMatrixRows(SVec *v,Matrix *m){
     m->m[1][0]=v->x;m->m[1][1]=v->y;m->m[1][2]=v->z;
 }
-int handlePlayerTouch(void),handleShotTouch(void);
-void updatePlayerShotBlock(void),updatePlayerMeleeBlock(void);
-static void enemyTouch(void){handleActorTouch();}
-static void playerTouch(void){handlePlayerTouch();}
+void enemyTouch(void){handleActorTouch();}
+void playerTouch(void){handlePlayerTouch();}
 static void updateMovingActors(void){
     moves.player=D_8007A7A8->body;
     moves.actorTouch=enemyTouch;
@@ -393,23 +395,12 @@ static void updateMovingActors(void){
     updateActors();
     stopMovementIndex();
 }
-static void shotTouch(void){handleShotTouch();}
-void *nativeFunction(u32 address){
-    switch(address){
-    case 0x80035048:return enemyTouch;
-    case 0x80024918:return shotTouch;
-    case 0x80043600:return playerTouch;
-    case ID_updatePlayerShotBlock:return updatePlayerShotBlock;
-    case ID_updatePlayerMeleeBlock:return updatePlayerMeleeBlock;
-    default:return playerFunction(address);
-    }
-}
 #include "gamepad.h"
 static int cinematicBars;
 void setCinematicLetterbox(int n){cinematicBars=!!n;}
-SVec D_80079288,D_800B6B9C[4][9];
-s32 D_8007A058[9],D_8007A07C,D_800B6CBC[2][36];
-u8 D_80078A64[88],D_80078ABC[88],D_80078B14[88];
+static SVec debrisAcceleration,forceWavePoints[4][9];
+static s32 forceWaveOffsets[9],forceWavePending,forceWaveColors[2][36];
+static u8 missileSmokeKind[88],tankSmokeKind[88],grenadeSmokeKind[88];
 void spawnSparkBurst(int lists,SVec *at,int gravity,int narrow,int aging,int blend,int streak,u32 color,u32 tail,int drag);
 SVec *startParticleSource(SVec *p,SVec *v,void *kind,int how){return NULL;}
 void stopParticleSource(SVec *p){}

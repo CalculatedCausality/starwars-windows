@@ -5,9 +5,8 @@
 #include "game.h"
 #include "actor.h"
 
-/* Shots: bolts, missiles, grenades, what the Force pushes, and explosions. They fly along a line, or a curve, from
- * where they were fired or last bounced; each has a Body, as what lives has. (main.c moves them, object1.c fires and
- * draws them) */
+/* Bolts, missiles, grenades, Force waves and explosions. Each flies from
+ * its origin or last bounce and participates in contacts through a Body. */
 struct Shot;
 typedef struct {
     /* 0x00 */ u32 flags;     /* the shot's, SHOT_ */
@@ -59,6 +58,7 @@ typedef struct Shot {
 } Shot; /* size = 0x98 */
 AT(Shot, speed, 0x40);
 AT(Shot, kind, 0x50);
+AT(Shot, own, 0x54);
 SIZE(Shot, 0x98);
 #define SHOT_FALLS 1
 #define SHOT_BOUNCES 2
@@ -109,6 +109,8 @@ enum {
     SHOT_EXPLOSION_MIDDLE,
     SHOT_EXPLOSION_LARGE
 };
+extern Shot *activeShots;
+/* Names used only by the source references. */
 extern ShotKind D_80079354[];
 extern Shot* D_800B6DDC; /* all of them */
 extern s32 D_800B6B94;   /* the frame's time */

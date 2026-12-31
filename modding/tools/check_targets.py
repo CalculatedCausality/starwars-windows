@@ -1,10 +1,11 @@
 """Compare both native nearest-target lookups with historical and pre-index code."""
 from pathlib import Path
+import os
 import subprocess
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[2]
-TEMP = Path("/tmp/opencode/show/phantom/performance/actor-next")
+TEMP = Path(os.environ.get("TMPDIR", "/tmp/opencode/show/phantom/performance/actor-next"))
 BASES = {"before": "3f746c8", "previous": "79b8116", "dense": "4ea3490"}
 HEAD = r"""
 #include <assert.h>
@@ -18,11 +19,17 @@ HEAD = r"""
 
 
 def lookup(name):
+    if name == "after":
+        return HEAD + r"""
+#include "clones/actor_movement.c"
+s32 after(int path, Actor *a, int key, int what, int alt, SVec *at, Body **b) {
+    return path ? nearestForKey(a,key,what,alt,at,b) : targetNearest(a,what,alt,at,b);
+}
+"""
+
     def source(path):
-        if name != "after":
-            rev = BASES[name]
-            return subprocess.check_output(["git", "show", rev + ":" + path], cwd=ROOT, text=True)
-        return (ROOT / path).read_text()
+        rev = BASES[name]
+        return subprocess.check_output(["git", "show", rev + ":" + path], cwd=ROOT, text=True)
 
     actor = source("native/src/actor3.c")
     text = HEAD + source("native/include/target.h")
@@ -62,6 +69,11 @@ s32 D_8007A1B8, D_800B8208;
 SVec D_800B7810;
 Actor *a[N];
 ListNode *nodes[N], *indexNodes[N];
+Level *D_8009A9A0;
+static Body *player;
+Body *getTargetablePlayerBody(void){ return player; }
+s32 resolveActorTarget(Actor*, SVec*, s32);
+s32 resolveActorMovementGoal(Actor*, SVec*, s32);
 
 typedef struct { int key, dist; SVec at; Body *body; } Cache;
 Cache cache = {-1,77,{23,24,25},bodies};
@@ -161,6 +173,27 @@ void linkList(int n) {
     }
     actors.at=actors.count?nodes[actors.count/2]:NULL;
 }
+void scriptTargets(void) {
+    Body avatar={.x=5};
+    SVec out={0};
+    linkList(3);
+    player=&avatar;
+    a[1]->at.x=5; a[1]->what=9;
+    a[2]->at.x=-5;
+    D_8007A1B8=-1;
+    // A tie goes to the actor. A closer player overrides the cached actor
+    // for aiming without replacing the cache used by the next request.
+    assert(resolveActorTarget(a[0],&out,1<<16) && a[0]->target==bodies+1);
+    avatar.x=4;
+    assert(resolveActorTarget(a[0],&out,1<<16) && a[0]->target==player && out.x==4);
+    assert(D_8007A1BC==bodies+1 && D_800B7810.x==5);
+    assert(resolveActorMovementGoal(a[0],&out,4<<16) && out.x==-5 && a[0]->target==player);
+    assert(resolveActorTarget(a[0],&out,2<<16) && a[0]->target==bodies+2);
+    assert(!resolveActorTarget(a[0],&out,3<<16) && a[0]->target==bodies+2);
+    player=NULL;
+    assert(!resolveActorTarget(a[0],&out,0) && !a[0]->target);
+    a[1]->what=2;
+}
 void moveActors(int n) {
     for(int i=0;i<n;i++) {
         a[i]->at.x+=i%17-8;
@@ -210,6 +243,7 @@ int main(void) {
         a[i]=(Actor*)(nodes[i]+1);
         *a[i]=(Actor){.state=ACTOR_ACTS,.health=100,.what=2,.body=bodies+i};
     }
+    scriptTargets();
     for(int path=0;path<2;path++) {
         a[0]->at=(SVec){0};
         lifecycle(path);
@@ -337,20 +371,22 @@ def main():
     TEMP.mkdir(parents=True, exist_ok=True)
     runtime = (ROOT / "native/runtime.h").read_text()
     lists = runtime[runtime.index("void *prependListItem("):runtime.index("Skeleton *createBodySkeleton(")]
-    actor = (ROOT / "native/src/actor1.c").read_text()
-    spawn = (ROOT / "native/src/actor2.c").read_text()
+    actor = (ROOT / "native/clones/actor_scripts.c").read_text()
+    spawn = (ROOT / "native/clones/actor_lifecycle.c").read_text()
     def section(text, first, end):
         start = text.index(first)
         return text[start:text.index(end, start)]
 
-    init = section(spawn, "setActorWhat(actor, s->what", "actor->state = ACTOR_ACTS;")
-    script = section(actor, "other->body->what = d[1];", "\n            }")
-    restore = section(actor, "setActorWhat(actor, saved.what);", "\n            }")
+    sides = section(spawn, "ENEMY = ", "PICKUP_END")
+    init = section(spawn, "setActorWhat(actor, spawn->what", "actor->state = ACTOR_ACTS;")
+    script = section(actor, "other->body->what = args[1];", "\n        }")
     changes = f"""
-void initializeSide(Actor *actor, Spawn *s) {{ {init} }}
-void scriptSide(Actor *other, int side) {{ int d[]={{0,side}}; {script} }}
+void initializeSide(Actor *actor, Spawn *spawn) {{ enum {{ {sides} }}; {init} }}
+void scriptSide(Actor *other, int side) {{ int args[]={{0,side}}; {script} }}
+// Exercise the same side transition directly; the save reader is outside gameplay.
 void restoreSide(Actor *actor, int side) {{
-    Body *body=actor->body; Spawn saved={{.what=side}}; {restore}
+    setActorWhat(actor, side);
+    actor->body->what=actor->what;
 }}
 """
     with tempfile.TemporaryDirectory(dir=TEMP) as folder:
@@ -365,6 +401,7 @@ unsigned packedTeams(void){return packedSides;}
         for flags in (["-O1", "-DSANITIZED", "-no-pie", "-fsanitize=address,undefined",
                        "-fno-sanitize-recover=all"], ["-O2"]):
             subprocess.run(["clang", "-std=gnu11", *flags, "-fwrapv", "-fno-strict-aliasing",
+                            "-ffunction-sections", "-Wl,--gc-sections",
                             "-I", ROOT / "native/include", "-I", ROOT / "native",
                             *sorted(work.glob("*.c")), "-o", "check"], cwd=work, check=True)
             subprocess.run(["./check"], cwd=work, check=True)

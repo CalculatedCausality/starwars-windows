@@ -96,7 +96,7 @@ typedef struct Player {
     /* 0x04C */ s32 bladeBone;
     /* 0x050 */ s32 rootBone;
     /* 0x054 */ s32 headBone;
-    /* 0x058 */ s32 strikeBone; /* and this one hits (D_8007A378) */
+    /* 0x058 */ s32 strikeBone; /* and this one hits (playerStrikes) */
     /* 0x05C */ s32 stop;       /* no more of the list in this frame */
     /* 0x060 */ PlayerFunc* state; /* STATE_ */
     /* 0x064 */ PlayerFunc action; /* what he does with his hands at the same time, each frame; NULL: nothing */
@@ -152,7 +152,7 @@ typedef struct Player {
     /* 0x170 */ s32 turnSpeed;
     /* 0x174 */ s32 unk174;
     /* 0x178 */ s32 lastX;      /* the stick's, a frame ago */
-    /* 0x17C */ s32 strike;     /* which one (D_8007A378) */
+    /* 0x17C */ s32 strike;     /* which one (playerStrikes) */
     /* 0x180 */ SVec strikeAt;  /* the end of what hits, a frame ago; 0, 0, 0: he does not strike */
     /* 0x188 */ SVec cameraAt;  /* what the camera looks at, */
     /* 0x190 */ s32 cameraStays; /* if this is 1 */

@@ -1,7 +1,6 @@
 void spawnPlayer(int who,SVec *at,int angle);
-int updatePlayerProcess(void),updateShotFlight(void),processBodyContacts(void);
+int updatePlayerProcess(void),processBodyContacts(void);
 int tryBeginPlayerShotBlock(void),tryBeginPlayerMeleeBlock(void);
-int dispatchShotFrameEvents(void);
 static unsigned font;
 static int glyphWidth[256];
 #include "status.h"
@@ -239,12 +238,15 @@ static void objectiveLine(int w,int y,const char *line){
     glColor3f(1,1,1);
 }
 #include "effects.h"
+#include "clones/shot_flight.h"
+#include "clones/shot_firing.h"
+#include "clones/shot_actions.h"
 #include "footsteps.h"
 #include "breakup.h"
 #include "domes.h"
 #include "launchers.h"
 static void trackShots(void){
-    for(Shot *s=D_800B6DDC;s;s=s->next){
+    for(Shot *s=activeShots;s;s=s->next){
         if(s->kind==SHOT_BALL && s->body->side==1)balls=1;
         if(s->body->side==2)opposing=1;
         if(s->kind==SHOT_MISSILE || s->kind==SHOT_MISSILE_2)emitMissileSmoke(s);
@@ -350,7 +352,7 @@ static void runTick(int keys,int walk,int fight){
     actions|=scatterAction(buttons);
     int use=(actions&~D_80086814&ACTION_USE)!=0;
     D_80086374=D_80086814&~actions;D_80086814=actions;
-    D_800B7780=D_800B6B94=136+((ticks%15)*8%15>=7);
+    D_800B7780=shotTick=136+((ticks%15)*8%15>=7);
     D_8009A9A0->time+=D_800B7780;
     animateTerrain();
     D_800B7790=&controls;
@@ -391,7 +393,7 @@ static void runTick(int keys,int walk,int fight){
     }
     if(fading && p->mode==PLAYER_PLAYS){
         commitPlayerBodyTransform();
-        CHECK(p->at.x==D_800B84E0.at.x && p->at.y==D_800B84E0.at.y && p->at.z==D_800B84E0.at.z);
+        CHECK(p->at.x==pendingCharacter.at.x && p->at.y==pendingCharacter.at.y && p->at.z==pendingCharacter.at.z);
         printf("PLAYER_ACT arrived %d,%d,%d facing %d\n",p->at.x,p->at.y,p->at.z,p->around);
     }
     if(p->state==STATE_JEDI_JUMP)jumped=1;
@@ -454,14 +456,14 @@ static void runTick(int keys,int walk,int fight){
         if(a)printf("target %d,%d,%d label %d anim %d v1 %d   ",a->at.x,a->at.y,a->at.z,a->label,a->anim,a->vars[1]);
         printf("tick %u actors %d pos %d,%d,%d hp %d anim %d shots %u hits %d kills %d target hp/state %d/%d talk %d errors %d\n",
             ticks,actors.count,p->at.x,p->at.y,p->at.z,D_800B2F10->health,p->body->anim,fired,
-            D_800B88A0[1],D_800B88A0[2],a?a->health:-1,a?a->state:-1,D_800B84F4.on,D_800B7818);
+            combatStats.hits,combatStats.kills,a?a->health:-1,a?a->state:-1,D_800B84F4.on,D_800B7818);
     }
 }
 static void checkFight(int garden){
     Player *p=D_8007A7A8;
     printf("Fighting: blocked %u jumped %u spoke %u dead %d\n",parries,jumped,spoke,p->dead);
     CHECK(!D_800B7818 && fired && D_800B2F10->health<100 && jumped && swings && parries);
-    CHECK(garden?(D_800B88A0[2]>0 && p->dead && !D_800B2F10->health):spoke);
+    CHECK(garden?(combatStats.kills>0 && p->dead && !D_800B2F10->health):spoke);
     CHECK(abs(p->at.z-target->z)<100);
 }
 // Light only plates whose other conditions are ready. The ring fills

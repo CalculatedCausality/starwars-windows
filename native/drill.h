@@ -384,9 +384,9 @@ void drillAct(Actor *a){
     if((ticks+a->number*13)%90<54){
         // Aiming starts the clip on the first tick. Leave it selected until
         // the firing mark passes. Count only newly linked bolts, not flares.
-        Shot *before=D_800B6DDC;
+        Shot *before=activeShots;
         aimAndFireActorWeapon(a,drillTypes[kind].shot,0,whom,drillTypes[kind].fire);
-        for(Shot *s=D_800B6DDC;s && s!=before;s=s->next)
+        for(Shot *s=activeShots;s && s!=before;s=s->next)
             if(s->body->unk80==a->number && s->kind==(kind==DR_VULTURE?13:drillTypes[kind].shot)){
                 drill->shots[kind]++;
                 if(!battlefield && whom && s->body->target==a->target)drill->npcShots++;
@@ -448,7 +448,7 @@ static void drillRemoveAll(void){
     if(!drill)return;
     drillForgetRoutes();
     // Clear live test bolts too, before another batch can reuse their IDs.
-    for(Shot *s=D_800B6DDC,*next;s;s=next){
+    for(Shot *s=activeShots,*next;s;s=next){
         next=s->next;
         int id=s->body->unk80-D_8009A9A0->spawnCount;
         if((unsigned)id<(unsigned)drill->count)destroyShot(s);

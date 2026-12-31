@@ -114,7 +114,7 @@ static void riverTick(void){
     for(int i=0;i<RIVER_SPANS;i++)if(r->fired[i]){
         int age=riverAge(r,i);
         float pan=riverSpans[i].side*.68f;
-        if(age==-RIVER_FLIGHT)spaceCue(D_80079354[SHOT_MISSILE].sound,.19f,pan,.86f);
+        if(age==-RIVER_FLIGHT)spaceCue(shotKinds[SHOT_MISSILE].sound,.19f,pan,.86f);
         if(!age)spaceCue(0x8116,.26f,pan*.35f,1);
         if(age==16 || age==62)spaceCue(D_8009A9A0->sounds[age==16?28:29].id,.13f,pan*.25f,1);
     }

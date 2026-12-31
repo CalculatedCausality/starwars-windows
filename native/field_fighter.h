@@ -260,7 +260,7 @@ static void fieldBolt(int i){
     if(!hit || !slingEnemy(hit))return;
     Body *by=field.impact+i;
     *by=(Body){.x=at.x,.y=at.y,.z=at.z,.what=BODY_SHOT,.side=BODY_PLAYER,
-               .weapon=D_80079354[SHOT_THERMAL].how,.halo=-1,.kind=BODY_BALL};
+               .weapon=shotKinds[SHOT_THERMAL].how,.halo=-1,.kind=BODY_BALL};
     int damage=fieldHit(hit,by);
     if(damage>0){
         field.hits++;

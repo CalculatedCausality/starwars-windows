@@ -122,7 +122,7 @@ static void checkDrill(HWND hwnd,HDC dc){
     CHECK(!drill->count && D_8009A9A0->spawnCount==spawns && !recording);
     CHECK(saberActorCount()==spawns && !saberActor(spawns));
     for(ListNode *n=actors.first;n;n=n->next)CHECK(((Actor*)(n+1))->script!=&nativeDrillScript);
-    for(Shot *s=D_800B6DDC;s;s=s->next)CHECK(s->body->unk80<spawns);
+    for(Shot *s=activeShots;s;s=s->next)CHECK(s->body->unk80<spawns);
     clickMenuRow(hwnd,DR_BACK);
     CHECK(menuRow==pauseDrillRow);
     cinemaKey(hwnd,VK_ESCAPE);
@@ -148,7 +148,7 @@ static void reinforcementClear(HWND hwnd,int spawns){
           !drill->npcShots && !drill->npcHits && !drill->shots[DR_RIFLE]);
     CHECK(D_8009A9A0->spawnCount==spawns && !recording);
     for(ListNode *n=actors.first;n;n=n->next)CHECK(((Actor*)(n+1))->script!=&nativeDrillScript);
-    for(Shot *s=D_800B6DDC;s;s=s->next)CHECK(s->body->unk80<spawns);
+    for(Shot *s=activeShots;s;s=s->next)CHECK(s->body->unk80<spawns);
 }
 static void checkReinforcements(HWND hwnd,HDC dc){
     (void)dc;

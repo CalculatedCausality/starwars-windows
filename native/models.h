@@ -563,9 +563,9 @@ static void freeModels(void){
         destroySkeleton(b->skeleton);
         removeListItem(&bodies,b);
     }
-    while(D_800B6DDC){
-        Shot *s=D_800B6DDC;
-        D_800B6DDC=s->next;
+    while(activeShots){
+        Shot *s=activeShots;
+        activeShots=s->next;
         free(s);
     }
     freeMaterialData(materials,materialCount);

@@ -101,7 +101,7 @@ static void slingImpact(FieldSling *s){
     Body *by=&s->impact;
     int kind=s->marked?SHOT_THERMAL:SHOT_TANK;
     *by=(Body){.x=s->end.x,.y=s->end.y,.z=s->end.z,.what=BODY_SHOT,
-        .side=BODY_PLAYER,.weapon=D_80079354[kind].how,.halo=-1,.kind=BODY_BALL};
+        .side=BODY_PLAYER,.weapon=shotKinds[kind].how,.halo=-1,.kind=BODY_BALL};
     if(s->marked){
         SVec at={by->x,by->y,by->z};
         effectVoice((SoundDef){0x8116,0,224,0x822,0x1c00},NULL,&at.x);

@@ -428,10 +428,12 @@ Keep the executable in place so it can find the game files.
 
 ## Source and credits
 
-The [shared gameplay](native/README.md) uses recovered C from esp-cpp’s
-**tpm-decomp** (US Rev 1, [pinned revision](native/README.md#native-windows-gameplay-port))
-under the [MIT licence](native/LICENSE). The European disc supplies the game
-data. The source branch excludes the disc files.
+The [shared C gameplay library](native/README.md#shared-c-library) adapts
+esp-cpp’s **tpm-decomp** (US Rev 1,
+[pinned revision](native/README.md#native-windows-gameplay-port)) under the
+[MIT licence](native/LICENSE). Both players build directly from the shared
+modules. The European disc supplies the game data. The source branch
+excludes the disc files.
 
 The gameplay screenshots use the Windows player camera and HUD. The editor
 screenshot shows the browser build.

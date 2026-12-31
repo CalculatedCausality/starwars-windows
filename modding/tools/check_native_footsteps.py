@@ -1,4 +1,4 @@
-"""Linux check of recovered movement dispatch and the Windows effect adapters."""
+"""Compare shared movement effects with the supplied level.c on Linux."""
 from pathlib import Path
 import os
 import subprocess
@@ -6,21 +6,23 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[2]
 NATIVE = ROOT / "native"
-TEMP = Path("/tmp/opencode/show/phantom/native-editor/footsteps")
 
 
-def recovered():
-    lines = (NATIVE / "src/level.c").read_text().splitlines()
-    # Only replace platform dependencies. Compile the original decisions and
-    # animation thresholds directly, including the empty backward swim handler.
-    assert "spawnFlyer(7" in lines[595] and "FN(updateSplashDrop)" in lines[596]
-    assert "SCRATCH(0)" in lines[603] and "getBoneBoundingSphere" in lines[639]
-    assert "getPlayerHero" in lines[675] and lines[925] == "#endif"
-    adapted = subprocess.check_output(["bash", NATIVE / "recovered.sh", "--level-effects"],
-                                      text=True)
-    start = adapted.index('#ifndef NON_MATCHING\n' + lines[523])
-    end = adapted.index('\n#endif', adapted.index(lines[881], start))
-    return adapted[start:end + len('\n#endif')].replace('\n'.join(lines[586:588]), '')
+def reference():
+    # Keep the original decisions and animation thresholds. Bind the reference
+    # to the same host adapters as the clone, independently of the game build.
+    level = (NATIVE / "src/level.c").read_text()
+    start = level.rindex("#ifndef NON_MATCHING", 0, level.index("/* What is heard and seen"))
+    end = level.index("\n#endif", level.index("void playSurfaceMovementSound(s32 move, s32 volume) {"))
+    code = level[start:end + len("\n#endif")].replace("rand()", "movementRandom()")
+    code = code[:code.index("extern struct { u32 color, water;")] + code[code.index("static void drops("):]
+    code = (code[:code.index("spawnFlyer(7")] + "movementDrop(at, color, &v)" +
+            code[code.index(" == -1) {", code.index("FN(updateSplashDrop)")):])
+    code = code.replace("SVec* at = SCRATCH(0);", "SVec local={0}, *at=&local;")
+    code = code.replace("getBoneBoundingSphere(D_800B8958, findBodyBoneByKind(D_800B8958, kind), &at);",
+                        "if (!movementBone(D_800B8958, kind, &at)) return;")
+    code = code.replace("FaceHit* under =", "if (!movementReady(body)) return;\n    FaceHit* under =")
+    return (NATIVE / "footsteps.h").read_text().replace('#include "clones/movement_effects.h"', code)
 
 
 HOST = r"""
@@ -32,35 +34,31 @@ HOST = r"""
 #include <string.h>
 #define CHECK assert
 #define NON_MATCHING
-#define SND_OWN_VOLUME 0x800
-typedef uint32_t u32,GLuint;
-typedef int32_t s32;
-typedef uint16_t u16;
-typedef uint8_t u8;
-typedef struct {int16_t x,y,z,pad;} SVec;
+#define M2CTX
+#include "include/player.h"
+typedef u32 GLuint;
 typedef struct {float x,y,z;} Vec;
-typedef struct {int time;} AnimTrack;
-typedef struct {int kind,part;} Bone;
-typedef struct {Bone *bones; int *parts; int boneCount,unk0;} Model;
-typedef struct {AnimTrack *anim; SVec *bones; uintptr_t model; u32 drawn;} Skeleton;
-typedef struct {int16_t x,y,z,pad; Skeleton *skeleton; int track;} Body;
-typedef struct {u32 *face;} FaceHit;
-typedef struct {FaceHit under;} Hero;
-static Hero hero;
-Hero *getPlayerHero(void){return &hero;}
-#define FACE_FLAGS(f) (*(f))
-#define FACE_GROUND(f) (((f)>>26)&15)
-AnimTrack *getBodyAnimationTrack(Body *b,int n){return b->skeleton->anim+n;}
+Level *D_8009A9A0;
+Viewer *D_8007A08C;
+void spawnTriggeredEffect(SVec *at,int what){assert(0);}
+static Player player;
+Player *D_8007A7A8=&player;
+Hero *getPlayerHero(void){return &D_8007A7A8->hero;}
+#undef ADDR24
+#define ADDR24(f) ((void*)(uintptr_t)(f))
+AnimTrack *getBodyAnimationTrack(Body *b,int n){
+    return &b->skeleton->anim->tracks[n?b->track2:b->track];
+}
 int findBodyBoneByKind(Body *b,int kind){
-    Model *m=(Model*)b->skeleton->model;
+    Model *m=(Model*)(uintptr_t)b->skeleton->model;
     for(int i=0;i<m->boneCount;i++)if(m->bones[i].kind==kind)return i;
     return 0;
 }
-int getBoneBoundingSphere(Body *b,int n,SVec *p){*p=b->skeleton->bones[n];return 1;}
+int getBoneBoundingSphere(Body *b,int n,SVec *p){*p=(SVec){b->skeleton->bones[n].t[0]};return 1;}
 int D_800B6AD4,D_800B7780=136,D_800B8894,D_800B6AC8=140,D_800792FC[16][2];
 int audioVolume=127,calls,last,volume,dust;
 void setCustomSoundParameter(int key,int v){assert(!key);audioVolume=v;}
-int playCustomSoundEffect(int n,int id,void *owner,void *at,int flags){
+int playCustomSoundEffect(int n,int id,s16 *owner,s16 *at,int flags){
     assert(n==-1 && !owner && !at && flags==SND_OWN_VOLUME);
     calls++;last=id;volume=audioVolume;return 1;
 }
@@ -74,8 +72,8 @@ static Vec fxRight={1,0,0},fxUp={0,0,1};
 static Vec fxPoint(SVec v){return (Vec){v.x,v.y,v.z};}
 static Vec fxOffset(Vec p,Vec d,float f){return (Vec){p.x+d.x*f,p.y+d.y*f,p.z+d.z*f};}
 static int fxDepth(Vec p){return 100;}
-static int lookupFixedCosine(int a){return lround(4096*cos(a*3.14159265359/2048));}
-static int lookupFixedSine(int a){return lookupFixedCosine(1024-a);}
+int lookupFixedCosine(int a){return lround(4096*cos(a*3.14159265359/2048));}
+int lookupFixedSine(int a){return lookupFixedCosine(1024-a);}
 static void fxVertex(Vec v,u32 c,float alpha){assert(isfinite(v.x) && alpha==1);vertices++;}
 static u8 *readFile(const char *path,const char *ext,unsigned *size){
     assert(!strcmp(path,"modding/extracted/TPAGE1") && !strcmp(ext,"BTP"));
@@ -100,12 +98,19 @@ static int dropsActive(void){
     int n=0;for(int i=0;i<32;i++)n+=stepDrops[i].active;return n;
 }
 static u32 face;
-static AnimTrack anim;
+static AnimState anim;
 static Body body;
 static void move(int action,int ground,int key,int boots){
-    face=(u32)ground<<26;hero.under.face=&face;anim.time=key*8192;
+    face=(u32)ground<<26;player.hero.under.face=ground?(u32)(uintptr_t)&face:0;
+    anim.tracks[body.track].time=key*8192;
     updatePlayerMovementEffects(action,boots,&body);
     assert(!D_800B8958 && audioVolume==127);
+    printf("%d %d %d %d %d %d %d %d %u\n",action,ground,key,calls,last,volume,dust,D_800BBCD4,stepSeed);
+}
+static void snapshot(void){
+    fwrite(stepDrops,sizeof stepDrops,1,stdout);
+    fwrite(stepRings,sizeof stepRings,1,stdout);
+    fwrite(D_800BBCC4,sizeof D_800BBCC4,1,stdout);
 }
 int main(void){
     FILE *f=fopen("disc/SLES_020.34","rb");assert(f);
@@ -114,11 +119,16 @@ int main(void){
     srand(37);int expected=rand();srand(37);
     updatePlayerMovementEffects(MOVE_LAND,0,NULL);
     updatePlayerMovementEffects(MOVE_LAND,0,&body);
-    Bone bones[7]={0}; SVec points[7]={0};int part=0;
-    for(int i=0;i<7;i++){bones[i].kind=i;points[i].x=10*i;}
-    Model model={bones,&part,7,1};
-    Skeleton s={&anim,points,(uintptr_t)&model,127};
-    body=(Body){10,20,30,0,&s,0};
+    ModelBone bones[7]={0}; Matrix points[7]={0};ModelPart part={0};
+    for(int i=0;i<7;i++){bones[i].kind=i;points[i].t[0]=10*i;}
+    static Model model;
+    // Non-PIE static data fits the game's 32-bit host address fields.
+    assert((uintptr_t)&model<=UINT32_MAX && (uintptr_t)&face<=UINT32_MAX);
+    model=(Model){.bones=bones,.parts=&part,.boneCount=7,.unk0=1};
+    Skeleton s={.anim=&anim,.bones=points,.model=(u32)(uintptr_t)&model,.drawn=127};
+    body=(Body){.x=10,.y=20,.z=30,.skeleton=&s,.track=4};
+    updatePlayerMovementEffects(MOVE_LAND,0,&body);
+    body.track=2;
     move(MOVE_WALK,1,6,0);assert(!calls);
     move(MOVE_WALK,1,7,0);assert(calls==1 && volume==204);
     int base=0x8000+160+4*D_8007AB5C[1];
@@ -141,12 +151,14 @@ int main(void){
     model.boneCount=4;move(MOVE_FLOAT,13,9,0);
     assert(rings()==13);
     s.model=0;move(MOVE_FLOAT,13,33,0);assert(rings()==13);
-    s.model=(uintptr_t)&model;
+    s.model=(u32)(uintptr_t)&model;
+    snapshot();
     for(int deep=0;deep<=1;deep++){
         stepsLoad(f);
         move(MOVE_LAND,12+deep,0,0);
         int count=deep?32:8;
         assert(rings()==2+deep && dropsActive()==count && stepRings[0].at.z==140);
+        snapshot();
         stepsTick();assert(stepRings[0].time==68 && stepDrops[0].at.z>140);
         u32 seed=stepSeed;vertices=0;stepsDraw();stepsDraw();
         assert(vertices==2*(count*4+(2+deep)*16) && stepSeed==seed && stepRings[0].time==68);
@@ -155,8 +167,16 @@ int main(void){
         for(int i=0;i<130;i++)stepsTick();
         assert(!rings());
     }
+    model.boneCount=7;
+    for(int action=1;action<=11;action++)for(int ground=0;ground<32;ground++){
+        stepsLoad(f);
+        D_800B8894=ground%6-1;
+        for(int key=0;key<=33;key++)move(action,ground,key,(ground>>1)&1);
+        move(action,ground,0,0);move(action,ground,33,0);
+        snapshot();
+    }
     assert(rand()==expected);
-    fclose(f);puts("OK: movement keys, material sounds, guards, splash physics, redraw and RNG");
+    fclose(f);
 }
 """
 
@@ -164,15 +184,18 @@ int main(void){
 def main():
     particles = (NATIVE / "particles.h").read_text()
     noise = particles[particles.index("static u32 fxNoise"):particles.index("void spawnSparkBurst")]
-    source = HOST + noise + '#include "footsteps.h"\n' + recovered() + CHECKS
-    TEMP.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(dir=TEMP) as work:
-        binary = Path(work) / "check"
-        subprocess.run(["nice", "-n", "10", "cc", "-std=c11", "-O1", "-Wall", "-Werror",
-                        "-fsanitize=undefined,bounds", "-fno-sanitize-recover=all",
-                        "-I", str(NATIVE), "-x", "c", "-", "-lm", "-o", str(binary)],
-                       input=source, text=True, check=True, cwd=ROOT, env=dict(os.environ, TMPDIR=work))
-        subprocess.run(["nice", "-n", "10", str(binary)], cwd=ROOT, check=True)
+    with tempfile.TemporaryDirectory() as work:
+        def trace(code):
+            binary = Path(work) / "check"
+            subprocess.run(["nice", "-n", "10", "cc", "-std=c11", "-O1", "-Wall", "-Werror",
+                            "-no-pie", "-fno-strict-aliasing", "-fsanitize=undefined,bounds",
+                            "-fno-sanitize-recover=all", "-I", str(NATIVE), "-x", "c", "-",
+                            "-lm", "-o", str(binary)], input=HOST + noise + code + CHECKS,
+                           text=True, check=True, cwd=ROOT, env=dict(os.environ, TMPDIR=work))
+            return subprocess.check_output(["nice", "-n", "10", str(binary)], cwd=ROOT)
+
+        assert trace('#include "footsteps.h"\n') == trace(reference()), "movement trace differs from level.c"
+    print("OK: level.c movement keys, material sounds, guards, splash physics, redraw and RNG")
 
 
 if __name__ == "__main__":

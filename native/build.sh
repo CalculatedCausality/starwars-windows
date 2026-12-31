@@ -11,7 +11,7 @@ mkdir -p build
 export TMPDIR="$PWD/build" TEMP="$(wslpath -w "$PWD/build")"
 export TMP="$TEMP"
 cc=../toolchain/bin/i686-w64-mingw32-clang.exe
-bash recovered.sh
+bash gameplay.sh
 export WSLENV="TEMP:TMP:${WSLENV:-}"
 flags=(-O2 -std=gnu11 -fwrapv -fno-strict-aliasing -ffunction-sections -fdata-sections -Iinclude -I. -DNON_MATCHING -DTPM_PORT)
 nice -n 10 "$cc" "${flags[@]}" -c viewer.c -o build/viewer.o

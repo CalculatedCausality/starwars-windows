@@ -11,7 +11,7 @@ sys.path.insert(0, str(native.parent / 'web'))
 import records
 
 level = (native / 'src/level.c').read_text()
-actor = (native / 'src/actor4.c').read_text()
+actor = (native / 'clones/actor_conditions.c').read_text()
 particles = (native / 'particles.h').read_text()
 target = (native / 'include/target.h').read_text()
 
@@ -31,24 +31,22 @@ source = r'''
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-typedef int16_t s16;
-typedef uint16_t u16;
-typedef int32_t s32;
-typedef uint32_t u32;
-typedef struct {s16 x,y,z;u16 size;s32 picture;u32 color;} Billboard;
+#define M2CTX
+#include "include/actor.h"
+#undef SIZE
+#undef AT
 #define SIZE(type,n) _Static_assert(sizeof(void*)!=4 || sizeof(type)==n,#type)
 #define AT(type,field,n) _Static_assert(__builtin_offsetof(type,field)==n,#field)
 #define CHECK assert
 static void table(FILE *f,long at,void *p,size_t n){
     assert(fseek(f,at,SEEK_SET)==0 && fread(p,1,n,f)==n);
 }
-typedef struct {s16 x,y,z,pad;} SVec;
-typedef struct {s16 x,y,z,state,what,radius;} Trigger;
-typedef struct {uint8_t triggers[4];} Spawn;
-typedef struct {Spawn *spawn;} Actor;
-static struct {s32 triggerCount; Trigger *triggers;} level,*D_8009A9A0=&level;
-static SVec viewer,*D_8007A08C=&viewer;
-static int calls, sparks, flashes, explosions, audio, preset, D_800B6AD4, scene;
+static Level level;
+Level *D_8009A9A0=&level;
+static Viewer viewer;
+Viewer *D_8007A08C=&viewer;
+s32 D_800B6AD4;
+static int calls, sparks, flashes, explosions, audio, preset, scene;
 static Trigger *expected;
 static int effect;
 static void record(SVec *at,int what){
@@ -63,17 +61,52 @@ static void fxTriggeredExplosionAudio(SVec *at){
     audio++;
 }
 '''
-source += ''.join(line + '\n' for line in (native / 'include/game.h').read_text().splitlines()
-                  if line.startswith('#define RND_'))
 source += function((native / 'footsteps.h').read_text(), 'static u32 stepMix(')
 source += '#include "plumes.h"\n'
 source += '\n#define fxSource(at,id,follow) (preset=(id),fxSource(at,preset,follow))\n'
 source += function(particles, 'void spawnTriggeredEffect(SVec *at,int what){')
 source += function(particles, 'void spawnImpactEffectAtCoords(int n,int x,int y,int z,int what){')
-source += '#define spawnTriggeredEffect(at,id) (record(at,id),spawnTriggeredEffect(at,id))\n'
-adapted = subprocess.check_output(['bash', native / 'recovered.sh', '--level-effects'], text=True)
-source += function(adapted, '#define NEAR_TRIGGER')
-source += 'typedef SVec Viewer; static struct {Viewer view;} shotCamera;\n'
+source += r'''
+static int dispatch[8], dispatched, comparing;
+static void observe(SVec *at,int what){
+    Trigger *t=(Trigger*)at;
+    assert(dispatched<8 && t->what==what);
+    dispatch[dispatched++]=t-level.triggers;
+}
+#define spawnTriggeredEffect(at,id) (comparing ? observe(at,id) : (record(at,id),spawnTriggeredEffect(at,id)))
+'''
+# Compare order and state transitions against level.c with widened products.
+reference = function(level, '#define NEAR_TRIGGER').replace(' * ', ' * 1LL * ')
+source += reference.replace('updateEffectTriggers', 'referenceTriggers')
+source += '#include "clones/effect_triggers.h"\n'
+source += r'''
+static void compareDispatch(void){
+    comparing=1;
+    Trigger triggers[]={{0,0,0,1,7,5},{0,0,0,0,6,5},{0,0,0,0,-1,5},
+        {0,0,0,0,-32762,5},{0,0,0,2,10,-5},{0,0,0,1,7,5},
+        {INT16_MAX,0,0,1,7,INT16_MAX},{INT16_MAX,0,0,0,7,INT16_MAX}};
+    Trigger copy[8];
+    for(int x=-6;x<=6;x++){
+        viewer=(Viewer){.x=x==6?INT16_MIN:x};
+        level.triggerCount=8;
+        memcpy(copy,triggers,sizeof copy);
+        level.triggers=copy;
+        dispatched=0;
+        referenceTriggers();
+        int order[8],count=dispatched;
+        memcpy(order,dispatch,sizeof order);
+        level.triggers=triggers;
+        dispatched=0;
+        updateEffectTriggers();
+        assert(count==dispatched && !memcmp(order,dispatch,count*sizeof *order));
+        assert(!memcmp(copy,triggers,sizeof copy));
+    }
+    level.triggers=NULL;
+    level.triggerCount=0;
+    comparing=0;
+}
+'''
+source += 'static struct {Viewer view;} shotCamera;\n'
 source += function((native / 'play.h').read_text(), 'static void cameraEffectTriggers(void){')
 source += next(line for line in target.splitlines() if line.startswith('#define BY_VALUE(')) + '\n'
 source += function(actor, '#define TRIGGER_OFF')
@@ -133,12 +166,12 @@ static void checkDraw(void){
 }
 static void vents(FILE *art,int replay){
     Trigger vents[2]={{-1907,8077,-22004,1,-32762,3072},{-896,8089,-22016,1,-32762,3072}};
-    Spawn spawn={{1,2}};
-    Actor a={&spawn};
+    Spawn spawn={.triggers={1,2}};
+    Actor a={.spawn=&spawn};
     D_800B6AD4=0;
     fxSourcesLoad(art);
     level.triggers=vents;level.triggerCount=2;
-    shotCamera.view=(Viewer){-1221,5818,-21376,0};
+    shotCamera.view=(Viewer){.x=-1221,.y=5818,.z=-21376};
     scene=1;calls=0;
     cameraEffectTriggers();emitAndUpdateParticles();
     assert(!calls && !fxCount);
@@ -243,6 +276,7 @@ static void movingSource(FILE *art){
 
 int main(int argc,char **argv){
     assert(argc==3);
+    compareDispatch();
     for(unsigned i=0;i<sizeof fxPictures/sizeof *fxPictures;i++)fxPictures[i]=i;
     srand(42);int next=rand();srand(42);
     FILE *art=fopen(argv[1],"rb");assert(art);
@@ -251,18 +285,18 @@ int main(int argc,char **argv){
     Trigger storage[5];
     for(int i=0;i<5;i++)storage[i]=(Trigger){10,-10,30,1,7,5};
     Trigger *t=level.triggers=storage+1;
-    viewer=(SVec){10,-10,30,0};
+    viewer=(Viewer){.x=10,.y=-10,.z=30};
     tick(0,0);
     level.triggerCount=1;
     // FEDSHIP, both campaigns: walk to the chair beside Qui-Gon, tick 1180.
     *t=(Trigger){-1152,6528,-22016,1,0,256};
-    viewer=(SVec){-1178,6549,-22016,0};
-    shotCamera.view=(Viewer){-1391,6338,-21330,0};
+    viewer=(Viewer){.x=-1178,.y=6549,.z=-22016};
+    shotCamera.view=(Viewer){.x=-1391,.y=6338,.z=-21330};
     cameraEffectTriggers();
     assert(!calls && !sparks && D_8007A08C==&viewer);
     // The effect is still live when the viewer itself enters its radius.
     shotCamera.view=viewer;
-    viewer=(SVec){10,-10,30,0};
+    viewer=(Viewer){.x=10,.y=-10,.z=30};
     expected=t;
     cameraEffectTriggers();
     assert(calls==1 && sparks==1 && D_8007A08C==&viewer);
@@ -305,7 +339,7 @@ int main(int argc,char **argv){
     viewer.z--;
     tick(t,0);
     tick(t,0); // Dispatch itself does not consume the trigger.
-    viewer=(SVec){10,-10,30,0};
+    viewer=(Viewer){.x=10,.y=-10,.z=30};
     tick(t,0);
     t->radius=0;
     tick(0,0);
@@ -315,21 +349,21 @@ int main(int argc,char **argv){
     // larger than INT32_MAX even when each individual square fits.
     for(int i=0;i<2;i++){
         s16 low=i?0:INT16_MIN;
-        viewer=(SVec){low,low,low,0};
+        viewer=(Viewer){.x=low,.y=low,.z=low};
         *t=(Trigger){INT16_MAX,INT16_MAX,INT16_MAX,1,0,INT16_MAX};
         tick(0,0);
         t->state=0;
         tick(0,0);
         assert(t->state==1);
     }
-    viewer=(SVec){10,-10,30,0};
+    viewer=(Viewer){.x=10,.y=-10,.z=30};
     *t=(Trigger){10,-10,30,1,0,5};
 
     level.triggerCount=3;
     t[1].what=-1;
     t[1].state=0;
-    Spawn spawn={{3,0,0,1}};
-    Actor actor={&spawn};
+    Spawn spawn={.triggers={3,0,0,1}};
+    Actor actor={.spawn=&spawn};
     setActorTriggerEnabled(&actor,0,1<<16);
     assert(t[0].what==0 && t[2].what==7);
     setActorTriggerEnabled(&actor,0,3<<16);

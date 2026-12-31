@@ -1,4 +1,4 @@
-// level.c owns the animation keys, materials, sound choices and splash counts.
+// Shared movement and trigger rules use these host effect adapters.
 Body *D_800B8958;
 SVec *D_800B8964;
 s32 D_800B895C,D_800B8960,D_800B8968,D_800B896C,D_800B8970,D_800B8974;
@@ -80,6 +80,9 @@ int movementDrop(SVec *at,u32 color,SVec *v){
     }
     return -1;
 }
+#include "clones/movement_effects.h"
+#include "clones/effect_triggers.h"
+
 static void stepsTick(void){
     int dt=D_800B7780;
     for(int i=0;i<32;i++){

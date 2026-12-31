@@ -268,9 +268,9 @@ static void tdTick(int fire){
 static int tdPlay(HWND hwnd,HDC dc,int original,int mode,int test){
     char error[160]={0};
     loadTables();
-    tdTripod.speed=D_80079354[TD_SHOT].speed;
-    tdTripod.life=D_80079354[TD_SHOT].lives;
-    tdTripod.radius=D_80079354[TD_SHOT].radius;
+    tdTripod.speed=shotKinds[TD_SHOT].speed;
+    tdTripod.life=shotKinds[TD_SHOT].lives;
+    tdTripod.radius=shotKinds[TD_SHOT].radius;
     CHECK(tdTripod.speed>0 && tdTripod.life>0 && tdTripod.life<=TD_PAIRS*4*136);
     if(tdCastLoad(error)){
         if(mode==TD_SHAFT)tdShaftLoad();

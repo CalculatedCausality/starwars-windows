@@ -1054,7 +1054,7 @@ int main(int argc,char **argv){
         }
         Player *p=D_8007A7A8;
         if(customExit || levelFailed() || p->dead || p->at.x!=saved.at.x || p->at.y!=saved.at.y || p->at.z!=saved.at.z ||
-           D_800B2F10->health!=saved.health || actors.count!=saved.actors || D_800B88A0[2]!=saved.kills){
+           D_800B2F10->health!=saved.health || actors.count!=saved.actors || combatStats.kills!=saved.kills){
             const char *message="Could not reproduce the saved game.";
             fprintf(stderr,"%s\n",message);
             if(!saveTest)MessageBoxA(hwnd,message,"Load game",MB_ICONERROR);

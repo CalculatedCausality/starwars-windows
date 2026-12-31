@@ -87,7 +87,7 @@ static void checkShocks(void){
     CHECK(!shockSlots && !recording && !restoring && haloAt(hero->halo));
     checkBlastDistance();
     Shot direct={.flags=SHOT_SHOCKS|SHOT_NOTHING};
-    CHECK(!D_80079354[0].act && resolveShotImpact(&direct,1,hero)==1);
+    CHECK(!shotKinds[0].act && resolveShotImpact(&direct,1,hero)==1);
     CHECK(!isBodyShocked(hero));
 
     struct {ListNode link;Body body;} targets[5]={0};

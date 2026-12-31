@@ -128,7 +128,7 @@ static void fxBolt(const Shot *s,const Matrix *m){
     else if(s->kind==SHOT_DEST)tail=0x806030;
     else if(s->kind==1 || s->kind==SHOT_SMALL_2){color=0x2020ff;tail=0x201030;}
     int size=min(16,s->age);
-    int length=(-(int)s->time*(D_80079354[s->kind].speed>>8))>>5;
+    int length=(-(int)s->time*(shotKinds[s->kind].speed>>8))>>5;
     length=(max(length,small?-400:-260)*size)>>4;
     int core=((small?-64:-70)*size)>>4;
     int lines=small || s->kind==SHOT_DEST?1:5;
@@ -439,7 +439,7 @@ static void drawEffects(void){
                 if(b->kind->model.bones[i].kind==9)fxSaber(b,i,4096,blue?0xff7b28:0x50ff20);
         }
     }
-    for(Shot *s=D_800B6DDC;s;s=s->next)if(!(s->flags&SHOT_GONE))fxShot(s);
+    for(Shot *s=activeShots;s;s=s->next)if(!(s->flags&SHOT_GONE))fxShot(s);
     drawSmoke();
     fxParticles();
     fxShocks();

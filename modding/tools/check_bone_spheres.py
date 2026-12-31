@@ -8,17 +8,16 @@ ROOT = Path(__file__).resolve().parents[2]
 PRELUDE = r"""
 #include <assert.h>
 #include <limits.h>
+#include <stdint.h>
 #define M2CTX
 #include "game.h"
 
 static Model model;
-#undef ADDR24
-#define ADDR24(word) ((word) & 0xffffff ? &model : NULL)
 
 static Matrix matrices[33];
 static ModelBone bones[33];
 static ModelPart parts[2];
-static Skeleton skeleton = {.model=1, .bones=matrices, .drawn=-1};
+static Skeleton skeleton = {.bones=matrices, .drawn=-1};
 static Body body = {.skeleton=&skeleton, .height=11, .x=7, .y=8, .z=9};
 static int calls, expectedBone, expectedPart;
 
@@ -50,6 +49,8 @@ static void check(int bone, int part) {
 }
 
 int main(void) {
+    assert((uintptr_t)&model <= UINT32_MAX);
+    skeleton.model = (u32)(uintptr_t)&model;
     model = (Model){.unk0=2, .parts=parts, .boneCount=33, .bones=bones};
     matrices[0] = (Matrix){.t={1,-2,3}};
     parts[0].radius = 37;
@@ -89,14 +90,13 @@ int main(void) {
 
 
 def main():
-    source = (ROOT / "native/src/body.c").read_text()
-    start = source.index("#define BONE_NONE_RADIUS")
-    end = source.index("\n#endif", start)
-    with tempfile.TemporaryDirectory(dir="/tmp/opencode") as work:
+    source = '#include "clones/body_physics.c"\n'
+    with tempfile.TemporaryDirectory(dir=os.environ.get("TMPDIR", "/tmp/opencode")) as work:
         exe = Path(work) / "spheres"
         subprocess.run(["clang", "-O2", "-no-pie", "-fsanitize=address,undefined",
                         "-fno-sanitize-recover=all", "-I", ROOT / "native/include",
-                        "-x", "c", "-", "-o", exe], input=PRELUDE + source[start:end] + CASES,
+                        "-ffunction-sections", "-Wl,--gc-sections", "-I", ROOT / "native",
+                        "-x", "c", "-", "-o", exe], input=PRELUDE + source + CASES,
                        text=True, cwd=work, env=dict(os.environ, TMPDIR=work), check=True)
         subprocess.run([exe], cwd=work, check=True)
 

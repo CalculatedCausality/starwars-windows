@@ -6,7 +6,7 @@ import subprocess
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[2]
-TEMP = Path("/tmp/opencode/show/phantom/performance/bumps-extra")
+TEMP = Path(os.environ.get("TMPDIR", "/tmp/opencode/show/phantom/performance/bumps-extra"))
 SOURCE = "native/src/body.c"
 
 
@@ -320,7 +320,8 @@ def main():
     parser.add_argument("--sanitize", action="store_true")
     args = parser.parse_args()
     old = subprocess.check_output(["git", "show", args.base+":"+SOURCE], cwd=ROOT, text=True)
-    text = (ROOT/SOURCE).read_text()
+    # Keep the historical walker and its widened geometry independent of the clone.
+    text = subprocess.check_output(["git", "show", "31b372f:"+SOURCE], cwd=ROOT, text=True)
     runtime = (ROOT/"native/runtime.h").read_text()
     cursors = runtime[runtime.index("void *firstListItem"):runtime.index("List *copyListCursor")]
     helpers = text[text.index("static inline s32 tell("):text.index("/* how far it reaches")]
@@ -329,7 +330,7 @@ def main():
     old = old.replace("(radius + other->radius) * (radius + other->radius)",
                       "1LL * (radius + other->radius) * (radius + other->radius)")
     code = (HEAD + SERVICES + helpers + apart + "\n" + movement(old, "baseline")
-            + movement(text, "candidate") + TEST)
+            + '#include "clones/body_physics.c"\n#define candidate resolveBodyMovementCollisions\n' + TEST)
     TEMP.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=TEMP) as directory:
         work = Path(directory)
@@ -338,6 +339,7 @@ def main():
         flags = (["-no-pie", "-fsanitize=address,undefined", "-fno-sanitize-recover=all",
                   "-DCHECK_ONLY"] if args.sanitize else [])
         subprocess.run(["clang", "-O2", "-fwrapv", "-fno-strict-aliasing", *flags,
+                        "-ffunction-sections", "-Wl,--gc-sections", "-I", ROOT/"native",
                         "-I"+str(ROOT/"native/include"), "-Wno-int-to-void-pointer-cast",
                         "cursor.c", "bumps.c", "-o", "bumps"], cwd=work, check=True,
                        env=dict(os.environ, TMPDIR=directory))

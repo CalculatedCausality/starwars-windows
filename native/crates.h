@@ -1,15 +1,33 @@
 #ifndef NATIVE_CRATES_H
 #define NATIVE_CRATES_H
 
-// Include after runtime.h. The recovered level unit owns the private Crate
-// layout (0x134 bytes); the host only sees the collision search results.
+// Include after runtime.h. Layouts adapted from src/level.c
+// (Copyright 2026 esp-cpp, MIT; see LICENSE).
 typedef struct {u32 face; s32 corners[4];} NativeCrateShape;
 typedef struct {u32 face; s32 thing; SVec corners[4]; s32 crate;} NativeCrateFace;
-_Static_assert(sizeof(NativeCrateShape)==20 && sizeof(NativeCrateFace)==44,"crate ABI");
+typedef struct {u32 face; s32 crate; SVec corners[4];} CrateLocalFace;
+typedef struct {
+    s32 used, number, slot, hidden, reserved10, flags, kind;
+    SVec at, last, target; // Fall destination or offset from the supporting crate.
+    s32 support, reserved38, carries, floor, landing[3], radius;
+    Actor *actor;
+    s32 faceCount;
+    CrateLocalFace faces[5];
+    NativeCrateShape *shape;
+    SVec corner;
+    s32 mover;
+} NativeCrate;
+SIZE(NativeCrateShape, 20);
+SIZE(NativeCrateFace, 44);
+SIZE(CrateLocalFace, 40);
+AT(NativeCrate, radius, 0x50);
+AT(NativeCrate, faces, 0x5c);
+AT(NativeCrate, shape, 0x124);
+SIZE(NativeCrate, 0x134);
 SVec D_8007ABA4[8];
 NativeCrateShape D_8007ABE4[5];
 static Face crateMaterials[5];
-static void *crateSlots;
+static NativeCrate *crateSlots;
 static NativeCrateFace *crateResults;
 
 void nativeCrateStorage(void *slots,u32 count);
@@ -29,9 +47,9 @@ static void freeCrates(void){
 
 static void initCrates(Level *level){
     freeCrates();
-    CHECK(level->spawnCount>=0 && level->spawnCount<=0x7fffffff/0x134);
+    CHECK(level->spawnCount>=0 && (u32)level->spawnCount<=0x7fffffff/sizeof *crateSlots);
     unsigned capacity=level->spawnCount;
-    crateSlots=calloc(capacity?capacity:1,0x134);
+    crateSlots=calloc(capacity?capacity:1,sizeof *crateSlots);
     crateResults=calloc(5*capacity+1,sizeof *crateResults);
     CHECK(crateSlots && crateResults);
     nativeCrateStorage(crateSlots,capacity);
@@ -73,4 +91,6 @@ static inline int pickupTouch(Body *item){
     handlePlayerItemPickup(item->what,item);
     return !!(item->flags&BODY_TAKEN);
 }
+
+#include "clones/crate_physics.h"
 #endif

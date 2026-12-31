@@ -39,7 +39,7 @@ static int domeEntry(Vec a,Vec b,Vec *hit){
 
 static void domeTick(void){
     if(!ticks)domeHits[0]=domeHits[1]=domeCount=0;
-    for(Shot *s=D_800B6DDC,*next;s;s=next){
+    for(Shot *s=activeShots,*next;s;s=next){
         next=s->next;
         Body *b=s->body;
         if(!b || !domeThreat(b->side,s->kind,s->flags))continue;

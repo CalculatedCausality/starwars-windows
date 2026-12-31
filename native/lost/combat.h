@@ -71,7 +71,7 @@ static void lostFire(LostMission *m,int kind,int owner,SpaceVec from,SpaceVec at
         /* The tank round has a silent launch entry. Use the Garden
            missile report with a lower pitch for the large barrel. */
         int big=shot==SHOT_TANK;
-        spaceCue(D_80079354[big?SHOT_MISSILE:shot].sound,
+        spaceCue(shotKinds[big?SHOT_MISSILE:shot].sound,
                  kind==LM_RED?.07f:kind==LM_BLUE?.105f:.25f,pan,big?.76f:1);
         if(owner<0)m->shots++;
         return;

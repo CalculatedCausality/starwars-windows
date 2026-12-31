@@ -110,7 +110,7 @@ static void interactionTrace(unsigned frame,const Player *p){
     if(p->state==STATE_TRIPOD_GUN){
         printf("Mounted %u %d %d %d %d %d %d\n",frame,p->gunActor,
                p->gunAround,p->gunUp,p->gunWait,p->gunShotWait,shotCamera.number);
-        for(const Shot *s=D_800B6DDC;s;s=s->next)
+        for(const Shot *s=activeShots;s;s=s->next)
             if(s->kind==22 && s->body->side==BODY_PLAYER)
                 printf("Barrel %u %d %d %d %d %d %d\n",frame,
                        s->from.x,s->from.y,s->from.z,s->at.x,s->at.y,s->at.z);

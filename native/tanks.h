@@ -242,13 +242,13 @@ static void tankMove(Actor *a){
            tankSight(pivot,muzzle) && tankSight(muzzle,aim)){
             // SHOT_TANK has no forward offset. Its matrix retains the
             // firing point even after ACT_TIME advances the smoke trail.
-            int correction=(D_80079354[SHOT_TANK].flags&SHOT_UP)?96:0;
+            int correction=(shotKinds[SHOT_TANK].flags&SHOT_UP)?96:0;
             Shot *shot=fireShot(SHOT_TANK,&muzzle,up-correction,bearing,a->what);
             if(shot){
                 a->shot=shot;
                 shot->body->unk80=a->number;
                 shot->body->target=enemy;
-                if(enemy==D_8007A7A8->body)D_800B88A0[3]++;
+                if(enemy==D_8007A7A8->body)combatStats.aimed++;
                 CHECK(shot->kind==SHOT_TANK && shot->matrix.t[0]==muzzle.x &&
                       shot->matrix.t[1]==muzzle.y && shot->matrix.t[2]==muzzle.z);
                 if(!t->shots)t->firstMuzzle=muzzle;

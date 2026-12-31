@@ -1,5 +1,5 @@
 // The EU score follows the campaign. It never writes the live combat
-// difficulty (D_800B8938 / D_800B88A0[38]) used by old input replays.
+// difficulty (gameDifficulty / combatStats.skill) used by old input replays.
 enum { FIRST_SKILL=4, LAST_SKILL=9, UNKNOWN_SKILL=10 };
 typedef struct {
     unsigned first,next,skill,deaths,loads;
@@ -38,7 +38,7 @@ static CampaignRating resultRating(int win){
     CampaignRating r=rating;
     CHECK(campaignMap && validRating(&r,D_800B6AD4));
     // actor6.c counts deaths. A failed objective by itself is not a death.
-    if(D_800B88C4 && r.deaths<UINT_MAX)r.deaths++;
+    if(combatStats.deaths && r.deaths<UINT_MAX)r.deaths++;
     if(win){
         r.seconds[r.next]=ticks/30;
         if(r.skill!=UNKNOWN_SKILL){

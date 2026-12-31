@@ -414,7 +414,7 @@ typedef struct Body {
     /* 0x20 */ s16 x, y, z, unk26;
     /* 0x28 */ s32 flags;        /* BODY_ */
     /* 0x2C */ s32 side;         /* it does not touch those that are this (`what`), */
-    /* 0x30 */ s32 weapon;       /* what it does to others (Touch); 0x29 on: a line of D_8007AC4C */
+    /* 0x30 */ s32 weapon;       /* what it does to others (Touch); 0x29 on: a row in hitProfiles */
     /* 0x34 */ s32 what;         /* and what it is: BODY_ */
     /* 0x38 */ struct Process* process; /* what is told when something touches it */
     /* 0x3C */ s32 unk3C;        /* what blow it strikes in this frame, 1 and more (which animation is good against it); 0: none */

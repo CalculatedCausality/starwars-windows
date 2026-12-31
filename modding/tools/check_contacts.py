@@ -8,7 +8,23 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[2]
 SOURCE = "native/src/body.c"
-TEMP = Path("/tmp/opencode/show/phantom/performance/contacts-new")
+TEMP = Path(os.environ.get("TMPDIR", "/tmp/opencode/show/phantom/performance/contacts-new"))
+
+
+def candidate():
+    text = (ROOT / "native/clones/body_physics.c").read_text()
+    # Keep the same traceable sphere service as both historical walks.
+    definition = "s32 getBoneBoundingSphere("
+    assert text.count(definition) == 1
+    text = text.replace(definition, "s32 unusedRealSphere(")
+    if "--sanitize" in sys.argv:
+        assert text.count("event->by = by;") == text.count("grid->groups = calloc(") == 1
+        text = text.replace("event->by = by;", """
+            trace = trace*31337 + by->unk80*8192 + who->unk80;
+            trace = trace*53 + what*8 + part*2 + byPart;
+            event->by = by;""")
+        text = text.replace("grid->groups = calloc(", "grid->groups = failAllocation ? NULL : calloc(")
+    return text + "\n#define candidate processBodyContacts\n#define candidatecheckBodyPairContact checkBodyPairContact\n"
 
 
 def contacts(source, name):
@@ -291,13 +307,14 @@ def main():
     cursors = runtime[runtime.index("void *firstListItem"):runtime.index('#include "halos.h"')]
     code = (PRELUDE + cursors + contacts(old, "baseline")
             + contacts(previous, "previous")
-            + contacts((ROOT/SOURCE).read_text(), "candidate") + FIXTURES)
+            + candidate() + FIXTURES)
     TEMP.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=TEMP) as work:
         exe = Path(work)/"contacts"
         flags = (["-DSANITIZE", "-no-pie", "-fsanitize=address,undefined", "-fno-sanitize-recover=all"]
                  if "--sanitize" in sys.argv else [])
         subprocess.run(["clang", *flags, "-O2", "-fwrapv", "-fno-inline", "-fno-strict-aliasing",
+                        "-ffunction-sections", "-Wl,--gc-sections",
                         "-I"+str(ROOT/"native/include"), "-Wno-int-to-void-pointer-cast",
                         "-x", "c", "-", "-o", exe, "-lm"], cwd=work, input=code, text=True,
                        check=True, env=dict(os.environ, TMPDIR=work))

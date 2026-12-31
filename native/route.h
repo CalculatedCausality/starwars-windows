@@ -159,7 +159,7 @@ static void routeInput(Player *p,int *actions,int *buttons,int *block){
     if(strchr(keys,'U'))*buttons|=BUTTON_UP;
     if(strchr(keys,'D'))*buttons|=BUTTON_DOWN;
     if(strchr(keys,'P')){
-        for(Shot *s=D_800B6DDC;s;s=s->next)if(s->body->side==BODY_PLAYER)
+        for(Shot *s=activeShots;s;s=s->next)if(s->body->side==BODY_PLAYER)
             printf("Shot %u %d %d %d angle %d\n",ticks,s->at.x,s->at.y,s->at.z,p->around);
     }
     if(strchr(keys,'Q')){

@@ -62,7 +62,7 @@ static void spiderTrace(const Player *p){
     printf("Spider %u id %d pos %d %d %d yaw %d hp %d label %d anim %d player %d %d %d hp %d\n",
            ticks+1,a->number,a->at.x,a->at.y,a->at.z,a->angle,a->health,a->label,a->anim,
            p->at.x,p->at.y,p->at.z,D_800B2F10->health);
-    for(Shot *b=D_800B6DDC;b;b=b->next)if(b->body->unk80==a->number)
+    for(Shot *b=activeShots;b;b=b->next)if(b->body->unk80==a->number)
         printf("Spider bolt %u kind %d side %d pos %d %d %d\n",ticks+1,b->kind,b->body->side,
                b->at.x,b->at.y,b->at.z);
 }

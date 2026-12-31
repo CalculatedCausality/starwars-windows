@@ -38,9 +38,9 @@ static void checkMissileTrail(void){
     Shot *s=fireShot(SHOT_MISSILE,&at,0,p->around,BODY_PLAYER);
     CHECK(s && s->kind==SHOT_MISSILE_2);
     for(int t=1;t<=22;t++){
-        D_800B7780=D_800B6B94=136+((ticks%15)*8%15>=7);
+        D_800B7780=shotTick=136+((ticks%15)*8%15>=7);
         updateShotFlight();
-        CHECK(D_800B6DDC==s);
+        CHECK(activeShots==s);
         trackShots();
         MissileSmoke *batch=missileSmoke+ticks%SMOKE_FRAMES;
         CHECK(!!(s->flags&SHOT_ACTS)==(t<15));
@@ -71,7 +71,7 @@ static void checkWeaponModel(int slot){
 static void weaponInput(int actions){
     noticeTick();
     D_80086374=D_80086814&~actions;D_80086814=actions;
-    D_800B7780=D_800B6B94=136+((ticks%15)*8%15>=7);
+    D_800B7780=shotTick=136+((ticks%15)*8%15>=7);
     D_8009A9A0->time+=D_800B7780;
     animateTerrain();
     D_800B7790=&controls;
@@ -128,10 +128,10 @@ static void checkWeapons(int slot){
     Player *p=D_8007A7A8;
     Actor *a=target->actor;
     CHECK(a && a->body && a->what==2 && a->health==(slot==9?6:7));
-    CHECK(p->who==weaponPlayer(slot) && p->mode==PLAYER_PLAYS && !p->weapon && !p->action && !D_800B6DDC);
+    CHECK(p->who==weaponPlayer(slot) && p->mode==PLAYER_PLAYS && !p->weapon && !p->action && !activeShots);
     // Let the level name fade before framing a close-up of the hand.
     while(notices.titleLeft)noticeTick();
-    CHECK(!D_800B88A0[0] && !D_800B88A0[1] && D_8007A258[slot].aims==cases[slot].aim);
+    CHECK(!combatStats.shots && !combatStats.hits && D_8007A258[slot].aims==cases[slot].aim);
     CHECK(D_8007A258[slot].shot==cases[slot].shot);
     // object1.c fireShot defaults unsupported kind 20 to a standard bolt.
     int projectile=slot==10?0:cases[slot].shot;
@@ -173,7 +173,7 @@ static void checkWeapons(int slot){
         }
         if(p->aim<0)aimed=1;
         int count=0,heading=0;
-        for(Shot *s=D_800B6DDC;s;s=s->next){
+        for(Shot *s=activeShots;s;s=s->next){
             if(s->kind!=projectile)continue; // flash or blast
             if(scatter && (!launched || launched==t)){
                 CHECK(s->body->side==BODY_PLAYER && s->scatter && s->lives<=2048);
@@ -183,14 +183,14 @@ static void checkWeapons(int slot){
             }
             if(!launched){
                 CHECK(s->body->side==BODY_PLAYER);
-                CHECK(t>30 && p->wait>0 && D_800B88A0[0]==1);
+                CHECK(t>30 && p->wait>0 && combatStats.shots==1);
                 muzzle=s->at;
                 launched=t;
             }else if(t>launched && s->at.x!=muzzle.x)moved=1;
         }
         if(launched && launched==t){
             if(scatter)CHECK(count==5 && startsAudio[FX_BUS]==before+1);
-            if(D_80079354[projectile].sound>=0)CHECK(startsAudio[FX_BUS]>before);
+            if(shotKinds[projectile].sound>=0)CHECK(startsAudio[FX_BUS]>before);
         }
         CHECK(D_800B2F10->ammo[slot]==stock-(launched && slot!=9));
         if(!launched)CHECK(a->health==hp);
@@ -215,17 +215,17 @@ static void checkWeapons(int slot){
     }
     printf("Weapon %d: ammo %d->%d aim %d shot %d->%d at %d hits %d shock %d hp %d->%d equipped %d\n",
            slot,stock,D_800B2F10->ammo[slot],cases[slot].aim,cases[slot].shot,
-            projectile,launched,D_800B88A0[1],shocked,hp,a->health,p->weapon);
+            projectile,launched,combatStats.hits,shocked,hp,a->health,p->weapon);
     printf("Weapon FX starts %u audible %u terrain lit %d\n",
            startsAudio[FX_BUS]-effects,audible[FX_BUS]-sounding,lit);
     CHECK(startsAudio[FX_BUS]>effects && audible[FX_BUS]>sounding);
-    if(D_80079354[projectile].flags&(SHOT_LIGHT|SHOT_GLOWS|SHOT_GLOWS_2))CHECK(lit);
+    if(shotKinds[projectile].flags&(SHOT_LIGHT|SHOT_GLOWS|SHOT_GLOWS_2))CHECK(lit);
     CHECK(!D_800B7818 && launched && moved && aimed==!!cases[slot].aim);
-    CHECK(D_800B88A0[0]==1 && D_800B88A0[1]==cases[slot].hits);
+    CHECK(combatStats.shots==1 && combatStats.hits==cases[slot].hits);
     CHECK(a->health==cases[slot].hp && p->weapon==(slot==5?0:slot));
     CHECK(shocked==(slot==6 || slot==9));
     if(scatter){
-        CHECK(!D_800B6DDC);
+        CHECK(!activeShots);
         handlePlayerItemPickup(17,&item);
         handlePlayerItemPickup(17,&item);
         CHECK(D_800B2F10->ammo[2]==250 && D_800B2F10->ammo[slot]==17);

@@ -95,7 +95,7 @@ static void tdCheckFinal(void){
 static void tdChecks(HWND hwnd,HDC dc){
     TdMatch *m=&td.match;
     CHECK(tdTripod.speed==2560 && tdTripod.life==9216 && tdTripod.radius==30);
-    CHECK(D_80079354[TD_SHOT].sound==0x8111);
+    CHECK(shotKinds[TD_SHOT].sound==0x8111);
     if(m->mode==TD_GUNS){
         tdCapture(hwnd,dc,"guns");
         tdClick(hwnd,1100,362);CHECK(m->gun==1);

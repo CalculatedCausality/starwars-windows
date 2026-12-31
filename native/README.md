@@ -341,13 +341,24 @@ they do not establish that either mission can be completed.
 
 ## Shared C library
 
-Windows and WebAssembly compile the same [clones/](clones/) headers through
-`viewer.c`. They replace the seven `.inc` files previously cut from `src/`
-by line number. The implementations follow the MIT-licensed routines credited
-above and the port's existing behaviour. Edit the shared modules directly:
+Windows and WebAssembly use the same [gameplay library](clones/).
+[`gameplay.sh`](gameplay.sh) compiles seven C files and `viewer.c` includes
+the shared headers. The implementations follow the MIT-licensed routines
+credited above and the port's existing behaviour. Edit these modules directly:
 
 | Module | Responsibility | Integration |
 | --- | --- | --- |
+| [actor_scripts.c](clones/actor_scripts.c) | Run level scripts and update each actor in turn | `gameplay.sh` |
+| [actor_lifecycle.c](clones/actor_lifecycle.c) | Spawn and remove actors, apply damage and respond to contacts | `gameplay.sh` |
+| [actor_movement.c](clones/actor_movement.c) | Navigate, select targets, aim weapons and defend | `gameplay.sh` |
+| [actor_conditions.c](clones/actor_conditions.c) | Handle script conditions, player contacts, pickups and frame steps | `gameplay.sh` |
+| [player_controls.c](clones/player_controls.c) | Read movement and weapon inputs, block attacks and resolve collisions | `gameplay.sh` |
+| [player_actions.c](clones/player_actions.c) | Handle player movement, combat, character changes and conversations | `gameplay.sh` |
+| [body_physics.c](clones/body_physics.c) | Manage bodies, animation tracks, blast radius, bone bounds and contact pairs | `gameplay.sh` |
+| [shot_firing.h](clones/shot_firing.h), [shot_flight.h](clones/shot_flight.h), [shot_actions.h](clones/shot_actions.h) | Fire, move, deflect and remove projectiles and handle impacts | `play.h` |
+| [hit_damage.h](clones/hit_damage.h) | Read weapon damage and flags by difficulty | `runtime.h` |
+| [crate_physics.h](clones/crate_physics.h) | Register, carry, push, drop and break crates | `crates.h` |
+| [movement_effects.h](clones/movement_effects.h), [effect_triggers.h](clones/effect_triggers.h) | Time movement sounds and splashes and trigger effects by distance | `footsteps.h` |
 | [level_data.h](clones/level_data.h) | Resolve LVL tables, nested models, scripts and world offsets | `viewer.c`, `drill_models.h` |
 | [actor_state.h](clones/actor_state.h) | Buffer Use for three ticks, consume dialogue skips, look up spawns and suspend or resume actors | `runtime.h` |
 | [dialogue_answers.h](clones/dialogue_answers.h) | Collect replies, handle confirmation and skips, and advance answer timing | `dialogue_tick.h` |
@@ -362,23 +373,30 @@ above and the port's existing behaviour. Edit the shared modules directly:
 | [status_bars.h](clones/status_bars.h) | Advance meters at 30 Hz and draw the HUD from the same state | `play.h` |
 | [animation_tracks.h](clones/animation_tracks.h), [animation_pose.h](clones/animation_pose.h), [animation_matrices.h](clones/animation_matrices.h), [animation_interpolation.h](clones/animation_interpolation.h) | Blend four tracks, sample keys and compose bone transforms | `models.h`, `editor/models.h` |
 
-`src/task.c`, `src/object2.c`, `src/game_57738.c` and `src/hud.c` remain as
-references outside both game builds. Actors and the shared modules use the
-same `Talk` and `NativeStatus` records in `include/`. The dialogue test
-compares the shared code with the reference, including older replay inputs.
-`recovered.sh` compiles ten units: `actor1` through `actor6`,
-`body`, `level`, `object1` and `main`. It applies platform changes
-and keeps the reachable actor scripts, player actions, dialogue, shots and
-crate physics. Recheck its source ranges when updating upstream.
-`runtime.h` connects that code to native objects. Keep the original disc
-files separately; the contents of `build/` can be regenerated.
+`src/` remains available for source comparisons and the whole-source inventory.
+Neither player builds code from it. The build no longer generates patched
+sources or extracts functions by line number. `runtime.h` reads the EU tables
+and maps their callback IDs to C functions. The modules call each other
+directly using the types in [gameplay.h](include/gameplay.h), `player.h`,
+`shot.h` and `talk.h`. Keep the original disc files separately; the contents
+of `build/` can be regenerated.
 
 Run individual checks from the repository root on Linux. The level check
 uses Emscripten, Node, the eleven extracted EU levels and the six maps
 prepared by `web/records.py`. The HUD and particle checks use EU data too.
+The actor movement and crate comparisons need Git history through `31b372f`.
+The crate and shot tests run small freestanding i386 Linux programs.
 
 ```bash
 python3 -IB modding/tools/check_clones.py actors script_effects motion
+python3 -IB modding/tools/check_actor_turns.py
+python3 -IB modding/tools/check_actor_movement.py
+python3 -IB modding/tools/check_player_actions.py
+python3 -IB modding/tools/check_shot_flight.py
+python3 -IB modding/tools/check_crate_physics.py
+python3 -IB modding/tools/check_native_footsteps.py
+python3 -IB modding/tools/check_bone_spheres.py
+python3 -IB modding/tools/check_contacts.py --sanitize
 python3 -IB modding/tools/check_contact_tags.py
 python3 -IB modding/tools/check_dialogue_tick.py
 python3 -IB modding/tools/check_clones.py ground movers audio animation
@@ -626,8 +644,8 @@ Address-only SDK identifications follow upstream comments and are provisional.
 
 Like upstream `recomp/rv/names.sh`, this selects `NON_MATCHING` C and
 `TPM_PORT` layout checks. `rt_gte.h` supplies declarations only. No psyz,
-translated code, BIOS or memory image is linked. `bridge.h` replaces upstream
-pointer and callback macros for the gameplay build.
+translated code, BIOS or memory image is linked. `bridge.h` supplies host
+pointers and callback bindings for comparisons with the reference code.
 
 ## Custom missions
 

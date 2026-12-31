@@ -10,7 +10,7 @@ static BenchCounts benchmarkCounts(void){
         if(a->health>0 && !(a->flags&ACTOR_PLAYER) && a->body &&
            (a->body->side==1 || a->body->side==2))c.combatants++;
     }
-    for(Shot *s=D_800B6DDC;s;s=s->next)c.shots++;
+    for(Shot *s=activeShots;s;s=s->next)c.shots++;
     return c;
 }
 

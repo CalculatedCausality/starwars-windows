@@ -85,7 +85,7 @@ static HANDLE lockSaveSlot(void){
 }
 static int writeSave(unsigned count,int original,int battle){
     SaveHeader h={0x504d0002,D_800B6AD4,original,battle,count,levelHash,
-        D_8007A7A8->at,D_800B2F10->health,actors.count,D_800B88A0[2],yaw,pitch,initialCarry};
+        D_8007A7A8->at,D_800B2F10->health,actors.count,combatStats.kills,yaw,pitch,initialCarry};
     FILE *f=_wfsopen(tempPath,L"wb",_SH_DENYRW);if(!f)return 0;
     inputs[0].pad=battle?0:nextRatingTag();
     unsigned check=fingerprint((u8*)inputs,count*sizeof *inputs)^fingerprint((u8*)&h,sizeof h);

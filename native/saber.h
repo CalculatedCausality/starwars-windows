@@ -87,10 +87,9 @@ int saberNext(int link){
     return chain[move][n];
 }
 
-// The original callback still handles ownership, speed, sparks, scatter
-// outside the timing window, and exclusions for missiles and tank shells.
-void saberReturn(void *shot,void *blade){
-    Shot *s=shot;
+// Flight has already sampled scatter. Aim back at the shooter only in
+// the first six ticks of a block, before the velocity is normalized.
+static void saberReturn(Shot *s,Body *blade){
     int id=s->body->unk80;
     if(blade!=D_8007A7A8->body || !saber.guard)return;
     saberDeflections++;

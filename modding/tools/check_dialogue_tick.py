@@ -320,7 +320,7 @@ def main():
         save[save.index("typedef struct {s8 x,y;"):save.index("typedef struct {\n    unsigned version")],
         "static InputFrame *inputs;",
         *functions("save.h", "recordInput replayEffect"),
-        *functions("src/actor6.c", """
+        *functions("clones/player_actions.c", """
             claimDialogInput releaseDialogInput hasDialogInputPriority resetDialogState
             isDialogLineActive isPlayerDialogAnswerActive playDialogSpeechIfChanged
             beginOrRefreshDialogLine endDialog
