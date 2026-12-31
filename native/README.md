@@ -2,7 +2,7 @@
 
 `src/` and `include/` are based on [tpm-decomp, US Rev 1](https://github.com/esp-cpp/tpm-decomp/tree/5131699afed0a9bb4b8889b2acf4c96c1882534d)
 at `5131699afed0a9bb4b8889b2acf4c96c1882534d` (MIT, see `LICENSE`).
-The local code uses descriptive names for the recovered functions.
+The [shared C library](#shared-c-library) runs on Windows and WebAssembly.
 
 Follow the [Windows build steps](../README.md#windows), then double-click
 `native/build/level.exe`. Choose **New Game** to start Base, the same
@@ -339,13 +339,44 @@ on FEDSHIP (150 ticks) and enemy and player death on GARDEN (330 ticks).
 Each test overwrites `native/build/level.bmp`. These are encounter checks;
 they do not establish that either mission can be completed.
 
-`recovered.sh` compiles the complete actor units including `runActorScript`,
-links the player state callbacks and removes unreachable code. `runtime.h`
-maps EU records onto native objects and functions. `play.h` advances those
-processes at 30 Hz. `models.h` renders live skeletons and advances all four
-animation tracks. `world.h` indexes static triangles for ground and sight
-queries. Recheck source ranges and generated adaptations when changing
-upstream. Build output is disposable; keep original disc files separately.
+## Shared C library
+
+Windows and WebAssembly compile the same [clones/](clones/) headers through
+`viewer.c`. They replace the seven `.inc` files previously cut from `src/`
+by line number. The implementations follow the MIT-licensed routines credited
+above and the port's existing behaviour. Edit the shared modules directly:
+
+| Module | Responsibility | Integration |
+| --- | --- | --- |
+| [level_data.h](clones/level_data.h) | Resolve LVL tables, nested models, scripts and world offsets | `viewer.c`, `drill_models.h` |
+| [ground.h](clones/ground.h) | Select a supporting face and trace sight lines | `world.h` |
+| [movers.h](clones/movers.h) | Signal doors and platforms, exchange faces and sample movement keys | `moving.h`, `mission.h` |
+| [level_audio.h](clones/level_audio.h) | Schedule emitters, select tracks and handle animation sounds | `audio.h` |
+| [particles.h](clones/particles.h) | Emit, age and snapshot particles for redraws | `plumes.h` |
+| [status_bars.h](clones/status_bars.h) | Advance meters at 30 Hz and draw the HUD | `play.h` |
+| [animation_tracks.h](clones/animation_tracks.h), [animation_pose.h](clones/animation_pose.h), [animation_matrices.h](clones/animation_matrices.h), [animation_interpolation.h](clones/animation_interpolation.h) | Blend four tracks, sample keys and compose bone transforms | `models.h`, `editor/models.h` |
+
+The port still uses the record layouts in `include/`. `recovered.sh`
+compiles 14 source units, applies platform changes and keeps the functions
+reachable from gameplay, including actor scripts, player actions, dialogue,
+shots and crate physics. Recheck its source ranges when updating upstream.
+`runtime.h` connects that code to native objects. Keep the original disc
+files separately; the contents of `build/` can be regenerated.
+
+Run individual checks from the repository root on Linux. The level check
+uses Emscripten, Node, the eleven extracted EU levels and the six maps
+prepared by `web/records.py`. The HUD and particle checks use EU data too.
+
+```bash
+python3 -IB modding/tools/check_clones.py ground movers audio animation
+python3 -IB modding/tools/check_clones.py levels
+python3 -IB modding/tools/check_status_bars.py
+python3 -IB modding/tools/check_native_triggers.py
+python3 -IB modding/tools/check_switch_sequence.py
+python3 -IB modding/tools/check_editor_pose.py --sampler
+```
+
+## Gameplay checks
 
 `FEDSHIP --test-mouse` sends three quick clicks through the window procedure.
 `GARDEN --test-guard` checks a right-button block under fire,
@@ -381,7 +412,7 @@ To undo the failure menu and guard changes, keep your current save, rebuild
 `3048097` with `bash native/build.sh` and use a save made before the change.
 The older executable may miss a block in a newer replay. The pack is unchanged.
 
-Status bars use FRONT.VRM and recovered HUD routines. The native menus use
+Status bars use FRONT.VRM and the shared HUD routines. The native menus use
 the disc title picture. Projectile sprites, weapon meshes and blade geometry
 come from the game. The camera, lighting, reflection mapping, saber trails,
 lightning, explosions and audio mix are approximate. Scripted and dialogue

@@ -1,29 +1,27 @@
-// The original state machine exchanges static blocks at the two endpoints.
-// Only rebuild that part of the mesh on an exchange. Poses are level-local.
-static int worldChanged;
-/* Keep the original signal dispatch. Diagnostics observe the calls, not
-   the last target left in Player.button after the animation has ended. */
+#include "clones/movers.h"
+
+static Mover *moverFromState(u32 state){
+    return (Mover*)(D_8009A998+4*(state>>15)-offsetof(Mover,head));
+}
+// Diagnostics observe button calls and the player's own pressure plates.
 static unsigned pressedList,plateList;
-#define triggerPackedMoverList dispatchButton
-#define triggerMoversFromGroundFace dispatchPlate
-#include "build/moving.inc"
-#undef triggerMoversFromGroundFace
-#undef triggerPackedMoverList
 void triggerPackedMoverList(s32 list){
     pressedList=(u32)list;
-    dispatchButton(list);
+    signalMovers((u32*)D_8009A9A4,pressedList);
 }
 void triggerMoversFromGroundFace(u32 *ground){
-    if(ground==&D_8007A7A8->hero.under.face && *ground && (((Face*)*ground)->flags&FACE_BUTTON))
-        plateList=((Face*)*ground)->blocks;
-    dispatchPlate(ground);
+    if(!ground || !*ground)return;
+    Face *face=(Face*)(uintptr_t)*ground;
+    if(!(face->flags&FACE_BUTTON))return;
+    if(ground==&D_8007A7A8->hero.under.face)plateList=face->blocks;
+    signalMovers((u32*)D_8009A9A4,face->blocks);
 }
 typedef struct {Vec pos,x,y,z;} Frame;
 static Vec rotateBy(Frame f,Vec v){
     return addScaled(addScaled(addScaled((Vec){0},f.x,v.x),f.y,v.y),f.z,v.z);
 }
 static Vec placed(Frame f,Vec v){return addScaled(f.pos,rotateBy(f,v),1);}
-static Frame compose(Frame parent,Place p){
+static Frame compose(Frame parent,MoverPose p){
     // hand1.c turn_piece: angles have 4096 units per turn.
     float a=p.a/651.89865f,b=p.b/651.89865f,c=p.c/651.89865f;
     float sa=sinf(a),ca=cosf(a),sb=sinf(b),cb=cosf(b),sc=sinf(c),cc=cosf(c);
@@ -39,9 +37,9 @@ static u8 *pieceMesh(u8 *head,Frame parent,Mover *m,int frame){
     u8 *keys=points+(flags&PIECE_CORNERS);
     u8 *next=keys+*(u16*)keys;
     CHECK(next>head && next<=D_8009A990);
-    Place p;
-    int event=place_at((u16*)(keys+2),flags,frame,1,&p);
-    flags=key_faces(flags,event);
+    MoverPose p;
+    int event=sampleMoverPose((u16*)(keys+2),flags,frame,&p);
+    flags=moverFaceFlags(flags,event);
     if(flags&PIECE_SOUNDS){
         s16 *sound=(s16*)(head+4);
         if(event&KEY_SOUND){
@@ -67,7 +65,7 @@ static u8 *pieceMesh(u8 *head,Frame parent,Mover *m,int frame){
             // hand1.c copy_corner: mover heights use an unsigned origin.
             pts[i].z=(s16)((u16)lroundf(pts[i].z)^0x8000);
         }
-        u8 *q=points+n*8+PIECE_KEYS(flags);
+        u8 *q=points+n*8+moverKeyBytes(flags);
         u16 w;
         do{
             CHECK(q+6<=next);
@@ -87,7 +85,7 @@ static u8 *pieceMesh(u8 *head,Frame parent,Mover *m,int frame){
         flags=(flags&(PIECE_HIDES|PIECE_HIDES_2))|word(q);
         points=q+4;
     }
-    for(int i=PIECE_CHILDREN(flags);i;i--)next=pieceMesh(next,f,m,frame);
+    for(int i=moverChildCount(flags);i;i--)next=pieceMesh(next,f,m,frame);
     return next;
 }
 typedef struct {Mover *m;int frame;unsigned id,first,end;} ActiveMover;
@@ -98,9 +96,9 @@ static void initMoving(void){
     while(states[moverCount]){
         u32 state=states[moverCount];
         if(state>>15){
-            Mover *m=THE_MOVER(state);
+            Mover *m=moverFromState(state);
             CHECK((u8*)m>=D_8009A998 && (u8*)&m->head<D_8009A990);
-            if(AT_END(m->head)==AT_END_AGAIN)states[moverCount]|=MOVER_CALLED;
+            if(moverEndMode(m)==MOVER_LOOP)states[moverCount]|=MOVER_CALLED;
         }
         moverCount++;
     }
@@ -111,21 +109,21 @@ static unsigned movingVertices;
 static void missionEmit(void);
 static void advanceMoving(void){
     pressedList=plateList=0;
+    int worldChanged=0;
     unsigned count=0;
     u32 *states=(u32*)D_8009A9A4;
     for(unsigned i=0;i<moverCount;i++){
         u32 state=states[i];
         if(!(state&(MOVER_BACK|MOVER_RUNS|MOVER_WAITS|MOVER_CALLED)))continue;
         if(!(state>>15)){states[i]=1;continue;}
-        Mover *m=THE_MOVER(state);
+        Mover *m=moverFromState(state);
         int frame=0;
-        if(move_mover(states+i,m,1,&frame)!=MOVER_STANDS)
+        if(stepMover((u32*)D_8009A998,states+i,m,1,&frame,&worldChanged)!=MOVER_STANDS)
             active[count++]=(ActiveMover){m,frame,i+1};
     }
     if(worldChanged){
         vertices=faces=0;
         cells();buildSurfaces(1);
-        worldChanged=0;
     }
     vertices=fixedVertices;
     terrainDraw.count=terrainDraw.fixed;

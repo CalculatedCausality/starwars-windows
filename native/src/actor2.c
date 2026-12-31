@@ -405,13 +405,13 @@ void markActorAsCrate(Actor* actor);
 Actor* createActorWithKind(Spawn* s, s32 number, s32 script, BodyKind* kind, Script* program);
 /* An actor comes from its spawn (the level's nth), with a script (-1: the spawn's). NULL: it cannot be */
 Actor* createActorFromSpawn(Spawn* s, s32 number, s32 script) {
-    if (s->kind >= D_8009A9A0->unk18 || D_8009A9A0->unk1C[s->kind] == NULL) {
+    if (s->kind >= D_8009A9A0->kindCount || D_8009A9A0->kinds[s->kind] == NULL) {
         return NULL;
     }
     if (script == -1) {
         script = s->script;
     }
-    return createActorWithKind(s, number, script, D_8009A9A0->unk1C[s->kind], D_8009A9A0->unk24[script]);
+    return createActorWithKind(s, number, script, D_8009A9A0->kinds[s->kind], D_8009A9A0->scripts[script]);
 }
 /* Private test formations use the same actor and body lifetime without
  * borrowing a byte-sized kind or script index from the current level. */

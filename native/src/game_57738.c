@@ -462,14 +462,14 @@ void updateSkeletonPose(Skeleton* s, Matrix* at) {
     AnimTrack* track;
     Model* model;
     ModelBone* bone;
-    SVec* turns = s->unkC;
+    SVec* turns = s->rotationOffsets;
     s32 i, k;
     if (state == NULL || state->paused) {
         return;
     }
     for (i = 0, track = state->tracks; i < 4; i++, track++) {
         AnimSeq* anim = track->anim;
-        u8* passed = (u8*)track->state;
+        u8* passed = track->passedKeys;
         u16* next = anim->keys;
         s32 now = (u32)track->time >> 12;
         if (track->flags == 0) {
@@ -498,8 +498,8 @@ void updateSkeletonPose(Skeleton* s, Matrix* at) {
             end->holds = track->marks & MARK_HOLD;
             end->length = (u8)anim->length;
             end->groups = anim->groups;
-            end->rank = track->unk3;
-            end->rankOthers = track->unk2;
+            end->rank = track->groupPriority;
+            end->rankOthers = track->defaultPriority;
             end++;
         }
     }

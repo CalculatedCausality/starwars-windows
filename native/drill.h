@@ -152,7 +152,7 @@ static int drillResident(Actor *a){
     return a->body->process==&enemies && (a->body->flags&BODY_THERE) &&
         !(a->flags&(ACTOR_PLAYER|ACTOR_PICTURE)) && a->health>0 && !a->stateBefore &&
         a->spawn->actor==a && drill->character[a->spawn->kind] &&
-        a->kind==D_8009A9A0->unk1C[a->spawn->kind] &&
+        a->kind==D_8009A9A0->kinds[a->spawn->kind] &&
         (a->what==1 || a->what==2 || a->what==3 || a->what==9) && a->body->what==a->what;
 }
 static int drillBolt(Body *b){
@@ -402,8 +402,8 @@ static int drillAdd(int kind,int want,int ahead){
     if(!drill){
         drill=calloc(1,sizeof *drill+base*sizeof *drill->ids);
         if(!drill)return -1;
-        if(!battlefield)for(int i=0;i<D_8009A9A0->unk18 && i<256;i++){
-            BodyKind *b=D_8009A9A0->unk1C[i];
+        if(!battlefield)for(int i=0;i<D_8009A9A0->kindCount && i<256;i++){
+            BodyKind *b=D_8009A9A0->kinds[i];
             if(b)drill->character[i]=drillCharacter(b->name);
         }
     }

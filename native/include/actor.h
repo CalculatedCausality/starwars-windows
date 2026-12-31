@@ -182,5 +182,6 @@ typedef struct {
 AT(Hero, color, 0x30);
 AT(Hero, lit, 0x3E);
 Hero* getPlayerHero(void);
+s32 handleActorTouch(void);
 
 #endif

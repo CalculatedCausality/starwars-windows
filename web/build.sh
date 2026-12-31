@@ -8,7 +8,6 @@ command -v emcc >/dev/null || { echo 'Activate Emscripten first (see README.md).
 out=native/build/web
 mkdir -p "$out"
 : >"$out/program.sha256"
-bash native/build.sh --includes
 bash native/recovered.sh --web
 flags=(-std=gnu11 -fwrapv -fno-strict-aliasing -ffp-contract=off -O2 -DNON_MATCHING -DTPM_PORT -Inative/include -Inative -Iweb)
 for name in native/viewer web/draw web/platform web/editor; do

@@ -52,8 +52,8 @@ static int cameraNear(int k,int from,int to){
     return abs(from-to)<=2?to:to+(((from-to)*k)>>12);
 }
 static int cameraSin(int a){
-    int i=(a&4095)>>2,s=D_800828E4[i].sin;
-    return s+(((D_800828E4[(i+1)&1023].sin-s)*(a&3))>>2);
+    int i=(a&4095)>>2,s=modelAngles[i].sin;
+    return s+(((modelAngles[(i+1)&1023].sin-s)*(a&3))>>2);
 }
 // 28C74, 59E98 and 58E88: rotate horizontal offset, then add
 // vertical offset in world space. No writes to the shared GTE.

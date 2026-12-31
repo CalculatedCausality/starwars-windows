@@ -219,7 +219,7 @@ static void tankMove(Actor *a){
     tankDrive(a,t);
     Body *enemy=tankEnemy(t->enemy);
     a->target=enemy;
-    SVec *turns=a->body->skeleton->unkC;
+    SVec *turns=a->body->skeleton->rotationOffsets;
     if(!enemy){
         t->yaw-=tankLimit(t->yaw,22);t->pitch-=tankLimit(t->pitch,10);
     }else{

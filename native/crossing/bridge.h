@@ -9,15 +9,15 @@ enum { RIVER_FRAMES=225 };
 static struct {unsigned first,end;} riverPose[RIVER_FRAMES];
 static void riverBridges(void){
     u32 *states=(u32*)D_8009A9A4;
-    Mover *span=THE_MOVER(states[0]),*pier=THE_MOVER(states[1]);
-    CHECK(MOVER_FRAMES(span)==RIVER_FRAMES && MOVER_FRAMES(pier)==120);
+    Mover *span=moverFromState(states[0]),*pier=moverFromState(states[1]);
+    CHECK(moverFrameCount(span)==RIVER_FRAMES && moverFrameCount(pier)==120);
     Frame identity={{0},{1,0,0},{0,1,0},{0,0,1}};
     /* Before the sound bank opens. The live impact and rubble sounds are
        placed at the new crossings, not the original world coordinates. */
     for(int f=0;f<RIVER_FRAMES;f++){
         unsigned first=vertices;
         pieceMesh((u8*)&span->head+span->pieces,identity,span,f);
-        if(f<55+MOVER_FRAMES(pier))
+        if(f<55+moverFrameCount(pier))
             pieceMesh((u8*)&pier->head+pier->pieces,identity,pier,max(0,f-55));
         riverPose[f].first=first;riverPose[f].end=vertices;
         for(unsigned i=first;i<vertices;i++){

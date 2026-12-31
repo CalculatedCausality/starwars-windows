@@ -352,8 +352,8 @@ s32 startAnimationOnAvailableTrack(AnimState* anim, AnimSeq* seq, s32 a, s32 b) 
     track = &anim->tracks[i];
     track->anim = seq;
     track->blend = 0;
-    track->unk2 = a;
-    track->unk3 = b;
+    track->defaultPriority = a;
+    track->groupPriority = b;
     track->speed = seq->speed;
     track->flags |= TRACK_PLAYS;
     restartAnimationTrack(anim, i);
@@ -457,7 +457,7 @@ void advanceAnimationTrackTime(AnimState* anim, s32 n, s32 step) {
         } else {
             track->time = again;
             if (anim->skeleton != NULL) {
-                fillMemoryBytes(track->state, 0, sizeof(track->state));
+                fillMemoryBytes(track->passedKeys, 0, sizeof(track->passedKeys));
             }
         }
     }
@@ -511,7 +511,7 @@ INCLUDE_ASM("asm/us/nonmatchings/anim", restartAnimationTrack);
 #else
 void restartAnimationTrack(AnimState* anim, s32 n) {
     AnimTrack* track = &anim->tracks[n];
-    fillMemoryBytes(track->state, 0, sizeof(track->state));
+    fillMemoryBytes(track->passedKeys, 0, sizeof(track->passedKeys));
     track->marks &= ~(MARK_ENDED | MARK_PASSED);
     track->time = 0;
     track->last = 0;
@@ -548,8 +548,8 @@ s32 allocateSkeletonBonesForModel(Skeleton* s, Model* model) {
     SKEL_HAS_BONES(s) = 1;
     s->model = (s->model & 0xFF000000) | ((u32)model & 0xFFFFFF);
     s->bones = allocateGameMemory(model->boneCount * sizeof(Matrix));
-    s->unkC = allocateZeroedGameMemory(model->boneCount * 8);
-    if (s->bones == NULL || s->unkC == NULL) {
+    s->rotationOffsets = allocateZeroedGameMemory(model->boneCount * 8);
+    if (s->bones == NULL || s->rotationOffsets == NULL) {
         return 0;
     }
     s->flags = 0;
@@ -590,8 +590,8 @@ void freeSkeletonResources(Skeleton* s) {
         if (s->bones != NULL) {
             freeGameMemory(s->bones);
         }
-        if (s->unkC != NULL) {
-            freeGameMemory(s->unkC);
+        if (s->rotationOffsets != NULL) {
+            freeGameMemory(s->rotationOffsets);
         }
     }
     if (s->anim != NULL) {

@@ -16,18 +16,17 @@ PLAYERS = {"obiwan.baf", "quigon.baf", "panaka.baf", "queen.baf"}
 def check_sampler():
     # Compile the actual sampler and its game interpolation helpers without GL.
     native = ROOT.parent / "native"
-    game = (native / "src/game_57738.c").read_text()
     models = (native / "editor/models.h").read_text()
     code = r"""
 #include <assert.h>
 #include <stdint.h>
 #include <string.h>
 #include "game.h"
+#include "clones/animation_interpolation.h"
 static u8 file[2048];
 static unsigned length=sizeof file;
 static unsigned word(const u8 *p){unsigned x; memcpy(&x,p,4); return x;}
 """
-    code += game[game.index("#define BETWEEN("):game.index("static void pose(")]
     code += models[models.index("static int edModelSpan("):models.index("static int edBoneTree(")]
     code += r"""
 int main(void){
@@ -61,7 +60,7 @@ int main(void){
 """
     with tempfile.TemporaryDirectory() as tmp:
         exe = Path(tmp) / "pose"
-        subprocess.run(["cc", "-DM2CTX", "-I", native / "include", "-x", "c", "-", "-o", exe],
+        subprocess.run(["cc", "-DM2CTX", "-I", native / "include", "-I", native, "-x", "c", "-", "-o", exe],
                        input=code, text=True, check=True)
         subprocess.run([exe], cwd=tmp, check=True)
     print("Editor sampler: clip selection, interpolation, loop, hold and bounds passed")

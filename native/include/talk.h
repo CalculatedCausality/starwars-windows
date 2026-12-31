@@ -50,8 +50,8 @@ typedef struct {
     /* 0x0 */ s16 speech;
     /* 0x2 */ u16 text; /* from the texts' start on: how many lines it has, and it; '@' first: another color */
 } TalkText;
-#define TALK_TEXTS ((TalkText*)D_8009A9A0->unkC)
-#define TALK_TEXT(I) ((u8*)D_8009A9A0->unk10 + TALK_TEXTS[I].text)
+#define TALK_TEXTS ((TalkText*)D_8009A9A0->dialogueIndex)
+#define TALK_TEXT(I) ((u8*)D_8009A9A0->dialogueText + TALK_TEXTS[I].text)
 extern s32 D_8007AAD0; /* how important the talk is, 0: there is none */
 extern s32 D_8007774C; /* who has the input: */
 #define INPUT_TALK 4

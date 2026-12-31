@@ -49,7 +49,7 @@ s32 drawSkeletalModel(Skeleton* s, Matrix* at) {
         updateSkeletonPose(s, at);
         s->drawn = -1;
     }
-    if (D_800B6AD4 == 4 && ((void**)D_8009A9A0->unk1C)[3] == s->body->kind) {
+    if (D_800B6AD4 == 4 && D_8009A9A0->kinds[3] == s->body->kind) {
         D_80059AC4 = -192;
     } else {
         D_80059AC4 = D_80077A58[D_800B6AD4].nearer;
@@ -918,13 +918,12 @@ s32 switchBodyAnimationAtHalfPreviousKey(Body* b, s32 n) {
 INCLUDE_ASM("asm/us/nonmatchings/body", getBoneRotationOffsetX);
 #else
 /* how a bone is turned besides what the animation does: up or down (x), to a side (y) */
-#define TURNS(S) ((SVec*)(S)->unkC)
 s32 getBoneRotationOffsetX(Body* b, u32 bone) {
     Skeleton* s = b->skeleton;
     if (bone >= ((Model*)ADDR24(s->model))->boneCount) {
         return 0;
     }
-    return TURNS(s)[bone].x;
+    return s->rotationOffsets[bone].x;
 }
 #endif
 
@@ -936,7 +935,7 @@ s32 setBoneRotationOffsetY(Body* b, u32 bone, s32 angle) {
     if (bone >= ((Model*)ADDR24(s->model))->boneCount) {
         return 0;
     }
-    TURNS(s)[bone].y = angle;
+    s->rotationOffsets[bone].y = angle;
     return 1;
 }
 #endif
@@ -949,7 +948,7 @@ s32 getBoneRotationOffsetY(Body* b, u32 bone) {
     if (bone >= ((Model*)ADDR24(s->model))->boneCount) {
         return 0;
     }
-    return TURNS(s)[bone].y;
+    return s->rotationOffsets[bone].y;
 }
 #endif
 
@@ -961,7 +960,7 @@ s32 setBoneRotationOffsetX(Body* b, u32 bone, s32 angle) {
     if (bone >= ((Model*)ADDR24(s->model))->boneCount) {
         return 0;
     }
-    TURNS(s)[bone].x = angle;
+    s->rotationOffsets[bone].x = angle;
     return 1;
 }
 #endif

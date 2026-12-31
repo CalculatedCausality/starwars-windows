@@ -66,8 +66,7 @@ static void fxTriggeredExplosionAudio(SVec *at){
 source += ''.join(line + '\n' for line in (native / 'include/game.h').read_text().splitlines()
                   if line.startswith('#define RND_'))
 source += function((native / 'footsteps.h').read_text(), 'static u32 stepMix(')
-generated = subprocess.check_output(['bash', native / 'build.sh', '--particles'], text=True)
-source += (native / 'plumes.h').read_text().replace('#include "build/particles.inc"', generated)
+source += '#include "plumes.h"\n'
 source += '\n#define fxSource(at,id,follow) (preset=(id),fxSource(at,preset,follow))\n'
 source += function(particles, 'void spawnTriggeredEffect(SVec *at,int what){')
 source += function(particles, 'void spawnImpactEffectAtCoords(int n,int x,int y,int z,int what){')
@@ -165,7 +164,7 @@ static void vents(FILE *art,int replay){
         memcpy(original,fxCloud,count*sizeof *original);
     }
     for(int i=0;i<2;i++){
-        const ParticleSource *s=D_800B4F08+i;
+        const ParticleSource *s=fxSources+i;
         assert(s->on && s->kind==fxKinds && s->source==(FxPlace*)(vents+i));
         int rising=0,count=0;
         for(Particle *p=s->first;p;p=p->next){
@@ -179,7 +178,7 @@ static void vents(FILE *art,int replay){
     assert(vents[0].state && !vents[1].state && fxCount>50);
     shotCamera.view.y=0;
     for(int i=0;i<72;i++){cameraEffectTriggers();emitAndUpdateParticles();}
-    assert(vents[1].state && !fxCount && !D_800B4EF8);
+    assert(vents[1].state && !fxCount && !fxLive);
     shotCamera.view.y=5818;
     cameraEffectTriggers();emitAndUpdateParticles();
     assert(calls==3 && !vents[1].state && !fxCount);
@@ -190,11 +189,11 @@ static void vents(FILE *art,int replay){
     fxSourcesLoad(art);
     vents[1].state=1;
     cameraEffectTriggers();emitAndUpdateParticles();
-    assert(fxCount==1 && D_800B4F08[0].kind==fxKinds+1 && fxPool[255].aging==3);
+    assert(fxCount==1 && fxSources[0].kind==fxKinds+1 && fxPool[255].aging==3);
     SVec bone={1,2,3,99};
     spawnTriggeredEffect(&bone,6);
-    assert(bone.pad==99 && D_800B4F08[1].source==&D_800B4F08[1].own);
-    emitAndUpdateParticles();assert(!D_800B4F08[1].on);
+    assert(bone.pad==99 && fxSources[1].source==&fxSources[1].own);
+    emitAndUpdateParticles();assert(!fxSources[1].on);
 
     // Exhausted sources leave a trigger armed. Reuse must not resize
     // earlier puffs, and the fixed pool survives repeated saturation.
@@ -212,7 +211,34 @@ static void vents(FILE *art,int replay){
     shotCamera.view.y=0;
     cameraEffectTriggers();
     for(int j=0;j<100;j++)emitAndUpdateParticles();
-    assert(!fxCount && !D_800B4EF8);
+    assert(!fxCount && !fxLive);
+}
+
+static void movingSource(FILE *art){
+    // Reference snapshots from the port: interpolate from the preceding tick,
+    // newest first. The last frame remains visible after the list empties.
+    fxSourcesLoad(art);
+    FxPlace moving={1,2,3,0};
+    SVec velocity={-7,13,0};
+    ParticleKind kind={.every=2,.count=3,.life=4,.aging=2,.size=40,.randomSize=127,
+        .vz=-8,.dragX=128,.dragY=64,.turnX=19,.turnY=-17};
+    assert(fxStartSource(&moving,&velocity,&kind,SOURCE_GOES_WITH)==&moving);
+    moving=(FxPlace){-40,24,-6,0};
+    emitAndUpdateParticles();
+    assert(!fxCount && !D_8005B678);
+    moving=(FxPlace){-30,13,-2,0};
+    emitAndUpdateParticles();
+    assert(fxCount==3 && fxCloud[0].x==-34 && fxCloud[0].y==16 && fxCloud[0].z==-4);
+    assert(fxCloud[1].x==-37 && fxCloud[2].x==-40 && fxCloud[2].size==1440);
+    assert(kind.sway[0]==57 && kind.sway[1]==-51 && D_8005B678==0x8144c251u);
+    moving.flags=1;
+    emitAndUpdateParticles();
+    assert(fxCount==3 && fxCloud[0].x==-41 && fxCloud[0].y==29 && fxCloud[0].z==-12);
+    emitAndUpdateParticles();
+    assert(!fxLive && fxCount==3 && fxCloud[0].x==-45 && fxCloud[0].y==32);
+    assert(fxCloud[0].z==-20 && fxCloud[0].size==1280);
+    emitAndUpdateParticles();
+    assert(!fxCount && D_8005B678==0x8144c251u);
 }
 
 int main(int argc,char **argv){
@@ -323,6 +349,7 @@ int main(int argc,char **argv){
     fclose(art);
     art=fopen(argv[2],"rb");assert(art);
     vents(art,1);
+    movingSource(art);
     fclose(art);
     assert(rand()==next);
 }
@@ -331,7 +358,7 @@ int main(int argc,char **argv){
 with TemporaryDirectory() as directory:
     binary = Path(directory) / 'triggers'
     subprocess.run(['cc', '-std=c11', '-Wall', '-Werror', '-fno-strict-aliasing', '-fsanitize=undefined',
-                    '-fno-sanitize-recover=all', '-x', 'c', '-', '-o', binary],
+                    '-fno-sanitize-recover=all', '-I', native, '-x', 'c', '-', '-o', binary],
                    input=source, text=True, check=True, env=dict(os.environ, TMPDIR=directory))
     disc = native.parent / 'disc/SLES_020.34'
     browser = Path(directory) / 'EU.DAT'

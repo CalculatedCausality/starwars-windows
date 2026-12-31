@@ -9,7 +9,7 @@
 #include "../mission_log.h"
 
 /* Read the unrelocated LVL. All offsets below come from Level, Spawn and
-   relocateWorldSections. Check the range before forming a pointer. */
+   LevelWorldHeader. Check the range before forming a pointer. */
 static uint32_t edMisWord(const uint8_t *p){
     return p[0] | (uint32_t)p[1]<<8 | (uint32_t)p[2]<<16 | (uint32_t)p[3]<<24;
 }

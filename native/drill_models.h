@@ -25,17 +25,8 @@ static int drillLoadBank(unsigned id){
     if(!data)return 0;
     ModelBank bank={.data=data,.bytes=bytes};
     Level *level=bank.data;
-    // Check every table the recovered relocator walks, even for unused kinds.
-    unsigned count=word(data+24),table=word(data+28);
-    if(!count || count>1024 || table>bytes-4*count ||
-       word(data)>bytes || word(data+4)>bytes)goto fail;
-    for(unsigned i=0;i<count;i++){
-        unsigned at=word(data+table+4*i);
-        if(at>bytes-sizeof(BodyKind))goto fail;
-        BodyKind *k=(BodyKind*)(data+at);
-        if((unsigned)k->animCount>bytes/sizeof(AnimSounds) ||
-           word(data+at+60)>bytes-k->animCount*sizeof(AnimSounds))goto fail;
-    }
+    if(level->kindCount<1 || level->kindCount>1024 ||
+       !resolveLevelModels((LevelImage){data,bytes}))goto fail;
     u8 *vrm=drillRead(source[id].vrm,source[id].textureBytes,source[id].textureHash);
     if(!vrm)goto fail;
     glPushAttrib(GL_TEXTURE_BIT);
@@ -44,15 +35,11 @@ static int drillLoadBank(unsigned id){
     free(vrm);
     if(!ok)goto fail;
 
-    bank.points=level->modelPoints=(u32*)(data+word(data));
-    bank.faces=level->modelFaces=(u32*)(data+word(data+4));
-    Level *saved=D_8009A9A0;
-    D_8009A9A0=level;
-    relocateActorKinds();
-    D_8009A9A0=saved;
+    bank.points=level->modelPoints;
+    bank.faces=level->modelFaces;
     // Key sounds address the donor level's sound bank. Keep animation marks.
-    for(unsigned i=0;i<count;i++){
-        BodyKind *k=level->unk1C[i];
+    for(int i=0;i<level->kindCount;i++){
+        BodyKind *k=level->kinds[i];
         for(int j=0;j<k->animCount;j++)k->anims[j].count=0;
     }
     drillBanks[id]=bank;
@@ -68,8 +55,8 @@ static BodyKind *drillKind(int kind){
     unsigned id=kind==DR_VULTURE?DR_FEDSHIP_BANK:DR_ASSAULT_BANK;
     if(!drillBanks[id].data && !drillLoadBank(id))return NULL;
     Level *l=drillBanks[id].data;
-    for(int i=0;i<l->unk18;i++){
-        BodyKind *k=l->unk1C[i];
+    for(int i=0;i<l->kindCount;i++){
+        BodyKind *k=l->kinds[i];
         if(!strncmp(k->name,names[kind],sizeof k->name))return k;
     }
     return NULL;

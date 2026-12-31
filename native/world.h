@@ -1,5 +1,4 @@
-// Native triangle index for the recovered ground, sight and movement queries.
-#include "build/ground.inc"
+// Native triangle index for ground, sight and movement queries.
 typedef struct {Vec a,u,v,n;Contact contact;} Surface;
 typedef struct {unsigned *items,count,fixed,cap,flat;float fixedZ;} Bucket;
 static Bucket grid[128][128],*bucket;
@@ -257,3 +256,5 @@ int slideAlongWall(SVec *a,SVec *b,int unused,int unused2){
     b->x-=lroundf(along*x);b->y-=lroundf(along*y);
     return b->x!=a->x || b->y!=a->y;
 }
+
+#include "clones/ground.h"

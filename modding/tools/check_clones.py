@@ -1,0 +1,44 @@
+"""Compile selected shared C modules in isolation. See native/README.md."""
+import argparse
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+
+TOOLS = Path(__file__).resolve().parent
+sys.path.insert(0, str(TOOLS))
+from level_names import BATTLE_VARIANTS, CAMPAIGN, CUSTOM
+
+ROOT = TOOLS.parents[1]
+NATIVE = ROOT / "native"
+CHECKS = ("ground", "movers", "audio", "animation", "levels")
+
+
+def check(name, directory):
+    source = TOOLS / f"check_clone_{name}.c"
+    flags = ["-O2", "-std=c11", "-Wall", "-Wextra", "-Werror", "-fwrapv",
+             "-fno-strict-aliasing", "-I", NATIVE, "-I", NATIVE / "include"]
+    if name == "levels":
+        # Validate actual LVL offsets using the game's 32-bit layout.
+        output = directory / "levels.js"
+        compiler = ["emcc", "-DTPM_PORT", "-DNON_MATCHING", "-sNODERAWFS=1", "-sENVIRONMENT=node"]
+        levels = [ROOT / "modding/extracted" / f"{level}.LVL" for level in CAMPAIGN]
+        levels += [NATIVE / "build/web/pack" / f"{level}.LVL" for level in CUSTOM + BATTLE_VARIANTS]
+        run = ["node", output, *levels]
+    else:
+        output = directory / name
+        compiler = ["cc", "-fsanitize=undefined", "-fno-sanitize-recover=all"]
+        if name == "animation":
+            compiler += ["-DM2CTX", "-no-pie"]
+        run = [output]
+    subprocess.run([*compiler, *flags, source, "-o", output], check=True)
+    subprocess.run(run, check=True)
+    print(f"Passed: {name}", flush=True)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("modules", nargs="+", choices=CHECKS)
+    with tempfile.TemporaryDirectory() as tmp:
+        for module in parser.parse_args().modules:
+            check(module, Path(tmp))

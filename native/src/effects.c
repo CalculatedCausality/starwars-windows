@@ -15,9 +15,9 @@ void exit(s32 status);
 /* one of the level's, by its name; without it there is no game */
 void* requireLevelModelByName(s32 unused, const char* name) {
     s32 i;
-    for (i = 0; i < D_8009A9A0->unk18; i++) {
-        if (strcmp(name, D_8009A9A0->unk1C[i]) == 0) {
-            return D_8009A9A0->unk1C[i];
+    for (i = 0; i < D_8009A9A0->kindCount; i++) {
+        if (strcmp(name, D_8009A9A0->kinds[i]) == 0) {
+            return D_8009A9A0->kinds[i];
         }
     }
     exit(0);

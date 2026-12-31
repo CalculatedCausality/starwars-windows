@@ -96,8 +96,8 @@ static void drawSmoke(void){
         for(unsigned j=0;j<count;j++){
             Vec p=batch->points[j];
             unsigned a=batch->phase+j;
-            p.x+=sway*D_8007B03C[(a&7)*64]>>10;
-            p.y+=sway*D_8007B03C[((a+2)&7)*64]>>10;
+            p.x+=sway*fxParticleSine(a*64)>>10;
+            p.y+=sway*fxParticleSine((a+2)*64)>>10;
             smokeQuad(p,size,color);
         }
         glEnd();

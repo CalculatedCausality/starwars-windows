@@ -154,14 +154,14 @@ typedef struct {
 typedef struct {
     /* 0x000 */ u32* modelPoints; /* all models': ModelPart.points, */
     /* 0x004 */ u32* modelFaces;  /* and .firstFace */
-    /* 0x008 */ s32 unk8;
-    /* 0x00C */ void* unkC;
-    /* 0x010 */ void* unk10;
-    /* 0x014 */ void* unk14; /* the world (load.c) */
-    /* 0x018 */ s32 unk18;
-    /* 0x01C */ void** unk1C;
-    /* 0x020 */ s32 unk20;
-    /* 0x024 */ void** unk24;
+    /* 0x008 */ s32 dialogueCount;
+    /* 0x00C */ void* dialogueIndex;
+    /* 0x010 */ void* dialogueText;
+    /* 0x014 */ void* world;
+    /* 0x018 */ s32 kindCount;
+    /* 0x01C */ void** kinds;
+    /* 0x020 */ s32 scriptCount;
+    /* 0x024 */ void** scripts;
     /* 0x028 */ s32 who;       /* is played (Player.who); he begins at cameraAt, turned as unk34 */
     /* 0x02C */ SVec cameraAt; /* the first camera: what it looks at, */
     /* 0x034 */ SVec unk34;
@@ -180,7 +180,10 @@ typedef struct {
     /* 0x1B0 */ s32 emitterCount;
     /* 0x1B4 */ Emitter* emitters;
 } Level;
-AT(Level, unk18, 0x18);
+AT(Level, dialogueIndex, 0xC);
+AT(Level, world, 0x14);
+AT(Level, kindCount, 0x18);
+AT(Level, scripts, 0x24);
 AT(Level, cameras, 0x4C);
 AT(Level, spawnCount, 0x14C);
 AT(Level, soundIds, 0x1AC);
@@ -238,7 +241,7 @@ typedef struct {
 typedef struct {
     /* 0x0 */ u8 bones, unk1;
     /* 0x2 */ u8 speed;
-    /* 0x3 */ u8 groups;  /* (bits) in the bones of these it goes before others (AnimTrack.unk3, not unk2) */
+    /* 0x3 */ u8 groups;  /* bones in these groups use the track's group priority */
     /* 0x4 */ u32 moves;  /* a bit for each bone it has keys for */
     /* 0x8 */ u8 unk8[2];
     /* 0xA */ s16 length; /* keys */
@@ -276,17 +279,19 @@ SIZE(AnimSounds, 0x24);
 /* four of a skeleton's animations play at a time, mixed */
 typedef struct {
     /* 0x00 */ u16 flags; /* TRACK_ */
-    /* 0x02 */ u8 unk2, unk3; /* who goes before whom (AnimSeq.groups): the higher one */
+    /* 0x02 */ u8 defaultPriority, groupPriority; /* higher values win */
     /* 0x04 */ s16 blend; /* 0..0x1000 */
     /* 0x06 */ u8 speed;
     /* 0x07 */ u8 marks;  /* MARK_ */
-    /* 0x08 */ s32 state[7]; /* (bytes) for each bone: how many keys it has passed */
+    /* 0x08 */ u8 passedKeys[28]; /* number of keys passed by each animated bone */
     /* 0x24 */ s32 time;  /* in keys, 20.12 */
     /* 0x28 */ s32 last;  /* a frame ago */
     /* 0x2C */ AnimSeq* anim;
     /* 0x30 */ u8 from, key; /* keys: where it starts again; the one to tell when it has passed */
     /* 0x32 */ s16 blendSpeed;
 } AnimTrack; /* size = 0x34 */
+AT(AnimTrack, passedKeys, 0x08);
+AT(AnimTrack, time, 0x24);
 SIZE(AnimTrack, 0x34);
 #define TRACK_PLAYS 1
 #define TRACK_SHOWS 2
@@ -362,7 +367,7 @@ typedef struct Skeleton {
     /* 0x00 */ u32 model; /* (24 bits; the top byte: 1, it has bones) */
     /* 0x04 */ AnimState* anim;
     /* 0x08 */ Matrix* bones;
-    /* 0x0C */ void* unkC;
+    /* 0x0C */ SVec* rotationOffsets;
     /* 0x10 */ s32 flags;  /* a bit for each bone that is not drawn; SKEL_ */
     /* 0x14 */ s32 hidden; /* and these */
     /* 0x18 */ s32 drawn;
@@ -373,6 +378,7 @@ typedef struct Skeleton {
     /* 0x28 */ Breakup* pieces;
 #endif
 } Skeleton; /* 0x24 in the original, 0x2C on Windows */
+AT(Skeleton, rotationOffsets, 0x0C);
 #define SKEL_IN_PIECES 0x80000000 /* it has come apart, */
 #define SKEL_FALLS 0x40000000     /* and the pieces still fall */
 /* what a body is made from, in the level's file (load.c's ActorKind) */

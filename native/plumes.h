@@ -1,28 +1,32 @@
-// Only the visual generator from game.h advances in effects.c. The actor,
-// shot and movement random streams are independent of particle counts.
+// Bind the visual stream from game.h and the sine table shared with missile.h.
 u32 D_8005B678;
+static s16 particleSines[512];
+static int fxParticleSine(int angle){return particleSines[angle&511];}
+static void fxParticleNoise(u16 samples[13]){
+    u32 state;
+    RND_START(state);
+    for(int i=0;i<13;i++){
+        samples[i]=state&0x7fff;
+        RND_NEXT(state);
+    }
+    RND_END(state);
+}
 static u32 stepMix(u32 a,u32 b,int part);
-#include "build/particles.inc"
+#include "clones/particles.h"
 
 // Indices in the EU ParticleKind table, starting at D_800789B4. The
 // missile trails have their own batched storage for large battles.
 static ParticleKind fxKinds[18];
 static void fxSourcesLoad(FILE *art){
-    SIZE(ParticleKind,88);
     AT(Trigger,state,6);
     AT(FxPlace,flags,6);
     table(art,0x691e0,fxKinds,2*sizeof *fxKinds);
     table(art,0x69398,fxKinds+5,6*sizeof *fxKinds);
     table(art,0x69600,fxKinds+12,6*sizeof *fxKinds);
-    table(art,0x6b868,D_8007B03C,sizeof D_8007B03C);
-    CHECK(fxKinds[0].every==2 && fxKinds[0].from==0x304030 && D_8007B03C[128]==512);
-    fxCount=D_800B4EF8=D_8005B678=0;
-    memset(D_800B4F08,0,sizeof D_800B4F08);
-    fxFree=NULL;
-    for(int i=0;i<PARTICLES_MOST;i++){
-        fxPool[i].next=fxFree;
-        fxFree=fxPool+i;
-    }
+    table(art,0x6b868,particleSines,sizeof particleSines);
+    CHECK(fxKinds[0].every==2 && fxKinds[0].from==0x304030 && particleSines[128]==512);
+    D_8005B678=0;
+    fxResetParticles();
 }
 
 static void fxSource(SVec *at,int preset,int follow){

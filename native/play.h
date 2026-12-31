@@ -26,7 +26,24 @@ static int scatterAction(int buttons){
     return scatterEnabled && (buttons&BUTTON_SCATTER) &&
            D_800B2F10->ammo[WEAPON_SCATTER]>0 ? ACTION_SCATTER : 0;
 }
-#include "build/status.inc"
+// Bind the campaign's shared storage once; player selection can change mid-level.
+typedef struct HudFade { s32 *light, *target; } HudFade;
+static const struct {
+    HudFade health, force, weapon, enemy;
+    s32 *shownHealth, *shownForce, *shownEnemy, *enemyHealth, *clock, *character;
+    NativeStatus **player;
+    u8 (*frameColors)[4];
+    s16 *weaponIcons;
+} campaignHud = {
+    .health = {&D_800B85FC, &D_800B860C},
+    .force = {&D_800B8604, &D_800B8614},
+    .weapon = {&D_800B8600, &D_800B8610},
+    .enemy = {&D_800B8608, &D_800B8618},
+    .shownHealth = &D_800B8620, .shownForce = &D_800B8624, .shownEnemy = &D_800B8628,
+    .enemyHealth = &D_800B8760, .clock = &D_800B861C, .character = &D_800B8894,
+    .player = &D_800B2F10, .frameColors = D_8007AB1C, .weaponIcons = D_8007AB04
+};
+#include "clones/status_bars.h"
 static unsigned parries,jumped,spoke,swings;
 static int traceDialogue;
 static Spawn *target;

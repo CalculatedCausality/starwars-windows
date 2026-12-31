@@ -173,12 +173,12 @@ AT(ActorKind, anims, 0x3C);
 AT(ActorKind, model, 0x40);
 void relocateActorKinds(void) {
     s32 i, k;
-    RELOCATE(D_8009A9A0->unk1C);
-    for (i = 0; i < D_8009A9A0->unk18; i++) {
+    RELOCATE(D_8009A9A0->kinds);
+    for (i = 0; i < D_8009A9A0->kindCount; i++) {
         ActorKind* kind;
         AnimSounds* sounds;
-        RELOCATE(D_8009A9A0->unk1C[i]);
-        kind = D_8009A9A0->unk1C[i];
+        RELOCATE(D_8009A9A0->kinds[i]);
+        kind = D_8009A9A0->kinds[i];
         RELOCATE(kind->model.bones);
         RELOCATE(kind->model.parts);
         RELOCATE(kind->anims);
@@ -208,11 +208,11 @@ INCLUDE_ASM("asm/us/nonmatchings/load", relocateActorScripts);
 #else
 void relocateActorScripts(void) {
     s32 i;
-    RELOCATE(D_8009A9A0->unk24);
-    for (i = 0; i < D_8009A9A0->unk20; i++) {
+    RELOCATE(D_8009A9A0->scripts);
+    for (i = 0; i < D_8009A9A0->scriptCount; i++) {
         struct { s32 unk0; void* unk4; void* unk8; }* it;
-        RELOCATE(D_8009A9A0->unk24[i]);
-        it = D_8009A9A0->unk24[i];
+        RELOCATE(D_8009A9A0->scripts[i]);
+        it = D_8009A9A0->scripts[i];
         RELOCATE(it->unk8);
         if (it->unk4 != NULL) {
             RELOCATE(it->unk4);
@@ -225,8 +225,8 @@ void relocateActorScripts(void) {
 INCLUDE_ASM("asm/us/nonmatchings/load", relocateDialogueText);
 #else
 void relocateDialogueText(void) {
-    RELOCATE(D_8009A9A0->unkC);
-    RELOCATE(D_8009A9A0->unk10);
+    RELOCATE(D_8009A9A0->dialogueIndex);
+    RELOCATE(D_8009A9A0->dialogueText);
 }
 #endif
 
@@ -295,8 +295,8 @@ extern u8 *D_8009A998, *D_8009A990, *D_8009A994, *D_80099128, *D_8009A99C, *D_80
 void relocateWorldSections(void) {
     World* world;
     u8* parts;
-    RELOCATE(D_8009A9A0->unk14);
-    world = D_8009A9A0->unk14;
+    RELOCATE(D_8009A9A0->world);
+    world = D_8009A9A0->world;
     parts = (u8*)(world + 1);
     D_8009A998 = parts;
     D_8009A9AC = world->unk4;

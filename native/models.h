@@ -1,8 +1,9 @@
 // Only live bodies own a skeleton. Poses are also used for collision.
-#define fillMemoryBytes memset
-#include "build/animation.inc"
-#undef fillMemoryBytes
-SinCos D_800828E4[1024];
+typedef struct {s16 sin,cos;} SinCos;
+static SinCos modelAngles[1024];
+#include "clones/animation_matrices.h"
+#include "clones/animation_tracks.h"
+#include "clones/animation_pose.h"
 
 typedef struct {Vertex vertex;u32 tint;} ModelVertex;
 typedef struct {
@@ -144,7 +145,7 @@ static int readMaterialData(const u8 *data,unsigned size){
 static void initModelAngles(void){
     for(int i=0;i<1024;i++){
         double rad=i*(6.283185307179586/1024);
-        D_800828E4[i]=(SinCos){lround(sin(rad)*4096),lround(cos(rad)*4096)};
+        modelAngles[i]=(SinCos){lround(sin(rad)*4096),lround(cos(rad)*4096)};
     }
 }
 
@@ -157,15 +158,15 @@ static void loadModels(const char *name,EdTextures extra){
     CHECK(ok);
     initModelAngles();
     Level *level=D_8009A9A0;
-    for(int i=0;i<level->unk18;i++){
-        BodyKind *kind=level->unk1C[i];
+    for(int i=0;i<level->kindCount;i++){
+        BodyKind *kind=level->kinds[i];
         Model *model=&kind->model;
         int count=model->boneCount;
         CHECK(count>0 && count<256 && model->unk0>=0 && model->unk0<256);
         span((u8*)model->parts-file,sizeof(ModelPart)*model->unk0);
         span((u8*)model->bones-file,sizeof(ModelBone)*count);
     }
-    printf("%d kinds, %u VRM materials\n",level->unk18,materialCount);
+    printf("%d kinds, %u VRM materials\n",level->kindCount,materialCount);
 }
 static Vec transform(const Matrix *m,int x,int y,int z){
     Vec p;

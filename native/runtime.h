@@ -25,8 +25,8 @@ char *D_8007A708[]={"obiwan.baf","quigon.baf","panaka.baf","queen.baf"};
 static int stickX,stickY;
 int readStickAxis(int axis){return axis==1?stickX:stickY;}
 void *requireLevelModelByName(int unused,const char *name){
-    for(int i=0;i<D_8009A9A0->unk18;i++){
-        BodyKind *k=D_8009A9A0->unk1C[i];
+    for(int i=0;i<D_8009A9A0->kindCount;i++){
+        BodyKind *k=D_8009A9A0->kinds[i];
         if(!strcmp(k->name,name))return k;
     }
     fprintf(stderr,"Missing player model: %s\n",name);exit(1);
@@ -341,17 +341,17 @@ int allocateSkeletonBonesForModel(Skeleton *s,Model *model){
     int n=model->boneCount;
     CHECK(n>0 && n<256);
     clearBreakup(s);
-    free(s->bones);free(s->unkC);
+    free(s->bones);free(s->rotationOffsets);
     s->model=(u32)model;
-    s->bones=calloc(n,sizeof(Matrix));s->unkC=calloc(n,sizeof(SVec));
-    CHECK(s->bones && s->unkC);
+    s->bones=calloc(n,sizeof(Matrix));s->rotationOffsets=calloc(n,sizeof(SVec));
+    CHECK(s->bones && s->rotationOffsets);
     return 1;
 }
 void clearBodyShocks(Body *b);
 void destroySkeleton(Skeleton *s){
     if(!s)return;
     clearBodyShocks(s->body);
-    free(s->pieces);free(s->bones);free(s->unkC);free(s->anim);free(s);
+    free(s->pieces);free(s->bones);free(s->rotationOffsets);free(s->anim);free(s);
 }
 int SquareRoot0(int n){return sqrt((unsigned)n);}
 int ratan2(int y,int x){return (int)lround(atan2(y,x)*651.8986469);}
@@ -374,7 +374,7 @@ void rotateByTransposeAndTranslate(SVec *out,SVec *a,Matrix *m){
 void buildDirectionMatrixRows(SVec *v,Matrix *m){
     m->m[1][0]=v->x;m->m[1][1]=v->y;m->m[1][2]=v->z;
 }
-int handleActorTouch(void),handlePlayerTouch(void),handleShotTouch(void);
+int handlePlayerTouch(void),handleShotTouch(void);
 void updatePlayerShotBlock(void),updatePlayerMeleeBlock(void);
 static void enemyTouch(void){handleActorTouch();}
 static void playerTouch(void){handlePlayerTouch();}

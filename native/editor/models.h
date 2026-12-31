@@ -146,12 +146,12 @@ static int edSamplePose(const BodyKind *kind,unsigned clip,unsigned time,ModelBo
            Leave both pad fields and all hierarchy/part metadata intact. */
         ModelBone *b=posed+i;
         int part=(int)(((time-from)<<12)/(to-from));
-        b->place.x+=BETWEEN(4*p->x,4*p2->x,part);
-        b->place.y+=BETWEEN(4*p->y,4*p2->y,part);
-        b->place.z+=BETWEEN(4*p->z,4*p2->z,part);
-        b->angles.x=between(a->x,a2->x,part);
-        b->angles.y=between(a->y,a2->y,part);
-        b->angles.z=between(a->z,a2->z,part);
+        b->place.x+=interpolateBonePosition(4*p->x,4*p2->x,part);
+        b->place.y+=interpolateBonePosition(4*p->y,4*p2->y,part);
+        b->place.z+=interpolateBonePosition(4*p->z,4*p2->z,part);
+        b->angles.x=interpolateBoneAngle(a->x,a2->x,part);
+        b->angles.y=interpolateBoneAngle(a->y,a2->y,part);
+        b->angles.z=interpolateBoneAngle(a->z,a2->z,part);
     }
     return 1;
 }
@@ -264,7 +264,7 @@ static int edBakePose(EdPreview *p,BodyKind *kind,ModelBone *posed,Matrix bones[
     Model preview=*m;
     if(posed)preview.bones=posed;
     for(unsigned i=0;i<materialCount;i++)materials[i].count=0;
-    Skeleton s={.model=(uintptr_t)&preview,.anim=&idle,.bones=bones,.unkC=turns};
+    Skeleton s={.model=(uintptr_t)&preview,.anim=&idle,.bones=bones,.rotationOffsets=turns};
     s16 scale[]={kind->scale,kind->scale,kind->scale};
     buildEulerRotationMatrix(&root,turns);
     scaleMatrixAxes(&root,scale);
@@ -300,7 +300,7 @@ int editorModelsLoad(const unsigned char *lvl,unsigned bytes,const char *art,int
     Material *savedMaterials=materials;
     Vec savedEye=eye;
     SinCos savedAngles[1024];
-    memcpy(savedAngles,D_800828E4,sizeof savedAngles);
+    memcpy(savedAngles,modelAngles,sizeof savedAngles);
     file=NULL;
     materials=NULL;
     materialCount=0;
@@ -312,13 +312,13 @@ int editorModelsLoad(const unsigned char *lvl,unsigned bytes,const char *art,int
     length=bytes;
     Level *l=D_8009A9A0=(Level*)file;
     unsigned table=word(file+28),points=word(file),faces=word(file+4);
-    if(l->unk18<1 || l->unk18>1024 || !edModelSpan(table,4*l->unk18) ||
+    if(l->kindCount<1 || l->kindCount>1024 || !edModelSpan(table,4*l->kindCount) ||
        !edModelSpan(points,0) || !edModelSpan(faces,0))goto fail;
     l->modelPoints=(u32*)(file+points);
     l->modelFaces=(u32*)(file+faces);
-    edPreviews=calloc(l->unk18,sizeof *edPreviews);
+    edPreviews=calloc(l->kindCount,sizeof *edPreviews);
     if(!edPreviews){failure="Not enough memory for actor models.";goto fail;}
-    edPreviewCount=l->unk18;
+    edPreviewCount=l->kindCount;
     failure="Could not load the level's VRM model textures.";
     if(glGetError()!=GL_NO_ERROR)goto fail;
     glPushAttrib(GL_TEXTURE_BIT);
@@ -358,7 +358,7 @@ fail:
     free(file);
     file=savedFile;length=savedLength;D_8009A9A0=savedLevel;
     eye=savedEye;
-    memcpy(D_800828E4,savedAngles,sizeof savedAngles);
+    memcpy(modelAngles,savedAngles,sizeof savedAngles);
     edTextures=materials;
     edTextureCount=materials?materialCount:0;
     materials=savedMaterials;materialCount=savedCount;

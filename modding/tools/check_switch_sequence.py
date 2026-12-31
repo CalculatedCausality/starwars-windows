@@ -20,15 +20,16 @@ source = r'''
 #include <strings.h>
 #include "items.h"
 #include "mission_log.h"
+#include "clones/movers.h"
 #define _stricmp strcasecmp
 #define CHECK(test) do {if(!(test)){fprintf(stderr,"Rejected: %s\n",#test);exit(1);}} while(0)
 #define min(a,b) ((a)<(b)?(a):(b))
 #define max(a,b) ((a)>(b)?(a):(b))
-typedef uintptr_t u32;
+typedef uint32_t u32;
 typedef unsigned char u8;
 typedef struct {int x,y,z;} SVec;
 typedef struct {int flags,blocks;} Face;
-typedef struct {u32 face;int thing;SVec corner;int distance;} FaceHit;
+typedef struct {uintptr_t face;int thing;SVec corner;int distance;} FaceHit;
 static FaceHit ground;
 static void findGroundFaceAtPoint(SVec *at,FaceHit *hit){
     *hit=ground;
@@ -43,15 +44,11 @@ typedef struct {
 #define SPAWN_ON 1
 #define BODY_CRATE 16
 typedef struct {SVec at;struct {FaceHit under;} hero;int mode,dead,who;} Player;
-typedef struct {int spawnCount;Spawn **spawns;SVec cameraAt,unk34;int unk18,unk20;} Level;
+typedef struct {int spawnCount;Spawn **spawns;SVec cameraAt,unk34;int kindCount,scriptCount;} Level;
 static Level level,*D_8009A9A0=&level;
 static u32 movers[2];
 static unsigned moverCount;
 static u8 *D_8009A9A4=(u8*)movers;
-static void dispatchButton(int id){
-    CHECK(id==1);
-    ((u32*)D_8009A9A4)[id-1]|=0x4000;
-}
 static unsigned ticks;
 static FILE *route;
 static int D_800B6AD8,battlefield,campaignMap;
@@ -98,7 +95,7 @@ int main(int argc,char **argv){
     Spawn guard={.what=2,.wayCount=1},crate={.what=16,.wayCount=1};
     Spawn scripted={.what=19,.script=1,.wayCount=1},moving={.what=19,.wayCount=2};
     Spawn *spawns[]={&donor,&guard,&crate,&scripted,&moving};
-    level=(Level){.spawnCount=5,.spawns=spawns,.unk18=1,.unk20=2};
+    level=(Level){.spawnCount=5,.spawns=spawns,.kindCount=1,.scriptCount=2};
     if(argc==3 && !strcmp(argv[1],"kind"))donor.what=atoi(argv[2]);
     int siege=argc==2 && !strcmp(argv[1],"siege");
     if(siege){battlefield=1;guard.flags=1;}
@@ -109,7 +106,7 @@ int main(int argc,char **argv){
         missionTick(&player);
         CHECK(mission.states[0]==1);
         ticks++;missionTick(&player);
-        CHECK(mission.states[0]==0x4001);
+        CHECK(mission.states[0]==0x4001 && !mission.states[1]);
         free(mission.states);
         return 0;
     }
@@ -181,7 +178,7 @@ int main(int argc,char **argv){
         return 0;
     }
     if(argc==2 && !strcmp(argv[1],"hold")){
-        player.hero.under=ground=(FaceHit){(u32)&missionFloor,1,{0},100};
+        player.hero.under=ground=(FaceHit){(uintptr_t)&missionFloor,1,{0},100};
         player.at.z=100;
         MissionPiece *slab=mission.piece;
         // The button must already be active. Both condition orders see
@@ -199,7 +196,7 @@ int main(int argc,char **argv){
             // Lose contact by jumping, moving to another face, hiding the
             // solid, losing control, dying or standing on another piece.
             if(i==0)player.at.z++;
-            if(i==1)player.hero.under.face=(u32)&missionWall;
+            if(i==1)player.hero.under.face=(uintptr_t)&missionWall;
             if(i==2)slab->hidden=1;
             if(i==3)player.mode=0;
             if(i==4)player.dead=1;
@@ -211,7 +208,7 @@ int main(int argc,char **argv){
             CHECK(!mission.rule[0].when[0].left && !mission.rule[1].when[1].left);
             slab->hidden=player.dead=0;
             player.mode=PLAYER_PLAYS;
-            player.hero.under=ground=(FaceHit){(u32)&missionFloor,1,{0},100};
+            player.hero.under=ground=(FaceHit){(uintptr_t)&missionFloor,1,{0},100};
             player.at.z=100;
         }
         for(int pass=0;pass<2;pass++){
@@ -234,7 +231,7 @@ int main(int argc,char **argv){
         return 0;
     }
     if(argc==2 && !strcmp(argv[1],"hold-rock")){
-        player.hero.under=ground=(FaceHit){(u32)&missionFloor,1,{0},84};
+        player.hero.under=ground=(FaceHit){(uintptr_t)&missionFloor,1,{0},84};
         player.at.z=84;
         missionTick(&player);
         CHECK(mission.holdLeft==1);
@@ -253,7 +250,7 @@ int main(int argc,char **argv){
         CHECK(mission.pieces==1 && mission.piece[0].rock);
         // A faceted top is below the peak (Z=100) at this point.
         // A nearby jumper and a player on a different solid must not fire it.
-        player.hero.under=ground=(FaceHit){(u32)&missionFloor,1,{0},84};
+        player.hero.under=ground=(FaceHit){(uintptr_t)&missionFloor,1,{0},84};
         player.at.z=100;
         missionTick(&player);
         CHECK(!mission.rule[0].fired);

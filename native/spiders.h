@@ -24,22 +24,22 @@ static void spiderInstall(Level *l,int original){
                    .way={{-8832,-6420,-24576}}};
         spider.reach=2160;
     }else return;
-    CHECK(s->kind<l->unk18 && l->unk20<256 && l->spawnCount<32767);
-    BodyKind *k=l->unk1C[s->kind];
+    CHECK(s->kind<l->kindCount && l->scriptCount<256 && l->spawnCount<32767);
+    BodyKind *k=l->kinds[s->kind];
     CHECK(!_stricmp(k->name,"drdfitr.baf") && k->animCount==10 &&
           k->bones[0]==16 && k->bones[2]==17 && k->model.boneCount>17);
     s->flags=ACTOR_FIRM|ACTOR_NOT_ROUND|ACTOR_KNOWS_DEATH|ACTOR_KNOWS_HIT;
     s->what=2;s->shots[0]=13;s->unk6=12;
     s->unkA=2304;s->unkC=12;s->unkE=2048; /* weight, turn speed and field of view */
-    s->speed=439;s->wayCount=1;s->script=l->unk20;
+    s->speed=439;s->wayCount=1;s->script=l->scriptCount;
     spider.spawns=malloc((l->spawnCount+1)*sizeof *l->spawns);
-    spider.scripts=malloc((l->unk20+1)*sizeof *l->unk24);
+    spider.scripts=malloc((l->scriptCount+1)*sizeof *l->scripts);
     CHECK(spider.spawns && spider.scripts);
     memcpy(spider.spawns,l->spawns,l->spawnCount*sizeof *l->spawns);
-    memcpy(spider.scripts,l->unk24,l->unk20*sizeof *l->unk24);
-    l->spawns=spider.spawns;l->unk24=spider.scripts;
+    memcpy(spider.scripts,l->scripts,l->scriptCount*sizeof *l->scripts);
+    l->spawns=spider.spawns;l->scripts=spider.scripts;
     l->spawns[l->spawnCount++]=s;
-    l->unk24[l->unk20++]=&nativeSpiderScript;
+    l->scripts[l->scriptCount++]=&nativeSpiderScript;
     spider.trace=getenv("TPM_SPIDER_TRACE")!=NULL;
     if(spider.trace)printf("Spider post %d script %d model %s\n",l->spawnCount-1,s->script,k->name);
 }

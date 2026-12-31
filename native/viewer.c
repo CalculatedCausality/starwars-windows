@@ -21,8 +21,7 @@
 #include <errno.h>
 #undef near
 #undef far
-#include "build/relocate.inc"
-#include "actor.h"
+#include "clones/level_data.h"
 #include "task.h"
 #include "editor/api.h"
 
@@ -67,33 +66,17 @@ static unsigned fingerprint(const u8*,unsigned);
 static void relocate(const char *name){
     if(!file)file=readFile(name,"LVL",&length);
     levelHash=fingerprint(file,length);
-    Level *l=D_8009A9A0=(Level*)span(0,sizeof(Level));
-    // Preflight nested offsets dereferenced by the recovered loader.
-    CHECK((unsigned)l->triggerCount<=65535);
-    if(l->triggerCount)span(word(file+0x15c),l->triggerCount*sizeof(Trigger));
-    for(int i=0;i<3;i++){
-        unsigned at=(unsigned[]){24,32,332}[i];
-        u32 count=word(file+at);
-        CHECK(count<=65535);
-        u8 *table=span(word(file+at+4),count*4);
-        for(unsigned j=0;j<count;j++){
-            u8 *record=span(word(table+4*j),i==0?116:i==1?12:100);
-            if(i==0) span(word(record+60),*(u16*)(record+58)*sizeof(AnimSounds));
-        }
-    }
-    u8 *world=span(word(file+20),28);
-    unsigned last=0;
-    for(int i=8;i<=24;i+=4){
-        unsigned off=word(world+i);
-        CHECK(off>last && off<=length-(world+28-file));
-        last=off;
-    }
-    CHECK(word(world+20)-word(world+16)>=512);
-    l->modelPoints=(u32*)span(word(file),0);
-    l->modelFaces=(u32*)span(word(file+4),0);
-    relocateActorKinds(); relocateLevelSpawns(); relocateActorScripts(); relocateDialogueText();
-    relocateLevelSoundIds(); relocateLevelEmitters(); relocateLevelSounds(); relocateEffectTriggers(); relocateWorldSections();
-    printf("%s: %d spawns, %d scripts\n",name,l->spawnCount,l->unk20);
+    WorldSections world;
+    CHECK(resolveLevel((LevelImage){file,length},&world));
+    Level *l=D_8009A9A0=(Level*)file;
+    D_8009A998=world.cells;
+    D_8009A9AC=world.firstRow;
+    D_8009A990=world.textures;
+    D_8009A994=world.materials;
+    D_80099128=world.rows;
+    D_8009A99C=world.lights;
+    D_8009A9A4=world.movers;
+    printf("%s: %d spawns, %d scripts\n",name,l->spawnCount,l->scriptCount);
 }
 
 #include "runtime.h"
@@ -987,7 +970,7 @@ int main(int argc,char **argv){
         CHECK(campaignMap || battle);
         routeWindow=hwnd;
         for(int i=0;i<defeatCount;i++)
-            CHECK(defeats[i].id<D_8009A9A0->spawnCount && defeats[i].script<D_8009A9A0->unk20);
+            CHECK(defeats[i].id<D_8009A9A0->spawnCount && defeats[i].script<D_8009A9A0->scriptCount);
         while(D_800B6AD8!=3 && (!routeFrame || ticks<routeFrame)){
             advanceMoving();runTick(0,0,0);audioTick();
             CHECK(!D_800B7818 && !D_8007A7A8->dead && !levelFailed());

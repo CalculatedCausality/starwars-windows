@@ -118,7 +118,7 @@ static void missionPickup(const char *rest){
     const Spawn *s=l->spawns[source];
     // handlePlayerItemPickup takes shields, health and weapon ammo only.
     CHECK((s->what==10 || (s->what>=13 && s->what<28 && s->what!=BODY_CRATE)) &&
-          s->script==0 && s->wayCount==1 && l->unk20>0 && s->kind<l->unk18);
+          s->script==0 && s->wayCount==1 && l->scriptCount>0 && s->kind<l->kindCount);
     if(!mission.spawns){
         mission.spawns=calloc(base+PICKUPS,sizeof *mission.spawns);
         CHECK(mission.spawns);
@@ -484,7 +484,7 @@ static int missionMet(MissionCondition *c,const Player *p){
         // surface actually emitted this tick, before its next movement.
         const MissionPiece *q=mission.piece+c->index;
         const FaceHit *under=&p->hero.under;
-        if(q->hidden || under->face!=(u32)&missionFloor || under->thing!=c->index+1)return 0;
+        if(q->hidden || under->face!=(uintptr_t)&missionFloor || under->thing!=c->index+1)return 0;
         if(q->rock || c->limit){
             // Sample the actual triangle at the player's final position. A
             // rock slopes away from its peak, and the last stride off a timed
@@ -556,8 +556,8 @@ static void missionDo(MissionAction *x){
         printf("Ship log %u: %s\n",ticks,x->entry.title);
         break;
     case DO_SIGNAL:
-        // The level advances this on its next tick, as with a button press.
-        dispatchButton(x->index);
+        // Script signals move the same doors without recording a player press.
+        signalMovers((u32*)D_8009A9A4,x->index);
         break;
     case DO_CHECKPOINT:
         memcpy(mission.checkpoint,x->v,sizeof mission.checkpoint);

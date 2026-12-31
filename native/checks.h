@@ -80,10 +80,10 @@ static void checkStep(int frame){
         u32 state=((u32*)D_8009A9A4)[GARDEN_BRIDGE-1];
         CHECK((state&MOVER_RUNS) && (state&MOVER_FRAME)==frame+1);
         // The moving deck is the first child of the bridge's root piece.
-        Mover *bridge=THE_MOVER(state);
+        Mover *bridge=moverFromState(state);
         u8 *root=(u8*)&bridge->head+bridge->pieces;
         u32 flags=word(root);
-        CHECK(PIECE_CHILDREN(flags));
+        CHECK(moverChildCount(flags));
         u8 *keys=root+4+((flags&PIECE_SOUNDS)?12:0)+(flags&PIECE_CORNERS);
         CHECK(p->hero.under.face && p->hero.under.thing==(int)(keys+*(u16*)keys));
         CHECK(!stickX && !stickY);

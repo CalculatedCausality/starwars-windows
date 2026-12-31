@@ -69,13 +69,13 @@ static int spaceCrewLoad(int team,const unsigned char *data,unsigned bytes,char 
     Material *savedMaterials=materials;
     Vec savedEye=eye;
     SinCos savedAngles[1024];
-    memcpy(savedAngles,D_800828E4,sizeof savedAngles);
+    memcpy(savedAngles,modelAngles,sizeof savedAngles);
     file=copy;length=bytes;D_8009A9A0=(Level*)copy;
     materials=scratch;materialCount=edTextureCount;
     eye=(Vec){0,-1024,512};
     initModelAngles();
     int ok=spaceCrewBake(team);
-    memcpy(D_800828E4,savedAngles,sizeof savedAngles);
+    memcpy(modelAngles,savedAngles,sizeof savedAngles);
     eye=savedEye;
     file=savedFile;length=savedLength;D_8009A9A0=savedLevel;
     materials=savedMaterials;materialCount=savedCount;

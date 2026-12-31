@@ -1534,7 +1534,7 @@ void prepareActorFrame(Actor* actor) {
     {
         Skeleton* skeleton = actor->body->skeleton;
         Model* model = ADDR24(skeleton->model);
-        SVec* turns = skeleton->unkC;
+        SVec* turns = skeleton->rotationOffsets;
         for (i = 0; i < model->boneCount; i++) {
             /* Most bones have neither offset. Test both in one branch. */
             if (!(turns[i].x | turns[i].y)) {

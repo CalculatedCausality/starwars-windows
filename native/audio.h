@@ -209,9 +209,9 @@ void playSoundFromDefinition(void *sound,s16 *owner,s16 *at){
     if(i>=0 && !(def.flags&SND_FIXED))voices[i].source=at;
     if(owner)*owner=i;
 }
-SndListener D_800B7024;
-s32 D_8007A0D4=-1,D_8007A0D8=-1,D_8007A0DC=-1,D_8007A0E0=-1;
-u8 D_80077B35=1;
+static SndListener audioListener;
+static s32 priorityTrackNumber=-1,priorityTrackId=-1,fallbackTrackNumber=-1,fallbackTrackId=-1;
+static u8 levelTracksEnabled=1;
 void requestLevelMusicOrSpeechTrack(int,s16*);
 void playLevelSoundWithMode(int n,s16 *owner,s16 *at,int what){
     if(n<=0 || n>=D_8009A9A0->soundCount)return;
@@ -223,7 +223,10 @@ void playLevelSoundWithMode(int n,s16 *owner,s16 *at,int what){
         if(i>=0 && !(def.flags&SND_FIXED))voices[i].source=at;
     }
 }
-#include "build/audio.inc"
+// Scripts and the mixer share the active level.
+#define audioLevel D_8009A9A0
+#include "clones/level_audio.h"
+#undef audioLevel
 #include "reverb.h"
 
 static void mixAudio(s16 *out){
@@ -288,7 +291,7 @@ static s16 offlineMix[2][FRAMES*2];
 static void audioTick(void){
     if(barkCooldown)barkCooldown--;
     SVec p=D_8007A7A8->at;
-    D_800B7024.x=p.x;D_800B7024.y=p.y;D_800B7024.z=p.z;
+    audioListener.x=p.x;audioListener.y=p.y;audioListener.z=p.z;
     updateLevelSoundEmitters();
     for(int i=FX_BUS;i<VOICE_COUNT;i++)
         if(voices[i].clip.data && !positionSound(voices+i))stopVoice(i);
