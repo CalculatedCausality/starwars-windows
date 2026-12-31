@@ -1166,7 +1166,7 @@ INCLUDE_ASM("asm/us/nonmatchings/level", updateCratePhysics);
 #else
 extern s32 D_800B6AE8; /* the level has just begun */
 void findGroundFaceAtPoint(SVec* at, FaceHit* hit); /* what is under a place, or above */
-void markActorDead(Actor* actor);           /* he is dead */
+void resumeBrokenCrateScript(Actor* actor);
 void setSupportingCrate(Crate* c, s32 on, s32 unused, s32 unused2);
 s32 tryPushCrate(Body* who, s32 n, s32 unused, SVec* move);
 /* in each frame: what stands on something that moves goes with it, and what falls does */
@@ -1217,7 +1217,7 @@ s32 updateCratePhysics(void) {
                 setSupportingCrate(c, c->lands[0], c->lands[1], c->lands[2]);
                 c->actor->lean.x = c->actor->lean.y = c->actor->lean.z = 0;
                 if (c->flags & CRATE_BREAKS) {
-                    markActorDead(c->actor);
+                    resumeBrokenCrateScript(c->actor);
                     releaseCrateSlot(c);
                 }
             }

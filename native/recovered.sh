@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Compile complete translation units, retaining functions reached from the
-# Windows frame loop. Host services are supplied by the native executable.
+# shared frame loop. Host services are supplied by viewer.c on both targets.
 set -euo pipefail
 cd "$(dirname "$0")"
 # Share the exact platform substitutions with the portable simulations.
@@ -29,7 +29,7 @@ if [[ ${1:-} == --web ]]; then
 fi
 mkdir -p "$build"
 export TMPDIR="$PWD/$build"
-units=(actor{1..6} body task level hud object2 object1 main game_57738)
+units=(actor{1..6} body level hud object1 main)
 objects=()
 for unit in "${units[@]}"; do
     out="$build/$unit.bc"
@@ -95,10 +95,6 @@ s32 crateVisible(s32 n) {\
                 -e '/^s32 handleGrenadeShot(/,/^s32 drawSingleBoltShot(/{ /^s32 \w*(Shot\* s, s32 what) {/a\    if (what == ACT_FRAME) return 0;
                 }' "$source" >"$build/shots-native.c"
             source="$build/shots-native.c"
-        elif [[ $unit == game_57738 ]]; then
-            # Record the same winner as the original ledge face, including ties.
-            sed '/D_80057734 = f->face;/a\                extern unsigned char nativeLedgeTag; nativeLedgeTag = f->corners[0].pad;' "$source" >"$build/game_57738-native.c"
-            source="$build/game_57738-native.c"
         fi
         nice -n 10 clang --target="$target" "${extra[@]}" -std=gnu11 -ffreestanding -O1 \
             -fno-strict-aliasing -fwrapv -fno-inline -DTPM_PORT -DNON_MATCHING \
@@ -121,9 +117,9 @@ roots+=,updateShotFlight,handleShotTouch,dispatchShotFrameEvents,destroyShot,fir
 roots+=,notifyBodyOfContact,getBoneBoundingSphere,resolveShotImpact
 roots+=,updatePlayerMovementEffects,spawnLandingDustOrSplash,updateEffectTriggers
 roots+=,createActorWithKind,despawnActor,aimAndFireActorWeapon,advanceActorScriptAnimation,resolveActorTarget
-# Keep camera, effects and linked-list storage on the Windows side.
+# Only remove definitions in the units above that the host already provides.
 host=()
-for f in addWorldLight setCameraTarget overrideLevelCamera clearLevelCameraOverride configureLevelCamera switchPlayerInventory releaseObjectList copyListCursor prependListItem firstListItem nextListItem removeListItem spawnImpactEffectAtCoords spawnTriggeredEffect spawnImpactEffectAtPoint updateActorGroundLighting slideAlongWall rotateVectorByTranspose rotateByTransposeAndTranslate buildEulerTransformMatrix; do
+for f in addWorldLight switchPlayerInventory releaseObjectList copyListCursor prependListItem firstListItem nextListItem removeListItem spawnImpactEffectAtCoords spawnTriggeredEffect spawnImpactEffectAtPoint; do
     host+=("--func=$f")
 done
 nice -n 10 llvm-extract-14 --delete "${host[@]}" "$build/all.bc" -o "$build/logic.bc"

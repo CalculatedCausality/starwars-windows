@@ -288,11 +288,10 @@ typedef struct {
     /* 0x10 */ s32 ammo[13];
 } Status;                    /* (hud.c) */
 extern Status* D_800B2F10;   /* the player's */
-extern s32 D_8007A1C0;       /* so many more frames (bufferActivatePress) */
-extern s32 D_8007A1C4;       /* (setDialogueSkippedFlag) */
+s32 hasBufferedActivatePress(void);
+s32 takeDialogueSkippedFlag(void);
 extern s32 D_800B84F8;       /* (the talk is on: hud.c) */
 extern s32 D_800B8938;       /* how hard the game is: 0 to 9 */
-void setDialogueSkippedFlag(s32 a);
 s32 hasDialogInputPriority(s32 a);    /* is the talk at least so important? */
 s32 isPlayerDialogAnswerActive(void);
 s32 isDialogLineActive(void);
@@ -301,9 +300,7 @@ s32 evaluateActorScriptCondition(Actor* a, s32 what, s32 n) {
     s32 answer = 0;
     switch (what) {
     case ASK_BUTTON:
-        if (D_8007A1C0 > 0) {
-            answer = 1;
-        }
+        answer = hasBufferedActivatePress();
         break;
     case ASK_ARMED:
         if (D_800B2F10->weapon != 0) {
@@ -318,8 +315,7 @@ s32 evaluateActorScriptCondition(Actor* a, s32 what, s32 n) {
         answer = D_800B84F8;
         break;
     case ASK_TOLD:
-        answer = D_8007A1C4;
-        setDialogueSkippedFlag(0);
+        answer = takeDialogueSkippedFlag();
         break;
     case ASK_ANSWER:
         isPlayerDialogAnswerActive();

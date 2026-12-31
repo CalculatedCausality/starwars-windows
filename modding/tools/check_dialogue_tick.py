@@ -38,7 +38,7 @@ typedef signed char s8;
 typedef unsigned char u8;
 typedef unsigned short u16;
 #include "include/talk.h"
-typedef struct { int time; TalkText *unkC; u8 *unk10; } Level;
+typedef struct { int time; TalkText *dialogueIndex; u8 *dialogueText; } Level;
 static TalkText texts[12];
 static u8 strings[12][8];
 static Level level={0,texts,&strings[0][0]}, *D_8009A9A0=&level;

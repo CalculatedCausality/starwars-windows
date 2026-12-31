@@ -3,6 +3,10 @@
 #include "shot.h"
 #include "talk.h"
 #include "menu.h"
+#include "clones/motion_math.h"
+#define actorLevel D_8009A9A0
+#include "clones/actor_state.h"
+#undef actorLevel
 int updateActors(void);
 
 // Ordinary host objects for the globals referenced by the recovered C.
@@ -31,7 +35,6 @@ void *requireLevelModelByName(int unused,const char *name){
     }
     fprintf(stderr,"Missing player model: %s\n",name);exit(1);
 }
-u32 D_80057734;
 s32 D_80086364,D_8008635C;
 static Viewer camera;
 Viewer *D_8007A08C=&camera;
@@ -68,7 +71,7 @@ SVec D_80079EDC[6],D_800B6B7C,D_800B6B84,D_800B6B8C,D_800B7810,nativeNormal,nati
 s32 D_8007A378[28][8],D_8007AC4C[21][12],D_800792FC[16][2];
 FirstWeapon D_8007A748[4];
 s32 D_8007A718[4],D_8007A728[4],D_8007A738[4],D_8007A788[4],D_8007A798[4],D_8007AB2C[12];
-s32 D_8007774C,D_8007A148,D_8007A1B8,D_8007A1C0,D_8007A1C4,D_8007AAD0,D_80086814;
+s32 D_8007774C,D_8007A148,D_8007A1B8,D_8007AAD0,D_80086814;
 Body *D_8007A1BC;
 char D_800801D4[]="obiwan.baf",D_800801E0[]="quigon.baf",D_800801EC[]="quiweap.baf",
      D_800801F8[]="panaka.baf",D_80080204[]="queen.baf";

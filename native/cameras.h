@@ -48,9 +48,6 @@ void setCameraTarget(FaceHit *under,SVec *at,int around,int turns){
     shotCamera.actorTarget=at!=&D_8007A7A8->at;
 }
 
-static int cameraNear(int k,int from,int to){
-    return abs(from-to)<=2?to:to+(((from-to)*k)>>12);
-}
 static int cameraSin(int a){
     int i=(a&4095)>>2,s=modelAngles[i].sin;
     return s+(((modelAngles[(i+1)&1023].sin-s)*(a&3))>>2);
@@ -76,7 +73,7 @@ static void cameraFramePlayer(int reset,const LevelCamera *slot);
 static void cameraTick(void){
     Viewer *v=&shotCamera.view;
     int n=shotCamera.fixed;
-    if(n<0)n=D_8007A7A8->state==STATE_HANG?cameraGround(D_80057734):shotCamera.ground;
+    if(n<0)n=D_8007A7A8->state==STATE_HANG?cameraGround(ledgeFace):shotCamera.ground;
     LevelCamera *c=&shotCamera.slots[n];
     int last=shotCamera.number,first=last<0;
     int previous=first?0:shotCamera.slots[last].flags;
@@ -90,11 +87,9 @@ static void cameraTick(void){
     v->at[0]=(v->at[0]+shotCamera.target.x)>>1;
     v->at[1]=(v->at[1]+shotCamera.target.y)>>1;
     v->at[2]=(v->at[2]+shotCamera.target.z)>>1;
-    if(!first)v->unk1C[0]=max(0xc00,cameraNear(rotation,v->unk1C[0],shotCamera.up));
-    int facing=shotCamera.facing,delta=facing-shotCamera.previousFacing;
+    if(!first)v->unk1C[0]=max(0xc00,smoothTowardTarget(rotation,v->unk1C[0],shotCamera.up));
+    int facing=shotCamera.facing,delta=computeShortestAngleDelta(shotCamera.previousFacing,facing);
     shotCamera.previousFacing=facing;
-    if(delta>2048)delta-=4096;
-    if(delta< -2048)delta+=4096;
     if(first || abs(delta)<204)delta=0;
 
     SVec dest={c->x,c->y,c->z,0};
@@ -123,7 +118,7 @@ static void cameraTick(void){
         if(from<1024 || to>3072)from+=4096;
         else if(from>3072 || to<1024)to+=4096;
     }
-    shotCamera.relative=cameraNear(rotation,from,to)&4095;
+    shotCamera.relative=smoothTowardTarget(rotation,from,to)&4095;
     s16 dx=dest.x-v->offset.x,dy=dest.y-v->offset.y,dz=dest.z-v->offset.z;
     unsigned distance2=(unsigned)(dx*dx)+(unsigned)(dy*dy)+(unsigned)(dz*dz);
     if(distance2>=257*257)shotCamera.moving=1;
@@ -135,9 +130,9 @@ static void cameraTick(void){
     }else if(!shotCamera.moving && distance2<51*51){
         v->offset=dest;
     }else{
-        v->offset.x=cameraNear(position,v->offset.x,dest.x);
-        v->offset.y=cameraNear(position,v->offset.y,dest.y);
-        v->offset.z=cameraNear(position,v->offset.z,dest.z);
+        v->offset.x=smoothTowardTarget(position,v->offset.x,dest.x);
+        v->offset.y=smoothTowardTarget(position,v->offset.y,dest.y);
+        v->offset.z=smoothTowardTarget(position,v->offset.z,dest.z);
         if(distance2<4)shotCamera.moving=0;
     }
     int angle=(facing+shotCamera.relative)&4095;
@@ -145,7 +140,7 @@ static void cameraTick(void){
         int old=v->unk1C[1];
         if(delta>0 && old>3072 && angle<1024)old-=4096;
         if(delta<0 && old<1024 && angle>3072)old+=4096;
-        angle=cameraNear(2048,old,angle);
+        angle=smoothTowardTarget(2048,old,angle);
     }
     v->unk1C[1]=angle&4095;
     cameraPlace(v);

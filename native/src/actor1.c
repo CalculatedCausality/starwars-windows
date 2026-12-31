@@ -366,7 +366,7 @@ INCLUDE_ASM("asm/us/nonmatchings/actor1", updateActors);
 #else
 extern s32 D_800B7804;             /* they stand still */
 extern s32 D_800B8210, D_800B820C; /* how many there are in this frame, and the most there have been */
-extern s32 D_8007A1C0;             /* so many frames yet (bufferActivatePress) */
+void advanceActivatePressBuffer(void);
 extern s32 D_8007A148;
 Body* getTargetablePlayerBody(void);         /* the player; NULL: he is not there */
 void spawnNearbyActors(void);          /* those come that are to be there */
@@ -566,9 +566,7 @@ s32 updateActors(void) {
             }
         }
     }
-    if (D_8007A1C0 != 0) {
-        D_8007A1C0--;
-    }
+    advanceActivatePressBuffer();
     inspectSelectedActorStub();
     inspectSharedActorVariablesStub();
     if (D_800B820C < D_800B8210) {

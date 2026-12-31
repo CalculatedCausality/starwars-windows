@@ -17,7 +17,7 @@ typedef struct WorldGroups {
    passes. game_5D970.c cell_faces tags each static hit with the LOW byte
    of its block word (TAG(kind, face)). Carry it alongside the hit, never
    extract it from a host pointer. For a hanging player use the winning
-   ledge's tag (game_57738.c D_80057734); the guard still tests the ground
+   ledge's tag (clones/ledges.h); the guard still tests the ground
    hit and its first material word. No camera coordinates are involved. */
 static inline void worldGroupsTick(WorldGroups *g, int hasGround,
                                    uint32_t groundFlags, uint8_t selectedTag){

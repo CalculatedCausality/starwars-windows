@@ -8,7 +8,9 @@ static Surface *surfaces;
 static SVec corner;
 static int deltaZ,lastCrate=-1;
 int getLastHitCrateIndex(void){return lastCrate;}
-static struct {u32 face;int thing;SVec corners[4];int crate;} ledge;
+typedef struct {u32 face;int thing;SVec corners[4];int crate;} LedgeSurface;
+static LedgeSurface ledge;
+enum { SEARCH_NEAR_SEGMENT = 2 };
 static Vec sub(Vec a,Vec b){return (Vec){a.x-b.x,a.y-b.y,a.z-b.z};}
 static Vec addScaled(Vec a,Vec b,float t){return (Vec){a.x+b.x*t,a.y+b.y*t,a.z+b.z*t};}
 static Vec cross(Vec a,Vec b){return (Vec){a.y*b.z-a.z*b.y,a.z*b.x-a.x*b.z,a.x*b.y-a.y*b.x};}
@@ -74,7 +76,7 @@ void beginFaceSearch(SVec *a,int r,int how,SVec *to,int margin){
     firstX=lastX=cell(a->x);
     searchY=lastY=cell(a->y);
     // A reach can cross a grid boundary even when the player cannot.
-    if(how==2 && to){
+    if(how==SEARCH_NEAR_SEGMENT && to){
         firstX=cell(min(a->x,to->x)-margin);
         lastX=cell(max(a->x,to->x)+margin);
         searchY=cell(min(a->y,to->y)-margin);
@@ -100,7 +102,7 @@ void *findNextMatchingFace(int mask,int b,int c){
             ledge.thing=s->contact.thing;
             ledge.corners[0]=narrow(s->a);
             ledge.corners[0].pad=s->contact.tag;
-            // crosses() walks each edge backwards. Present horizontal
+            // The grab search walks each edge backwards. Present horizontal
             // ledges clockwise so the grab direction points onto the ledge.
             int reverse=s->n.z>0 && !(s->contact.kind->flags&8);
             ledge.corners[1]=narrow(addScaled(s->a,reverse?s->v:s->u,1));
@@ -145,12 +147,10 @@ void copyFoundFaceToHit(void *face,FaceHit *hit){
     hit->corner.pad=s->contact.tag;
     hit->normal=narrow(addScaled((Vec){0},s->n,s->n.z<0?-4096:4096));
 }
-// Keep the original block byte separate from host pointers. The recovered
-// ledge search updates this only when it accepts a nearer edge.
-unsigned char nativeLedgeTag;
+#include "clones/ledges.h"
 static unsigned playerGroupTag(const Player *p){
     if(!p->hero.under.face)return 0;
-    return p->state==STATE_HANG?nativeLedgeTag:(unsigned char)p->hero.under.corner.pad;
+    return p->state==STATE_HANG?ledgeTag:(unsigned char)p->hero.under.corner.pad;
 }
 int findLowCeilingClearance(SVec *at,int unused){
     int low=0;
