@@ -263,20 +263,12 @@ try {
     assert.equal(bank.pose,0);
     await shot("river");
     await page.setViewportSize(landscape);
-    const forward=await point(page.locator("#touch .stick"),1);
-    forward.y-=36;
-    await touch("touchStart",forward);
-    await touch("touchStart",forward,await point(button("Jump"),2));
-    const jumping=await frame("jumping");
-    assert.ok(jumping.y>bank.y && jumping.air>0 && jumping.z>0);
-    assert.deepEqual(await worker.evaluate(()=>[...self.touchHeld].sort()),[32,87]);
-    await touch("touchEnd");
-    await frame();
-    await shot("river-landscape");
-    assert.deepEqual(await worker.evaluate(()=>[...self.touchHeld]),[]);
+    // Test focus on the starting bank. Once the first slab starts falling,
+    // a slow screenshot can let the loss menu replace the pause menu.
     await tap("Pause");
     await mode("choices");
     const paused=await frame();
+    assert.equal(paused.phase,0);
     assert.equal(paused.paused,1);
     assert.equal((await frame()).tick,paused.tick);
     assert.deepEqual(await worker.evaluate(()=>[...self.touchHeld]),[]);
@@ -288,11 +280,28 @@ try {
         window.dispatchEvent(new Event("blur"));
     });
     await mode("choices");
+    const blurred=await frame();
+    assert.equal(blurred.phase,0);
+    assert.equal(blurred.paused,1);
     await page.evaluate(()=>{
         delete document.hasFocus;
         window.dispatchEvent(new Event("focus"));
     });
-    assert.equal((await frame()).paused,1);
+    assert.deepEqual(await frame(),blurred);
+    await tap("Select");
+    await mode("river");
+    const forward=await point(page.locator("#touch .stick"),1);
+    const jump=await point(button("Jump"),2);
+    forward.y-=36;
+    await touch("touchStart",forward);
+    await touch("touchStart",forward,jump);
+    const jumping=await frame("jumping");
+    assert.ok(jumping.y>bank.y && jumping.air>0 && jumping.z>0);
+    assert.deepEqual(await worker.evaluate(()=>[...self.touchHeld].sort()),[32,87]);
+    await touch("touchEnd");
+    await frame();
+    await shot("river-landscape");
+    assert.deepEqual(await worker.evaluate(()=>[...self.touchHeld]),[]);
     console.log("Passed: Theed river run, move and jump together, release, pause, resume and blur");
 
     const missions=["Swamp STAP","Across the river","Obi-Wan's AAT"];
