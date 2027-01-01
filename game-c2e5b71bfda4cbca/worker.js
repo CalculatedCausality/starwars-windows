@@ -62,7 +62,7 @@ function mount(FS, manifest) {
         chunks.set(key, bytes);
         return bytes;
     }
-    for (const dir of ["disc","refs","modding/built","modding/extracted","modding/movies",
+    for (const dir of ["refs","modding/built","modding/extracted","modding/movies",
                         "native/build","native/routes","PhantomMenaceNative"]) FS.mkdirTree("/" + dir);
     self.movies = [];
     for (const [path, [url, size]] of Object.entries(manifest)) {
@@ -82,9 +82,7 @@ function mount(FS, manifest) {
             }
             return count;
         }};
-        // Only the zero-filled table file answers the shared engine's seeks.
-        const name = path === "refs/EU.DAT" ? "disc/SLES_020.34" : path;
-        const node = FS.create("/" + name, 0o444);
+        const node = FS.create("/" + path, 0o444);
         node.usedBytes = size;
         node.stream_ops = {...node.stream_ops, ...stream_ops};
     }
