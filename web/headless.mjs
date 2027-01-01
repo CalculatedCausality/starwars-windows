@@ -3,7 +3,7 @@ import {readFileSync, readdirSync, lstatSync} from "node:fs";
 import {resolve, join} from "node:path";
 import vm from "node:vm";
 import {pathToFileURL} from "node:url";
-import {sha} from "./story_checks.mjs";
+import {sha,fingerprint} from "./story_checks.mjs";
 
 export function loadGame(pages,build) {
     const hashes={};
@@ -21,7 +21,7 @@ export function loadGame(pages,build) {
         assert.equal(digest,receipt.sha256[path],`${path}: expected ${receipt.sha256[path]}, got ${digest}`);
         return bytes;
     }
-    for (const file of files) verified(file);
+    const cache=new Map(files.map(file=>[file,verified(file)]));
     console.log(`Verified ${files.length} export files`);
     const dirs = readdirSync(pages).filter(name => /^game-[a-f0-9]+$/.test(name));
     assert.equal(dirs.length,1);
@@ -29,7 +29,7 @@ export function loadGame(pages,build) {
     function asset(name) {
         const path = join(dir, name);
         assert(Object.hasOwn(receipt.sha256,path),`Unlisted asset: ${path}`);
-        return verified(path);
+        return cache.get(path);
     }
     function program(name) {
         const bytes = build && name!=="worker.js" ? readFileSync(join(build,name)) : asset(name);
@@ -55,17 +55,20 @@ function instantiate(wasm,trace,done) {
     return (imports, receive) => {
         let instance;
         if (trace) {
-            const env = Buffer.from(trace+"\0");
+            const variables=[trace].flat().map(s=>Buffer.from(s+"\0"));
             const memory = () => Buffer.from(instance.exports.memory.buffer);
             const wasi = imports.wasi_snapshot_preview1;
             wasi.environ_sizes_get = (count,size) => {
-                memory().writeUInt32LE(1,count);
-                memory().writeUInt32LE(env.length,size);
+                memory().writeUInt32LE(variables.length,count);
+                memory().writeUInt32LE(variables.reduce((n,b)=>n+b.length,0),size);
                 return 0;
             };
             wasi.environ_get = (ptr,data) => {
-                memory().writeUInt32LE(data,ptr);
-                env.copy(memory(),data);
+                for(const bytes of variables) {
+                    memory().writeUInt32LE(data,ptr);
+                    bytes.copy(memory(),data);
+                    ptr+=4; data+=bytes.length;
+                }
                 return 0;
             };
         }
@@ -178,4 +181,46 @@ async function play(host,args, state={}, depth=0) {
 export function carry([save,rating]) {
     return ["--carry="+save.subarray(52,1612).toString("hex"),
             "--rating="+rating.subarray(12,120).toString("hex")];
+}
+
+export const routeText=name=>readFileSync(new URL(`../native/routes/${name}.txt`,import.meta.url),"utf8");
+export const rows=(log,re)=>log.split("\n").filter(s=>re.test(s));
+export const column=(b,i)=>b.subarray(1612,-4).filter((_,j)=>j%8===i);
+export function editedSave([bytes,rating],edit,legacy=false) {
+    const head=Buffer.from(bytes.subarray(0,legacy?52:1612)),inputs=Buffer.from(bytes.subarray(1612,-4));
+    if(legacy) head[0]=1;
+    edit(inputs,head);
+    const sum=Buffer.alloc(4);
+    sum.writeUInt32LE((fingerprint(head)^fingerprint(inputs))>>>0);
+    return [Buffer.concat([head,inputs,sum]),rating];
+}
+export function scenarios(pages) {
+    const game=loadGame(pages);
+    async function run(args,options={}) {
+        const r=await game.play(args.map(String),options);
+        if(!options.code) {
+            assert.doesNotMatch(r.log,/Failed line |Mechanics test:/);
+            if(options.files?.["refs/speech.tpa"]!==null) assert.doesNotMatch(r.log,/audio disabled/);
+        }
+        return r;
+    }
+    const route=(name,tick,{input=routeText(name),args=[],record=false,...opts}={})=>
+        run([name,"--route","input",...(tick?["--route-frame",tick]:[]),...args,...(record?["--test-route-save"]:[])],
+            {route:input,...opts});
+    async function replay(save,trace,resume=false) {
+        const n=save[0].readUInt32LE(16);
+        assert.equal(save[0].length,(save[0][0]===1?56:1616)+8*n);
+        const r=await run([resume?"--test-resume":"--test-load"],{save,trace,readOnly:!resume});
+        const [prefix,after]=r.log.split(`Restored ${n} ticks:`);
+        assert(after && (!resume||after.includes(`Resaved ${n+100} ticks`)),`Replay at ${n}`);
+        return {...r,prefix,after};
+    }
+    return {...game,run,route,replay};
+}
+export async function cases(checks) {
+    for(const name of process.argv.length>3?process.argv.slice(3):Object.keys(checks)) {
+        console.time(name);
+        await checks[name]();
+        console.timeEnd(name);
+    }
 }

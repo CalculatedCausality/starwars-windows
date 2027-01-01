@@ -630,6 +630,12 @@ Windows staging probes alongside the host loading test.
 | `check_custom_exits.py` | `check_bonus.mjs exits` | Edited plate, offers, destinations, saves and invalid scripts. The web test supplies the resulting MIS in memory. Windows still checks loose maps and the saved edit rebuild. |
 | `check_formations.py` | `check_bonus.mjs formations` | Four populations, old and current saves, missing files, shared script and restart. Use names or canonical archive paths in the browser. Windows also tests path normalization and the formation generator. |
 | `check_standalone.py` | `check_bonus.mjs standalone` | Campaign isolation, both save versions, retired flags, lift timing, replay and changed scripts. Keep host editor validation. |
+| `check_battle.py` | `check_combat.mjs battle` | Formation and four boundaries. Inspect framing in browser. |
+| `check_battle_orders.py` | `check_combat.mjs orders` | Four Windows event streams, interruptions and saved flights. Reversed orders need 50 ticks guarding to clear the front line. |
+| `check_fighter.py` | `check_combat.mjs fighter` | Windows flight samples, siege, sling, replay. Verify touch, landing and exit in browser. |
+| `check_shocks.py` | `check_combat.mjs shocks` | Pulses, casualties, breakup and old recordings. Check visible effects and sound in browser. |
+| `check_weapons.py` | `check_combat.mjs weapons` | Weapon slots and scatter replay. Missile colours and held models need browser inspection. |
+| `check_guard.py` | `check_combat.mjs guard` | Guard reach, mouse test and both save formats. Check physical input in browser. |
 
 ## Campaign completion
 
