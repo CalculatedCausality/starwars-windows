@@ -48,7 +48,7 @@ static void startGame(HDC dc,int encounter,int battle){
     traceDialogue=getenv("TPM_DIALOG_TRACE")!=NULL;
     loadTables();
     initStatusArt();
-    FILE *art=fopen("disc/SLES_020.34","rb");CHECK(art);
+    FILE *art=openEUTables();CHECK(art);
     loadItemArt(art);
     loadBarColours(art);
     table(art,0x7ab30-0xf800,campaignHud.weaponIcons,sizeof campaignHud.weaponIcons);

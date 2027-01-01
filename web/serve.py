@@ -17,9 +17,9 @@ import records
 from level_names import CAMPAIGN, CUSTOM, BATTLE_VARIANTS
 
 
-def assets(movies=False):
+def inventory():
     # An explicit list keeps private maps, editor overrides, routes and
-    # unrelated files out of all three formats. Never use the installed pack.
+    # unrelated files out of every export. Never use the installed pack.
     extracted = ["ETITLE.VRM", "FRONT.VRM", "TPAGE1.BTP"]
     extracted.extend(f"{name}.{ext}" for name in CAMPAIGN for ext in ("LVL", "VRJ", "VRM"))
     pack = [f"{name}.LVL" for name in BATTLE_VARIANTS]
@@ -27,13 +27,16 @@ def assets(movies=False):
                 for ext in ("LVL", "VRJ", "VRM", "TRIPOD.VRM", "TPD", "MIS"))
     result = {f"modding/extracted/{name}": ROOT / "modding/extracted" / name for name in extracted}
     result.update({f"modding/built/{name}": BUILD / "pack" / name for name in pack})
+    result.update({"refs/" + name: BUILD / name for name in records.RECORDS})
+    return result, [f"modding/movies/movie{i:02}.fmv" for i in range(12)]
+
+
+def assets(movies=False):
+    result, optional = inventory()
     for name in records.RECORDS:
-        path = BUILD / name
-        records.check(path)
-        result["refs/" + name] = path
+        records.check(result["refs/" + name])
     if movies:
-        for i in range(12):
-            name = f"modding/movies/movie{i:02}.fmv"
+        for name in optional:
             if (ROOT / name).is_file():
                 result[name] = ROOT / name
     for name, path in result.items():

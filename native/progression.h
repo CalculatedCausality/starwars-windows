@@ -10,7 +10,7 @@ static int originalFilesReady(const char *const files[]){
         DWORD attr=GetFileAttributesA(path);
         if(attr==INVALID_FILE_ATTRIBUTES || (attr&FILE_ATTRIBUTE_DIRECTORY))return 0;
     }
-    DWORD attr=GetFileAttributesA("disc/SLES_020.34");
+    DWORD attr=GetFileAttributesA(euTablePath());
     return attr!=INVALID_FILE_ATTRIBUTES && !(attr&FILE_ATTRIBUTE_DIRECTORY);
 }
 static int podRaceReady(void){

@@ -124,7 +124,7 @@ static int drillStarted;
 static WorldGroups terrainGroups;
 static void terrainGroupStart(int campaign){
     if(campaign){
-        FILE *exe=fopen("disc/SLES_020.34","rb");CHECK(exe);
+        FILE *exe=openEUTables();CHECK(exe);
         table(exe,0x712f8,terrainGroups.brightness,sizeof terrainGroups.brightness);
         table(exe,0x6a8cc,terrainGroups.step,sizeof terrainGroups.step);
         table(exe,0x6a8d4,&terrainGroups.bits,1);
@@ -491,6 +491,7 @@ int main(int argc,char **argv){
     CHECK(len && len<MAX_PATH);
     *wcsrchr(root,L'\\')=0;
     CHECK(SetCurrentDirectoryW(root) && SetCurrentDirectoryW(L"..\\.."));
+    packedGame=GetFileAttributesA(EU_DISC_TABLES)==INVALID_FILE_ATTRIBUTES;
 #endif
     int title=argc==1,load=0,testCarry=0,testTransition=0,testResume=0,declineExit=0;
 #ifdef __EMSCRIPTEN__

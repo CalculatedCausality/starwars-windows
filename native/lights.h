@@ -35,7 +35,7 @@ static void advanceWorldGlows(u32 elapsed){
 
 static void loadLights(void){
     // EU disc data: eleven pairs (water tint, ambient RGB), quarter wave.
-    FILE *art=fopen("disc/SLES_020.34","rb");
+    FILE *art=openEUTables();
     CHECK(art);
     table(art,0x79328-0xf800,D_800792FC,11*sizeof D_800792FC[0]);
     table(art,0x82480-0xf800,glowCurve,sizeof glowCurve);

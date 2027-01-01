@@ -1,5 +1,6 @@
 // src/hud.c and src/menu3.c: use the same FRONT glyphs as the status HUD.
 // Selection, readiness, speech and the conversation clock belong to runTick.
+#include "game_data.h"
 static u8 captionColors[21][4],captionMap[256];
 
 static void captionTables(void){
@@ -7,7 +8,7 @@ static void captionTables(void){
     if(loaded)return;
     // EU data addresses are 0x2c above D_80077B90 and D_8007858C,
     // as for the adjacent level movie table in movies.h.
-    FILE *exe=fopen("disc/SLES_020.34","rb");
+    FILE *exe=openEUTables();
     CHECK(exe);
     table(exe,0x77bbc-0xf800,captionColors,sizeof captionColors);
     table(exe,0x785b8-0xf800,captionMap,sizeof captionMap);

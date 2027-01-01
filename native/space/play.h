@@ -131,7 +131,7 @@ static int spacePlay(HWND hwnd,HDC dc,int original,int test,int map,int team,int
         return 1;
     }
     initStatusArt();
-    FILE *art=fopen("disc/SLES_020.34","rb");CHECK(art);
+    FILE *art=openEUTables();CHECK(art);
     loadBarColours(art);
     fclose(art);
     initAudio("FEDSHIP",!test && !tourLast);

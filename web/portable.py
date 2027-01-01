@@ -1,4 +1,4 @@
-"""Export a standalone browser program or, separately, private local game data."""
+"""Export a browser player or private game data, or prepare a Windows game folder."""
 import argparse
 from base64 import b64encode
 import json
@@ -6,7 +6,9 @@ import os
 from pathlib import Path
 import re
 import shutil
+import struct
 import sys
+import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))  # Also support python -I.
 import records
@@ -69,6 +71,87 @@ def data(out, movies):
                 raise ValueError(f"{name} changed during export")
 
 
+def windows_index(src):
+    prefix = src.read(8)
+    length = int.from_bytes(prefix[4:], "little")
+    if len(prefix) != 8 or prefix[:4] != b"TPM1" or not 0 < length <= 1024 * 1024:
+        raise ValueError("Invalid TPM1 header")
+    required, optional = serve.inventory()
+    allowed = required.keys() | set(optional)
+    entries = json.loads(src.read(length).decode("utf-8"))
+    if not isinstance(entries, list) or len(entries) > len(allowed):
+        raise ValueError("Invalid TPM1 index")
+    sizes = {}
+    for entry in entries:
+        if not isinstance(entry, list) or len(entry) != 2:
+            raise ValueError("Invalid TPM1 entry")
+        name, size = entry
+        if (not isinstance(name, str) or name not in allowed or name in sizes
+                or type(size) is not int or not 0 < size <= 0x7fffffff):
+            raise ValueError("Invalid TPM1 name or size")
+        sizes[name] = size
+    if required.keys() - sizes.keys() or 8 + length + sum(sizes.values()) != os.fstat(src.fileno()).st_size:
+        raise ValueError("Incomplete TPM1 data or trailing bytes")
+    return sizes
+
+
+def check_movie(header, size):
+    # The optional offline movies use the Windows format in native/movies.h.
+    if len(header) != 20:
+        raise ValueError("Short FMV1 header")
+    magic, w, h, frames, audio = struct.unpack("<4s4I", header)
+    if (magic != b"FMV1" or not 0 < w <= 320 or w % 4 or not 0 < h <= 400
+            or not 0 < frames <= 4000 or not 0 < audio <= 48 * 1024**2 or audio % 4
+            or abs((frames * 1000 + 14) // 15 - (audio * 1000 + 176399) // 176400) > 3000
+            or size != 20 + w * h * 3 * frames + audio):
+        raise ValueError("Invalid FMV1 movie")
+
+
+def windows(pack, target):
+    parent = target.parent.resolve(strict=True)
+    if not target.name or target.name == ".." or parent == serve.ROOT or serve.ROOT in parent.parents:
+        raise ValueError("Choose a new private folder outside the repository.")
+    target = parent / target.name
+    if target.exists() or target.is_symlink():
+        raise FileExistsError(f"Choose a new folder. {target} already exists.")
+    with pack.open("rb") as src, tempfile.TemporaryDirectory(dir=parent) as temp:
+        stage = Path(temp)
+        sizes = windows_index(src)
+        build = stage / "native/build"
+        build.mkdir(parents=True)
+        for name in ("level.exe", "level.exe.sha256"):
+            source = serve.ROOT / "native/build" / name
+            if source.resolve() != source or not source.is_file() or not source.stat().st_size:
+                raise ValueError(f"Missing {name}. Run bash native/build.sh first.")
+            shutil.copyfile(source, build / name)
+        digest = records.checksum(build / "level.exe")
+        if (build / "level.exe.sha256").read_bytes() != f"{digest}  build/level.exe\n".encode():
+            raise ValueError("Windows build receipt mismatch. Run bash native/build.sh again.")
+        (build / "level.exe").chmod(0o700)
+        for name, size in sizes.items():
+            path = stage / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            with path.open("xb") as out:
+                left = size
+                while left:
+                    block = src.read(min(left, 1024 * 1024))
+                    if not block:
+                        raise ValueError("Truncated TPM1 data")
+                    if left == size and name.endswith(".fmv"):
+                        check_movie(block[:20], size)
+                    out.write(block)
+                    left -= len(block)
+            if name.startswith("refs/") and records.checksum(path) != records.RECORDS[path.name]:
+                raise ValueError(f"Incorrect TPM1 data: {name}")
+        if src.read(1):
+            raise ValueError("Trailing TPM1 data")
+        # Reserve exclusively even if another export finished during validation.
+        # Move the player only after both data directories are in place.
+        target.mkdir(mode=0o700)
+        for folder in ("refs", "modding", "native"):
+            (stage / folder).rename(target / folder)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="mode", required=True)
@@ -76,7 +159,12 @@ def main():
     private = commands.add_parser("data")
     private.add_argument("output", type=Path, metavar="PRIVATE.tpm")
     private.add_argument("--movies", action="store_true", help="include optional converted movies")
+    win = commands.add_parser("windows")
+    win.add_argument("pack", type=Path, metavar="PRIVATE.tpm")
+    win.add_argument("output", type=Path, metavar="NEW_FOLDER")
     args = parser.parse_args()
+    if args.mode == "windows":
+        return windows(args.pack, args.output)
     if args.mode == "data" and serve.ROOT in args.output.resolve().parents:
         parser.error("Choose a private location outside the repository for your game data.")
     with open(args.output, "xb", opener=lambda p, flags: os.open(p, flags, 0o600)) as out:
@@ -95,5 +183,5 @@ def main():
 if __name__ == "__main__":
     try:
         main()
-    except (OSError, ValueError, KeyError) as error:
+    except (OSError, ValueError, KeyError, RecursionError) as error:
         sys.exit(str(error))

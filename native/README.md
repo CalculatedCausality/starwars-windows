@@ -66,7 +66,12 @@ Health, shields and ammunition still go straight to their usual meters.
 
 ## Game files and saves
 
-Use only trusted, unmodified EU files: `disc/SLES_020.34` for game data tables and the
+For a [portable Windows copy](../README.md#windows), the player reads
+`refs/EU.DAT` and `refs/FILE.000` through `refs/FILE.002` from your `.tpm`
+export. Keep the exported files together. The game selects the data source
+once on launch, including for recording previews.
+
+For a disc installation use trusted, unmodified EU files: `disc/SLES_020.34` for game data tables and the
 `.LVL`, `.VRJ` and `.VRM` files in `modding/extracted/` for each level.
 Keep `FRONT.VRM`, `ETITLE.VRM` and `TPAGE1.BTP` in that directory too.
 For sound, keep `Star Wars - Episode I - The Phantom Menace (Europe).bin`
@@ -74,8 +79,9 @@ in `disc/`. `audio.h` reads effects, speech and music from FILE.000–002,
 decodes ADPCM to stereo PCM and plays it with Windows waveOut. Missing audio
 hardware or a missing image allows silent play.
 
-**Save game** in the pause menu writes one slot at
-`%LOCALAPPDATA%\PhantomMenaceNative\game.sav`. Back it up together with
+**Save game** in the pause menu writes one slot at `saves/game.sav` in a
+portable copy or `%LOCALAPPDATA%\PhantomMenaceNative\game.sav` in a disc
+installation. Back it up together with
 `game.sav.rating` in the same folder to keep your campaign record.
 The empty `game.sav.lock` file lets only one copy of the game save at a time.
 If another window is saving, try again once it finishes. The lock file can
@@ -778,7 +784,7 @@ the steps the game runs when you choose it. **Follow reply** opens a
 matching prompt where the script identifies one. Conditions can still
 change the outcome during play. Press **Alt+P** to hear the selected prompt
 or reply. In the library, **Alt+L** plays the highlighted line. Press the
-same shortcut again to stop. Previews use the EU disc image and leave your
+same shortcut again to stop. Previews use the game's recordings and leave your
 draft untouched. Choose **Use as prompt**, **Use as reply** or **Swap replies**. **Apply
 dialogue** changes the lines for every actor sharing the script. Each slot
 keeps its original branch, and each line keeps its text and voice.

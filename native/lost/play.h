@@ -192,7 +192,7 @@ static int lostPlay(HWND hwnd,HDC dc,int original,int mode,int test){
     textures(level);
     lostBuild(mode);
     initStatusArt();
-    FILE *art=fopen("disc/SLES_020.34","rb");CHECK(art);
+    FILE *art=openEUTables();CHECK(art);
     loadBarColours(art);
     fclose(art);
     initAudio(swamp?"SWAMP":"GARDEN",!test);

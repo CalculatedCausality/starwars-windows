@@ -24,7 +24,7 @@ static int movieInput(UINT msg,WPARAM key,LPARAM l){
 // menu1.c: playLevelIntroMovie uses one signed byte per level (-1 = none).
 static int levelMovie(unsigned level){
     if(level>=11)return -1;
-    FILE *exe=fopen("disc/SLES_020.34","rb");
+    FILE *exe=openEUTables();
     if(!exe)return -1;
     int id=fseek(exe,0x684a8+level,SEEK_SET)?-1:fgetc(exe);
     fclose(exe);

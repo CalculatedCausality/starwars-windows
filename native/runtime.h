@@ -99,6 +99,7 @@ s32 gameDifficulty=4;
 
 // Read just the EU data records. File pointers are discarded; CPU code
 // is never loaded. The EU strike, hit and jump tables are 44 bytes later.
+#include "game_data.h"
 static void table(FILE *exe,long offset,void *out,size_t n){
     CHECK(!fseek(exe,offset,SEEK_SET) && fread(out,1,n,exe)==n);
 }
@@ -120,7 +121,7 @@ static void stateTable(FILE *exe,long at,PlayerFunc *dest,int count){
     CHECK(dest[count-1]==USUAL_ALL);
 }
 static void loadTables(void){
-    FILE *exe=fopen("disc/SLES_020.34","rb");
+    FILE *exe=openEUTables();
     CHECK(exe);
 #define GET(at,dest) table(exe,(at)-0xf800,dest,sizeof(dest))
     GET(0x7a3a4,playerStrikes);

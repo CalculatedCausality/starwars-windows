@@ -55,7 +55,7 @@ invalid:
 
 static void initBanks(const char *level){
     freeBanks();
-    FILE *exe=fopen("disc/SLES_020.34","rb");
+    FILE *exe=openEUTables();
     if(!exe)return;
     u8 directory[106][24];
     int ok=!fseek(exe,0x61de4,SEEK_SET) && fread(directory,sizeof directory,1,exe)==1

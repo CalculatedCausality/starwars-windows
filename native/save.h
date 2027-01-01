@@ -26,6 +26,12 @@ static wchar_t savePath[MAX_PATH],tempPath[MAX_PATH];
 static void saveLocation(void){
     if(saveTest){
         wcscpy(savePath,L"native\\build\\menu-test.sav");
+#ifndef __EMSCRIPTEN__
+    }else if(packedGame){
+        // A portable copy owns its slot, also when started from Explorer.
+        CreateDirectoryW(L"saves",NULL);
+        wcscpy(savePath,L"saves\\game.sav");
+#endif
     }else{
         DWORD n=GetEnvironmentVariableW(L"LOCALAPPDATA",savePath,MAX_PATH);
         if(!n || n>MAX_PATH-48){savePath[0]=0;return;}

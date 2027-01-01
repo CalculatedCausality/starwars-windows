@@ -1,20 +1,23 @@
 // Native stereo PCM mixer. Only the main thread touches game objects.
 static FILE *discImage;
+const char *audioSourcePath(void){
+    return packedGame?"refs/FILE.001":"disc/Star Wars - Episode I - The Phantom Menace (Europe).bin";
+}
 static int discRead(int archive,unsigned offset,void *dst,unsigned bytes){
     // EU ISO root FILE.000 through FILE.002, Mode 2 payloads.
     static const unsigned sector[]={23,17110,64753,164563};
     if(!discImage || (unsigned)archive>=3)return 0;
     unsigned size=(sector[archive+1]-sector[archive])*2048;
     if(offset>size || bytes>size-offset)return 0;
-#ifdef __EMSCRIPTEN__
-    // Index positions are relative to each archive. The editor and mixer
-    // keep the speech file open. Banks and tracks are read once per change.
-    FILE *fp=archive==1?discImage:fopen(archive?"refs/FILE.002":"refs/FILE.000","rb");
-    if(!fp)return 0;
-    int ok=!fseek(fp,offset,SEEK_SET) && fread(dst,1,bytes,fp)==bytes;
-    if(fp!=discImage)fclose(fp);
-    return ok;
-#else
+    if(packedGame){
+        // The editor and mixer keep the speech file open. Banks and
+        // tracks use offsets relative to their own archive.
+        FILE *fp=archive==1?discImage:fopen(archive?"refs/FILE.002":"refs/FILE.000","rb");
+        if(!fp)return 0;
+        int ok=!fseek(fp,offset,SEEK_SET) && fread(dst,1,bytes,fp)==bytes;
+        if(fp!=discImage)fclose(fp);
+        return ok;
+    }
     while(bytes){
         unsigned start=offset%2048,n=min(bytes,2048-start);
         if(fseek(discImage,(sector[archive]+offset/2048)*2352+24+start,SEEK_SET)
@@ -22,7 +25,6 @@ static int discRead(int archive,unsigned offset,void *dst,unsigned bytes){
         offset+=n;dst=(u8*)dst+n;bytes-=n;
     }
     return 1;
-#endif
 }
 #include "banks.h"
 
@@ -308,9 +310,12 @@ static void audioTick(void){
     }
 }
 static void initAudio(const char *level,int output){
-    discImage=fopen(ED_DISC_IMAGE,"rb");
-    if(!discImage){fprintf(stderr,"EU disc image unavailable: audio disabled\n");return;}
-    FILE *exe=fopen("disc/SLES_020.34","rb");CHECK(exe);
+    discImage=fopen(audioSourcePath(),"rb");
+    if(!discImage){
+        fprintf(stderr,"%s unavailable: audio disabled\n",packedGame?"Audio archive":"EU disc image");
+        return;
+    }
+    FILE *exe=openEUTables();CHECK(exe);
     table(exe,0x627d4,speechEntries,sizeof speechEntries);
     table(exe,0x679d4,musicEntries,sizeof musicEntries);
     initReverb(exe,level);

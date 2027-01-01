@@ -1,5 +1,6 @@
 #ifndef NATIVE_CRATES_H
 #define NATIVE_CRATES_H
+#include "game_data.h"
 
 // Include after runtime.h. Layouts adapted from src/level.c
 // (Copyright 2026 esp-cpp, MIT; see LICENSE).
@@ -57,7 +58,7 @@ static void initCrates(Level *level){
 
     // EU data is 44 bytes later. Only the flags word of each pointed-to
     // material is needed. Never expose disc addresses to native FACE_FLAGS.
-    FILE *exe=fopen("disc/SLES_020.34","rb");
+    FILE *exe=openEUTables();
     CHECK(exe);
     table(exe,0x7abd0-0xf800,D_8007ABA4,sizeof D_8007ABA4);
     table(exe,0x7ac10-0xf800,D_8007ABE4,sizeof D_8007ABE4);

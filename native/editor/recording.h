@@ -27,11 +27,11 @@ static const char *edReadRecording(int speech){
     const char *missing="This line has no playable recording.";
     if((unsigned)speech>=sizeof speechEntries/sizeof *speechEntries)return missing;
     u8 entry[8];
-    FILE *exe=fopen("disc/SLES_020.34","rb");
-    if(!exe)return "Cannot open the EU disc's recording index (SLES_020.34).";
+    FILE *exe=openEUTables();
+    if(!exe)return "Cannot open the recording index. Check your game files.";
     int ok=!fseek(exe,0x627d4L+speech*8,SEEK_SET) && fread(entry,1,8,exe)==8;
     fclose(exe);
-    if(!ok)return "Cannot read the recording index (SLES_020.34).";
+    if(!ok)return "Cannot read the recording index. Check your game files.";
     for(int i=0;i<3;i++)if((entry[i]&15)>9 || entry[i]>0x99)return missing;
     int seconds=bankBcd(entry[1]),frames=bankBcd(entry[2]);
     int sector=(bankBcd(entry[0])*60+seconds)*75+frames-150;
@@ -39,16 +39,16 @@ static const char *edReadRecording(int speech){
     if(seconds>=60 || frames>=75 || sector<0 || !bytes || bytes%16 || bytes>16000000)return missing;
 
     /* discRead bounds the entire request to FILE.001. Never replace a game handle. */
-    if(discImage)return "The disc is already in use.";
+    if(discImage)return "The game is already using the audio files.";
     u8 *raw=malloc(bytes);
     if(!raw)return "Not enough memory to preview this recording.";
-    discImage=fopen(ED_DISC_IMAGE,"rb");
+    discImage=fopen(audioSourcePath(),"rb");
     ok=discImage && discRead(1,sector*2048,raw,bytes);
     if(discImage)fclose(discImage);
     discImage=NULL;
     Clip clip=ok?decodeClip(raw,bytes,1):(Clip){0};
     free(raw);
-    if(!ok)return "Cannot read this recording. Check the EU disc image in the disc folder.";
+    if(!ok)return "Cannot read this recording. Check the game's audio files.";
     if(!clip.data)return "Not enough memory to preview this recording.";
     int i=0;
     while(i<clip.frames && !clip.data[i])i++;

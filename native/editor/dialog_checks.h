@@ -155,8 +155,7 @@ static int edCheckConversation(HWND h,EdDialogCheck *c){
        SendDlgItemMessageA(h,ET_QUESTIONS,LB_GETCOUNT,0,0)!=1)return 0;
     SetDlgItemTextA(h,ET_FIND,"");
     if(!editorRecordingDone() || !editorRecordingPlay(-1,1) || !editorRecordingPlay(2624,1))return 0;
-    int disc=GetFileAttributesA(ED_DISC_IMAGE)!=INVALID_FILE_ATTRIBUTES;
-    if(disc){
+    if(GetFileAttributesA(audioSourcePath())!=INVALID_FILE_ATTRIBUTES){
         if(!edCheckChoose(h,ET_REPLIES,0) || !edCheckPreview(u,ET_DRAFT_PLAY,72) ||
            !edCheckChoose(h,ET_REPLIES,1) || !editorRecordingDone() ||
            !edCheckPreview(u,ET_DRAFT_PLAY,0) || !edCheckChoose(h,ET_LINES,1) ||
@@ -167,7 +166,7 @@ static int edCheckConversation(HWND h,EdDialogCheck *c){
         SendDlgItemMessageA(h,ET_DRAFT_PLAY,BM_CLICK,0,0);
         char info[160];
         GetDlgItemTextA(h,ET_INFO,info,sizeof info);
-        if(u->playing || !editorRecordingDone() || !strstr(info,"disc image"))return 0;
+        if(u->playing || !editorRecordingDone() || !strstr(info,"audio files"))return 0;
     }
     if(edTalkDirty(u) || IsWindowEnabled(GetDlgItem(h,IDOK)))return 0;
     SetDlgItemTextA(h,ET_SEARCH,"#99999999");

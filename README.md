@@ -297,7 +297,9 @@ over it.
 - **Browser:** The campaign and edited maps stay in this browser's site
   data (IndexedDB). Use the same browser profile and site to resume.
   Clearing site data can erase both. Saves do not sync to another device.
-- **Windows:** Copy `game.sav` and `game.sav.rating` together from `%LOCALAPPDATA%\PhantomMenaceNative\`.
+- **Windows:** Copy `game.sav` and `game.sav.rating` together. A
+  [portable Windows copy](#windows) keeps them in its own `saves/` folder.
+  A disc installation uses `%LOCALAPPDATA%\PhantomMenaceNative\`.
   Keep the matching game version, levels and mission scripts for replay.
   Back up `modding/edited/`, `modding/mission-overrides/` and any separate
   mission exports. Keep `saves/` if you have memory cards from an older build.
@@ -313,7 +315,9 @@ Neither build requires an emulator or BIOS.
 
 ### Prepare the game files
 
-For a local build, start with the European **SLES-02034** disc. Run the
+If you already have a `private.tpm` export, skip to [Windows](#windows)
+or use `web/portable.py program` after building the WebAssembly player.
+To prepare the data for the first time, start with the European **SLES-02034** disc. Run the
 commands from the repository root on Linux or in WSL, with LF line endings.
 For Windows, keep the checkout on a Windows drive and enable Windows
 executable support in WSL.
@@ -414,17 +418,30 @@ Choose new filenames for each export.
 
 Unpack [LLVM-MinGW for Windows](https://github.com/mstorsjo/llvm-mingw/releases)
 into `toolchain/` so `toolchain/bin/i686-w64-mingw32-clang.exe` exists.
-After [extracting the disc](#prepare-the-game-files), run in WSL:
+Build the player in WSL:
 
 ```bash
-python3 -IB modding/tools/build_pack.py
 PATH="/usr/lib/llvm-14/bin:$PATH" \
   bash native/build.sh
 ```
 
-`build_pack.py` builds only the bonus content. The campaign reads the
-extracted disc files. Double-click `native/build/level.exe` to play.
-Keep the executable in place so it can find the game files.
+**With a private data file:** Use the same `.tpm` you exported for the
+offline browser player. Choose a new folder outside the repository on a
+Windows drive. Only use a file you made from trusted game data.
+
+```bash
+python3 -IB web/portable.py windows ../private.tpm ../phantom-windows
+```
+
+Open `phantom-windows/native/build/level.exe`. Keep the folder together.
+It includes any movies in your export and has its own save slot and editor
+copies. The player runs without the disc image or `SLES_020.34`. The
+command checks the file list, EU tables, audio archives and player receipt.
+It refuses an existing destination.
+
+**With the disc files:** After [extracting the disc](#prepare-the-game-files),
+run `python3 -IB modding/tools/build_pack.py` to build the bonus content.
+Double-click `native/build/level.exe` in the repository to play.
 
 ## Source and credits
 

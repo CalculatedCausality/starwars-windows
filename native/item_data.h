@@ -22,7 +22,7 @@ static int discString(FILE *f,unsigned index,char *text,size_t cap,int multiline
 
 static int discLabel(unsigned index,WCHAR text[64]){
     char bytes[64];
-    FILE *f=fopen("disc/SLES_020.34","rb");
+    FILE *f=openEUTables();
     int n=index<=TEXT_LOAD_GAME?discString(f,index,bytes,sizeof bytes,0):0;
     if(f)fclose(f);
     for(int i=0;i<n;i++)text[i]=(u8)bytes[i];

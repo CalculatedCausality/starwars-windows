@@ -29,7 +29,7 @@ static void fxReadMesh(FILE *f,long address,FxMesh *mesh){
 // 80022BA0 splits the 4-bit page into frames. The CLUT coordinates
 // are relative to that same page. Decode once, including transparent zero.
 static void fxLoadArt(void){
-    FILE *f=fopen("disc/SLES_020.34","rb");
+    FILE *f=openEUTables();
     CHECK(f);
     fxReadMesh(f,0x79f98,&fxStake);
     // The last fin vertex uses the low 24 bits of the word immediately

@@ -15,7 +15,7 @@ function exercise() {
         missing: [["missing"], 2],
         short: [["short"], 2],
         wrongStatus: ["whole", 2],
-        offline: [["private"], 2]
+        "refs/EU.DAT": [["private"], 2]
     });
     function read(file, pos = 0) {
         const bytes = new Uint8Array(2);
@@ -30,7 +30,7 @@ function exercise() {
     const results = [read("parts", block), read("parts", block), read("local", block),
         read("down"), read("missing"), read("short"), read("wrongStatus")];
     self.tpmReadFile = () => new Uint8Array([23, 24]);
-    postMessage([...results, read("offline")]);
+    postMessage([...results, read("refs/EU.DAT")]);
 }
 
 const browser = await chromium.launch();
