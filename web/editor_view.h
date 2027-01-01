@@ -79,10 +79,12 @@ EM_ASYNC_JS(int, editorDevice,(void),{
 });
 
 static int editorPrepare(WebScene *s,EdDoc *d,const EdFiles *files,char error[160]){
+    int changed=!s->mesh.draw.texture || s->serial!=d->now.serial;
     if(!s->mesh.draw.texture){
         if(!editorDevice())return edFail(error,"Could not start the 3D view. You can still edit in the overhead view.");
         if(!edMeshLoad(&s->mesh,files,d,error))return 0;
     }else if(s->serial!=d->now.serial && !edMeshRefresh(&s->mesh,d,error))return 0;
+    if(changed)webResetGeometry();
     s->serial=d->now.serial;
     if(s->kinds!=edCount(&d->now,24)){
         EdTextures extra;

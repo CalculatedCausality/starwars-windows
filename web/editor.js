@@ -2,7 +2,7 @@
 function createTPMEditor(host,worker,display){
     let root,ctx,canvas,observer,levels,count,state,timer,bitmap,request;
     let actions,gpu,mode3d=false,placing=false,frame,flight;
-    let seq=0,w,h,busy=true,form,query=0,focusNext,rows=[];
+    let seq=0,w,h,busy=true,form,query=0,focusNext,rows=[],waitingList;
     const nodes=new Map();
     function $(id){
         if(!nodes.has(id))nodes.set(id,root.querySelector(`[data-ed="${id}"]`));
@@ -93,7 +93,7 @@ function createTPMEditor(host,worker,display){
         host.append(root);
         actions=createEditorActions(root,worker,post,()=>form.blocked);
         canvas=root.querySelector("canvas");
-        ctx=canvas.getContext("2d");
+        ctx=canvas.getContext("2d",{willReadFrequently:true});
         $("mode").onclick=()=>{actions.cancel();changeView(!mode3d);};
         $("help").onclick=()=>$("guide").showModal();
         $("panel").onclick=()=>{actions.cancel();panel(true);};
@@ -289,6 +289,16 @@ function createTPMEditor(host,worker,display){
     }
     function objects(data){
         if(data.token!==state.actions.token || data.request!==query)return;
+        if(!mode3d && !bitmap){
+            // Let the first terrain request reach the worker before laying out
+            // thousands of options. Never leave search waiting on a failed image.
+            waitingList=data;
+            return;
+        }
+        showObjects(data);
+    }
+    function showObjects(data){
+        if(data.token!==state.actions.token || data.request!==query)return;
         const list=$("list");
         if(rows.length!==data.rows.length || data.rows.some(([id,text],i)=>rows[i][0]!==id || rows[i][1]!==text)){
             rows=data.rows;
@@ -388,9 +398,14 @@ function createTPMEditor(host,worker,display){
         else if(root && data.event==="image" && request?.id===data.id){
             const image=document.createElement("canvas");
             image.width=request.w;image.height=request.h;
-            image.getContext("2d").putImageData(new ImageData(new Uint8ClampedArray(data.pixels.buffer),image.width,image.height),0,0);
+            image.getContext("2d",{willReadFrequently:true}).putImageData(new ImageData(new Uint8ClampedArray(data.pixels.buffer),image.width,image.height),0,0);
             bitmap={...request,image};draw();
+            if(waitingList){
+                const pending=waitingList;waitingList=null;
+                requestAnimationFrame(()=>{if(root)showObjects(pending);});
+            }
         }else if(root && data.event==="error"){
+            if(waitingList){showObjects(waitingList);waitingList=null;}
             if(!data.view){
                 lock(false);focusNext=false;
                 if(mode3d)refresh();
@@ -401,7 +416,7 @@ function createTPMEditor(host,worker,display){
             state=data;lock(false);
             if(placing)setGun(false);
             if(data.opened){
-                bitmap=request=undefined;
+                bitmap=request=waitingList=undefined;
                 panel(false);
                 $("type").value="-1";$("search").value="";$("cut").checked=false;
                 focusNext=true;

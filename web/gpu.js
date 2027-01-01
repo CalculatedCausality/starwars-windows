@@ -240,7 +240,11 @@ async function createTPMGPU(canvas) {
         return device.createBuffer({size: 2 ** Math.ceil(Math.log2(Math.max(4096,bytes))),
             usage: usage | GPUBufferUsage.COPY_DST});
     }
-    let vertices, constants, drawGroup;
+    let vertices, constants, drawGroup, geometry;
+    function storeGeometry(heap,ptr,first,count,limit) {
+        geometry ??= device.createBuffer({size:limit*28,usage:GPUBufferUsage.VERTEX|GPUBufferUsage.COPY_DST});
+        queue.writeBuffer(geometry,first*28,heap,ptr,count*28);
+    }
     function submit(heap, vp, vertexCount, dp, drawCount) {
         if (!drawCount) return;
         const bytes = drawCount * 280;
@@ -257,7 +261,7 @@ async function createTPMGPU(canvas) {
         const s = new Int32Array(d.buffer, d.byteOffset, d.length);
         const f = new Float32Array(d.buffer, d.byteOffset, d.length);
         const encoder = device.createCommandEncoder();
-        let pass, lastPipe, lastGroup, prev;
+        let pass, lastPipe, lastGroup, prev, resident;
         function begin(bits, i) {
             pass = encoder.beginRenderPass({
                 colorAttachments: [{view: colorView, loadOp: bits & 1 ? "clear" : "load", storeOp: "store",
@@ -268,6 +272,7 @@ async function createTPMGPU(canvas) {
             });
             pass.setBindGroup(0, drawGroup);
             pass.setVertexBuffer(0, vertices);
+            resident=false;
             lastPipe = lastGroup = null;
             prev = -1;
         }
@@ -323,7 +328,12 @@ async function createTPMGPU(canvas) {
             const group = binding(tex,d[i+6],d[i+7]);
             if (lastGroup !== group) pass.setBindGroup(1,group);
             lastGroup = group;
-            if (d[i+3]) pass.draw(count,1,d[i+1],id);
+            const fixed=!!(d[i+1]&0x80000000);
+            if(fixed!==resident){
+                pass.setVertexBuffer(0,fixed?geometry:vertices);
+                resident=fixed;
+            }
+            if (d[i+3]) pass.draw(count,1,d[i+1]&0x7fffffff,id);
             else pass.draw(6,count,id*6,d[i+1]);
             prev = i;
         }
@@ -338,6 +348,6 @@ async function createTPMGPU(canvas) {
     // Retain the owning instance and adapter as well as the device while
     // the worker waits behind the editor or another level.
     return {gpu: navigator.gpu, adapter, info, upload, remove, submit, present,
-        submitted:()=>queue.onSubmittedWorkDone(),
+        submitted:()=>queue.onSubmittedWorkDone(),storeGeometry,
         dispose() { context.unconfigure(); device.destroy(); }};
 }

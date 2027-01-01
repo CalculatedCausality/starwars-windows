@@ -506,7 +506,9 @@ receive:
             int draw=m.scene.redraw;
             if(draw){
                 m.scene.redraw=0;
+                webPreviewPass(1);
                 edViewDraw(&m.scene.view,&m.doc,&m.scene.mesh,m.scene.whole);
+                webPreviewPass(0);
                 webPresent();
             }
             editorWait(draw);
@@ -515,5 +517,8 @@ receive:
     }
     free(session.list.rows);
     disposeMap(&m);
+    // Return via Emscripten's main-loop callback so EXIT_RUNTIME fires
+    // even when the last wake-up came directly from a worker message.
+    emscripten_sleep(0);
     return 0;
 }
