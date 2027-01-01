@@ -58,7 +58,33 @@ static void load(const char *name,const char *lvl,const char *mis){
 static void undo(void){
     assert(map.cursor==1 && edHistory(&map,1,error) && map.now.serial==0);
 }
+static void checkCamera(void){
+    EditorSession s={.doc=&map,.camera.scale=.22};
+    EditorCommand cmd;
+    double setup[]={0,800,600,0,-1,0,1,1,100000};
+    assert(!sessionRead(&s,&cmd,NAVIGATE,1,setup,9));
+    assert(!sessionRead(&s,&cmd,NAVIGATE,0,setup,8));
+    assert(sessionRead(&s,&cmd,NAVIGATE,0,setup,9));
+    EditorCamera *c=&s.camera;
+    double x=cameraX(c,100),y=cameraY(c,-40);
+    cameraZoom(c,1.4,x,y);
+    assert(fabs(cameraX(c,100)-x)<1e-8 && fabs(cameraY(c,-40)-y)<1e-8);
+    EditorObject rows[]={{.x=100,.y=-40,.z=20,.located=1,.shown=1}};
+    EditorList list={.rows=rows,.count=1};
+    assert(cameraHit(c,&list,x,y)==0 && cameraHit(c,&list,x+14,y)==-1);
+    c->cut=19;
+    assert(cameraHit(c,&list,x,y)==-1);
+    c->cut=20;rows[0].shown=0;
+    assert(cameraHit(c,&list,x,y)==-1);
+    cameraZoom(c,1000,x,y);assert(c->scale==3);
+    cameraZoom(c,.0001,x,y);assert(c->scale==.008);
+    int a[6];double rect[4];
+    c->w=6000;c->h=4000;cameraRaster(c,a,rect);
+    assert(a[0]*a[1]<=5000000 && a[0]<=4096 && a[5]==20);
+    assert(cameraSpeed(100,1)==336 && cameraRound(-1.5)==-1);
+}
 static void checkSession(void){
+    checkCamera();
     EditorSession s={.doc=&map};
     EditorCommand cmd;
     sessionPublish(&s);

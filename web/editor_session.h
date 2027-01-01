@@ -3,13 +3,14 @@
 #include "../native/editor/records.h"
 #include "../native/editor/item_rules.h"
 #include "editor_objects.h"
+#include "editor_camera.h"
 
 /* One generation per published state, including selection changes, reloads
    and undo back to the same document serial. Keep it outside the loaded map. */
 typedef enum {
     NONE,VIEW,OPEN,SELECT,APPLY,MOVE,UNDO,REDO,SAVE,PLAY,CLONE,ADD_POINT,
     BLOCK,PASTE,CLEAR,EXIT_EDITOR,ACTIONS,SCENE,GUN,PROPERTY_DRAFT,DISMISS_DIALOGUE,SCRIPT_SEARCH,PLACEMENT,
-    FILTER_OBJECTS,CHOOSE_OBJECT,COPY_BLOCK
+    FILTER_OBJECTS,CHOOSE_OBJECT,COPY_BLOCK,NAVIGATE
 } EditorOp;
 enum { PLACE_NONE,PLACE_GUN,PLACE_ITEM };
 typedef struct {EditorOp op;int count,args[16];} EditorCommand;
@@ -22,6 +23,7 @@ typedef struct {
     int placing;
     EdItemChoice item;
     EditorList list;
+    EditorCamera camera;
     char error[160];
 } EditorSession;
 
@@ -42,7 +44,7 @@ static int sessionRead(EditorSession *s,EditorCommand *cmd,int op,double token,
     static const int counts[]={-1,7,2,3,1,4,0,0,0,0,0,0,3,0,0,0,0,-1,3,-1,0,2,3,4,2,0};
     *cmd=(EditorCommand){.op=op,.count=n};
     s->error[0]=0;
-    if(op<=NONE || op>COPY_BLOCK)goto bad;
+    if(op<=NONE || op>NAVIGATE)goto bad;
     if(token!=s->generation){
         if(op==OPEN)return edFail(s->error,"Choose a Base or Bonus map.");
         goto bad;
@@ -51,6 +53,10 @@ static int sessionRead(EditorSession *s,EditorCommand *cmd,int op,double token,
        A delayed input from a different selection must never clear them. */
     if(op==PROPERTY_DRAFT)s->draft=(EditorCommand){0};
     if(n<0 || n>16 || (n && !raw))goto bad;
+    if(op==NAVIGATE){
+        if(!s->doc->name || !cameraSetup(&s->camera,raw,n))goto bad;
+        return 1;
+    }
     for(int i=0;i<n;i++){
         double x=raw[i];
         if(!(x>=INT32_MIN && x<=INT32_MAX) || x!=(int)x)goto bad;

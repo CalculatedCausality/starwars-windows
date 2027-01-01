@@ -1,9 +1,9 @@
 /* Classic script. Leave the game canvas alone until --editor actually starts. */
 function createTPMEditor(host,worker,display){
     let root,ctx,canvas,observer,levels,count,state,drag,timer,bitmap,request;
-    let actions,gpu,mode3d=false,placing=false,ratio=1,flight,previousTime;
+    let actions,gpu,mode3d=false,placing=false,frame,flight,previousTime;
     const keys=new Set(),touches=new Map();
-    let cx=0,cy=0,scale=.22,seq=0,w,h,busy=true,pending=false,query=0,focusNext;
+    let seq=0,w,h,busy=true,pending=false,query=0,focusNext;
     const nodes=new Map();
     function $(id){
         if(!nodes.has(id))nodes.set(id,root.querySelector(`[data-ed="${id}"]`));
@@ -12,7 +12,6 @@ function createTPMEditor(host,worker,display){
     const types=["Player start","Actors","Route points","Triggers","Cameras","Sound emitters",
                  "Movers","Terrain blocks","Mission events"];
     const colours=["#fff39b","#91e6ff","#fff4c9","#ff997a","#cbbafa","#84ffc6","#ffbd65","","#f9a2de"];
-    const ceiling=()=>$("cut").checked?Number($("z").value):100000;
     const post=(op,args=[])=>worker.postMessage({type:"editor",op,args,token:state?.actions.token??0});
     const status=text=>$("status").textContent=text;
     const discard=()=>!pending || confirm("Discard the values you haven't applied?");
@@ -149,8 +148,8 @@ function createTPMEditor(host,worker,display){
             send("apply",[+$("whole").checked]);
         };
         $("focus").onclick=focus;
-        $("in").onclick=()=>zoom(1.4);
-        $("out").onclick=()=>zoom(1/1.4);
+        $("in").onclick=()=>zoom(1);
+        $("out").onclick=()=>zoom(-1);
         $("cut").onchange=refresh;
         $("z").onchange=()=>{$("cut").checked=true;refresh();};
         canvas.onwheel=e=>{
@@ -175,9 +174,9 @@ function createTPMEditor(host,worker,display){
                 return;
             }
             const dir={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,1],ArrowDown:[0,-1]}[e.key];
-            if(dir){cx+=dir[0]*80/scale;cy+=dir[1]*80/scale;refresh();}
-            else if(e.key==="+" || e.key==="=")zoom(1.4);
-            else if(e.key==="-")zoom(1/1.4);
+            if(dir)nav(3,...dir);
+            else if(e.key==="+" || e.key==="=")zoom(1);
+            else if(e.key==="-")zoom(-1);
             else return;
             e.preventDefault();
         };
@@ -232,25 +231,19 @@ function createTPMEditor(host,worker,display){
         filter();resize();
         canvas.focus({preventScroll:true});
     }
-    // The renderer retains a fixed attachment. The active viewport
-    // occupies its bottom left; only that part is visible in the map pane.
-    function scene(op,...values){
-        if(!w || !h || !mode3d)return;
-        const args=[op,Math.round(w*ratio),Math.round(h*ratio),+$("type").value,
-                    +$("through").checked,+$("grid").value,+$("whole").checked,...values.map(Math.round)];
-        if(op>=7)send("scene",args);
-        else post("scene",args);
+    function nav(op,...args){
+        if(state && w && h)post("nav",[op,w,h,+mode3d,+$("type").value,+$("through").checked,
+            +$("grid").value,+$("whole").checked,$("cut").checked?+$("z").value:100000,...args]);
     }
+    const scene=(op,x=0,y=0,z=0,u=0,v=0)=>nav(8,op,x,y,z,u,v);
     function stopFlight(){
         cancelAnimationFrame(flight);flight=null;keys.clear();
     }
     function fly(now){
         if(!keys.size || !mode3d || busy || drag || !root.isConnected)return stopFlight();
         const delta=(a,b)=>Number(keys.has(a))-Number(keys.has(b));
-        const dt=Math.min(80,now-previousTime)/1000;
-        const speed=dt*(keys.has("ShiftLeft") || keys.has("ShiftRight")?4200:950);
-        scene(5,speed*delta("KeyD","KeyA"),speed*delta("KeyW","KeyS"),speed*delta("KeyE","KeyQ"),
-                dt*260*delta("ArrowRight","ArrowLeft"),dt*260*delta("ArrowUp","ArrowDown"));
+        nav(4,now-previousTime,+(keys.has("ShiftLeft") || keys.has("ShiftRight")),delta("KeyD","KeyA"),
+            delta("KeyW","KeyS"),delta("KeyE","KeyQ"),delta("ArrowRight","ArrowLeft"),delta("ArrowUp","ArrowDown"));
         previousTime=now;
         flight=requestAnimationFrame(fly);
     }
@@ -292,79 +285,54 @@ function createTPMEditor(host,worker,display){
         list.selectedIndex=data.index;list.disabled=false;
         list.hidden=$("search").hidden=!!data.hidden;
         $("hint").textContent=data.hint;
-        for(const item of state.items)item.shown=false;
-        for(const [i] of data.rows)state.items[i].shown=true;
-        draw();
+        if(!mode3d)refresh();
     }
-    function select(item){send("select",[item.type,item.id,item.point]);}
     function resize(){
         w=canvas.width=canvas.clientWidth;h=canvas.height=canvas.clientHeight;
-        if(mode3d && w && h){
-            ratio=Math.min(1,1440/w,1024/h);
-            gpu.style.width=1440/ratio+"px";
-            gpu.style.height=1024/ratio+"px";
-        }
         refresh();
     }
-    function focus(){
-        const s=state?.selected;
-        if(!s?.located)return;
-        cx=s.x;cy=s.y;
-        if(mode3d)return scene(1);
-        if($("cut").checked)$("z").value=s.z+128;
-        refresh();
-    }
-    function zoom(by,x=w/2,y=h/2){
-        if(mode3d)return scene(4,100*Math.log(by)/Math.log(1/.85));
-        const next=Math.max(.008,Math.min(3,scale*by));
-        cx+=(x-w/2)*(1/scale-1/next);cy-=(y-h/2)*(1/scale-1/next);
-        scale=next;refresh();
-    }
-    function refresh(){
-        if(!state || !w || !h)return;
-        if(mode3d)return scene(0);
+    function focus(){nav(1);}
+    function zoom(...args){nav(2,...args);}
+    function refresh(){nav(0);}
+    function paint(data){
+        if(mode3d)return;
+        frame=data;
         draw();
         clearTimeout(timer);
         timer=setTimeout(()=>{
-            const ratio=Math.min(1,4096/w,4096/h,Math.sqrt(5000000/(w*h)));
-            request={id:++seq,x:Math.round(cx),y:Math.round(cy),scale:scale*ratio,
-                     w:Math.floor(w*ratio),h:Math.floor(h*ratio)};
-            post("view",[request.w,request.h,request.x,request.y,Math.round(request.scale*1e6),ceiling(),seq]);
+            if(data.token!==state.actions.token)return;
+            request={id:++seq,w:data.view[0],h:data.view[1],rect:data.rect};
+            post("view",[...data.view,seq]);
         },45);
     }
-    const sx=x=>w/2+(x-cx)*scale,sy=y=>h/2-(y-cy)*scale;
-    function marker(item){
-        return item.located && item.z<=ceiling() && item.shown;
-    }
     function draw(){
-        if(!state)return;
+        if(!state || !frame)return;
         ctx.clearRect(0,0,w,h);
         if(mode3d)return;
         if(bitmap){
-            const bw=bitmap.w*scale/bitmap.scale,bh=bitmap.h*scale/bitmap.scale;
+            const [scale,x,y]=frame.transform;
+            ctx.setTransform(scale,0,0,scale,x,y);
             ctx.imageSmoothingEnabled=false;
-            ctx.drawImage(bitmap.image,sx(bitmap.x)-bw/2,sy(bitmap.y)-bh/2,bw,bh);
+            ctx.drawImage(bitmap.image,...bitmap.rect);
+            ctx.resetTransform();
         }
         ctx.lineWidth=1.5;
         ctx.beginPath();
-        for(const item of state.items)if(item.type===2 && item.located)ctx.lineTo(sx(item.x),sy(item.y));
+        for(const point of frame.route)ctx.lineTo(...point);
         ctx.strokeStyle="#fff4c9";ctx.stroke();
-        for(const item of state.items){
-            if(!marker(item))continue;
-            const x=sx(item.x),y=sy(item.y);
-            if(x< -8 || x>w+8 || y< -8 || y>h+8)continue;
-            ctx.beginPath();ctx.arc(x,y,item.type===0?6:4,0,2*Math.PI);
-            ctx.fillStyle=colours[item.type];ctx.fill();ctx.strokeStyle="#091317";ctx.stroke();
+        for(const [x,y,type,r] of frame.markers){
+            ctx.beginPath();ctx.arc(x,y,r,0,2*Math.PI);
+            ctx.fillStyle=colours[type];ctx.fill();ctx.strokeStyle="#091317";ctx.stroke();
         }
         const s=state.selected;
-        if(!s.located)return;
-        const x=sx(s.x)+(drag?.move?drag.dx:0),y=sy(s.y)+(drag?.move?drag.dy:0);
+        if(!frame.selected)return;
+        const [x,y,block,radius]=frame.selected;
         ctx.strokeStyle="#ffe176";ctx.lineWidth=2;
         ctx.beginPath();
-        if(s.type===7)ctx.rect(x-128*scale,y-128*scale,256*scale,256*scale);
+        if(block)ctx.rect(x-block,y-block,2*block,2*block);
         else ctx.arc(x,y,10,0,2*Math.PI);
         ctx.stroke();
-        if(s.radius>0){ctx.beginPath();ctx.arc(x,y,s.radius*scale,0,2*Math.PI);ctx.stroke();}
+        if(radius>0){ctx.beginPath();ctx.arc(x,y,radius,0,2*Math.PI);ctx.stroke();}
         ctx.font="bold 14px system-ui";
         ctx.strokeStyle="#091317";ctx.lineWidth=4;ctx.fillStyle="#fff1b6";
         if(x<0 || x>w || y<0 || y>h)return;
@@ -386,14 +354,14 @@ function createTPMEditor(host,worker,display){
         if(drag)return;
         canvas.focus({preventScroll:true});
         canvas.setPointerCapture(e.pointerId);
-        const x=e.offsetX,y=e.offsetY,s=state.selected;
+        const x=e.offsetX,y=e.offsetY;
         if(mode3d){
             const tool=e.button===2?"orbit":e.button===1?"pan":placing?"gun":e.shiftKey?"snap":$("gesture").value;
             drag={id:e.pointerId,x,y,tool,lastX:x,lastY:y,moved:false};
             return;
         }
-        drag={id:e.pointerId,x,y,cx,cy,dx:0,dy:0,move:!placing && e.button===0 && s.movable &&
-              +$("type").value!==7 && Math.hypot(x-sx(s.x),y-sy(s.y))<=12};
+        drag={id:e.pointerId,x,y};
+        nav(5,x,y,e.button);
     }
     function move(e){
         if(touches.has(e.pointerId)){
@@ -413,48 +381,35 @@ function createTPMEditor(host,worker,display){
             if(!d.moved && Math.hypot(x-d.x,y-d.y)<4)return;
             d.moved=true;
             if(d.tool==="orbit")scene(2,x-d.lastX,y-d.lastY);
-            if(d.tool==="pan")scene(3,(x-d.lastX)*ratio,(y-d.lastY)*ratio);
+            if(d.tool==="pan")scene(3,x-d.lastX,y-d.lastY);
             if(d.tool==="fly")scene(5,2*(x-d.lastX),2*(d.lastY-y),0,0,0);
-            if(d.tool==="edit")scene(6,d.x*ratio,d.y*ratio,x*ratio,y*ratio);
+            if(d.tool==="edit")scene(6,d.x,d.y,x,y);
             d.lastX=x;d.lastY=y;
             return;
         }
-        drag.dx=e.offsetX-drag.x;drag.dy=e.offsetY-drag.y;
-        if(drag.move)draw();
-        else{cx=drag.cx-drag.dx/scale;cy=drag.cy+drag.dy/scale;refresh();}
+        nav(6,e.offsetX-drag.x,e.offsetY-drag.y);
     }
     function up(e){
         touches.delete(e.pointerId);
         if(!drag || e.pointerId!==drag.id)return;
-        const d=drag,s=state.selected;
-        drag=null;draw();
+        const d=drag;
+        drag=null;
         if(mode3d){
             if(e.button!==0 || (d.moved && d.tool!=="edit"))return;
-            if(!discard())return refresh();
-            scene(d.tool==="gun"?9:d.tool==="snap"?8:7,d.x*ratio,d.y*ratio,
-                  (d.moved?e.offsetX:d.x)*ratio,(d.moved?e.offsetY:d.y)*ratio);
-            return;
-        }
-        if(Math.hypot(d.dx,d.dy)>4){
-            if(d.move && discard())send("move",[s.x+Math.round(d.dx/scale),s.y-Math.round(d.dy/scale),s.z,+$("whole").checked]);
-            return;
-        }
-        if(e.button!==0 || !discard())return;
-        if(placing || +$("type").value===7){
-            send(placing?"gun":"block",[Math.round(cx+(d.x-w/2)/scale),Math.round(cy-(d.y-h/2)/scale),ceiling()]);
-            return;
-        }
-        let best=13,hit;
-        for(const item of state.items){
-            if(!marker(item))continue;
-            const distance=Math.hypot(d.x-sx(item.x),d.y-sy(item.y));
-            if(distance<best){best=distance;hit=item;}
-        }
-        if(hit)select(hit);
+            scene(d.tool==="gun"?9:d.tool==="snap"?8:7,d.x,d.y,d.moved?e.offsetX:d.x,d.moved?e.offsetY:d.y);
+        }else nav(7,d.x,d.y,e.button);
     }
     function receive(data){
         if(data.type!=="editor")return false;
         if(data.event==="start")start(data);
+        else if(data.token!=null && data.token!==state?.actions.token)return true;
+        else if(root && data.event==="frame")paint(data);
+        else if(root && data.event==="cut")$("z").value=data.z;
+        else if(root && data.event==="viewport" && gpu){
+            gpu.style.width=data.w+"px";gpu.style.height=data.h+"px";
+        }else if(root && data.event==="intent"){
+            if(!busy && discard())send(data.op,data.args);else refresh();
+        }
         else if(root && data.event==="actions")actions.receive(data);
         else if(root && data.event==="objects")objects(data);
         else if(root && data.event==="copy" && data.token===state.actions.token){
@@ -481,7 +436,7 @@ function createTPMEditor(host,worker,display){
                 bitmap=request=undefined;
                 panel(false);
                 $("type").value="-1";$("search").value="";$("cut").checked=false;
-                scale=.22;focusNext=true;
+                focusNext=true;
             }
             $("level").selectedIndex=data.index;
             inspect();filter();actions.update(state);

@@ -203,7 +203,7 @@ EM_JS(int, mapCommand,(double *raw),{
     if(data===e.view)e.view=null;
     const ops=["","view","open","select","apply","move","undo","redo","save","play",
                "clone","point","block","paste","clear","exit","actions","scene","gun","draft","dismiss","search","place",
-               "filter","choose","copy"];
+               "filter","choose","copy","nav"];
     if(data.op==="actions" || data.op==="search" || data.op==="filter")e.action=data;
     const p=raw>>3, n=Array.isArray(data.args)?data.args.length:-1;
     HEAPF64[p]=typeof data.token==="number"?data.token:NaN;
@@ -231,17 +231,11 @@ static int renderMap(WebMap *m,int a[],char error[160]){
     return 1;
 }
 
-EM_JS(void, pushItem,(int type,int id,int point,const char *label,int x,int y,int z,
-                      int located,int movable,int radius,int selected),{
-    const item={type,id,point,title:UTF8ToString(label),x,y,z,located,movable,radius};
-    if(selected)self.tpmMap.selected=item;
-    else self.tpmMap.items.push(item);
-});
-
+#include "editor_navigation.h"
 static void sendInspector(EdDoc *d,EdRef ref,int donor){
     EdItem r;
     if(!edItem(d,ref,&r))return;
-    pushItem(ref.type,ref.id,ref.point,r.title,r.x,r.y,r.z,r.location,r.movable,r.radius,1);
+    EM_ASM({self.tpmMap.selected=({type:$0,id:$1,point:$2,title:UTF8ToString($3)});},ref.type,ref.id,ref.point,r.title);
     editorFields(ref,&r);
     EM_ASM({
         self.tpmMap.inspector=({route:$0,actor:$1,block:$2,paste:$3,focus:$4,edits:$5});
@@ -276,19 +270,15 @@ static void sendState(WebMap *m,EditorSession *session,int op){
     EdDoc *d=&m->doc;
     EdVersion *v=&d->now;
     EdRef s=v->selected;
-    EM_ASM({self.tpmMap.items=[];self.tpmMap.fields=[];});
-    if(op==OPEN)session->list.donor=-1;
+    EM_ASM({self.tpmMap.fields=[];});
+    if(op==OPEN){session->list.donor=-1;session->camera.scale=.22;}
     if(!editorCollect(&session->list,d))EM_ASM({self.tpmMap.send({event:"error",message:"Not enough memory for the object list."});});
-    for(int i=0;i<session->list.count;i++){
-        EditorObject *o=session->list.rows+i;
-        pushItem(o->ref.type,o->ref.id,o->ref.point,o->title,o->x,o->y,o->z,o->located,0,0,0);
-    }
     sendInspector(d,s,session->list.donor);
     sessionPublish(session);
     editorActionsState(d,session->generation);
     EM_ASM({
         const e=self.tpmMap;
-        e.send({event:"state",items:e.items,fields:e.fields,selected:e.selected,inspector:e.inspector,index:$0,original:$1,
+        e.send({event:"state",fields:e.fields,selected:e.selected,inspector:e.inspector,index:$0,original:$1,
                 actions:e.actions,undo:$2,redo:$3,dirty:$4,revision:$5,opened:$6,saved:$7});
     },m->index,m->original,d->cursor,d->total-d->cursor,d->saved!=v->serial,m->revision,
       op==OPEN,op==SAVE);
@@ -353,6 +343,10 @@ int nativeEditor(HWND game,const char *base,int original,int test){
     for(;;){
         int op=cmd.op;
         char *error=session.error;
+        if(op==NAVIGATE){
+            if(!*error)navigate(&m,&session,raw+2,cmd.count);
+            goto receive;
+        }
         if(op==FILTER_OBJECTS){
             if(!*error)sendObjects(&session,a);
             goto receive;
