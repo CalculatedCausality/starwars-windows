@@ -1,6 +1,10 @@
 """Private Across the river level. One metre is 128 game units."""
 from collections import defaultdict
+from pathlib import Path
 from struct import pack, pack_into
+import sys
+
+sys.path.insert(0,str(Path(__file__).resolve().parent))
 
 from field import FLOOR, WALL
 from front_terrain import Scene, GROUND
@@ -8,6 +12,7 @@ from map import World
 import droids
 import fronts
 from level import Level
+from mission import Mission, after, dead, enter, wake, win
 
 
 def place(level, name, script, x, y, facing, hp, side, flags, active=True):
@@ -125,3 +130,29 @@ def check_ground(data, positions):
                     assert not (min(a)-48<u<max(a)+48 and min(b)-48<v<max(b)+48), (u,v,pts)
     assert all((x,y) in deck for x in range(-1792,1792,256) for y in range(-768,3072,256))
     assert all((x//256*256,y//256*256) in deck for x,y in positions)
+
+
+def build(ext, out):
+    original = (ext/'GARDEN.LVL').read_bytes()
+    scene = Plaza(original)
+    level = forces(original, Path(__file__).resolve().parents[1]/'packs'/'first-pack')
+    data = fronts.assemble(level,original,scene,(0,0,FLOOR),0,(0,-680,FLOOR+416))
+    verify(data)
+    mission = Mission(scene.ids)
+    mission.group('patrol',range(4,8))
+    mission.group('armour',[8])
+    # Both conversations on the south side finish in safety. Either flank
+    # reaches the same battle when the player leaves the soldiers behind.
+    mission.when(enter((-2560,2560,1024,3072)),then=[wake('patrol'),wake('armour')])
+    mission.when(dead('armour'),then=[after(47,win())])
+    out.mkdir(parents=True,exist_ok=True)
+    for suffix in ('VRM','VRJ'):
+        (out/f'RIVERBANK.{suffix}').write_bytes((ext/f'GARDEN.{suffix}').read_bytes())
+    (out/'RIVERBANK.LVL').write_bytes(data)
+    (out/'RIVERBANK.MIS').write_bytes(mission.text().encode('ascii'))
+    print('RIVERBANK: verified deck, spawn clearance, scripts and nine placements')
+
+
+if __name__=='__main__':
+    root = Path(__file__).resolve().parents[1]
+    build(Path(sys.argv[1]) if len(sys.argv)>1 else root/'extracted',root/'built')

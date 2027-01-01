@@ -441,8 +441,8 @@ static void advanceLevel(int actions,int buttons,int block,int fight){
     tickShocks(D_800B7780);
     statusTick(D_800B7780);
     tickHalos();
-    if(battlefield==riverLevelId)riverLevelTick(p,use);
     missionTick(p);
+    if(battlefield==riverLevelId)riverLevelTick(p,use);
     // Scripts can turn the player again in updateActors(), including the
     // half turn in the ship's opening scene. Preserve the manual orbit
     // relative to the final heading when a floor camera hands control back.
