@@ -119,7 +119,7 @@ static void riverTick(void){
     const u8 *k=river.input.held;
     int dx=(k['D'] || k[VK_RIGHT])-(k['A'] || k[VK_LEFT]);
     int dy=(k['W'] || k[VK_UP])-(k['S'] || k[VK_DOWN]);
-    if(padPlaying){if(!dx)dx=-padX;if(!dy)dy=padY;}
+    if(padPlaying){if(!dx)dx=-padMoveX(padTaps);if(!dy)dy=padMoveY(padTaps);}
     RiverRun *r=&river.run;
     int grounded=r->grounded,phase=r->phase;
     riverStep(r,dx,dy,river.jump || (padTaps&XINPUT_GAMEPAD_A));

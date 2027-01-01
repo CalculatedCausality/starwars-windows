@@ -5,6 +5,7 @@ typedef struct { SVec at; int radius,height,next; } DrillObstacle;
 typedef struct { unsigned key; int x,y; } DrillCell;
 typedef struct {
     int first[128][128],used,reach,radius,height,ahead;
+    int large,largeCount,routes,route[64];
     float fx,fy;
     DrillCell cells[128*128];
     DrillObstacle obstacles[];
@@ -20,15 +21,17 @@ static int drillOrder(const void *a,const void *b){
     return p->y!=q->y?p->y-q->y:p->x-q->x;
 }
 static void drillReserve(DrillSpace *d,SVec p,int radius,int height){
-    int *head=&d->first[cell(p.y)][cell(p.x)];
+    // Keep the carrier out of the common search radius. A single 1900-unit
+    // hull otherwise makes every rifle placement visit up to 100 buckets.
+    int large=radius>256 && d->largeCount<16;
+    int *head=large?&d->large:&d->first[queryCell(p.y)][queryCell(p.x)];
     d->obstacles[d->used]=(DrillObstacle){p,radius,height,*head};
     *head=++d->used;
-    d->reach=max(d->reach,radius+d->radius+48);
+    if(large)d->largeCount++;
+    else d->reach=max(d->reach,radius+d->radius+48);
 }
-static int drillOccupied(const DrillSpace *d,SVec p){
-    for(int y=cell(p.y-d->reach);y<=cell(p.y+d->reach);y++)
-    for(int x=cell(p.x-d->reach);x<=cell(p.x+d->reach);x++)
-    for(int i=d->first[y][x];i;){
+static int drillOverlap(const DrillSpace *d,SVec p,int i){
+    while(i){
         const DrillObstacle *b=&d->obstacles[i-1];
         float dx=p.x-b->at.x,dy=p.y-b->at.y,gap=b->radius+d->radius+48;
         if(p.z<=b->at.z+b->height && p.z+d->height>=b->at.z && dx*dx+dy*dy<gap*gap)return 1;
@@ -36,12 +39,20 @@ static int drillOccupied(const DrillSpace *d,SVec p){
     }
     return 0;
 }
+static int drillOccupied(const DrillSpace *d,SVec p){
+    if(drillOverlap(d,p,d->large))return 1;
+    for(int y=queryCell(p.y-d->reach);y<=queryCell(p.y+d->reach);y++)
+    for(int x=queryCell(p.x-d->reach);x<=queryCell(p.x+d->reach);x++)
+        if(drillOverlap(d,p,d->first[y][x]))return 1;
+    return 0;
+}
 
 // Keep authored routes open, including the closing leg of a patrol. The
 // BATTLE carriage extends far beyond its body cylinder (carrier.h).
-static int drillOnRoute(SVec p,int radius,int height){
+static int drillOnRoute(const DrillSpace *d,SVec p,int radius,int height){
     Level *l=D_8009A9A0;
-    for(int i=0;i<l->spawnCount;i++){
+    for(int k=0;k<(d->routes<0?l->spawnCount:d->routes);k++){
+        int i=d->routes<0?k:d->route[k];
         Spawn *s=l->spawns[i];
         if(!s || s->wayCount<2)continue;
         int carrier=battlefield==1 && i==17;
@@ -132,7 +143,7 @@ static int drillFit(DrillSpace *d,int x,int y,SVec *at,int leader){
         SVec q={x+rim[i][0]*r/10,y+rim[i][1]*r/10,p.z};
         if(!drillFloor(&q,32))return 0;
     }
-    if(drillOnRoute(p,d->radius,d->height))return 0;
+    if(drillOnRoute(d,p,d->radius,d->height))return 0;
     *at=p;
     return 1;
 }
@@ -203,6 +214,13 @@ static int drillSites(DrillSite *out,int want,int kind,int ahead,unsigned seed,i
     d->radius=kind==DR_RIFLE?55:kind==DR_ROLLER?105:168;
     d->height=kind==DR_VULTURE?352:240;
     d->ahead=ahead;
+    // BATTLE2048 has 2,048 spawn records but only 17 patrols.
+    for(int i=0;i<D_8009A9A0->spawnCount;i++){
+        const Spawn *s=D_8009A9A0->spawns[i];
+        if(!s || s->wayCount<2)continue;
+        if(d->routes==64){d->routes=-1;break;}
+        d->route[d->routes++]=i;
+    }
     d->fx=-sinf(hero->around/651.89865f);d->fy=cosf(hero->around/651.89865f);
     for(ListNode *n=bodies.first;n;n=n->next){
         Body *b=(Body*)(n+1);

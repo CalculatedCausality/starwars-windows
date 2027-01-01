@@ -168,6 +168,9 @@ static LRESULT CALLBACK tdProc(HWND hwnd,UINT msg,WPARAM key,LPARAM l){
 }
 static void tdPad(int menu,int key){
     int pressed=(padHeld&~padIgnore)&~td.pad;
+#ifdef __EMSCRIPTEN__
+    pressed|=padPressed;
+#endif
     td.pad=padHeld;
     if(key){tdKey(key);return;}
     if(menu || !padPlaying)return;

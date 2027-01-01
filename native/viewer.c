@@ -461,6 +461,16 @@ static int replyEvent(HWND hwnd,UINT msg,WPARAM w,LPARAM l){
 #include "tour.h"
 #include "benchmark.h"
 #include "render_benchmark.h"
+#ifdef __EMSCRIPTEN__
+#define beginGameFrame() double frameStarted=emscripten_get_now()
+EM_ASYNC_JS(void,webFrameWait,(double started,DWORD original,int idle),{
+    await self.waitForGameFrame(started,original,idle);
+});
+#define waitForGameFrame(ms,idle) webFrameWait(frameStarted,ms,idle)
+#else
+#define beginGameFrame() ((void)0)
+#define waitForGameFrame(ms,idle) MsgWaitForMultipleObjects(0,NULL,FALSE,ms,QS_ALLINPUT)
+#endif
 #include "bonus_host.h"
 #include "pods/play.h"
 #include "space/play.h"
@@ -1203,6 +1213,7 @@ int main(int argc,char **argv){
     int frames=0;
     float pending=0;
     for(;;){
+        beginGameFrame();
         MSG msg;
         while(PeekMessageA(&msg,NULL,0,0,PM_REMOVE)){
             if(msg.message==WM_QUIT){
@@ -1457,8 +1468,7 @@ int main(int argc,char **argv){
             LARGE_INTEGER end;
             if(timed && w && h && GetForegroundWindow()==hwnd && !IsIconic(hwnd) && QueryPerformanceCounter(&end))
                 wait=battleFrameWait(end.QuadPart-frameStart.QuadPart,frameHz.QuadPart);
-            // The browser worker must yield even when a long frame used the whole budget.
-            MsgWaitForMultipleObjects(0,NULL,FALSE,wait,QS_ALLINPUT);
+            waitForGameFrame(wait,!w || !h || IsIconic(hwnd));
         }
     }
 done:

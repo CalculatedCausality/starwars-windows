@@ -457,8 +457,7 @@ void drillAct(Actor *a){
 }
 
 static int drillAdd(int kind,int want,int ahead,int ranks){
-    BodyKind *model=drillKind(kind);
-    if(!model)return -1;
+    if((unsigned)kind>=DR_TYPES)return -1;
     int base=D_8009A9A0->spawnCount;
     if((unsigned)base>INT16_MAX)return -1;
     if(!drill){
@@ -475,8 +474,12 @@ static int drillAdd(int kind,int want,int ahead,int ranks){
     if(want<1)return 0;
     DrillSite *sites=malloc(want*sizeof *sites);
     if(!sites)return -1;
-    unsigned seed=levelHash^(++drill->serial*2654435761u)^ticks;
+    unsigned seed=levelHash^((drill->serial+1)*2654435761u)^ticks;
     int n=drillSites(sites,want,kind,ahead,seed,ranks);
+    // Merely opening the menu, or finding no room, needs no donor assets.
+    BodyKind *model=n?drillKind(kind):NULL;
+    if(n && !model){free(sites);return -1;}
+    drill->serial++;
     int first=count;
     for(int i=0;i<n;i++){
         if(i && sites[i].group!=sites[i-1].group)first=count+i;

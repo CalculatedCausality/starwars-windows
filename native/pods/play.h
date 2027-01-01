@@ -100,7 +100,7 @@ static PodInput podControlsNow(void){
     if(padFrames==1)padQuiet();
     else if(padFrames)padFrames--;
     int steer=(k['D'] || k[VK_RIGHT])-(k['A'] || k[VK_LEFT]);
-    if(!steer && padPlaying)steer=-padX;
+    if(!steer && padPlaying)steer=-padMoveX(pad);
     return (PodInput){steer,k['W'] || k[VK_UP] || (pad&(PAD_RT|XINPUT_GAMEPAD_DPAD_UP)),
                       k['S'] || k[VK_DOWN] || (pad&(PAD_LT|XINPUT_GAMEPAD_DPAD_DOWN)),
                       k[VK_SPACE] || (pad&XINPUT_GAMEPAD_A)};

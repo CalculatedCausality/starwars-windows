@@ -37,6 +37,7 @@ static void bonusPlay(HWND hwnd,HDC dc,int original,BonusHost host){
     DWORD before=GetTickCount();
     unsigned pending=0;
     for(;;){
+        beginGameFrame();
         MSG msg;
         while(PeekMessageA(&msg,NULL,0,0,PM_REMOVE)){
             if(msg.message==WM_QUIT)return;
@@ -69,6 +70,7 @@ static void bonusPlay(HWND hwnd,HDC dc,int original,BonusHost host){
             else host.draw(hwnd);
             CHECK(SwapBuffers(dc));
         }
-        MsgWaitForMultipleObjects(0,NULL,FALSE,host.menu()?host.menuWait:10,QS_ALLINPUT);
+        int idle=host.menu();
+        waitForGameFrame(idle?host.menuWait:10,idle);
     }
 }
