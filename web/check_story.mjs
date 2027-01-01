@@ -128,7 +128,7 @@ async function play(args, state, depth=0) {
     let now=1000, timer, child, exit;
     const noop = () => {};
     const context = vm.createContext({
-        console, URL, TextDecoder, TextEncoder, WebAssembly,
+        console, URL, TextDecoder, TextEncoder, WebAssembly, atob, btoa, AbortController,
         location:pathToFileURL(join(pages,dir,"worker.js")),
         performance:{now:()=>now},
         setTimeout(fn,ms) {
