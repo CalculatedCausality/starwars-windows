@@ -420,6 +420,7 @@ static int actionItem(EditorSession *session,const int *a,char error[160]){
            session->item.flag!=item.flag || session->item.button!=item.button ||
            (unsigned)a[3]>65535 || (unsigned)a[4]>65535 || a[5])
             return edFail(error,"Choose the item again in the current Bonus map.");
+        session->placing=PLACE_NONE; /* The page returns to the form even on a miss. */
         /* Use the same camera, distance limit and piece mesh as gun placement. */
         _Static_assert(offsetof(WebMap,doc)==0,"Map document must be first");
         WebScene *scene=&((WebMap *)d)->scene;

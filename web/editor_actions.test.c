@@ -282,6 +282,10 @@ int main(void){
     assert(!sessionRead(&session,&cmd,GUN,0,hit,3));
     assert(sessionRead(&session,&cmd,PLACEMENT,0,gun,3));
     assert(sessionRead(&session,&cmd,GUN,0,hit,3));
+    double cancel[]={PLACE_NONE,0,0};
+    assert(sessionRead(&session,&cmd,PLACEMENT,0,cancel,3));
+    assert(!sessionRead(&session,&cmd,GUN,0,hit,3));
+    assert(sessionRead(&session,&cmd,PLACEMENT,0,gun,3));
     hit[0]=32768;
     assert(!sessionRead(&session,&cmd,GUN,0,hit,3) && session.placing==PLACE_GUN);
     assert(sessionRead(&session,&cmd,PLACEMENT,0,place,3));
@@ -290,6 +294,15 @@ int main(void){
     int badPick[]={79,-1,2,65536,1,0};
     assert(!actionRun(&session,6,badPick,6,error));
     assert(session.placing==PLACE_ITEM && session.item.flag==79 && !map.cursor);
+    WebMap missed={.doc=map};
+    EditorSession click=session;
+    click.doc=&missed.doc;
+    int pick[]={79,-1,2,30000,30000,0};
+    assert(!actionRun(&click,6,pick,6,error) && strstr(error,"No floor"));
+    assert(click.placing==PLACE_NONE);
+    assert(!actionRun(&click,6,pick,6,error) && strstr(error,"again"));
+    assert(sessionRead(&click,&cmd,PLACEMENT,0,place,3));
+    assert(!actionRun(&click,6,pick,6,error) && strstr(error,"No floor"));
     sessionPublish(&session);
     assert(!session.placing && !sessionRead(&session,&cmd,ACTIONS,0,NULL,0));
     assert(!actionRun(&session,6,item,5,error));
