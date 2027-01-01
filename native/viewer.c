@@ -501,7 +501,12 @@ static void drawFrame(int w,int h,int battle,int shieldTest,const CameraView *in
     glBindTexture(GL_TEXTURE_2D,terrainDraw.texture);
     drawCity(haze,sky);
     ripple();
-    if(battle){drawHorizon(battle,ticks);horizonFog(battle);}
+    if(battle){
+        int skyId=battle==riverLevelId?1:battle; // share Naboo's skyline
+        CHECK((unsigned)(skyId-1)<sizeof horizonPaint/sizeof *horizonPaint);
+        drawHorizon(skyId,ticks);
+        horizonFog(skyId);
+    }
     if(fieldAboard())fieldHills();
     applyWeaponLights(terrainDraw.color);
     worldBegin(&terrainDraw,mesh,eye,yaw,pitch,!battle);
@@ -1069,7 +1074,7 @@ int main(int argc,char **argv){
         else checkCinema(hwnd,dc,endCredits);
         goto done;
     }
-    if(battle)setFallbackMusicTrack(110);
+    if(battle)setFallbackMusicTrack(battle==riverLevelId?99:110);
     if(drillTest){
         if(drillTest==2)checkReinforcements(hwnd,dc);
         else checkDrill(hwnd,dc,drillTest);

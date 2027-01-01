@@ -4,6 +4,7 @@ static void riverLevelTick(Player *p,int use){
     static LostMission conversation;
     LostMission *m=&conversation;
     if(!ticks){
+        CHECK(D_8009A9A0->spawnCount==9 && mission.rules==2 && mission.hasFloor);
         *m=(LostMission){.mode=LM_RIVER};
         lostTalk(m,1490,0,0,0);
     }

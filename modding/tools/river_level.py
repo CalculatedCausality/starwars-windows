@@ -72,7 +72,7 @@ class Plaza(Scene):
         self.ids = {}
         self.textures = original[world.textures:world.kinds]
         self.kinds = bytearray(8) + pack('<II', WALL, 0)
-        for tile in (7, 11, 17, 18, 33, 36, 41, 103, 130, 313, 325, 327, 330, 406, 426, 678):
+        for tile in (6, 7, 11, 15, 17, 18, 33, 36, 41, 103, 130, 313, 325, 327, 330, 406, 426):
             assert 24*(tile+1) <= len(self.textures)
             for flags in (WALL, GROUND):
                 self.ids[tile, flags] = len(self.kinds)//8
@@ -84,20 +84,28 @@ class Plaza(Scene):
                 edge = x in (-1792, 1536) or y == 2816
                 tile = (7 if water else 130 if y >= 5248 else 18 if abs(x+128)>1792
                         else 36 if edge else 325 if abs(x+128)<384 and 1024<=y<1536 else 33)
-                z = -304 if water else 0
+                z = -224 if water else 0
+                if water:
+                    self.add(6, [(x+i,y+j,-304) for j in (0,256) for i in (0,256)], GROUND)
                 self.add(tile, [(x+i, y+j, z) for j in (0, 256) for i in (0, 256)], GROUND)
             for y in (3072, 5376):
                 self.panel(103, (x,y), (x+256,y), -304, 0)
                 self.panel(41, (x,y), (x+256,y), 0, 88)
-            self.gallery((x,7168), (x+256,7168), 6+abs(x+128)//1024)
-            self.gallery((x,-1024), (x+256,-1024), 4)
+            self.gallery((x,7168), (x+256,7168), (0,256))
+            self.gallery((x,-1024), (x+256,-1024), (0,-256))
         for sign in (-1,1):
             for y in range(-1024,7168,256):
                 x = sign*2560
-                self.gallery((x,y), (x,y+256), 4+(y//768)%3)
+                self.gallery((x,y), (x,y+256), (sign*256,0))
+                if 3072<=y<5376:
+                    self.panel(103,(x,y),(x,y+256),-304,0)
                 if y < 3072:
                     x = sign*1792
                     self.panel(41, (x,y), (x,y+256), 0, 108)
+            for end,dy in ((7168,256),(-1024,-256)):
+                x = sign*2560
+                self.panel(426,(x,end),(x,end+dy),128,512)
+                self.panel(426,(x,end),(x+sign*256,end),128,512)
             for x,y,h in ((640,1152,296),(896,2816,256)):
                 x = sign*x-128
                 self.box(x,y-128,256,256,0,40,313,11)
@@ -110,10 +118,16 @@ class Plaza(Scene):
                     self.box(u,y,width//2,depth,0,52,103,11)
                     self.box(u,y,width//2,depth,52,h-52,18,327)
 
-    def gallery(self, a, b, n):
-        for i in range(n):
-            self.panel(406 if i<3 else 426, a,b,256*i,256*i+256)
-        self.panel(17,a,b,256*n,256*n+48)
+    def gallery(self, a, b, offset):
+        # Recess the windows behind the transparent parts of the arch.
+        c,d = [(x+offset[0],y+offset[1]) for x,y in (a,b)]
+        self.panel(103,a,b,0,128)
+        self.panel(406,a,b,128,512)
+        self.panel(426,c,d,128,512)
+        self.panel(17,a,b,512,568)
+        self.panel(41,b,a,568,712)
+        self.panel(103,c,d,512,768)
+        self.add(15,[(*c,768),(*d,768),(*a,568),(*b,568)])
 
 
 def check_ground(data, positions):
@@ -155,4 +169,15 @@ def build(ext, out):
 
 if __name__=='__main__':
     root = Path(__file__).resolve().parents[1]
-    build(Path(sys.argv[1]) if len(sys.argv)>1 else root/'extracted',root/'built')
+    ext = Path(sys.argv[1]) if len(sys.argv)>1 else root/'extracted'
+    build(ext,root/'built')
+    if len(sys.argv)>2:
+        # A separate test archive keeps the public Pages inventory pinned.
+        sys.path.insert(0,str(root.parent/'web'))
+        import records
+        import world_data
+        files = records.world_inputs(ext,ext.parent/'built')
+        for suffix in ('LVL','VRJ','VRM'):
+            name = f'modding/built/RIVERBANK.{suffix}'
+            files[name] = root.parent/name
+        world_data.convert(files,Path(sys.argv[2]),campaign=True)
