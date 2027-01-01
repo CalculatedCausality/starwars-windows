@@ -121,6 +121,7 @@ void destroyShot(Shot* s);
 Shot* fireShot(s32 kind, SVec* at, s32 up, s32 around, s32 side);
 #ifdef TPM_PORT
 void fireScatter(SVec* at, s32 up, s32 around);
+Shot* fireTankCannon(Actor* actor, SVec* origin, s32 pitch, s32 yaw, int legacy);
 #endif
 
 #endif

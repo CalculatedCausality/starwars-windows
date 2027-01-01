@@ -47,6 +47,7 @@ static void startGame(HDC dc,int encounter,int battle){
     shockTrace=getenv("TPM_SHOCK_TRACE")!=NULL;
     traceDialogue=getenv("TPM_DIALOG_TRACE")!=NULL;
     loadTables();
+    frameSkill(0,0);
     initStatusArt();
     loadItemArt();
     loadBarColours();
@@ -351,6 +352,7 @@ static void runTick(int keys,int walk,int fight){
 #endif
     replyButtons(keys && !restoring && !route && !p->dead,&actions,&buttons);
     recordInput(ticks,&actions,&buttons,&block,p);
+    frameSkill(ticks,1);
     if(!ticks)startScatterAmmo();
     actions|=scatterAction(buttons);
     advanceLevel(actions,buttons,block,fight);

@@ -574,6 +574,7 @@ int main(int argc,char **argv){
     int defence=0,defenceMap=TD_HANGAR,riverMode=0,lostMode=0,lostTest=0;
     const char *history=NULL;
     HANDLE restored=NULL;
+    unsigned retry=0;
     int movie=-1,rollTest=0,carrierTest=0;
     unsigned routeFrame=0,benchmark=0,renderFrames=0;
     CameraView routeView={0};
@@ -627,6 +628,12 @@ int main(int argc,char **argv){
         else if(!strcmp(argv[i],"--assault")){CHECK(!spaceAssault);spaceAssault=1;}
         else if(!strcmp(argv[i],"--play-edited")){CHECK(!playEdited);playEdited=1;}
         else if(!strcmp(argv[i],"--load"))load=1;
+        else if(!strncmp(argv[i],"--retry=",8)){
+            const char *value=argv[i]+8;
+            CHECK(!retry && *value && !value[strspn(value,"0123456789")]);
+            retry=strtoul(value,NULL,10);
+            CHECK((retry&0xffff) && (retry>>16)<campaignCount);
+        }
         else if(!strncmp(argv[i],"--restored=",11)){
             const char *value=argv[i]+11;
             CHECK(!restored && *value && !value[strspn(value,"0123456789")]);
@@ -801,6 +808,7 @@ int main(int argc,char **argv){
     CHECK(!(saveTest || load) || !(walkProof || fight || captureProof || scenario));
     CHECK(!load || (!title && (!saveTest || saveTest==2)));
     CHECK(!restored || load);
+    CHECK(!retry || restored);
     CHECK(!history || (endCredits || (name && !load && !battle && !returnTitle && !cinemaTest &&
                        !scenario && !benchmark && !renderFrames)));
     if(history){
@@ -835,6 +843,9 @@ int main(int argc,char **argv){
             return 1;
         }
         name=campaignLevels[saved.level];original=saved.original;battle=saved.battle;
+        // Spawn and playback use the recorded frame skills. The carried
+        // count takes effect on resume or a confirmed changed-map restart.
+        if(!battle && retry)applyRetry(&rating,retry);
     }
     if(battle)name=customLevelName(battle);
     if(!name)name=title?"FEDSHIP":"GARDEN";
@@ -1175,6 +1186,7 @@ int main(int argc,char **argv){
         }
         if(!pictureStep(hwnd,dc,1))goto done;
         yaw=saved.viewYaw;pitch=saved.viewPitch;restoring=0;menuShow(PLAYING);
+        frameSkill(ticks,0);
         if(campaignMap){
             if(rating.loads<UINT_MAX)rating.loads++;
             ratingEntry();

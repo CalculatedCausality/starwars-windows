@@ -12,6 +12,7 @@ from tempfile import TemporaryDirectory
 from PIL import Image
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from save_version import SAVE_VERSION
 from check_population import EXE, benchmark_env
 from check_story import HEADER_SIZE, entry, fingerprint, play_route, rating_entry, snapshot
 
@@ -68,7 +69,7 @@ def gate_replay(root, last):
     slot = root / SLOT
     data = slot.read_bytes()
     if (len(data) != HEADER_SIZE + last*8 + 4 or
-            unpack_from('<5I', data) != (0x504d0002, 9, 1, 0, last)):
+            unpack_from('<5I', data) != (SAVE_VERSION, 9, 1, 0, last)):
         raise ValueError('Expected a Base ASSAULT replay')
     combo = data[HEADER_SIZE+6:-4:8]
     if [t for t, flags in enumerate(combo, 1) if flags & 8] != [START]:

@@ -7,6 +7,7 @@ import sys
 from tempfile import TemporaryDirectory
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from save_version import SAVE_VERSION
 from check_battle_orders import DEFEATS, witnesses
 from check_menu_load import fingerprint
 from check_population import EXE, MAP, snapshot
@@ -80,7 +81,7 @@ def check(root):
     # directions, throttle and physical positions must agree after resuming.
     live = run('BATTLE', *route, '129', '--test-route-save')
     saved = slot.read_bytes()
-    assert unpack_from('<5I', saved) == (0x504d0002, 3, 0, 1, 129)
+    assert unpack_from('<5I', saved) == (SAVE_VERSION, 3, 0, 1, 129)
     assert len(saved) == HEADER_SIZE+8*129+4
     assert [i for i, b in enumerate(saved[HEADER_SIZE+5:-4:8]) if b & 1] == [7]
     assert unpack_from('<bb', saved, HEADER_SIZE+8*113) == (-100, 100)

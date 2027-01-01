@@ -274,6 +274,13 @@ overlapping hits, blast distance, mid-fight saves and mixed old/new inputs.
 Before rolling back to `a624f85`, keep your save and its rating together.
 Use a pre-shock save with the earlier build; it cannot reproduce new hits.
 
+**Rolling back version 3 saves:** New saves include combat difficulty,
+destroyer hits, tank fire and sling shocks. Loading version 1 or 2 leaves
+the original files alone until you choose **Save game**. That writes version 3.
+Before going back to `b0647d5`, back up both files and restore a matching
+older pair. The earlier game disables loading a version 3 slot. Choosing
+**Save game** there can replace it without a second confirmation.
+
 Some droids break apart when defeated. The arms, legs, rifle and other
 visible parts spin away from the last pose, bounce and come to rest at the
 height of the floor where the droid fell. The game plays the explosion
@@ -404,7 +411,7 @@ and check carrying. `FINAL --test-crate` uses forward and interact to push.
 `SWAMP --test-water` checks swimming; `FEDSHIP --test-pickup` checks healing.
 `FEDSHIP --test-finish` invokes the win action and checks SWAMP startup.
 Level transitions launch another process with per-character health, ammo,
-items and campaign flags. Version 2 saves include the level's starting state.
+items and campaign flags. Saves from version 2 onwards include the level's starting state.
 `FEDSHIP --test-audio` checks for non-silent music, dialogue and effects
 and buffers returned by Windows. Other encounter checks mix silently.
 `--test-menu` exercises title, resized click targets, level selection,
@@ -544,16 +551,18 @@ A full game from the Trade Federation ship earns a rating with the EU
 disc's rank names. Skill starts at four and rises by one after each win,
 up to nine, until the first death in your campaign record. Successful loads
 in that record cost one rank each time you pass 5, 15, 40, 80 and 100 loads.
-Restart keeps your record. Loading restores it from the save, then counts
-that load. Scoring leaves combat damage and enemy placement unchanged.
+At three and seven deaths in a level, skill drops by one, down to zero.
+This affects damage, enemy placement and scripted encounters. Restarting
+or loading an earlier save of that level keeps your deaths. Loading a
+different level restores its saved record. Each successful load counts once.
 
 You can play a compatible Base save without a matching rating file.
 The results show just the times recorded from that mission onwards. This
 also applies if you start partway through the story from **Campaign Levels**.
 The optional `.rating` file is tied to the exact save. If writing it fails,
 the game confirms the save and warns you that the rating was left out.
-To undo the rating change, rebuild `3fade14` and keep the same pack. That
-version reads the same version 2 inputs and ignores the companion file.
+To undo the rating change, rebuild `3fade14` and keep the same pack. Use
+a version 2 save from that build. It ignores the companion file.
 
 `nice -n 10 python3 -IB modding/tools/check_cinema.py` compares the twelve
 movie headers and audio lengths with the disc, exercises short excerpts,

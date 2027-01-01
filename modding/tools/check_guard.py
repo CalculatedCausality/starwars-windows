@@ -6,6 +6,7 @@ import sys
 from tempfile import TemporaryDirectory
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from save_version import SAVE_VERSION
 from check_cinema import run
 from check_menu_load import fingerprint
 from check_population import EXE, snapshot
@@ -27,8 +28,8 @@ def check(root):
     run(root, 'FEDSHIP', '--route', 'guard.txt', '--route-frame', '72', '--test-route-save')
     slot = root / EXE.with_name('menu-test.sav')
     data = slot.read_bytes()
-    assert unpack_from('<5I', data) == (0x504d0002, 0, 1, 0, 72)
-    v2 = data[:1612]
+    assert unpack_from('<5I', data) == (SAVE_VERSION, 0, 1, 0, 72)
+    v2 = pack('<I', 0x504d0002) + data[4:1612]
     frames = bytearray(data[len(v2):-4])
     assert frames[3::8] == bytes(12) + bytes([2])*60
     assert 'Restored 72 ticks' in run(root, '--test-load')

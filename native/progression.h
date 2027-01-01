@@ -85,6 +85,13 @@ static DWORD launchProcess(const char *next,int original,const char *option,cons
     int len=snprintf(args,96,"level.exe %s%s%s%s",next,original?" --original":"",
                      option,carry?" --carry=":"");
     if(len<0 || len>=96)return ERROR_INSUFFICIENT_BUFFER;
+    // Only menu loads inherit a ready event. Pass the attempt alongside
+    // it without writing the slot or changing the paused parent's state.
+    if(ready && campaignMap && (rating.levelDeaths || combatStats.deaths)){
+        int n=snprintf(args+len,96-len," --retry=%u",retrySnapshot());
+        if(n<0 || n>=96-len)return ERROR_INSUFFICIENT_BUFFER;
+        len+=n;
+    }
     if(carry)encodeState(args+len,carry,sizeof *carry);
     if(history){
         strcat(args," --rating=");
@@ -141,6 +148,12 @@ static DWORD launchWithCarry(const char *next,int original,const char *option,
     return ERROR_SUCCESS;
 }
 static DWORD launchGame(const char *next,int original,const char *option){
+    // The title starts its own FEDSHIP in place. Selecting the same map
+    // from Campaign Levels launches a child with no campaign history.
+    if(original && !*option && !strcmp(next,campaignLevels[0])){
+        CampaignRating selected=startRating(0,0);
+        return launchWithCarry(next,original,option,NULL,&selected);
+    }
     return launchWithCarry(next,original,option,NULL,NULL);
 }
 static DWORD restartGame(int original,int battle){

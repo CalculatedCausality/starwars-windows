@@ -15,6 +15,7 @@ from tempfile import TemporaryDirectory
 from PIL import Image
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from save_version import SAVE_VERSION
 from check_cinema import run
 from check_population import EXE, benchmark_env, sha256
 from check_story import HEADER_SIZE
@@ -106,7 +107,7 @@ def scatter_replay(root):
     slot = root / EXE.with_name('menu-test.sav')
     raw = slot.read_bytes()
     frames = list(iter_unpack('<bbBBHBB', raw[HEADER_SIZE:-4]))
-    if (unpack_from('<5I', raw) != (0x504d0002, 3, 0, 2, 155)
+    if (unpack_from('<5I', raw) != (SAVE_VERSION, 3, 0, 2, 155)
             or len(frames) != 155 or [i for i, f in enumerate(frames) if f[5] & 4] != [0]
             or [i for i, f in enumerate(frames) if f[4] & 2] != [5, 95]
             or [(i, f[2]) for i, f in enumerate(frames) if f[2]] != [(35, 1), (65, 128), (125, 64)]):
@@ -126,7 +127,7 @@ def scatter_replay(root):
         raw = slot.read_bytes()
         trace = [line.split() for line in log.splitlines() if line.startswith('Weapon ')]
         frames = list(iter_unpack('<bbBBHBB', raw[HEADER_SIZE:-4]))
-        if ('Mission GARDEN:' in log or unpack_from('<5I', raw) != (0x504d0002, 3, 1, 0, 35)
+        if ('Mission GARDEN:' in log or unpack_from('<5I', raw) != (SAVE_VERSION, 3, 1, 0, 35)
                 or len(frames) != 35 or [i for i, f in enumerate(frames) if f[4] & 2] != [5]
                 or any(f[5] & 4 for f in frames)
                 or [(int(row[1]), int(row[10])) for row in trace] != [(0, 0), (0, 0)]):

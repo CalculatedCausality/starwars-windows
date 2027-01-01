@@ -5,7 +5,7 @@
 enum { TANK_NONE=-2, TANK_PLAYER=-1 };
 typedef struct {
     int active,enemy,hp,flank,yaw,pitch,blocked;
-    unsigned frame,scan,reload,evade,seen,reverse;
+    unsigned frame,scan,legacyReload,evade,seen,reverse;
     SVec start,last,firstMuzzle;
     int travel,traverse,shots,muzzleTravel,locks;
 } TankPilot;
@@ -102,7 +102,8 @@ static void tankThink(void){
         TankPilot *t=tankPilots+a->number;
         if(!t->active || t->frame+1!=ticks){
             *t=(TankPilot){.active=1,.enemy=TANK_NONE,.start=a->at,.hp=a->health,
-                .flank=a->at.y<-10240?1:-1,.reload=ticks+24+a->number%17,.reverse=ticks+125};
+                .flank=a->at.y<-10240?1:-1,.reverse=ticks+125};
+            if(!replayRule(ORIGINAL_TANK))t->legacyReload=ticks+24+a->number%17;
         }
         t->frame=ticks;
         int moved=tankRange(a->at,t->start);
@@ -234,22 +235,20 @@ static void tankMove(Actor *a){
         t->pitch=max(-193,min(91,t->pitch));
         int traverse=abs(t->yaw);
         t->traverse=max(t->traverse,traverse);
-        if(ticks>=t->reload && tankRange(muzzle,aim)>600 &&
+        if(ticks>=t->legacyReload && tankRange(muzzle,aim)>600 &&
            abs(tankWrap(bearing-actual))<=24 && abs(up-elevation)<=18 &&
            tankSight(pivot,muzzle) && tankSight(muzzle,aim)){
             // SHOT_TANK has no forward offset. Its matrix retains the
             // firing point even after ACT_TIME advances the smoke trail.
-            int correction=(shotKinds[SHOT_TANK].flags&SHOT_UP)?96:0;
-            Shot *shot=fireShot(SHOT_TANK,&muzzle,up-correction,bearing,a->what);
+            int legacy=!replayRule(ORIGINAL_TANK);
+            if(legacy && (shotKinds[SHOT_TANK].flags&SHOT_UP))up-=96;
+            Shot *shot=fireTankCannon(a,&muzzle,up,bearing,legacy);
             if(shot){
-                a->shot=shot;
-                shot->body->unk80=a->number;
-                shot->body->target=enemy;
-                if(enemy==D_8007A7A8->body)combatStats.aimed++;
                 CHECK(shot->kind==SHOT_TANK && shot->matrix.t[0]==muzzle.x &&
                       shot->matrix.t[1]==muzzle.y && shot->matrix.t[2]==muzzle.z);
                 if(!t->shots)t->firstMuzzle=muzzle;
-                t->shots++;t->reload=ticks+90;
+                t->shots++;
+                if(legacy)t->legacyReload=ticks+90;
                 int moved=tankRange(muzzle,t->firstMuzzle);
                 t->muzzleTravel=max(t->muzzleTravel,moved);
                 if(getenv("TPM_TANK_TRACE"))
