@@ -61,18 +61,32 @@ static void cameraDrop(EditorSession *s,const EdItem *item,double x,double y,int
         }
     }
 }
-static void navigate(WebMap *m,EditorSession *s,const double *raw,int n){
+static void navigate(WebMap *m,EditorSession *s,const double *raw){
     EditorCamera *c=&s->camera;
+    int op=raw[0],flying=s->input.keys;
+    char key[96]="";
+    if((op==NAV_KEY || op==NAV_RELEASE) && !actionQuery(key,sizeof key))return;
+    EditorEffect effect=editorInput(&s->input,c,s->placing,op,raw+9,key);
+    if(!!flying!=!!s->input.keys)
+        EM_ASM({self.tpmMap.send({event:"flight",token:$0,on:$1});},s->generation,!!s->input.keys);
+    const double *a=effect.a;
+    if(effect.kind==INPUT_IDLE)return;
+    if(effect.kind==INPUT_BUTTON){
+        if(!strcmp(effect.button,"escape"))s->placing=PLACE_NONE;
+        EM_ASM({self.tpmMap.send({event:"button",token:$0,name:UTF8ToString($1)});},s->generation,effect.button);
+        return;
+    }
+    if(effect.kind==INPUT_PICK){
+        EM_ASM({self.tpmMap.send({event:"pick",token:$0,x:$1,y:$2});},s->generation,(int)a[0],(int)a[1]);
+        return;
+    }
     EdItem item;
     if(!edItem(s->doc,s->doc->now.selected,&item))return;
-    int op=raw[0];
-    const double *a=raw+9;
-    n-=9;
     if(c->scene)EM_ASM({self.tpmMap.send({event:"viewport",token:$0,w:$1,h:$2});},
                        s->generation,1440/c->ratio,1024/c->ratio);
-    switch(op){
-    case 0:c->moving=0;break;
-    case 1:
+    switch(effect.kind){
+    case INPUT_DRAW:if(!s->input.active)c->moving=0;break;
+    case INPUT_FOCUS:
         if(!item.location)return;
         c->x=item.x;c->y=item.y;
         if(c->scene){cameraScene(m,s,1,0,0,0,0,0);return;}
@@ -81,37 +95,31 @@ static void navigate(WebMap *m,EditorSession *s,const double *raw,int n){
             EM_ASM({self.tpmMap.send({event:"cut",token:$0,z:$1});},s->generation,c->cut);
         }
         break;
-    case 2:{
-        if(n!=1 && n!=3)return;
-        double by=n==1?(a[0]>0?1.4:1/1.4):a[0];
+    case INPUT_ZOOM:{
+        double by=a[0];
         if(by<=0)return;
         if(c->scene){cameraScene(m,s,4,100*log(by)/log(1/.85),0,0,0,0);return;}
-        cameraZoom(c,by,n==1?c->w*.5:a[1],n==1?c->h*.5:a[2]);break;
+        cameraZoom(c,by,a[3]?a[1]:c->w*.5,a[3]?a[2]:c->h*.5);break;
     }
-    case 3:
-        if(n!=2)return;
+    case INPUT_PAN:
         cameraPan(c,c->x+a[0]*80/c->scale,c->y+a[1]*80/c->scale);break;
-    case 4:{
-        if(n!=7)return;
+    case INPUT_FLIGHT:{
         double speed=cameraSpeed(a[0],a[1]!=0),turn=fmax(0,fmin(a[0],80))*.26;
         cameraScene(m,s,5,speed*a[2],speed*a[3],speed*a[4],turn*a[5],turn*a[6]);return;
     }
-    case 5:
-        if(n!=3)return;
+    case INPUT_START:
         c->startX=c->x;c->startY=c->y;c->dx=c->dy=0;
         c->moving=s->placing!=PLACE_GUN && !a[2] && item.movable && c->type!=ED_BLOCK &&
                   hypot(a[0]-cameraX(c,item.x),a[1]-cameraY(c,item.y))<=12;
         return;
-    case 6:
-        if(n!=2)return;
+    case INPUT_DRAG:
         c->dx=a[0];c->dy=a[1];
         if(!c->moving)cameraPan(c,c->startX-c->dx/c->scale,c->startY+c->dy/c->scale);
         break;
-    case 7:
-        if(n!=3)return;
+    case INPUT_DROP:
         cameraDrop(s,&item,a[0],a[1],a[2]);c->moving=0;break;
-    case 8:
-        if(n==6 && a[0]>=2 && a[0]<=9)cameraScene(m,s,a[0],a[1],a[2],a[3],a[4],a[5]);
+    case INPUT_SCENE:
+        cameraScene(m,s,a[0],a[1],a[2],a[3],a[4],a[5]);
         return;
     default:return;
     }

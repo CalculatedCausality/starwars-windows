@@ -47,22 +47,33 @@ static void cameraRaster(const EditorCamera *c,int a[6],double rect[4]){
 static double cameraSpeed(double elapsed,int fast){
     return fmax(0,fmin(80,elapsed))*.001*(fast?4200:950);
 }
+enum { NAV_REFRESH,NAV_FOCUS,NAV_ZOOM,NAV_DOWN,NAV_MOVE,NAV_UP,NAV_CANCEL,
+       NAV_BLUR,NAV_KEY,NAV_RELEASE,NAV_TICK,NAV_WHEEL,NAV_LOCK };
 static int cameraSetup(EditorCamera *c,const double *a,int n){
     if(n<9 || n>16)return 0;
     for(int i=0;i<n;i++){
-        if(!isfinite(a[i]) || fabs(a[i])>1e7 || (i<9 && a[i]!=floor(a[i])))return 0;
+        if(!isfinite(a[i]) || fabs(a[i])>1e12 || (i<8 && a[i]!=floor(a[i])))return 0;
     }
-    static const int lengths[]={0,0,1,2,7,3,2,3,6};
+    static const int lengths[]={0,0,1,7,7,7,7,0,5,5,1,3,1};
+    if(a[0]<0 || a[0]>NAV_LOCK)return 0;
     int op=(int)a[0];
-    if((unsigned)op>=sizeof lengths/sizeof *lengths ||
-       (n!=9+lengths[op] && !(op==2 && n==12)))return 0;
-    if(op==4)for(int i=10;i<n;i++)if(fabs(a[i])>1)return 0;
-    if(a[1]<1 || a[1]>65536 || a[2]<1 || a[2]>65536 || (unsigned)(int)a[3]>1 ||
-       a[4]<-1 || a[4]>=ED_TYPES || (unsigned)(int)a[5]>1 || (unsigned)(int)a[7]>1 ||
-       a[6]<1 || a[6]>256 || ((int)a[6]&((int)a[6]-1)) || (a[6]!=1 && a[6]<8) ||
-       (a[8]!=100000 && fabs(a[8])>65536))return 0;
+    if(n!=9+lengths[op])return 0;
+    if(op>=NAV_DOWN && op<=NAV_CANCEL){
+        if(a[9]<INT32_MIN || a[9]>INT32_MAX || fabs(a[10])>1e6 || fabs(a[11])>1e6 ||
+           a[12]<-1 || a[12]>31 || a[13]<0 || a[13]>1 || a[14]<0 || a[14]>1 ||
+           a[15]<0 || a[15]>4)return 0;
+        for(int i=9;i<16;i++)if(i!=10 && i!=11 && a[i]!=floor(a[i]))return 0;
+    }
+    if(op==NAV_KEY || op==NAV_RELEASE || op==NAV_LOCK)
+        for(int i=9;i<(op==NAV_LOCK?10:13);i++)if(a[i]!=0 && a[i]!=1)return 0;
+    if(op==NAV_WHEEL && (fabs(a[10])>1e6 || fabs(a[11])>1e6))return 0;
+    if(a[1]<1 || a[1]>65536 || a[2]<1 || a[2]>65536 || a[3]<0 || a[3]>1 ||
+       a[4]<-1 || a[4]>=ED_TYPES || a[5]<0 || a[5]>1 || a[7]<0 || a[7]>1 ||
+       a[6]<1 || a[6]>256 || ((int)a[6]&((int)a[6]-1)) || (a[6]!=1 && a[6]<8))return 0;
     c->w=a[1];c->h=a[2];c->scene=a[3];c->type=a[4];c->through=a[5];
-    c->grid=a[6];c->whole=a[7];c->cut=a[8];
+    c->grid=a[6];c->whole=a[7];
+    /* An unfinished cut field must not swallow blur, cancel or release. */
+    if(a[8]==100000 || (fabs(a[8])<=65536 && floor(a[8])==a[8]))c->cut=a[8];
     c->ratio=fmin(1,fmin(1440./c->w,1024./c->h));
     return 1;
 }

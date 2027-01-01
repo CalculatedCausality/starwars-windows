@@ -1,8 +1,7 @@
 /* Classic script. Leave the game canvas alone until --editor actually starts. */
 function createTPMEditor(host,worker,display){
-    let root,ctx,canvas,observer,levels,count,state,drag,timer,bitmap,request;
-    let actions,gpu,mode3d=false,placing=false,frame,flight,previousTime;
-    const keys=new Set(),touches=new Map();
+    let root,ctx,canvas,observer,levels,count,state,timer,bitmap,request;
+    let actions,gpu,mode3d=false,placing=false,frame,flight;
     let seq=0,w,h,busy=true,pending=false,query=0,focusNext;
     const nodes=new Map();
     function $(id){
@@ -12,7 +11,7 @@ function createTPMEditor(host,worker,display){
     const types=["Player start","Actors","Route points","Triggers","Cameras","Sound emitters",
                  "Movers","Terrain blocks","Mission events"];
     const colours=["#fff39b","#91e6ff","#fff4c9","#ff997a","#cbbafa","#84ffc6","#ffbd65","","#f9a2de"];
-    const post=(op,args=[])=>worker.postMessage({type:"editor",op,args,token:state?.actions.token??0});
+    const post=(op,args=[],source)=>worker.postMessage({type:"editor",op,args,source,token:state?.actions.token??0});
     const status=text=>$("status").textContent=text;
     const discard=()=>!pending || confirm("Discard the values you haven't applied?");
     function lock(value){
@@ -20,7 +19,8 @@ function createTPMEditor(host,worker,display){
         $("tools").disabled=value;
         $("inspector").disabled=value || !state;
         $("nav").disabled=value || !state;
-        if(value)stopFlight();
+        nav(12,[+value]);
+        stopFlight();
     }
     function send(op,args){
         if(busy)return;
@@ -133,8 +133,8 @@ function createTPMEditor(host,worker,display){
         $("copy").onclick=()=>post("copy");
         $("type").add(new Option("All objects",-1));
         types.forEach((name,i)=>$("type").add(new Option(name,i)));
-        $("type").onchange=()=>{$("search").value="";filter();if(mode3d)refresh();};
-        $("search").oninput=filter;
+        $("type").onchange=()=>{$("search").value="";filter();refresh();};
+        $("search").oninput=()=>{filter();if(!mode3d)refresh();};
         $("list").onchange=()=>{
             if($("list").value && discard()){focusNext=true;send("choose",[+$("list").value,query]);}
             else filter();
@@ -148,51 +148,37 @@ function createTPMEditor(host,worker,display){
             send("apply",[+$("whole").checked]);
         };
         $("focus").onclick=focus;
-        $("in").onclick=()=>zoom(1);
-        $("out").onclick=()=>zoom(-1);
+        $("in").onclick=()=>nav(2,[1]);
+        $("out").onclick=()=>nav(2,[-1]);
         $("cut").onchange=refresh;
         $("z").onchange=()=>{$("cut").checked=true;refresh();};
         canvas.onwheel=e=>{
             e.preventDefault();
-            zoom(Math.exp(-Math.sign(e.deltaY)*.2),e.offsetX,e.offsetY);
+            nav(11,[e.deltaY,e.offsetX,e.offsetY]);
         };
-        canvas.onpointerdown=down;
-        canvas.onpointermove=move;
-        canvas.onpointerup=up;
-        canvas.oncontextmenu=e=>e.preventDefault();
-        canvas.onpointercancel=e=>{touches.delete(e.pointerId);drag=null;refresh();};
-        canvas.onblur=stopFlight;
-        canvas.onkeyup=e=>keys.delete(e.code);
-        canvas.onkeydown=e=>{
-            if(mode3d && /^(Key[WASDQE]|Arrow(Up|Down|Left|Right)|Shift(Left|Right))$/.test(e.code)){
-                e.preventDefault();
-                keys.add(e.code);
-                if(!flight){
-                    previousTime=performance.now();
-                    flight=requestAnimationFrame(fly);
+        for(const [i,name] of ["pointerdown","pointermove","pointerup","pointercancel"].entries()){
+            canvas.addEventListener(name,e=>{
+                if(!state || busy)return;
+                if(!i){
+                    canvas.focus({preventScroll:true});
+                    canvas.setPointerCapture(e.pointerId);
                 }
-                return;
-            }
-            const dir={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,1],ArrowDown:[0,-1]}[e.key];
-            if(dir)nav(3,...dir);
-            else if(e.key==="+" || e.key==="=")zoom(1);
-            else if(e.key==="-")zoom(-1);
-            else return;
-            e.preventDefault();
-        };
-        root.onkeydown=e=>{
+                nav(i+3,[e.pointerId,e.offsetX,e.offsetY,e.button,+(e.pointerType==="touch"),
+                    +e.shiftKey,$("gesture").selectedIndex]);
+            });
+        }
+        canvas.oncontextmenu=e=>e.preventDefault();
+        canvas.onblur=blur;
+        window.addEventListener("blur",blur);
+        root.onkeydown=root.onkeyup=e=>{
             e.stopPropagation();
             if(e.target.closest('[data-ed="actions"]'))return;
-            if(e.key==="Escape"){
-                if(actions.cancel()){e.preventDefault();return;}
-                if(placing)setGun(false);
-                drag=null;panel(false);refresh();
-            }
-            if(e.key==="F5"){e.preventDefault();$("play").click();}
-            if((e.ctrlKey || e.metaKey) && e.target.tagName!=="INPUT"){
-                const op={s:"save",z:e.shiftKey?"redo":"undo",y:"redo"}[e.key.toLowerCase()];
-                if(op){e.preventDefault();$(op).click();}
-            }
+            const map=e.target===canvas,mod=e.ctrlKey || e.metaKey,input=e.target.tagName==="INPUT";
+            // Browser defaults must be suppressed synchronously, before the worker replies.
+            if(e.key==="F5" || (mod && !input && /^[szy]$/i.test(e.key)) ||
+               (map && (/^(Arrow|[+=-])/.test(e.key) || (mode3d && /^(Key[WASDQE]|Shift)/.test(e.code)))))
+                e.preventDefault();
+            nav(e.type==="keydown"?8:9,[+map,+mod,+e.shiftKey,+input,performance.now()],e.code+"\n"+e.key);
         };
         observer=new ResizeObserver(resize);
         observer.observe(canvas);
@@ -213,7 +199,7 @@ function createTPMEditor(host,worker,display){
     }
     function changeView(on){
         if(!state)return;
-        stopFlight();drag=null;clearTimeout(timer);
+        blur();clearTimeout(timer);
         mode3d=on;
         $("mode").textContent=on?"Overhead":"3D view";
         $("cutLabel").hidden=$("z").hidden=on;
@@ -231,20 +217,16 @@ function createTPMEditor(host,worker,display){
         filter();resize();
         canvas.focus({preventScroll:true});
     }
-    function nav(op,...args){
+    function nav(op,args=[],source){
         if(state && w && h)post("nav",[op,w,h,+mode3d,+$("type").value,+$("through").checked,
-            +$("grid").value,+$("whole").checked,$("cut").checked?+$("z").value:100000,...args]);
+            +$("grid").value,+$("whole").checked,$("cut").checked?+$("z").value:100000,...args],source);
     }
-    const scene=(op,x=0,y=0,z=0,u=0,v=0)=>nav(8,op,x,y,z,u,v);
+    function blur(){stopFlight();nav(7);}
     function stopFlight(){
-        cancelAnimationFrame(flight);flight=null;keys.clear();
+        cancelAnimationFrame(flight);flight=null;
     }
     function fly(now){
-        if(!keys.size || !mode3d || busy || drag || !root.isConnected)return stopFlight();
-        const delta=(a,b)=>Number(keys.has(a))-Number(keys.has(b));
-        nav(4,now-previousTime,+(keys.has("ShiftLeft") || keys.has("ShiftRight")),delta("KeyD","KeyA"),
-            delta("KeyW","KeyS"),delta("KeyE","KeyQ"),delta("ArrowRight","ArrowLeft"),delta("ArrowUp","ArrowDown"));
-        previousTime=now;
+        nav(10,[now]);
         flight=requestAnimationFrame(fly);
     }
     function dirty(){
@@ -285,14 +267,12 @@ function createTPMEditor(host,worker,display){
         list.selectedIndex=data.index;list.disabled=false;
         list.hidden=$("search").hidden=!!data.hidden;
         $("hint").textContent=data.hint;
-        if(!mode3d)refresh();
     }
     function resize(){
         w=canvas.width=canvas.clientWidth;h=canvas.height=canvas.clientHeight;
         refresh();
     }
     function focus(){nav(1);}
-    function zoom(...args){nav(2,...args);}
     function refresh(){nav(0);}
     function paint(data){
         if(mode3d)return;
@@ -340,70 +320,22 @@ function createTPMEditor(host,worker,display){
         const ty=y<30?y+30:y-17;
         ctx.strokeText(s.title,tx,ty,w-12);ctx.fillText(s.title,tx,ty,w-12);
     }
-    function down(e){
-        if(!state || busy || e.button>(mode3d?2:1))return;
-        if(!e.button && actions.pick(e))return;
-        if(e.pointerType==="touch"){
-            canvas.setPointerCapture(e.pointerId);
-            touches.set(e.pointerId,[e.offsetX,e.offsetY]);
-            if(touches.size>1){
-                drag=null;refresh();
-                return;
-            }
-        }
-        if(drag)return;
-        canvas.focus({preventScroll:true});
-        canvas.setPointerCapture(e.pointerId);
-        const x=e.offsetX,y=e.offsetY;
-        if(mode3d){
-            const tool=e.button===2?"orbit":e.button===1?"pan":placing?"gun":e.shiftKey?"snap":$("gesture").value;
-            drag={id:e.pointerId,x,y,tool,lastX:x,lastY:y,moved:false};
-            return;
-        }
-        drag={id:e.pointerId,x,y};
-        nav(5,x,y,e.button);
-    }
-    function move(e){
-        if(touches.has(e.pointerId)){
-            const old=touches.get(e.pointerId);
-            touches.set(e.pointerId,[e.offsetX,e.offsetY]);
-            if(touches.size===2){
-                const [,other]=Array.from(touches).find(([id])=>id!==e.pointerId);
-                const dist=([x,y])=>Math.hypot(x-other[0],y-other[1]);
-                const before=dist(old),after=dist(touches.get(e.pointerId));
-                if(before>8 && after>8)zoom(after/before,(old[0]+other[0])/2,(old[1]+other[1])/2);
-                return;
-            }
-        }
-        if(!drag || e.pointerId!==drag.id)return;
-        if(mode3d){
-            const d=drag,x=e.offsetX,y=e.offsetY;
-            if(!d.moved && Math.hypot(x-d.x,y-d.y)<4)return;
-            d.moved=true;
-            if(d.tool==="orbit")scene(2,x-d.lastX,y-d.lastY);
-            if(d.tool==="pan")scene(3,x-d.lastX,y-d.lastY);
-            if(d.tool==="fly")scene(5,2*(x-d.lastX),2*(d.lastY-y),0,0,0);
-            if(d.tool==="edit")scene(6,d.x,d.y,x,y);
-            d.lastX=x;d.lastY=y;
-            return;
-        }
-        nav(6,e.offsetX-drag.x,e.offsetY-drag.y);
-    }
-    function up(e){
-        touches.delete(e.pointerId);
-        if(!drag || e.pointerId!==drag.id)return;
-        const d=drag;
-        drag=null;
-        if(mode3d){
-            if(e.button!==0 || (d.moved && d.tool!=="edit"))return;
-            scene(d.tool==="gun"?9:d.tool==="snap"?8:7,d.x,d.y,d.moved?e.offsetX:d.x,d.moved?e.offsetY:d.y);
-        }else nav(7,d.x,d.y,e.button);
-    }
     function receive(data){
         if(data.type!=="editor")return false;
         if(data.event==="start")start(data);
         else if(data.token!=null && data.token!==state?.actions.token)return true;
         else if(root && data.event==="frame")paint(data);
+        else if(root && data.event==="flight"){
+            stopFlight();
+            if(data.on && !busy)flight=requestAnimationFrame(fly);
+        }else if(root && data.event==="pick")actions.pick(data.x,data.y);
+        else if(root && data.event==="button"){
+            if(data.name!=="escape")$(data.name).click();
+            else if(!actions.cancel()){
+                if(placing)setGun(false);
+                panel(false);refresh();
+            }
+        }
         else if(root && data.event==="cut")$("z").value=data.z;
         else if(root && data.event==="viewport" && gpu){
             gpu.style.width=data.w+"px";gpu.style.height=data.h+"px";
@@ -412,7 +344,7 @@ function createTPMEditor(host,worker,display){
         }
         else if(root && data.event==="actions")actions.receive(data);
         else if(root && data.event==="objects")objects(data);
-        else if(root && data.event==="copy" && data.token===state.actions.token){
+        else if(root && data.event==="copy"){
             $("paste").disabled=false;
             status(`Copied block ${data.id}. Select a floor block to replace.`);
         }
@@ -448,6 +380,7 @@ function createTPMEditor(host,worker,display){
         return true;
     }
     function close(){
+        window.removeEventListener("blur",blur);
         stopFlight();actions?.close();
         clearTimeout(timer);observer?.disconnect();root?.remove();nodes.clear();
         root=state=bitmap=null;

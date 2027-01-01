@@ -13,6 +13,7 @@ typedef enum {
     FILTER_OBJECTS,CHOOSE_OBJECT,COPY_BLOCK,NAVIGATE
 } EditorOp;
 enum { PLACE_NONE,PLACE_GUN,PLACE_ITEM };
+#include "editor_input.h"
 typedef struct {EditorOp op;int count,args[16];} EditorCommand;
 typedef struct {int active,dirty,script,step,values[10];} EditorTalkDraft;
 typedef struct {
@@ -24,12 +25,15 @@ typedef struct {
     EdItemChoice item;
     EditorList list;
     EditorCamera camera;
+    EditorInput input;
     char error[160];
 } EditorSession;
 
 static void sessionPublish(EditorSession *s){
     s->generation++;
     s->placing=PLACE_NONE;
+    s->input=(EditorInput){0};
+    s->camera.moving=0;
     s->draft=(EditorCommand){0};
 }
 
@@ -91,6 +95,8 @@ static int sessionRead(EditorSession *s,EditorCommand *cmd,int op,double token,
         EdItemChoice choice={s->doc->now.serial,a[1],a[2]};
         if(a[0]==PLACE_ITEM && !edItemCheck(s->doc,choice,1,s->error))return 0;
         s->placing=a[0];s->item=choice;
+        s->input.picking=s->input.active=0;
+        s->camera.moving=0;
     }
     if(op==GUN && (s->placing!=PLACE_GUN || !edEventPosition(a[0],a[1],0) ||
        (a[2]!=100000 && (a[2]<-65536 || a[2]>65536))))goto bad;

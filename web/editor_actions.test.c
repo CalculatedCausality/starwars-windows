@@ -58,7 +58,78 @@ static void load(const char *name,const char *lvl,const char *mis){
 static void undo(void){
     assert(map.cursor==1 && edHistory(&map,1,error) && map.now.serial==0);
 }
+/* Replay the page's event records in order. A release without a live
+   pointer must never produce a selection, placement or move. */
+static void checkGestures(void){
+    typedef struct {int op,n;double args[7];int effect;double first;const char *key;} Record;
+    static const Record events[]={
+        {NAV_DOWN,7,{11,20,20,0,1,0,3},INPUT_IDLE},
+        {NAV_MOVE,7,{11,23,20,-1,1,0,3},INPUT_IDLE},
+        {NAV_MOVE,7,{11,24,20,-1,1,0,3},INPUT_SCENE,6},
+        {NAV_CANCEL,7,{11,24,20,0,1},INPUT_DRAW},
+        {NAV_UP,7,{11,24,20,0,1},INPUT_IDLE},
+        {NAV_DOWN,7,{12,10,20,0,1},INPUT_IDLE},
+        {NAV_DOWN,7,{13,30,20,0,1},INPUT_DRAW},
+        {NAV_MOVE,7,{13,50,20,-1,1},INPUT_ZOOM,2},
+        {NAV_UP,7,{12,10,20,0,1},INPUT_IDLE},
+        {NAV_MOVE,7,{13,60,20,-1,1},INPUT_IDLE},
+        {NAV_UP,7,{13,60,20,0,1},INPUT_IDLE},
+        {NAV_DOWN,7,{1,50,50,2},INPUT_IDLE},
+        {NAV_MOVE,7,{1,80,75,-1},INPUT_SCENE,2},
+        {NAV_BLUR,0,{0},INPUT_DRAW},
+        {NAV_UP,7,{1,80,75,0},INPUT_IDLE},
+        {NAV_DOWN,7,{1,50,50,1},INPUT_IDLE},
+        {NAV_MOVE,7,{1,54,50,-1},INPUT_SCENE,3},
+        {NAV_LOCK,1,{1},INPUT_DRAW},
+        {NAV_DOWN,7,{1,50,50,0},INPUT_IDLE},
+        {NAV_UP,7,{1,50,50,0},INPUT_IDLE},
+        {NAV_KEY,5,{1,0,0,0,100},INPUT_IDLE,0,"KeyW\nw"},
+        {NAV_LOCK,1,{0},INPUT_IDLE},
+        {NAV_TICK,1,{110},INPUT_IDLE},
+        {NAV_DOWN,7,{1,50,50,0,0,1},INPUT_IDLE},
+        {NAV_UP,7,{1,51,51,0},INPUT_SCENE,8},
+        {NAV_DOWN,7,{1,50,50,0,0,0,2},INPUT_IDLE},
+        {NAV_MOVE,7,{1,58,50,-1},INPUT_SCENE,5},
+        {NAV_UP,7,{1,58,50,0},INPUT_IDLE},
+        {NAV_KEY,5,{1,0,0,0,120},INPUT_IDLE,0,"KeyW\nw"},
+        {NAV_TICK,1,{140},INPUT_FLIGHT,20},
+        {NAV_BLUR,0,{0},INPUT_IDLE},
+        {NAV_TICK,1,{160},INPUT_IDLE},
+        {NAV_KEY,5,{1,1,1,0,180},INPUT_BUTTON,0,"KeyZ\nZ"},
+    };
+    EditorSession s={.doc=&map};
+    EditorCommand cmd;
+    for(size_t i=0;i<sizeof events/sizeof *events;i++){
+        const Record *r=events+i;
+        double raw[16]={r->op,800,600,1,-1,0,1,1,100000};
+        memcpy(raw+9,r->args,r->n*sizeof *raw);
+        assert(sessionRead(&s,&cmd,NAVIGATE,0,raw,9+r->n));
+        EditorEffect e=editorInput(&s.input,&s.camera,s.placing,r->op,raw+9,r->key);
+        assert(e.kind==r->effect && e.a[0]==r->first);
+        if(e.kind==INPUT_ZOOM)assert(e.a[1]==20 && e.a[2]==20);
+        if(e.kind==INPUT_FLIGHT)assert(e.a[3]==1);
+        if(e.kind==INPUT_BUTTON)assert(!strcmp(e.button,"redo"));
+    }
+    double down[]={NAV_DOWN,800,600,1,-1,0,1,1,100000,1,400,300,0,0,0,3};
+    assert(!sessionRead(&s,&cmd,NAVIGATE,0,down,15));
+    assert(!sessionRead(&s,&cmd,NAVIGATE,1,down,16));
+    down[15]=5;
+    assert(!sessionRead(&s,&cmd,NAVIGATE,0,down,16));
+    down[15]=3;
+    EditorEffect pick=editorInput(&s.input,&s.camera,PLACE_ITEM,NAV_DOWN,down+9,NULL);
+    assert(pick.kind==INPUT_PICK && pick.a[0]==32768 && pick.a[1]==32768);
+    assert(editorInput(&s.input,&s.camera,PLACE_ITEM,NAV_DOWN,down+9,NULL).kind==INPUT_IDLE);
+    assert(editorInput(&s.input,&s.camera,PLACE_GUN,NAV_DOWN,down+9,NULL).kind==INPUT_IDLE);
+    assert(editorInput(&s.input,&s.camera,PLACE_GUN,NAV_UP,down+9,NULL).a[0]==9);
+    s.camera.scene=0;
+    assert(editorInput(&s.input,&s.camera,0,NAV_DOWN,down+9,NULL).kind==INPUT_START);
+    down[10]+=7;
+    assert(editorInput(&s.input,&s.camera,0,NAV_MOVE,down+9,NULL).a[0]==7);
+    assert(editorInput(&s.input,&s.camera,0,NAV_BLUR,NULL,NULL).kind==INPUT_DRAW);
+    assert(editorInput(&s.input,&s.camera,0,NAV_UP,down+9,NULL).kind==INPUT_IDLE);
+}
 static void checkCamera(void){
+    checkGestures();
     EditorSession s={.doc=&map,.camera.scale=.22};
     EditorCommand cmd;
     double setup[]={0,800,600,0,-1,0,1,1,100000};

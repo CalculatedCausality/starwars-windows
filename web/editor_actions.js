@@ -343,13 +343,11 @@ function createEditorActions(root,worker,post){
         if(cancelled)get("status").textContent="Item placement cancelled.";
         return true;
     }
-    function pickFloor(e){
+    function pickFloor(x,y){
         if(!placement)return false;
         if(get("gesture").hidden)return endPlacement(true);
-        e.preventDefault();e.stopImmediatePropagation();
-        const unit=(p,size)=>Math.max(0,Math.min(65535,Math.floor(p*65536/size)));
         dialog.showModal();
-        send("item",[...placement,2,unit(e.offsetX,e.currentTarget.clientWidth),unit(e.offsetY,e.currentTarget.clientHeight),0]);
+        send("item",[...placement,2,x,y,0]);
         return endPlacement();
     }
     function items(){

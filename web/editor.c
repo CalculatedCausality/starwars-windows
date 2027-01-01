@@ -181,16 +181,6 @@ EM_JS(void, mapInit,(int index,int count),{
         if(data.op==="surface"){e.canvas=data.canvas;return;}
         if(!Array.isArray(data.args))data.args=null;
         if(data.op==="view"){e.view=data;return;}
-        const last=e.commands[e.commands.length-1];
-        if(data.op==="scene" && last && last.op==="scene" && last.token===data.token &&
-           data.args && last.args && data.args.length===last.args.length && data.args[0]===last.args[0]){
-            const op=data.args[0];
-            if(op>=2 && op<=5){
-                for(let i=7;i<data.args.length;i++)last.args[i]+=data.args[i];
-                return;
-            }
-            if(op===0 || op===6)e.commands.pop();
-        }
         e.commands.push(data);
     });
     e.start=()=>e.send({event:"start",index,count,levels:e.levels});
@@ -204,7 +194,7 @@ EM_JS(int, mapCommand,(double *raw),{
     const ops=["","view","open","select","apply","move","undo","redo","save","play",
                "clone","point","block","paste","clear","exit","actions","scene","gun","draft","dismiss","search","place",
                "filter","choose","copy","nav"];
-    if(data.op==="actions" || data.op==="search" || data.op==="filter")e.action=data;
+    if(data.op==="actions" || data.op==="search" || data.op==="filter" || data.op==="nav")e.action=data;
     const p=raw>>3, n=Array.isArray(data.args)?data.args.length:-1;
     HEAPF64[p]=typeof data.token==="number"?data.token:NaN;
     HEAPF64[p+1]=n;
@@ -231,7 +221,6 @@ static int renderMap(WebMap *m,int a[],char error[160]){
     return 1;
 }
 
-#include "editor_navigation.h"
 static void sendInspector(EdDoc *d,EdRef ref,int donor){
     EdItem r;
     if(!edItem(d,ref,&r))return;
@@ -247,6 +236,7 @@ static void sendInspector(EdDoc *d,EdRef ref,int donor){
 }
 
 #include "editor_actions.h"
+#include "editor_navigation.h"
 static void sendObjects(EditorSession *session,const int *a){
     EditorList *list=&session->list;
     char query[128];
@@ -344,7 +334,7 @@ int nativeEditor(HWND game,const char *base,int original,int test){
         int op=cmd.op;
         char *error=session.error;
         if(op==NAVIGATE){
-            if(!*error)navigate(&m,&session,raw+2,cmd.count);
+            if(!*error)navigate(&m,&session,raw+2);
             goto receive;
         }
         if(op==FILTER_OBJECTS){
