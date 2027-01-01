@@ -26,6 +26,7 @@ _Static_assert(riverLevelId==customSlots,"reserve the first private slot for Acr
 /* Simulation IDs, after resolving army-size aliases. A missing entry
    leaves the actor's original script in charge of the tank. */
 typedef struct {int left,right,south,north,parked;} TankGround;
+static inline int tankClearance(int radius){return radius<384?384:radius;}
 static const TankGround tankGrounds[]={
     [1]={-11264,5120,-16384,-4096,0},
     [2]={-5120,5120,-3072,3072,0},

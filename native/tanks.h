@@ -140,7 +140,7 @@ static void tankThink(void){
 }
 
 static int tankClear(Actor *a,SVec to){
-    int r=max(384,a->body->radius);
+    int r=tankClearance(a->body->radius);
     if(!tankInside(tankGround(battlefield),to.x,to.y,r))return 0;
     if(battlefield==1){
         for(int side=-1;side<=1;side+=2){
@@ -216,7 +216,7 @@ static void tankMove(Actor *a){
     if(!t->active || t->frame!=ticks)return;
     const TankGround *ground=tankGround(battlefield);
     if(ground->parked){
-        CHECK(tankInside(ground,t->start.x,t->start.y,max(384,a->body->radius)));
+        CHECK(tankInside(ground,t->start.x,t->start.y,tankClearance(a->body->radius)));
         a->v.x=a->v.y=0;
     }else tankDrive(a,t);
     Body *enemy=tankEnemy(t->enemy);

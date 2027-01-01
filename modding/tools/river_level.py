@@ -1,7 +1,7 @@
 """Private Across the river level. One metre is 128 game units."""
 from collections import defaultdict
 from pathlib import Path
-from struct import pack, pack_into
+from struct import pack, pack_into, unpack_from
 import sys
 import subprocess
 from tempfile import TemporaryDirectory
@@ -52,17 +52,30 @@ def forces(original, pack):
     return level
 
 
+def theed(exe):
+    subprocess.run(['cc',str(Path(__file__).with_name('theed_export.c')),'-lm','-o',exe],check=True)
+    return exe
+
+
 def verify(data):
     level = Level(data)
     assert [a['name'] for a in level.actors] == [
         'nguard','nguard','nrguard','pwrrckt1',*(['baron']*4),'tank']
-    positions = [(0,0)]
+    x,y,z = unpack_from('<3h',data,0x2c)
+    assert z==FLOOR and -1792<x<1792 and -1024<y<3072, 'Entrance off the near bank'
+    positions = [(x,y)]
     for i,a in enumerate(level.actors):
         assert level.waypoints(i)==[a['pos']] and a['pos'][2]==FLOOR
         assert bool(a['flags'] & 1)==(i!=3)
         assert data[a['at']+24]==(1,1,1,19,2,2,2,2,8)[i]
         assert a['script'] < level.u32(8)
         x,y,_ = a['pos']
+        if a['name']=='tank':
+            model = unpack_from('<I',data,level.u32(7)+4*a['model'])[0]
+            radius = unpack_from('<h',data,model+0x28)[0]
+            with TemporaryDirectory() as tmp:
+                exe = theed(Path(tmp)/'theed')
+                assert subprocess.run([exe,str(x),str(y),str(radius)]).returncode==0, 'Invalid tank ground'
         assert all((x-u)**2+(y-v)**2 >= 96**2 for u,v in positions)
         positions.append((x,y))
     check_ground(data,positions)
@@ -80,8 +93,7 @@ class Plaza(Scene):
         self.ids['floor',GROUND] = 2
         self.crops = {}
         with TemporaryDirectory() as tmp:
-            exe = Path(tmp)/'theed'
-            subprocess.run(['cc',str(Path(__file__).with_name('theed_export.c')),'-lm','-o',exe],check=True)
+            exe = theed(Path(tmp)/'theed')
             rows = subprocess.check_output([exe],text=True).splitlines()
         for row in rows:
             key,*args = row.split()
