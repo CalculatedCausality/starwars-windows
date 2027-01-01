@@ -1,0 +1,52 @@
+.tpm-editor [data-ed=actions] {
+    display: flex;
+    flex-wrap: wrap;
+    column-gap: 6px;
+    border-top: 1px solid #456070;
+    margin-top: 10px;
+    padding-top: 6px;
+}
+.tpm-editor .ed-actions {
+    width: min(48rem, 96vw);
+    max-width: none;
+    max-height: 94dvh;
+    padding: 12px;
+    overflow: auto;
+    overscroll-behavior: contain;
+}
+.ed-actions h2 {
+    flex: 1;
+    font: bold 20px/1.2 Georgia, serif;
+    color: #ffe7a2;
+}
+.ed-actions .ed-action-row {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+    align-items: center;
+    margin-block: 6px;
+}
+.ed-actions .ed-action-columns {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(10rem, 100%), 1fr));
+    gap: 10px;
+}
+.ed-actions label {
+    display: grid;
+    gap: 4px;
+    min-width: 0;
+    margin-bottom: 10px;
+}
+.ed-actions :is(select, input, textarea) { width: 100% }
+.ed-actions p { overflow-wrap: anywhere; margin: 8px 0 }
+.ed-actions [role=status] { color: #ffe7a2 }
+.ed-actions textarea {
+    font: 14px/20px monospace;
+    background: #091620;
+    color: inherit;
+    border: 1px solid #557688;
+    min-width: 0;
+    height: 54dvh;
+    padding: 6px;
+    resize: vertical;
+}

@@ -1,0 +1,406 @@
+/* The worker owns dialogue drafts and applies edits to the document history. */
+function createEditorActions(root,worker,post,blocked){
+    const get=name=>root.querySelector(`[data-ed="${name}"]`);
+    const tools=get("actions");
+    const titles=["Links","Script","Dialogue","Switches","Mission rules","Items","Platforms"];
+    let state,panel,tool,pending,reply,dirty=false,playing=false,focusTarget,placement,showDraft;
+    let request=0,showMatches;
+    const el=(tag,text="")=>Object.assign(document.createElement(tag),{textContent:text});
+    const note=text=>el("p",text);
+    const button=(label,onclick)=>Object.assign(el("button",label),{type:"button",onclick});
+    function field(name,control){
+        const label=el("label",name);
+        label.append(control);
+        return label;
+    }
+    function fill(select,rows,id){
+        select.replaceChildren(...rows.map(([value,label])=>new Option(label,value)));
+        if(id!=null && rows.some(r=>r[0]===id))select.value=id;
+        select.disabled=!rows.length;
+        return select;
+    }
+    function list(rows=[],id,size=1){
+        return fill(Object.assign(el("select"),{size}),rows,id);
+    }
+    function number(value,min=-32768,max=32767){
+        return Object.assign(el("input"),{type:"number",value,min,max,required:true});
+    }
+    const search=()=>Object.assign(el("input"),{type:"search"});
+    const group=(...children)=>{
+        const row=el("div");
+        row.className="ed-action-row";
+        row.append(...children);
+        return row;
+    };
+    const columns=(...children)=>{
+        const row=group(...children);
+        row.className="ed-action-columns";
+        return row;
+    };
+    const dialog=el("dialog"),title=el("h2"),body=el("fieldset"),status=el("p");
+    dialog.className="ed-actions";
+    title.id="ed-action-title";
+    dialog.setAttribute("aria-labelledby",title.id);
+    status.setAttribute("role","status");
+    const cancel=button("Close",dismiss);
+    dialog.append(group(title,cancel),status,body);
+    root.append(dialog);
+    function report(message){
+        status.textContent=message;
+        if(message)dialog.scrollTop=0;
+    }
+    function send(command,values=[],source){
+        if(pending)return;
+        if(!["inspect","play","stop"].includes(command) && !(command==="item" && values[2]!==1)){
+            for(const input of body.querySelectorAll("input:enabled")){
+                if(!input.closest("[hidden]") && !input.reportValidity())return;
+            }
+        }
+        pending=command;
+        cancel.disabled=body.disabled=true;
+        report(command==="inspect"?"Reading level…":"");
+        worker.postMessage({type:"editor",op:"actions",args:[],token:state.actions.token,
+            command,values,source});
+    }
+    function dismiss(){
+        if(pending)return;
+        const prompt=state.forms[+dirty].dismiss;
+        if(prompt && !confirm(prompt))return;
+        if(tool===2){
+            worker.postMessage({type:"editor",op:"dismiss",args:[],token:state.actions.token});
+            showDraft=null;
+        }
+        if(tool===5)post("place",[0,0,0]);
+        if(playing)send("stop");
+        showMatches=null;
+        dialog.close();
+        dirty=false;
+    }
+    dialog.oncancel=e=>{e.preventDefault();dismiss();};
+    dialog.onkeydown=e=>{
+        e.stopPropagation();
+        if(e.key==="F5" || ((e.ctrlKey || e.metaKey) && e.key.toLowerCase()==="s"))e.preventDefault();
+        if(tool===2 && e.altKey && ["p","l"].includes(e.key.toLowerCase())){
+            e.preventDefault();
+            const preview=body.querySelector(`[data-preview="${e.key.toLowerCase()}"]`);
+            if(preview && !preview.closest("[hidden]"))preview.click();
+        }
+    };
+    function open(i){
+        if(pending || dialog.open)return;
+        if(placement)endPlacement();
+        if(blocked()){
+            get("status").textContent=blocked();
+            return;
+        }
+        tool=i;dirty=false;
+        title.textContent=titles[i];
+        body.replaceChildren();
+        dialog.showModal();
+        send("inspect",[i]);
+    }
+    function receive(data){
+        if(data.command==="search"){
+            if(data.request===request && data.token===state.actions.token)showMatches?.(data.matches);
+            return;
+        }
+        if(!pending || data.command!==pending)return;
+        if(data.error){
+            pending=null;
+            cancel.disabled=body.disabled=false;
+            report(data.error);
+            if(dialog.open && tool===4 && data.selection)selectLine(body.querySelector("textarea"),data.selection);
+            return;
+        }
+        reply=data;
+    }
+    function update(next){
+        state=next;
+        if(!next.actions)return;
+        if(placement)endPlacement();
+        if(!tools.childElementCount){
+            titles.forEach((name,i)=>tools.append(button(name,()=>open(i))));
+        }
+        Array.from(tools.children).forEach((control,i)=>{
+            control.hidden=!next.actions.tools[i];
+        });
+        if(focusTarget){
+            if(next.selected.type===focusTarget.type && next.selected.id===focusTarget.id)
+                get("focus").click();
+            focusTarget=null;
+        }
+        if(!reply)return;
+        const {command,panel:data}=reply;
+        pending=reply=null;
+        body.disabled=cancel.disabled=false;
+        if(command==="assign" || command==="reset"){
+            report("");showDraft(data);
+            return;
+        }
+        playing=command==="play";
+        report("");
+        if(command==="inspect"){
+            panel=data;
+            [links,script,dialogue,switches,rules,items,motion][tool]();
+            dialog.scrollTop=0;
+            if(!body.contains(document.activeElement))body.querySelector("input,select,textarea")?.focus();
+        }else if(command!=="play" && command!=="stop"){
+            showMatches=showDraft=null;dirty=false;dialog.close();
+        }
+    }
+    function go(type,id,point=0){
+        focusTarget={type,id};
+        dialog.close();
+        get("map")?.click();
+        worker.postMessage({type:"editor",op:"select",args:[type,id,point],token:state.actions.token});
+    }
+    function links(){
+        const kind=list(panel.links.map((k,i)=>[i,k.name])),slot=list(),target=list();
+        const current=note(""),goTo=button("Go to target",()=>{});
+        const apply=button("Change link",()=>send("link",[+kind.value,+slot.value,+target.value]));
+        function show(){
+            const link=panel.links[+kind.value],selected=link.slots[+slot.value];
+            fill(target,link.targets,selected.id);
+            current.textContent=selected.current;
+            goTo.disabled=!selected.follow;
+            goTo.onclick=()=>go(...selected.follow);
+            target.onchange=()=>{apply.disabled=target.disabled || +target.value===selected.id;};
+            target.onchange();
+        }
+        kind.onchange=()=>{
+            fill(slot,panel.links[+kind.value].slots.map((s,i)=>[i,s.label]));
+            show();
+        };
+        slot.onchange=show;
+        body.append(note(`Actor ${state.actions.actor}`),columns(field("Link type",kind),field("Slot",slot)),
+            current,field("New target",target),group(apply,goTo));
+        kind.onchange();
+    }
+    function line(id){return `#${id} ${panel.lines[id]?.text||""}`;}
+    function script(){
+        const scripts=list(panel.scripts.map((s,i)=>[i,s.label]),state.actions.home);
+        const find=search(),steps=list([],null,9),details=el("div"),users=note("");
+        function show(){
+            details.replaceChildren();
+            dirty=false;
+            steps.disabled=!steps.options.length;
+            find.disabled=scripts.disabled=false;
+            if(!steps.value){details.append(note("No matching steps."));return;}
+            const id=+scripts.value,i=+steps.value,s=panel.scripts[id].steps[i];
+            details.append(note(s.detail));
+            const fields=s.fields.map(f=>{
+                const control=f.options.length?list(f.options,f.value):number(f.value,f.low,f.high);
+                control.disabled=!f.edit;
+                details.append(field(f.name,control));
+                return control;
+            });
+            if(s.reason)details.append(note(s.reason));
+            else details.append(button("Apply step",()=>{
+                if(confirm(s.confirmation))
+                    send("step",[id,i,...fields.map(f=>+f.value)]);
+            }));
+        }
+        details.oninput=()=>{
+            dirty=true;
+            steps.disabled=find.disabled=scripts.disabled=true;
+            if(!details.querySelector("button[data-reset]")){
+                const reset=button("Reset",show);
+                reset.dataset.reset="";
+                details.append(reset);
+            }
+        };
+        function filter(){
+            const id=+scripts.value,script=panel.scripts[id],source=find.value.trim();
+            users.textContent=script.scope;
+            request++;
+            showMatches=indices=>{
+                fill(steps,indices.map(i=>[i,script.steps[i].text]),indices[0]);show();
+            };
+            if(!source)return showMatches(script.steps.map((_,i)=>i));
+            steps.disabled=true;details.replaceChildren();
+            worker.postMessage({type:"editor",op:"search",token:state.actions.token,args:[id,request],source});
+        }
+        steps.onchange=show;scripts.onchange=find.oninput=filter;
+        body.append(columns(field("Script",scripts),field("Find a step or item",find)),users,
+            field("Steps",steps),details);
+        filter();
+    }
+    function dialogue(){
+        const {talks,lines}=panel;
+        if(!talks.length){body.append(note("This level has no scripted conversations."));return;}
+        const find=search(),prompts=list(),slots=list(),lookup=search(),library=list([],null,5);
+        const detail=note(""),preview=note(""),users=note(""),draft=el("div");
+        const play=button("Play prompt",()=>send("play",[ids[+slots.value]]));
+        const hear=button("Play line",()=>send("play",[+library.value]));
+        play.dataset.preview="p";hear.dataset.preview="l";
+        const jump=button("Follow reply",()=>{find.value="";filter(next);});
+        const apply=button("Apply dialogue",()=>send("talk",[talk.script,talk.step]));
+        const reset=button("Reset",()=>send("reset",[talk.script,talk.step]));
+        const assign=button("Use as prompt",()=>send("assign",[talk.script,talk.step,+slots.value,+library.value]));
+        let talk,ids,choices,next;
+        function choose(){
+            const slot=+slots.value,id=+library.value,choice=choices[slot][id]??0;
+            preview.textContent=library.value?`Recording ${lines[id].speech}: ${line(id)}`:"No matching lines.";
+            hear.disabled=!library.value;
+            assign.disabled=!library.value || choice<0;
+            assign.textContent=!slot?"Use as prompt":choice>0?"Swap replies":"Use as reply";
+        }
+        function searchLines(){
+            const rows=[];
+            lines.forEach(({text},i)=>{
+                if(text && line(i).toLowerCase().includes(lookup.value.trim().toLowerCase()))rows.push([i,line(i)]);
+            });
+            const current=ids[+slots.value];
+            fill(library,rows,rows.some(([id])=>id===current)?current:rows[0]?.[0]);choose();
+        }
+        function describeSlot(){
+            const slot=+slots.value,id=ids[slot],steps=panel.scripts[talk.script].steps;
+            const {dest,end}=talk.paths[slot];
+            const path=[];
+            for(let i=dest;i<end;i++)path.push(steps[i].detail);
+            next=talk.paths[slot].next;
+            jump.disabled=dirty || next<0;
+            detail.textContent=`Recording ${lines[id].speech}: ${line(id)}\n`+
+                (slot?"On choosing this reply: ":"If the conversation cannot start: ")+
+                (path.join(" / ")||"Stop this frame.")+
+                (next<0?"":`\nMatching prompt: ${line(talks[next].ids[0])}`);
+            play.textContent=slot?"Play reply":"Play prompt";
+            searchLines();
+        }
+        showDraft=data=>{
+            ids=data.ids;choices=data.choices;dirty=!!data.dirty;
+            find.disabled=prompts.disabled=dirty;
+            reset.disabled=apply.disabled=!dirty;
+            fill(slots,ids.map((id,i)=>[i,`${data.changed[i]?"* ":""}${i?`Reply ${i}`:"Prompt"}: ${line(id)}`]),data.slot??0);
+            describeSlot();
+        };
+        function load(){
+            draft.hidden=!prompts.value;
+            if(draft.hidden){users.textContent="No matching conversations.";return;}
+            talk=talks[+prompts.value];
+            users.textContent=panel.scripts[talk.script].scope+" Each reply keeps its script steps.";
+            showDraft(talk);
+        }
+        function filter(wanted){
+            const query=find.value.trim().toLowerCase();
+            const rows=talks.flatMap((t,i)=>{
+                const label=`${t.script}:${t.step} ${line(t.ids[0])}`;
+                return label.toLowerCase().includes(query) || t.ids.some(id=>line(id).toLowerCase().includes(query))?
+                    [[i,label]]:[];
+            });
+            fill(prompts,rows,wanted);
+            load();
+        }
+        find.oninput=()=>filter(+prompts.value);prompts.onchange=load;slots.onchange=describeSlot;
+        lookup.oninput=searchLines;library.onchange=choose;
+        body.append(field("Find a prompt or reply",find),field("Script : step and prompt",prompts),users,draft);
+        draft.append(field("Prompt and replies",slots),detail,group(play,jump,button("Stop audio",()=>send("stop"))),
+            field("Find a recorded line",lookup),field("Line library",library),preview,group(hear,assign),
+            group(apply,reset));
+        filter(talks.findIndex(t=>t.script===state.actions.home));
+    }
+    function switches(){
+        const rows=panel.switches;
+        if(!rows.length){body.append(note("This level has no linked switches."));return;}
+        const source=list(rows.map((r,i)=>[i,r.label]),panel.selected),target=list(),details=note("");
+        const current=()=>rows[+source.value];
+        const block=button("Go to block",()=>go(...current().block));
+        const mover=button("Go to current mover",()=>go(...current().mover));
+        const apply=button("Change link",()=>send("switch",[current().row,current().index,+target.value]));
+        target.onchange=()=>{apply.disabled=target.disabled || +target.value===current().target;};
+        source.onchange=()=>{
+            const r=current();
+            details.textContent=r.detail;
+            fill(target,panel.targets,r.target);
+            if(!r.editable)target.disabled=true;
+            mover.disabled=!r.mover;
+            target.onchange();
+        };
+        body.append(field("Switch and output",source),details,group(block,mover),field("New target",target),apply);
+        source.onchange();
+    }
+    function selectLine(text,[line,start,end]){
+        text.focus();text.setSelectionRange(start,end);
+        text.scrollTop=Math.max(0,(line-4)*parseFloat(getComputedStyle(text).lineHeight));
+    }
+    function rules(){
+        const text=Object.assign(el("textarea"),{wrap:"off",spellcheck:false,value:panel.mission});
+        const original=text.value,position=note("");
+        function locate(){
+            position.textContent=`Line ${text.value.slice(0,text.selectionStart).split("\n").length}`;
+        }
+        const apply=button("Apply mission rules",()=>send("rules",[],text.value));
+        text.oninput=()=>{dirty=text.value!==original;apply.disabled=!dirty;locate();};
+        text.onkeyup=text.onclick=text.onselect=locate;
+        body.append(field("Bonus mission",text),group(position,apply));
+        selectLine(text,panel.selection);text.oninput();
+    }
+    function endPlacement(cancelled=false){
+        if(!placement)return false;
+        placement=null;
+        if(cancelled)post("place",[0,0,0]);
+        root.querySelector(".ed-view canvas")?.classList.remove("ed-place");
+        if(get("cancel"))get("cancel").hidden=true;
+        if(cancelled)get("status").textContent="Item placement cancelled.";
+        return true;
+    }
+    function pickFloor(x,y){
+        if(!placement)return false;
+        if(get("gesture").hidden)return endPlacement(true);
+        dialog.showModal();
+        send("item",[...placement,2,x,y,0]);
+        return endPlacement();
+    }
+    function items(){
+        const flag=list(panel.items),lock=list(panel.buttons);
+        const [x,y,z]=panel.coords.map(v=>number(v));
+        const values=()=>[+flag.value,+lock.value];
+        const only=button("Lock only",()=>send("item",[...values(),0,0,0,0]));
+        const apply=button("Place on floor",()=>send("item",[...values(),1,+x.value,+y.value,+z.value]));
+        const canvas=root.querySelector(".ed-view canvas");
+        const pick=button("Choose floor in 3D",()=>{
+            dialog.close();
+            get("map")?.click();
+            if(get("gesture").hidden)get("mode").click();
+            placement=values();
+            post("place",[2,...placement]);
+            get("status").textContent="Click a floor to place the item. Esc cancels.";
+            get("cancel").hidden=false;
+            canvas.classList.add("ed-place");
+            canvas.focus();
+        });
+        pick.hidden=!canvas || get("mode").disabled;
+        const hint=note("");
+        flag.onchange=lock.onchange=()=>{
+            const [,,placed,message]=panel.items[flag.selectedIndex];
+            only.disabled=!panel.buttons[lock.selectedIndex][2];
+            pick.disabled=apply.disabled=!!placed;
+            hint.textContent=message;
+        };
+        body.append(field("Item and flag",flag),field("Mission button",lock),hint,
+            columns(field("X",x),field("Y",y),field("Maximum Z",z)),group(pick,apply,only));
+        flag.onchange();
+    }
+    function motion(){
+        if(!panel.platforms.length){body.append(note("This mission has no visible stationary platforms."));return;}
+        const platform=list(panel.platforms,panel.platform),kind=list(panel.kinds),trigger=list(panel.buttons);
+        const coords=panel.coords.map(v=>number(v)),travel=panel.travel.map(v=>number(v));
+        const [period,pause,delay,margin]=panel.times.map((v,i)=>number(v,i?0:1));
+        const axes=(fields,prefix)=>columns(...fields.map((n,i)=>field(prefix+"XYZ"[i],n)));
+        const location=axes(coords,"Button "),move=el("div"),fall=el("div"),approach=field("Approach margin",margin);
+        move.append(field("Mission button",trigger),location,axes(travel,"Travel "),
+            columns(field("Travel time",period),field("Pause",pause)));
+        fall.append(field("Fall delay",delay),approach);
+        kind.onchange=trigger.onchange=()=>{
+            const [,,moves,enter]=panel.kinds[kind.selectedIndex];
+            move.hidden=!moves;fall.hidden=!!moves;
+            location.hidden=!panel.buttons[trigger.selectedIndex][2];approach.hidden=!enter;
+        };
+        body.append(columns(field("Stationary piece",platform),field("Motion",kind)),
+            note("Enter times in ticks. 30 ticks make one second."),move,fall,
+            button("Apply motion",()=>send("motion",[kind,platform,trigger,...coords,...travel,period,pause,delay,margin].map(f=>f.closest("[hidden]")?0:+f.value))));
+        kind.onchange();
+    }
+    function close(){endPlacement();dialog.remove();}
+    return {update,receive,close,cancel:()=>endPlacement(true),pick:pickFloor};
+}

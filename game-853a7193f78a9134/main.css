@@ -1,0 +1,72 @@
+body {
+    margin: 0;
+    background: black;
+    color: #ffe7a2;
+    font: 1.15rem/1.45 Georgia, serif;
+}
+#game, #notice {
+    position: fixed;
+    inset: 0;
+    display: grid;
+    place-content: center;
+    overflow: hidden;
+}
+#game { grid-template: auto / auto }
+#game > canvas {
+    grid-area: 1 / 1;
+    width: min(100vw, 177.77778vh);
+    width: min(100vw, 177.77778dvh);
+    height: auto;
+    aspect-ratio: 16 / 9;
+    outline: none;
+    user-select: none;
+    touch-action: none;
+}
+#game > video {
+    position: absolute;
+    /* Both ends must refer to the canvas track. An auto end stretches the
+       movie into the empty space below the canvas on a portrait phone. */
+    grid-area: 1 / 1 / 2 / 2;
+    place-self: center;
+    width: 0;
+    height: 0;
+    object-fit: fill;
+    pointer-events: none;
+}
+#game > [hidden] { display: none }
+#game > .aim { cursor: none }
+#notice {
+    text-align: center;
+    padding: 1rem;
+    overflow: auto;
+    overflow-wrap: anywhere;
+}
+#notice[hidden] { display: none }
+dialog {
+    background: #111b24;
+    color: inherit;
+    border: 1px solid #bca269;
+    max-width: min(30rem, 80vw);
+}
+dialog::backdrop { background: #0009 }
+dialog h2 { margin: 0; font-size: 1.3rem }
+dialog p { white-space: pre-line; color: #e0e9ef }
+dialog form, #notice nav:not([hidden]) {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: .75rem;
+}
+dialog button, #notice a {
+    padding: .55rem 1rem;
+    color: inherit;
+    font: inherit;
+    text-decoration: none;
+    background: #162631;
+    border: 1px solid #bca269;
+    cursor: pointer;
+}
+dialog button:is(:hover, :focus), #notice a:is(:hover, :focus-visible) {
+    background: #34566a;
+    outline: 2px solid #ffe7a2;
+}
