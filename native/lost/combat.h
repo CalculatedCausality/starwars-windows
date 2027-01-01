@@ -43,15 +43,16 @@ static void lostDamage(LostMission *m,int amount){
     m->hit=9;
     requestControllerVibration(*hp?6:10);
     if(!*hp){
-        if(m->aboard)lostBreak(m,NULL);
+        if(m->aboard)lostBreak(m,NULL,1);
         m->ending=lostFall.count;
     }
 }
-static void lostStrike(LostMission *m,LostEnemy *e,int heavy){
-    if(!e->hp || (e->kind>=LM_ARMOUR && !heavy))return;
+enum { LM_LIGHT_HIT,LM_HEAVY_HIT,LM_SABER_HIT };
+static void lostStrike(LostMission *m,LostEnemy *e,int hit){
+    if(!e->hp || (e->kind>=LM_ARMOUR && hit!=LM_HEAVY_HIT))return;
     e->hit=7;
     if(--e->hp>0)return;
-    lostBreak(m,e);
+    lostBreak(m,e,hit!=LM_LIGHT_HIT);
     if(e->kind==LM_BARRIER)m->breaks++;
     else m->kills++;
 }
@@ -178,7 +179,7 @@ static void lostWeapons(LostMission *m,LostInput key){
             if(!e->hp || e->kind!=LM_RIFLE || len>2.44f ||
                lostCoverRay(m->mode,lostAbove(m->p,1),sfUnit(d),len)<=len)continue;
             m->bearing=lostDirection(m->p,e->p);
-            lostStrike(m,e,0);
+            lostStrike(m,e,LM_SABER_HIT);
         }
         return;
     }

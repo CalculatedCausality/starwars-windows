@@ -5,6 +5,7 @@
 #include <stdint.h>
 #include <string.h>
 #include "../space/battle.h"
+#include "../tick_delta.h"
 
 /* The two doors and generator share a distance field. All positions are
    metres, in the same axes as the boarding deck. One step is 1/30 second. */
@@ -33,6 +34,8 @@ typedef struct {
 typedef struct {
     int kind,hp,maxHp,shield,next,slow,stun,flash,attack,guard;
     float x,y,yaw,tx,ty;
+    unsigned electricUntil;
+    int heavyDeath;
 } TdEnemy;
 typedef struct {
     int life,parry;
@@ -251,12 +254,14 @@ static void tdReward(TdMatch *m,int amount){
     if(m->mode!=TD_GUNS && m->credits<1000000)m->credits+=amount;
 }
 static void tdDamage(TdMatch *m,TdEnemy *e,int power,int type){
+    if(!e->hp)return;
     if(e->kind==TD_MAUL && !tdJedi(type) && m->tick%54<30){
         e->guard=6;
         tdImpact(m,e,0,1);
         return;
     }
     if(type==TD_ION)e->slow=54;
+    if(type==TD_MARKSMAN)e->electricUntil=m->tick+15;
     if(e->shield && !tdJedi(type)){
         if(type==TD_ION || type==TD_MARKSMAN)e->shield=0;
         else{
@@ -267,6 +272,7 @@ static void tdDamage(TdMatch *m,TdEnemy *e,int power,int type){
     e->hp-=power;
     e->flash=4;
     if(e->hp<=0){
+        e->heavyDeath=tdJedi(type);
         e->hp=0;m->alive--;m->kills++;
         tdReward(m,e->kind==TD_MAUL?45:3);
     }else if(type==TD_MASTER)e->stun=9;
@@ -342,9 +348,8 @@ static void tdFly(TdMatch *m,TdRound *r,int dt){
              (m->mode!=TD_SHAFT && (fabsf(r->at.x)>20 || r->at.y>13.5f || r->at.z>6)))
         r->power=0;
 }
-static int tdDelta(const TdMatch *m){return 136+((m->tick%15)*8%15>=7);}
 static void tdFlight(TdMatch *m){
-    int dt=tdDelta(m);
+    int dt=tickDelta(m->tick);
     for(int i=0;i<TD_ROUNDS;i++)if(m->round[i].power)tdFly(m,m->round+i,dt);
 }
 /* Prefer the enemy that has the shortest remaining path, even along a
@@ -485,6 +490,7 @@ static void tdAdvance(TdMatch *m,TdEnemy *e){
     static const int loss[]={12,9,17,22,40};
     m->core-=loss[e->kind];
     e->hp=0;m->alive--;
+    e->heavyDeath=1;
     tdImpact(m,e,1,0);
     if(m->core<=0){m->core=0;m->phase=TD_LOST;}
 }

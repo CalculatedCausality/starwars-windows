@@ -176,6 +176,7 @@ static void lostTick(void){
     ticks=m->tick+1;
     tdDropPieces();
     eye=tdEffectEye(m->p);
+    tickCastShocks(NULL);
     lostStep(m,lostInput());
     emitAndUpdateParticles();
     D_800B7780=136+((ticks%15)*8%15>=7);

@@ -345,6 +345,22 @@ static void fxTriggeredExplosionAudio(const SVec *at){
 #include "particles.h"
 // Draw the arcs over the current pose. Redrawing a frame must not select
 // new bones, deal another hit or consume any of the simulation's RNG.
+static void fxShockArcs(const NativeShock *s,const Vec points[4],unsigned id){
+    float fade=s->left/(float)s->life;
+    u32 seed=ticks*731u+id;
+    for(int k=1;k<4;k++){
+        Vec from=points[k-1],d=fxOffset(points[k],from,-1),prev=from;
+        for(int j=1;j<=8;j++){
+            Vec p=fxOffset(from,d,j/8.f);
+            if(j<8){
+                p=fxOffset(p,fxRight,(int)(fxNoise(&seed)&31)-16);
+                p=fxOffset(p,fxUp,(int)(fxNoise(&seed)&31)-16);
+            }
+            fxLine(prev,p,s->color,fade,fade);
+            prev=p;
+        }
+    }
+}
 static void fxShocks(void){
     for(unsigned i=0;i<shockSlots;i++){
         const NativeShock *s=shocks+i;
@@ -352,27 +368,13 @@ static void fxShocks(void){
         // Pulses stack independently. Draw one set of arcs per model so a
         // whole volley cannot bleach that part of the battlefield white.
         if(!b || s->newer || !(b->flags&BODY_THERE) || fxDepth((Vec){b->x,b->y,b->z})>=1024)continue;
-        float fade=s->left/(float)s->life;
-        u32 seed=ticks*731u+i;
-        Vec from={0};
+        Vec points[4];
         for(int k=0;k<4;k++){
             SVec at;
             int radius=getBoneBoundingSphere(b,s->bones[k],&at);
-            Vec to=fxOffset(fxPoint(at),fxForward,-min(48,radius));
-            if(k){
-                Vec d=fxOffset(to,from,-1),prev=from;
-                for(int j=1;j<=8;j++){
-                    Vec p=fxOffset(from,d,j/8.f);
-                    if(j<8){
-                        p=fxOffset(p,fxRight,(int)(fxNoise(&seed)&31)-16);
-                        p=fxOffset(p,fxUp,(int)(fxNoise(&seed)&31)-16);
-                    }
-                    fxLine(prev,p,s->color,fade,fade);
-                    prev=p;
-                }
-            }
-            from=to;
+            points[k]=fxOffset(fxPoint(at),fxForward,-min(48,radius));
         }
+        fxShockArcs(s,points,i);
     }
 }
 enum { WRECK_TANK=1, WRECK_CARRIER };

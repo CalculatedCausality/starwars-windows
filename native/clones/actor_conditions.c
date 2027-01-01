@@ -274,13 +274,11 @@ s32 prepareActorSaberBlock(Actor *actor, Body *target, s32 *bearing, s32 *offset
     return 0;
 }
 
+#include "shock_motion.h"
 void startActorShock(Actor *actor) {
     actor->state = ACTOR_SHOCKED;
     actor->flags |= ACTOR_SHOCK;
-    actor->roundStep = 256;
-    actor->animNext = 1;
-    actor->time = 0x7fffffff;
-    actor->roundAngle = actor->spawn->speed;
+    shockStartMotion(actor, actor->spawn->speed);
 }
 
 void endActorShock(Actor *actor) {
@@ -289,31 +287,13 @@ void endActorShock(Actor *actor) {
     actor->flags &= ~ACTOR_SHOCK;
 }
 
-static s32 shockHeading(Actor *actor) {
-    s32 goal = actor->angleTo;
-    s32 delta = computeShortestAngleDelta(actor->angle, goal);
-    if (ABS(delta) <= actor->turnSpeed) {
-        actor->turns = 0;
-        return goal;
-    }
-    s32 sign = delta < 0 ? -1 : 1;
-    if (sign * actor->turns < 4) actor->turns += sign;
-    // Retain 32-bit fixed-point truncation while accelerating and braking.
-    s32 step = fixedProduct(actor->turns, actor->turnSpeed * 4096);
-    if (sign * fixedProduct(step, 8192) > ABS(delta)) {
-        step = fixedProduct(step + delta, 2048);
-        actor->turns -= sign * 2;
-    }
-    return actor->angle + step;
-}
-
-static s32 shockRoll(void) {
+static s32 shockRoll(u32 *unused) {
+    (void)unused;
     return rand() & 0xfff;
 }
 
-static void shockPulse(Actor *actor) {
+static void shockDamage(Actor *actor) {
     s32 damage = 3, flag0 = 0, flag1 = 0, force = 0;
-    actor->time = 0;
     if (lookupHitDamageAndFlags(42, actor->body->what != 2, &damage, &flag0, &flag1, &force)) {
         actor->health -= damage;
         actor->until = D_8009A9A0->time + 0x666;
@@ -321,29 +301,15 @@ static void shockPulse(Actor *actor) {
         actor->hitBy = NULL;
     }
     actor->state = ACTOR_SHOCKED;
-    s32 change = shockRoll() >> 3;
-    actor->angleTo += actor->roundStep < 0 ? change : -change;
-    if (shockRoll() <= 0xccc) return;
-    actor->roundStep = shockRoll() > 0x800 ? -256 : 256;
-    s32 speed = fixedProduct(shockRoll(), actor->spawn->speed);
-    actor->animNext = speed > 50;
-    actor->roundAngle = speed > 50 ? speed : 0;
 }
 
 void updateShockedActor(Actor *actor) {
-    s32 heading = shockHeading(actor);
-    s32 sine = lookupFixedSine(heading);
-    s32 cosine = lookupFixedCosine(heading);
-    actor->v.x += fixedProduct(actor->roundAngle, -sine);
-    actor->v.y += fixedProduct(actor->roundAngle, cosine);
-    if ((u32)(shockRoll() + 0x400) < (u32)actor->time) shockPulse(actor);
-    // The firing roll is consumed even during cooldown.
-    if (actor->body->what == 3 || shockRoll() <= 0x800 || (u32)actor->time <= 0x800) return;
+    int heading;
+    if (!shockMotion(actor,actor->spawn->speed,actor->body->what!=3,shockRoll,NULL,shockDamage,&heading)) return;
     SVec muzzle;
     getActorBonePosition(actor, &muzzle, actor->bones[2], 30);
-    s16 pitch = 227 - fixedProduct(shockRoll(), 455);
-    s16 yaw = actor->angle + 341 - (shockRoll() * 341 >> 11);
-    actor->shot = fireShot(1, &muzzle, pitch, yaw, 3);
+    SVec aim=shockAim(actor,shockRoll,NULL);
+    actor->shot = fireShot(1, &muzzle, aim.x, aim.y, 3);
 }
 
 void setActorWaypoint(Actor *actor, s32 index) {

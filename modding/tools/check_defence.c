@@ -386,6 +386,19 @@ static void limits(void) {
 }
 
 int main(void) {
+    for(int type=TD_GUN;type<=TD_MARKSMAN;type++){
+        TdMatch m={.alive=1,.tick=3};
+        TdEnemy *e=m.enemy;
+        *e=(TdEnemy){.hp=50,.shield=5};
+        tdDamage(&m,e,10,type);
+        CHECK(e->electricUntil==(type==TD_MARKSMAN?18:0));
+        CHECK(e->stun==(type==TD_MASTER?9:0) && e->slow==(type==TD_ION?54:0));
+        tdDamage(&m,e,100,type);
+        CHECK(e->heavyDeath==tdJedi(type) && !e->hp && m.kills==1 && !m.alive);
+        TdMatch dead=m;
+        tdDamage(&m,e,100,TD_ION);
+        CHECK(!memcmp(&dead,&m,sizeof m) && tdSight(&m)==-1);
+    }
     /* Standalone fixture: EU shot 22, barrel markers relative to the sight. */
     tdTripod.speed = 2560;
     tdTripod.life = 9216;

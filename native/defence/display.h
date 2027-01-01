@@ -134,7 +134,7 @@ static void tdUnits(const TdMatch *m,int close){
     for(int i=0;i<TD_CAP;i++){
         const TdEnemy *e=m->enemy+i;
         if(!e->hp)continue;
-        tdModel(e->kind,e->x,e->y,e->yaw,!e->stun,tdEnemyAttack(e),m->tick+3*i,close?1:1.21f);
+        if(!castLive(i))tdModel(e->kind,e->x,e->y,e->yaw,!e->stun,tdEnemyAttack(e),m->tick+3*i,close?1:1.21f);
         if(e->kind==TD_MAUL)tdCircle(e->x,e->y,1.18f,HUD_FIRE,1);
     }
 }
@@ -165,8 +165,9 @@ static void tdBeginEffects(SpaceView v){
     glPushMatrix();
     glScalef(1.f/TD_UNITS,1.f/TD_UNITS,1.f/TD_UNITS);
 }
-static void tdRounds(const TdMatch *m,SpaceView v){
+static void tdRounds(const TdMatch *m,SpaceView v,int close){
     tdBeginEffects(v);
+    castArcs(m,close);
     for(int i=0;i<TD_ROUNDS;i++){
         const TdRound *r=m->round+i;
         if(!r->power || !r->age)continue;
@@ -187,9 +188,9 @@ static void tdRounds(const TdMatch *m,SpaceView v){
     fxParticles();
     glPopMatrix();
 }
-static void tdEffects(const TdMatch *m,SpaceView v){
+static void tdEffects(const TdMatch *m,SpaceView v,int close){
     glEnable(GL_BLEND);glBlendFunc(GL_SRC_ALPHA,GL_ONE);glDepthMask(GL_FALSE);
-    tdRounds(m,v);
+    tdRounds(m,v,close);
     for(int i=0;i<TD_CELLS;i++){
         const TdPost *p=m->post+i;
         if(p->attack>9 && (p->type==TD_MARKSMAN || p->type==TD_CAPTAIN))
@@ -272,7 +273,7 @@ static void tdRoom(const TdMatch *m,const TdEnemy *watch){
     tdDrawDebris(m,close);
     // On the flat planning map a pixel has the same width in every lane.
     if(!close)fxOrthoPixel=TD_UNITS/tdScale();
-    tdEffects(m,v);
+    tdEffects(m,v,close);
     fxOrthoPixel=0;
     if(td.mounted){
         /* The weapon sits in front of the camera. Use the same mesh as

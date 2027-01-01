@@ -15,13 +15,16 @@ typedef struct {
 } TdWreck;
 static TdWreck tdWreck[TD_WRECKS];
 static unsigned tdNextWreck;
+static void clearCastShocks(void);
 
 static void tdClearDebris(void){
     ticks=tdNextWreck=0;
     memset(tdWreck,0,sizeof tdWreck);
     memset(fxSparks,0,sizeof fxSparks);
     memset(fxFlashes,0,sizeof fxFlashes);
+    memset(fxArcs,0,sizeof fxArcs);
     fxResetParticles();
+    clearCastShocks();
 }
 static void tdDropPieces(void){
     for(int i=0;i<TD_WRECKS;i++){
@@ -47,22 +50,24 @@ static void tdLaunch(TdWreck *w,const Matrix *bones,SpaceVec offset,SVec at,int 
     w->count=breakModel(w->part,castRig(d),bones,mask&d->visible,-1,shift,(Vec){0},d->scale[2],seed,-1);
 }
 static int tdEnemyAttack(const TdEnemy *e){return e->attack>54?e->attack-54:e->guard;}
+#include "../cast_shock.h"
 static void tdBreakDroid(const TdMatch *m,int index){
     const TdEnemy *e=m->enemy+index;
     int id=tdModelId(e->kind),frame=tdFrame(!e->stun,tdEnemyAttack(e),m->tick-1+3*index);
     TdDroid *d=id==TD_MAUL?NULL:tdDroid+(id==TD_ROLLER);
-    TdWreck *w=tdSnapshot(d,e->kind,scV(e->x,e->y,.024f),e->yaw,tdModelScale(e->kind));
-    if(!d)return;
+    SpaceVec base=scV(e->x,e->y,.024f);
+    float scale=tdModelScale(e->kind);
+    if(!d){tdSnapshot(NULL,e->kind,base,e->yaw,scale);return;}
     const Matrix *bones=tdBones[id==TD_ROLLER][frame];
     const EdPreview *mesh=&tdPoses[id][frame].mesh;
     int ground=mesh->dz-lroundf(mesh->low[2]);
-    float lift=(bones[0].t[2]+ground+80)*w->scale;
+    float lift=(bones[0].t[2]+ground+80)*scale;
     SVec at={lroundf(e->x*TD_UNITS),lroundf(e->y*TD_UNITS),
              lroundf((tdZ(m,e->y)+lift)*TD_UNITS)};
-    if(id==TD_ROLLER)spawnTriggeredEffect(&at,22);
-    tdLaunch(w,bones,scV(mesh->dx,mesh->dy,ground),at,1,~0u);
+    castDeath((CastPose){d,bones,mesh,e->kind,base,e->yaw,scale},at,e->heavyDeath);
 }
 static void tdDrawDebris(const TdMatch *m,int close){
+    drawCastShocks(m,close);
     for(int i=0;i<TD_WRECKS;i++){
         const TdWreck *w=tdWreck+i;
         if(!w->count)continue;

@@ -58,7 +58,7 @@ static void lostBreakTank(SpaceVec base,float heading,float yaw,float pitch,SVec
              spaceSub(offset,riverPivot),at,0,~0u);
     triggerBlast(&at);
 }
-static void lostBreak(LostMission *m,const LostEnemy *e){
+static void lostBreak(LostMission *m,const LostEnemy *e,int heavy){
     int index=e?(int)(e-m->enemy):0;
     int kind=e?e->kind:m->mode==LM_SWAMP?LM_SCOUT:LM_ARMOUR;
     SpaceVec base=e?e->p:m->craft;
@@ -68,9 +68,8 @@ static void lostBreak(LostMission *m,const LostEnemy *e){
     if(kind==LM_RIFLE){
         const TdPose *frame=lostFrame(LOST_DROID,e->walking,e->flash,m->tick+7*index);
         const EdPreview *mesh=&frame->mesh;
-        SpaceVec offset=scV(mesh->dx,mesh->dy,mesh->dz-mesh->low[2]);
-        TdWreck *w=tdSnapshot(&lostRifle,TD_OBI,base,yaw,lostScales[LOST_DROID]);
-        tdLaunch(w,lostRifleBones[frame-lostPoses[LOST_DROID]],offset,at,1,~0u);
+        const Matrix *bones=lostRifleBones[frame-lostPoses[LOST_DROID]];
+        castDeath((CastPose){&lostRifle,bones,mesh,TD_OBI,base,yaw,lostScales[LOST_DROID]},at,heavy);
     }else if(kind==LM_SCOUT){
         float lift=lostHover+.032f*sinf((m->tick+15*index)*.12f);
         TdWreck *w=tdSnapshot(&lostVehicle,TD_OBI,base,yaw,lostBikeScale);
@@ -83,6 +82,7 @@ static void lostBreak(LostMission *m,const LostEnemy *e){
 }
 static void lostWreckEffects(SpaceView v){
     tdBeginEffects(v);
+    castArcs(NULL,1);
     drawSmoke();
     fxParticles();
     glPopMatrix();

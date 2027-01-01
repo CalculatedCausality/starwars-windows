@@ -225,8 +225,10 @@ static void tdTick(int fire){
     tdStep(m,fire);
     ticks=m->tick;
     tdDropPieces();
+    eye=tdEffectEye(tdMainEye(m));
+    tickCastShocks(m);
     if(m->mode==TD_SHAFT){
-        D_8009A9A0->time+=tdDelta(m);
+        D_8009A9A0->time+=tickDelta(m->tick);
         animateTerrain();
     }
     float width=m->mode==TD_SHAFT?34:23;
@@ -236,7 +238,6 @@ static void tdTick(int fire){
     if(m->fire==4)spaceCue(234,.17f,m->gun?.25f:-.25f,1);
     // The optional close-up is rendered last. Its camera must not affect
     // the next tick's spark velocities, including ticks with no redraw.
-    if(m->destroyedCount)eye=tdEffectEye(tdMainEye(m));
     for(int i=0;i<m->destroyedCount;i++){
         int index=m->destroyed[i];
         tdBreakDroid(m,index);

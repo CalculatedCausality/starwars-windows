@@ -113,7 +113,7 @@ int handleLightningBallShot(Shot *shot,int action){
         if(target->what<=0 || target->what>=4 || target->what==side || !target->skeleton)continue;
         if(getScaledSquaredDistance(&target->x,&shot->at.x)>64)continue;
         spawnShotLight(6,(SVec*)&shot->body->x);
-        startBodyShock(target,0x6F2F1F,0x5000,0x800,42);
+        lightningShock(target);
         startLightningBolt(shot->body,target,0xFF7F3F,0,0x7F3F1F,0,0xC00);
         hit=1;
     }
