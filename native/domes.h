@@ -157,12 +157,22 @@ static void domeSurface(Vec c,float power){
     }
 }
 
-static void domeRipple(DomeImpact hit,float age){
+// A volley can hit the shield between the chase camera and the player.
+// Fade the correction out beyond the camera arm and the largest ripple
+// (about 400 units). Isolated hits keep their full brightness.
+static float domeForeground(Vec p){
+    Vec d=sub(p,eye);
+    float depth=dot(d,fxForward);
+    float offset=fmaxf(fabsf(dot(d,fxRight)),fabsf(dot(d,fxUp)));
+    float reach=fminf(depth+160,cameraDistance+240-depth);
+    return fminf(1,fmaxf(0,fminf(reach,560-offset)/160));
+}
+static void domeRipple(DomeImpact hit,float age,float light){
     Vec c=domeCenters[hit.field],n=addScaled((Vec){0},sub(hit.point,c),1.f/domeRadius);
     Vec u=cross(n,fabsf(n.z)<.9f?(Vec){0,0,1}:(Vec){1,0,0});
     u=addScaled((Vec){0},u,1/sqrtf(dot(u,u)));
     Vec v=cross(n,u);
-    fxGlow(hit.point,115+age*140,0xffebad,(1-age)*(1-age));
+    fxGlow(hit.point,115+age*140,0xffebad,light*(1-age)*(1-age));
     // A small circle on the sphere, fading into the grass at the bottom.
     Vec center[3];
     float radius[3];
@@ -178,7 +188,7 @@ static void domeRipple(DomeImpact hit,float age){
             Vec dir=addScaled(addScaled((Vec){0},u,cosf(a)),v,sinf(a));
             for(int k=j;k<=j+1;k++){
                 Vec p=addScaled(center[k],dir,radius[k]);
-                fxVertex(p,0xffda84,k==1 && p.z>=c.z?.9f*(1-age):0);
+                fxVertex(p,0xffda84,k==1 && p.z>=c.z?.9f*light*(1-age):0);
             }
         }
         glEnd();
@@ -214,8 +224,19 @@ static void drawDomes(void){
             fxBeam(x,y,7,0xffed96,.76f,.76f);
         }
     }
-    for(unsigned i=0;i<domeCount && i<domeSlots;i++){
+    // Additive blending can wash out the entire player. Share the light
+    // across overlapping foreground flashes without dropping any rings.
+    unsigned count=min(domeCount,domeSlots);
+    float weight[domeSlots],total=0;
+    for(unsigned i=0;i<count;i++){
         unsigned age=ticks-domeImpacts[i].born;
-        if(age<domeLife)domeRipple(domeImpacts[i],age/(float)domeLife);
+        if(age>=domeLife)continue;
+        weight[i]=domeForeground(domeImpacts[i].point);
+        total+=weight[i]*(1-age/(float)domeLife);
+    }
+    float dim=1-1/fmaxf(1,2*total-1);
+    for(unsigned i=0;i<count;i++){
+        unsigned age=ticks-domeImpacts[i].born;
+        if(age<domeLife)domeRipple(domeImpacts[i],age/(float)domeLife,1-dim*weight[i]);
     }
 }

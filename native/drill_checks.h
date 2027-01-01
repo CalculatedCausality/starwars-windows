@@ -134,6 +134,20 @@ static void checkDrill(HWND hwnd,HDC dc,int batch){
     follow();
     drawFrame(MENU_W,MENU_HEIGHT,battlefield,0,NULL);
     captureTo("native/build/drill-play.bmp",MENU_W,MENU_HEIGHT);
+#ifndef __EMSCRIPTEN__
+    if(batch>=2048){
+        // The volley at tick 90 used to bleach most of the player's
+        // silhouette. Allow bright bolts and shield edges to cross it.
+        enum { W=96,H=160 };
+        static u8 pixels[W*H][4];
+        glReadPixels((MENU_W-W)/2,(MENU_HEIGHT-H)/2,W,H,GL_RGBA,GL_UNSIGNED_BYTE,pixels);
+        int white=0;
+        for(int i=0;i<W*H;i++)
+            if(pixels[i][0]>=248 && pixels[i][1]>=248 && pixels[i][2]>=248)white++;
+        printf("Shield volley: %u interceptions, %d/%d white pixels over player\n",domeCount,white,W*H);
+        CHECK(domeCount && white<W*H/4);
+    }
+#endif
     CHECK(glGetError()==GL_NO_ERROR && SwapBuffers(dc));
     cinemaKey(hwnd,VK_ESCAPE);
     clickMenuRow(hwnd,pauseDrillRow);
