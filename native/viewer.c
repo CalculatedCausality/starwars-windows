@@ -478,6 +478,7 @@ EM_ASYNC_JS(void,webFrameWait,(double started,DWORD original,int idle),{
 #include "defence/play.h"
 #include "crossing/play.h"
 #include "lost/play.h"
+#include "river_level.h"
 #include "scatter.h"
 
 static void drawFrame(int w,int h,int battle,int shieldTest,const CameraView *inspect){
@@ -1020,7 +1021,7 @@ int main(int argc,char **argv){
     if(scenario==DOOR)cameraDistance=380;
     initAudio(battle?"GARDEN":base,(!proof && !saveTest && !cinemaTest) || scenario==AUDIO);
     CHECK(!tourLast || (speechFile && !device));
-    recording=!playEdited && (campaignMap || battle) && (!proof || saveTest==3) && (name==path || base==name);
+    recording=deployment!=riverLevelId && !playEdited && (campaignMap || battle) && (!proof || saveTest==3) && (name==path || base==name);
     srand(1);
     breakTrace=getenv("TPM_BREAK_TRACE")!=NULL;
     if(shieldTest)CHECK((battle==1 || !_stricmp(base,"FEDSHIP")) && !scenario && !fight);

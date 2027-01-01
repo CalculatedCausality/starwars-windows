@@ -311,7 +311,8 @@ static void missionLoad(const char *level,FILE *f){
                 CHECK(sscanf(rest,"%23s%n",b,&used)==1);
                 rest+=used;
                 x->index=customLevelId(b);
-                CHECK(x->index && !strcmp(b,customLevelName(x->index)) &&
+                CHECK(x->index && x->index<customSlots && battlefield!=riverLevelId &&
+                      !strcmp(b,customLevelName(x->index)) &&
                       customMapId(x->index)!=battlefield && !rest[strspn(rest," \t\r\n")]);
             }
             if(x->type==DO_SAY){

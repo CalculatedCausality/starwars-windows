@@ -1,10 +1,29 @@
 """Private Across the river level. One metre is 128 game units."""
 from collections import defaultdict
-from struct import pack
+from struct import pack, pack_into
 
 from field import FLOOR, WALL
 from front_terrain import Scene, GROUND
 from map import World
+
+
+def place(level, name, script, x, y, facing, hp, side, flags, active=True):
+    src = next(a['id'] for a in level.actors if a['name']==name)
+    slot = level.add(src, [(x,y,FLOOR)], script=script, facing=facing, health=hp)
+    at = level.record(slot)
+    pack_into('<IBB', level.g, at, flags | active, 0, 0)
+    pack_into('<hhB', level.g, at+0x14, 20000, 24000, side)
+    level.g[at+0x19:at+0x34] = bytes(27)
+    level.g[at+0x50:at+0x62] = bytes(18)
+
+
+def people(level):
+    idle = level.add_script('RUN_STATE\nstate st\nSPEED 0\nEND\n', {})
+    place(level,'nguard',idle,-218,512,2048,999,1,0)
+    place(level,'nguard',idle,256,640,2048,999,1,0)
+    place(level,'nrguard',idle,-1280,2432,3072,999,1,0)
+    # This is a real slot-four pickup. Enable contact only after the briefing.
+    place(level,'pwrrckt1',idle,-1132,2458,0,999,19,0x20,False)
 
 
 class Plaza(Scene):

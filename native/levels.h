@@ -17,8 +17,12 @@ static const char *const customLevels[]={
     NULL,"BATTLE","CANYON","RELAY",NULL,"BATTLE512","BATTLE1024","BATTLE2048"
 };
 static const int battleIds[]={1,5,6,7};
+/* Private deployment outside the public editor, menu and replay tables. */
+enum { riverLevelId=8 };
+static const char riverLevelName[]="RIVERBANK";
 enum { customSlots=sizeof customLevels/sizeof customLevels[0],customCount=customSlots-2,
        armyCount=sizeof battleIds/sizeof battleIds[0] };
+_Static_assert(riverLevelId==customSlots,"reserve the first private slot for Across the river");
 static int customIdAt(int index){
     for(int id=1;id<customSlots;id++)
         if(customLevels[id] && index--==0)return id;
@@ -29,11 +33,13 @@ static int customMapId(int id){
     return id;
 }
 static int customLevelId(const char *base){
+    if(!_stricmp(base,riverLevelName))return riverLevelId;
     for(int id=1;id<customSlots;id++)
         if(customLevels[id] && !_stricmp(base,customLevels[id]))return id;
     return 0;
 }
 static const char *customLevelName(int id){
+    if(id==riverLevelId)return riverLevelName;
     return (unsigned)id<customSlots?customLevels[id]:NULL;
 }
 

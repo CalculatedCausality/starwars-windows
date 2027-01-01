@@ -364,6 +364,7 @@ static void runTick(int keys,int walk,int fight){
     }
 }
 // Also used behind the failure menu, bypassing all input and recording.
+static void riverLevelTick(Player *p,int use);
 static void advanceLevel(int actions,int buttons,int block,int fight){
     Player *p=D_8007A7A8;
     int use=(actions&~D_80086814&ACTION_USE)!=0;
@@ -440,6 +441,7 @@ static void advanceLevel(int actions,int buttons,int block,int fight){
     tickShocks(D_800B7780);
     statusTick(D_800B7780);
     tickHalos();
+    if(battlefield==riverLevelId)riverLevelTick(p,use);
     missionTick(p);
     // Scripts can turn the player again in updateActors(), including the
     // half turn in the ship's opening scene. Preserve the manual orbit
