@@ -613,9 +613,15 @@ or mismatched records, old saves, restarts and returning to a fresh title.
 
 ## Browser build gameplay checks
 
-Run `node web/check_play.mjs PAGES` or `node web/check_bonus.mjs PAGES`
-with Node 22.15+ and a local export
-beside its JSON receipt. Append a case name to run it alone. The worker
+Run all five families on a trusted local export beside its JSON receipt:
+
+```
+TMPDIR=/tmp/opencode nice -n 12 node --experimental-wasm-inlining --wasm-tiering-budget=100000 web/check_all.mjs PAGES --parallel
+```
+
+With Node 22.15+, `--parallel` uses two processes below load 24. Omit it for
+serial execution. For one case use e.g. `node web/check_movers.mjs PAGES vent`.
+Each process verifies and caches the export once. The worker
 uses private memory for saves. Keep Windows release checks until migration
 is complete. Run `python3 -IB modding/tools/check_native_run.py` for the
 Windows staging probes alongside the host loading test.
@@ -635,7 +641,7 @@ input, playback through speakers and storage across tabs require a browser.
 | `check_formations.py` | `check_bonus.mjs formations` | Four map hashes, old and current saves, missing files, shared script and restart. Host: compare generator output byte for byte. |
 | `check_standalone.py` | `check_bonus.mjs standalone` | Isolation, untouched v2 and legacy replay, retired flags, timed lift and script changes. Host: name lists, stale pack exclusions, overlay and material validation. |
 | `check_battle.py` | `check_combat.mjs battle` | Formation and four boundaries. Inspect framing in browser. |
-| `check_battle_orders.py` | `check_combat.mjs orders` | Four Windows event streams, interruptions and saved flights. Reversed orders need 50 ticks guarding to clear the front line. |
+| `check_battle_orders.py` | `check_combat.mjs orders` | Four Windows victory streams, interruptions and saved flights. Reversed orders need 50 ticks guarding to clear the front line. To avoid repeating most of Maximum twice, the combined pass saves its north shot at 104; standalone `orders` saves its carrier shot at 852. Both check the 1,024 carrier shot. |
 | `check_fighter.py` | `check_combat.mjs fighter` | Windows flight samples, siege, sling, replay. Verify touch, landing and exit in browser. |
 | `check_shocks.py` | `check_combat.mjs shocks` | Pulses, casualties, breakup and old recordings. Check visible effects and sound in browser. |
 | `check_weapons.py` | `check_combat.mjs weapons` | Weapon slots and scatter replay. Missile colours and held models need browser inspection. |
@@ -644,6 +650,10 @@ input, playback through speakers and storage across tabs require a browser.
 | `check_gunga_play.py`, `check_gunga_later.py` | `check_movers.mjs gunga` | Six rides, linked controls, passages, omitted Use and two edited starts. Speech disabled for direct launch. Geometry sampled at key poses; check visible seams in browser. |
 | `check_ship_lifts.py` | `check_movers.mjs ship` | Four trips, riding height, omitted Use and campaign win. |
 | `check_vent_camera.py`, `check_vent_collapse.py` | `check_movers.mjs vent` | Duct clearance, chute samples, grate supports, replay, edited start and landing. Inspect the full projected roof edge in browser. |
+| `check_dialogue_play.py` | `check_encounters.mjs dialogue` | Shop choices, wrap, confirmation, speech, unanswered and answered replay. Swapped lines use a private editor row; playtests do not save. |
+| `check_dispenser.py` | `check_encounters.mjs dispenser` | Campaign opening avoids a blocked first waypoint. Check framing, switch 5 and healing through tick 1800. |
+| `check_items.py` | `check_encounters.mjs items` | Ticket, denied console, both keys, doors, lift and inventory replay. Inspect the inventory picture in browser. |
+| `check_spiders.py` | `check_encounters.mjs spiders` | Original map hashes, launches, both fights, breakup, activation and historical replays. Editor isolation uses an in-memory read; test IndexedDB persistence and clips in browser. |
 
 ## Campaign completion
 

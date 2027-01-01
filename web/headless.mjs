@@ -5,7 +5,9 @@ import vm from "node:vm";
 import {pathToFileURL} from "node:url";
 import {sha,fingerprint,levels,levelBytes} from "./story_checks.mjs";
 
+let shared;
 export function loadGame(pages,build) {
+    if(shared?.pages===pages && !build) return shared.game;
     const hashes={};
     const json = path => JSON.parse(readFileSync(path));
     const receipt = json(resolve(pages)+".json");
@@ -45,6 +47,10 @@ export function loadGame(pages,build) {
     const world=Buffer.concat(parts.map(asset));
     assert.equal(world.length,size);
     return {play:play.bind(null,{pages,dir,asset,loader,worker,manifest,wasm,world}),hashes,world,asset,manifest};
+}
+// Only the combined command shares its immutable snapshot across families.
+export function shareExport(pages) {
+    shared={pages,game:loadGame(pages)};
 }
 export const slot = "/native/build/menu-test.sav";
 const suffixes = ["",".rating"];
@@ -214,7 +220,7 @@ async function play(host,args, state={}, depth=0) {
     if (!depth || args.includes("--test-menu")) state.save=readSave();
     if(!exit) {
         const log=state.lines.slice(first).join("\n");
-        if(!state.allowChildFailure) assert.doesNotMatch(log,/Failed line |Mechanics test:/);
+        assert.doesNotMatch(log,/Failed line |Mechanics test:/);
         if(state.files?.["refs/speech.tpa"]!==null) assert.doesNotMatch(log,/audio disabled/);
         const resume=args.includes("--test-resume"),menu=args.includes("--test-menu");
         const name=resume?custom[previous[0][12]]||levels[previous[0][4]]:args[0].split("/").at(-1);
@@ -223,6 +229,8 @@ async function play(host,args, state={}, depth=0) {
             assert(log.includes(loading),name);
             assert.doesNotMatch(log,/^Mission /m);
         }
+        if([state.trace].flat().includes("TPM_SPIDER_TRACE=1"))
+            assert.match(log,/non-silent blocks [1-9]\d*\/[1-9]\d*\/[1-9]\d*/);
         if(menu || resume || args.includes("--test-route-save")) {
             const n=menu?100:resume?previous[0].readUInt32LE(16)+100:+args[args.indexOf("--route-frame")+1];
             recording(state.save,name,n,host.world,log.includes("Campaign rating not saved"));

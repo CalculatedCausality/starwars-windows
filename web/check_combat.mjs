@@ -28,7 +28,10 @@ async function battle() {
 async function orders() {
     const input=routeText("BATTLE"),lines=input.trim().split("\n");
     const win=[...witness(targets),"--test-transition"];
-    for(const [index,frames,digest] of [[3,[852],"93dfb7130d4c435409bb3c42a1c91022"],
+    // Both runs verify the entire Maximum victory. The combined pass saves
+    // during the first tank shot; standalone orders uses the carrier shot.
+    const maximum=process.argv[3]==="earlyOrders"?104:852;
+    for(const [index,frames,digest] of [[3,[maximum],"93dfb7130d4c435409bb3c42a1c91022"],
         [2,[478],"e93003ad8e990c41abd26933c7511158"],[1,[392,794,839],"9bcb2fe6041645cf5a3d3253bb701431"],
         [0,[51],"1957e6b815533c5d7bb6135fd7c59261"]]) {
         const name=troop[index],opts={input:index===3?routeText(name):input,trace:breaks};
@@ -40,6 +43,10 @@ async function orders() {
         for(const tick of frames) {
             const live=await route(name,tick,{...opts,record:true});
             const prefix=history(log).filter(s=>+s.match(/\d+/)[0]<tick);
+            if(index>=2) {
+                const target=tick===104?260:17;
+                assert(prefix.some(s=>s.endsWith(`aimed at ${target}`))&&!prefix.some(s=>s.includes(` hit ${target} `)));
+            }
             assert.equal(live.save[0].readUInt32LE(12),[1,5,6,7][index]);
             assert.deepEqual(history(live.log),prefix);
             const loaded=await replay(live.save,breaks);
@@ -82,6 +89,7 @@ async function resume(live,trace,pattern) {
     const both=await replay(live.save,trace,true);
     assert.deepEqual(rows(both.prefix,pattern),rows(live.log,pattern));
     const a=live.save[0],b=both.save[0];
+    if(!a[8]) assert.equal(a[1619],b[1619]);
     assert(a.subarray(1612,1619).equals(b.subarray(1612,1619)) && a.subarray(1620,-4).equals(b.subarray(1620,a.length-4)));
     const restored=await replay(both.save,trace);
     assert.deepEqual(rows(restored.prefix,pattern),rows(both.log,pattern));
@@ -117,6 +125,8 @@ async function shocks() {
         const starts=rows(both.log,/^Shock .* start /).map(s=>+s.split(" ")[1]);
         assert.deepEqual(new Set(indices(both.save[0],6,128)),new Set(starts));
         assert.deepEqual(indices(both.save[0],6,4),seed===fresh?[0]:[]);
+        assert(column(both.save[0],6).every(f=>!(f&26)));
+        assert.equal(indices(both.save[0],6,32).some(t=>t<100),seed===fresh);
         assert(starts.some(t=>t>=100));
         if(seed===fresh) {
             assert(new Set(starts.filter(t=>t<100)).size>16);
@@ -129,11 +139,27 @@ async function shocks() {
     compare(restored.log,"9d331b9a0fdc8d73bee9a4e113f14f9b");
     assert.deepEqual(new Set(indices(both.save[0],7,2)),new Set(rows(both.log,/^Break .* actor \d+ baron(com)?\.baf /).map(s=>+s.split(" ")[1])));
     const final=await route("FINAL",3240,{trace:shock,record:true});
+    const samples=final.log.split("\nTrace ").slice(1);
+    for(const [actor,ys] of [[152,[3670,3820,3970,4120]],[153,[3798,3948]]]) {
+        ys.forEach((y,i)=>assert.match(samples[i+1],new RegExp(`^Actor ${actor} \\d+ ${y} -23040 health 1 state 1 .* anim 2 `,"m")));
+        assert.doesNotMatch(samples[ys.length+1],new RegExp(`^Actor ${actor} `,"m"));
+    }
+    assert(indices(final.save[0],6,128).length);
     assert.match(final.log,/Shock .* pulse actor 28 hp [1-9]\d* state 15/);
     assert.deepEqual(rows((await replay(final.save,shock)).prefix,/^Shock /),rows(final.log,/^Shock /));
     const cross=await route("ASSAULT",2074,{input:routeText("ASSAULT-crossfire"),trace:breaks,record:true});
+    const full=await route("ASSAULT",2174,{input:routeText("ASSAULT-crossfire"),trace:breaks});
+    assert.match(full.log,/^Actor 48 .* health -2 state 1 label 7 /m);
+    assert.doesNotMatch(full.log,/^Break .* actor 48 /m);
+    assert.deepEqual([24,26,28].map(i=>cross.save[0].readInt16LE(i)),[-17792,-7678,-22016]);
+    assert.deepEqual([32,36,40].map(i=>cross.save[0].readInt32LE(i)),[85,13,0]);
     const [end]=await resume(cross,breaks,/^Break /);
+    assert.deepEqual(rows(end.log,/^Break /),rows(full.log,/^Break /));
     for(const [actor,start,land] of [[92,2039,2123],[88,2065,2154]]) {
+        assert.match(full.log,new RegExp(`^Actor ${actor} .* health [1-9]\\d* state `,"m"));
+        assert(end.log.includes(`Break ${start+8} from ${start} flat 0/19 moving 1 `));
+        assert(end.log.includes(`Break ${start+30} from ${start} flat 19/19 moving 1 `));
+        assert.equal(new Set(rows(end.log,new RegExp(`^Break .* from ${start} `)).map(s=>s.split(" ").at(-1))).size,3);
         assert(end.log.includes(`Break ${start} actor ${actor} baron.baf parts 19 sound 8116`));
         assert(end.log.includes(`Break ${land} from ${start} flat 19/19 moving 0`));
     }
@@ -153,6 +179,7 @@ async function weapons() {
         assert.deepEqual(indices(save[0],6,4),bonus?[0]:[]);
         if(bonus) {
             assert.deepEqual(indices(save[0],2,255),[35,65,125]);
+            assert.deepEqual([...column(save[0],2)].filter(Boolean),[1,128,64]);
             assert((await replay(save)).log.includes(trace.at(-1)));
         }
     }
@@ -165,4 +192,6 @@ async function guard() {
     await replay(save);
     for(const legacy of [true,false]) await replay(editedSave(save,b=>{for(let i=99;i<b.length;i+=8)b[i]=1;},legacy));
 }
-await cases({orders,battle,fighter,shocks,weapons,guard});
+const checks={orders,battle,fighter,shocks,weapons,guard};
+if(process.argv[3]==="earlyOrders") checks.earlyOrders=orders;
+await cases(checks);

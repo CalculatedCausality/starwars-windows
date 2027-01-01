@@ -108,6 +108,8 @@ async function ship() {
 const early="-7936,-3072,-19800;-7936,-3500,-20000,-7936,-3650,-20000;-7500,-3072,-20000,-7350,-3072,-20000;-7936,-3500,-21000,-7936,-3650,-21000;-7500,-3072,-21000,-7350,-3072,-21000;5120,-7168,-18300;4700,-7168,-20500,4500,-7168,-20500;5120,-6750,-20500,5120,-6600,-20500;4700,-7168,-18450,4500,-7168,-18450;5120,-6750,-18450,5120,-6600,-18450";
 const late="3584,5632,-19500;3584,5320,-19450,3584,4920,-19450;3880,5632,-21500,4280,5632,-21500;6008,9100,-20700;9984,-7424,-21500;10280,-7424,-22000,10700,-7424,-22000;9984,-7220,-21500,9984,-6720,-21500;17408,-11008,-22000;17100,-11008,-22000,16700,-11008,-22000;17408,-10700,-22800,17408,-10300,-22800";
 async function gunga() {
+    // The second bubble route already contains the complete first ride.
+    const rides=new Map();
     for(const [way,t,id,button,i,z,finish,n] of [[13,3760,1,0x1201,0,-20096,-21120,550],[32,6420,7,0x1307,5,-20608,-18560,590],
         [44,8480,8,0x1608,0,-19584,-21632,900],[74,12100,10,0xa1b,4,-22144,-21632,600],[108,16230,11,0x18170b,7,-22144,-22912,450]]) {
         for(const edit of id<8?[undefined,shift]:[undefined]) for(const omit of [false,true]) {
@@ -118,7 +120,10 @@ async function gunga() {
             if(edit) l[14]="-5376 -8448 90 1050 RK";
             const input=text(id<8?l.map(s=>s+"ITQ"):[...l,"0 0 0 1100 -"]);
             const ids=[button&255,button>>8&255,button>>16].filter(Boolean);
-            const {c,d,m,p}=await play("GUNGA",stop,id===11?9900:start-10,[...ids,9],id<8?early:late,{input,edit});
+            if(id<8&&!omit&&!rides.has(edit)) rides.set(edit,await play("GUNGA",edit?7061:7011,
+                3750,"1,18,7,19",early,{input,edit}));
+            const {c,d,m,p}=id<8&&!omit?rides.get(edit):await play("GUNGA",stop,
+                id===11&&!omit?9900:start-10,[...ids,9],id<8?early:late,{input,edit});
             assert.deepEqual(d(start,i),[z,0]);
             if(omit) {
                 for(let j=start;j<=stop;j++) assert(c(j)[5]!==button&&d(j,i)[0]===z&&m(j,id)[0]===0);
