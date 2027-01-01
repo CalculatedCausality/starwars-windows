@@ -78,6 +78,69 @@ def check_editors(root):
     assert mission.read_bytes() == exported.read_bytes() and not saved.exists()
 
 
+def check_packed_editors(root):
+    """Exercise a script-only game folder, including a stale second layout."""
+    from unittest import TestCase
+    import world_data
+
+    built = root / 'modding/built'
+    built.mkdir(parents=True)
+    assets, refs = root / 'native/build/assets', root / 'refs'
+    assets.mkdir(parents=True)
+    refs.mkdir()
+    mission = built / 'BATTLE.MIS'
+    html = built / 'BATTLE.html'
+    edited = root / 'export.MIS'
+    source = b'piece gate 0 64 0 64 0 256 1 2 0 0 0\nwhen\nif start\ndo 0 hide gate\n'
+    edit_mission.write_pack_script(mission, source)
+    edited.write_bytes(source.replace(b'do 0', b'do 1'))
+
+    level = bytes(empty_world())
+    offset = world_data.HEADER.size + world_data.ENTRY.size + world_data.REF.size
+    table = (world_data.ENTRY.pack(b'modding/built/BATTLE.LVL', len(level), world_data.crc32(level), 0, 1)
+             + world_data.REF.pack(b'HEAD', offset, len(level)))
+    raw = world_data.HEADER.pack(b'TPRW', 1, offset + len(level), 1, 1, world_data.crc32(table)) + table + level
+    (refs / 'game.tpr').touch()
+    (refs / 'world.tpr').write_bytes(raw)
+    with patch.dict(edit_mission.records.RECORDS, {'world.tpr': edit_mission.digest(raw)}):
+        edit_mission.generate(mission, html, strict=True)
+        original = html.read_bytes()
+        assert edit_mission.digest(level).encode() in original
+        assert not mission.with_suffix('.LVL').exists()
+        (assets / 'game.tpr').touch()
+        archive = assets / 'world.tpr'
+        for damage in (None, raw[:-1], raw + b'x'):
+            if damage is not None:
+                archive.write_bytes(damage)
+            with TestCase().assertRaises(ValueError):
+                edit_mission.generate(mission, html)
+            with TestCase().assertRaises(ValueError):
+                edit_mission.keep(mission, html, edited)
+            assert html.read_bytes() == original
+        archive.write_bytes(raw)
+        edit_mission.generate(mission, html)
+        assert html.read_bytes() == original
+        receipt = mission.with_suffix('.MIS.sha256')
+        receipt.unlink()
+        with TestCase().assertRaisesRegex(ValueError, 'Existing script preserved'):
+            edit_mission.keep(mission, html, edited)
+        receipt.write_bytes((edit_mission.digest(source) + '\n').encode())
+        edit_mission.keep(mission, html, edited)
+        saved = edit_mission.load_saved(root / 'modding/mission-overrides/BATTLE.json')
+        assert saved['level'] == edit_mission.digest(level) and saved['text'] == edited.read_text()
+        # The builder must continue to check its own output, even with a
+        # matching archive in the game directory.
+        with contextlib.redirect_stderr(io.StringIO()) as error:
+            edit_mission.apply_overrides(built)
+        assert 'Skipped' in error.getvalue() and mission.read_bytes() == source
+        mission.with_suffix('.lvl').write_bytes(level + b'authoring')
+        edit_mission.generate(mission, html, strict=True)
+        assert edit_mission.digest(level + b'authoring').encode() in html.read_bytes()
+        with TestCase().assertRaisesRegex(ValueError, 'Stale override'):
+            edit_mission.keep(mission, html, edited)
+        assert archive.read_bytes() == raw and mission.read_bytes() == source
+
+
 def check_blank(root):
     # A newly registered map can still be opened before its first script.
     built = root / 'built'
@@ -749,6 +812,8 @@ if __name__ == '__main__':
     print('Legacy shuttle replay, repeat edits and new path limits passed')
     with TemporaryDirectory(dir=sys.argv[1]) as folder:
         check_editors(Path(folder))
+    with TemporaryDirectory(dir=sys.argv[1]) as folder:
+        check_packed_editors(Path(folder))
     with (TemporaryDirectory(dir=sys.argv[1]) as folder, patch.object(edit_mission, 'BLANK_MAPS', {'TEST'}),
           patch.object(edit_mission, 'CUSTOM', [*edit_mission.CUSTOM, 'TEST'])):
         check_blank(Path(folder))

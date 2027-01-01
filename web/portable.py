@@ -67,13 +67,7 @@ def program():
 
 def windows_files(root, movies):
     # Only an explicit private export may include the installed mission scripts.
-    # Follow viewer.c: an installation can also have an old refs/ directory.
-    # Select once by game.tpr. Never fill missing files from the other layout.
-    assets = root / "native/build/assets"
-    if not os.path.lexists(assets / "game.tpr"):
-        assets = root / "refs"
-    if not assets.is_dir() or assets.resolve() != assets:
-        raise ValueError("Choose a Windows game folder with converted files in native/build/assets/ or refs/.")
+    assets = records.windows_assets(root)
     required, optional = serve.inventory()
     files = {name: assets / path.name if name.startswith("refs/") else root / name
              for name, path in required.items()}

@@ -280,9 +280,11 @@ Switch between the overhead map and 3D view to check a route. You can
 also listen to dialogue, change replies, link switches to platforms and
 place mounted guns on custom maps.
 
-For the [offline mission editors](native/README.md#offline-mission-editors),
-run `python3 -IB modding/tools/edit_mission.py modding/built --all` after
-building the Windows pack. Open `modding/built/CANYON.html` to try one.
+To use the [offline mission editors](native/README.md#offline-mission-editors),
+run `python3 -IB modding/tools/edit_mission.py modding/built --all` from
+the repository root. For a portable Windows copy, replace `modding/built`
+with the path to that copy's `modding/built` folder. Open `CANYON.html`
+in that folder to try one.
 
 ## Saves and backups
 

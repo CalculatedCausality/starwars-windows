@@ -179,8 +179,8 @@ and checks the collapse, a fall, a retry and the menus.
 
 Choose **Bonus Games → Tower defence**. In **Generator catwalks**, the
 new 21 × 15 layout sits inside the generator chamber from The Final Battle.
-The room, overhead platforms, columns and walkway sections come from
-`modding/extracted/FINAL.LVL` and `FINAL.VRJ`. Press **R** between waves
+The room, overhead platforms, columns and walkways come from the `FINAL`
+level in `world.tpr`. Press **R** between waves
 to raise one crossing and lower the other. The outer paths stay open.
 **Lower hangar** has a smaller 13 × 9 deck with two entrances.
 
@@ -210,8 +210,9 @@ to zoom and fire with left click or **Ctrl**. **Tab** switches guns.
 Press **Esc** to pause or restart.
 
 `level.exe --test-catwalks`, `--test-defence` and `--test-hangar` exercise
-each mode with the extracted game files. For a simulation check without
-graphics, compile `modding/tools/check_defence.c` as C11 and link with `-lm`.
+each mode with the [converted game files](#game-files-and-saves). For a
+simulation check without graphics, compile `modding/tools/check_defence.c`
+as C11 and link with `-lm`.
 
 ## Base campaign: spider droids
 
@@ -511,7 +512,7 @@ field** for asteroid cover. Computer pilots fly the other 23 fighters. To start
 with fighters already in space, change the third row to **Dogfight**.
 The command-line equivalents are `level.exe --space --assault` and
 `level.exe --space`. Add `--federation` or `--debris` to either.
-Both modes load the hangar textures from `modding/extracted/FEDSHIP.VRJ`.
+Both modes use the hangar textures from `FEDSHIP` in `world.tpr`.
 
 ### Board a flagship
 
@@ -826,12 +827,17 @@ boarding preview code without opening a window.
 
 ### Offline mission editors
 
-After building the bonus pack, generate the offline mission editors from
-the project root. The four Gungan battle sizes share one mission script.
+Generate the offline mission editors from the project root. The four
+Gungan battle sizes share one mission script.
 
 ```
 python3 -IB modding/tools/edit_mission.py modding/built --all
 ```
+
+For a portable Windows copy, pass its `modding/built` folder in the command
+above. The tool creates an HTML editor beside each mission script. It reads
+the terrain from `world.tpr` in that game folder. If you're building your
+own levels, a `.LVL` beside the script takes priority.
 
 Open `modding/built/CANYON.html` in a browser. Drag a solid or switch,
 use the arrow keys for precise placement, or select it by name and choose
@@ -855,6 +861,11 @@ off or jumping resets the timer. A save keeps the time already spent there.
 Use **+ Pit** for a lower floor and **Mark return point** for a checkpoint
 at that height. **Export MIS** writes the mission script. It leaves the
 original terrain and dialogue alone.
+
+**Try an export in a portable copy:** Close the game and back up the
+original script and matching save. Put a copy of your export in
+`modding/built/` under the original name, such as `CANYON.MIS`, and start
+the mission again. Restore the original script before loading the old save.
 
 **Catapult orders:** Open `modding/built/BATTLE.html` for all four army
 sizes. Select `north`, `south` or `forward`. Under **Mission rules**, choose
@@ -915,9 +926,10 @@ counts from the trigger, so change it too if you lengthen an earlier shot.
 Hand-written shots outside the editor's range are preserved as read-only
 actions.
 
-**Keep an edit for the next build:** The bonus pack uses `BATTLE.MIS`,
-`CANYON.MIS` and `RELAY.MIS`. Save a separate export, then use the matching
-map name in these commands. For example:
+**Keep an edit for the next build:** Run `--keep` in the project where
+you built the maps. Keep the builder's `.MIS.sha256` receipt beside its
+script. Save a separate export, then use the matching map name (`BATTLE`,
+`CANYON` or `RELAY`) in these commands. For example:
 
 ```
 python3 -IB modding/tools/edit_mission.py modding/built/BATTLE.MIS --keep modding/built/BATTLE.html modding/built/BATTLE-edited.MIS
@@ -934,9 +946,7 @@ replace an edit still waiting for its first rebuild.
 
 If you already have a standalone mission for BATTLE, the builder stops before overwriting it.
 Move your file somewhere safe, rebuild, then open the new editor to
-reapply your changes. Keep each
-generated `.MIS.sha256` beside its `.MIS` so the builder can recognise
-its own output. Use the same Python platform when rebuilding an override:
+reapply your changes. Use the same Python platform when rebuilding an override:
 line endings count towards the saved fingerprint.
 
 **Rolling back Gungan battle orders:** Keep your save, matching pack and

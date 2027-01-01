@@ -80,6 +80,8 @@ def check(tmp, files):
         expected = files[name].read_bytes()
         if name.startswith("modding/extracted/") and name.endswith(".LVL"):
             assert installed_level(target, Path(name).stem) == expected, name
+        if name.startswith("modding/built/") and name.endswith(".LVL"):
+            assert installed_level(target, Path(name).stem, bonus=True) == expected, name
         total += len(expected)
         record = ENTRY.unpack_from(raw, HEADER.size+i*ENTRY.size)
         assert record[:3] == (key.ljust(48, b"\0"), len(expected), crc32(expected))

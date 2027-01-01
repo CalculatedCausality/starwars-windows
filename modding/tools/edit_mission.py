@@ -15,6 +15,8 @@ from tempfile import NamedTemporaryFile
 # -I excludes this script's directory from the module search path.
 if __name__ == '__main__':
     sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'web'))
+import records
 from map import World
 from level_names import CUSTOM
 from mission import exit_targets
@@ -110,6 +112,22 @@ def level_path(mission):
         if path.exists():
             return path
     raise FileNotFoundError(mission.with_suffix('.LVL'))
+
+
+def packed_editor_level(mission):
+    """Use the game's terrain when a Windows folder has only its editable scripts."""
+    built = mission.parent.absolute()
+    if built.name != 'built' or built.parent.name != 'modding':
+        return None
+    # A loose map can be an author's work in progress. Keep it paired with
+    # its script, and never borrow a missing level during a pack rebuild.
+    if any(os.path.lexists(mission.with_suffix(ext)) for ext in ('.LVL', '.lvl')):
+        return None
+    try:
+        assets = records.windows_assets(built.parent.parent.resolve(strict=True))
+    except FileNotFoundError:
+        return None
+    return records.installed_level(assets / 'world.tpr', mission.stem.upper(), bonus=True)
 
 
 def mission_source(mission):
@@ -523,7 +541,9 @@ def keep(mission, editor, export):
         raise ValueError('Expected a generated editor HTML file')
     data = json.loads(match[1])
     source = mission.read_bytes()
-    level = level_path(mission).read_bytes()
+    level = packed_editor_level(mission)
+    if level is None:
+        level = level_path(mission).read_bytes()
     if (not isinstance(data, dict) or data.get('name') != mission.name
             or data.get('source') != source.decode() or data.get('level') != digest(level)):
         raise ValueError('Editor does not match this build. Reopen the current mission.')
@@ -620,8 +640,11 @@ def generate(mission, out, strict=False):
     source = mission_source(mission).decode('utf-8')
     fingerprint = None
     entry, spawns = None, {}
+    # Check the archive before the standalone editor's grid fallback.
+    level = packed_editor_level(mission)
     try:
-        level = level_path(mission).read_bytes()
+        if level is None:
+            level = level_path(mission).read_bytes()
         faces, limit = terrain(level, mission.stem)
         entry = struct.unpack_from('<3h', level, 0x2c)
         spawns = spawn_points(level, source)

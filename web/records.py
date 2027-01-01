@@ -1,6 +1,7 @@
 """Build the shared Windows and WebAssembly resources from the supplied EU data."""
 import argparse
 from hashlib import sha256
+import os
 from pathlib import Path
 import re
 from struct import pack
@@ -101,6 +102,45 @@ def check(path):
         option = " --windows" if path.parent.name == "assets" else ""
         raise ValueError(f"Missing or incorrect {path.name}. Run python3 -IB web/records.py{option}")
     return RECORDS[path.name]
+
+
+def windows_assets(root):
+    """Select the same single resource directory as the Windows player."""
+    assets = root / "native/build/assets"
+    if not os.path.lexists(assets / "game.tpr"):
+        assets = root / "refs"
+        if not os.path.lexists(assets / "game.tpr"):
+            raise FileNotFoundError(f"No Windows game data in {root}")
+    if not assets.is_dir() or assets.resolve() != assets:
+        raise ValueError("Choose a Windows game folder with converted files in native/build/assets/ or refs/.")
+    return assets
+
+
+def installed_level(archive, level, *, bonus=False):
+    """Read a campaign or bonus level from the verified bytes, without unpacking files."""
+    import world_data
+
+    if archive.is_symlink() or not archive.is_file():
+        raise ValueError(f"Missing {archive}. Restore the converted game files.")
+    with archive.open("rb") as f:
+        raw = f.read(BROWSER_RECORDS["world.tpr"][0] + 1)
+    if sha256(raw).hexdigest() != RECORDS["world.tpr"]:
+        raise ValueError(f"Incorrect {archive}. Restore the converted game files.")
+    folder = "built" if bonus else "extracted"
+    key = f"modding/{folder}/{level}.LVL".encode()
+    header, entry, ref = world_data.HEADER, world_data.ENTRY, world_data.REF
+    _, _, _, count, _, _ = header.unpack_from(raw)
+    base = header.size + count * entry.size
+    for name, length, crc, first, n in entry.iter_unpack(raw[header.size:base]):
+        if name.rstrip(b"\0") != key:
+            continue
+        # Only terrain textures need rearranging; level sections are in order.
+        sections = raw[base + first * ref.size:base + (first + n) * ref.size]
+        data = b"".join(raw[offset:offset+amount] for _, offset, amount in ref.iter_unpack(sections))
+        if len(data) == length and world_data.crc32(data) == crc:
+            return data
+        break
+    raise ValueError(f"Missing or damaged level in world.tpr: {level}")
 
 
 def check_browser_record(path):

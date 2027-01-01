@@ -1,6 +1,5 @@
 """Stage verified native resources for private test runs."""
 import os
-from hashlib import sha256
 from pathlib import Path
 from shutil import copyfileobj
 import sys
@@ -11,6 +10,7 @@ ASSETS = Path('native/build/assets')
 sys.path.insert(0, str(PROJECT / 'web'))
 import records
 import world_data
+from records import installed_level
 
 # Only replace an archive created by this process in the same scratch tree.
 _worlds = {}
@@ -49,30 +49,6 @@ def _stage(root, names):
 
 def stage_audio(root):
     _stage(root, ('speech.tpa', 'music.tpa', 'effects.tpa'))
-
-
-def installed_level(archive, level):
-    """Read a campaign handoff's LVL from the same pinned archive as the recorder."""
-    if archive.is_symlink() or not archive.is_file():
-        raise ValueError('Missing world.tpr. Run python3 -IB web/records.py --windows')
-    with archive.open('rb') as f:
-        raw = f.read(32 * 1024 * 1024 + 1)
-    if sha256(raw).hexdigest() != records.RECORDS['world.tpr']:
-        raise ValueError('Incorrect world.tpr. Run python3 -IB web/records.py --windows')
-    key = f'modding/extracted/{level}.LVL'.encode()
-    header, entry, ref = world_data.HEADER, world_data.ENTRY, world_data.REF
-    _, _, _, count, _, _ = header.unpack_from(raw)
-    base = header.size + count * entry.size
-    for name, length, crc, first, n in entry.iter_unpack(raw[header.size:base]):
-        if name.rstrip(b'\0') != key:
-            continue
-        # Only terrain textures need rearranging; level sections are in order.
-        sections = raw[base + first * ref.size:base + (first + n) * ref.size]
-        data = b''.join(raw[offset:offset+amount] for _, offset, amount in ref.iter_unpack(sections))
-        if len(data) == length and world_data.crc32(data) == crc:
-            return data
-        break
-    raise ValueError(f'Missing or damaged level in world.tpr: {level}')
 
 
 def stage_assets(root, audio=False):
