@@ -43,12 +43,6 @@ static void edGuideMark(EdVec p,int type,int selected){
     glBegin(GL_POINTS);edGuideVertex(p);glEnd();
 }
 
-static int edGuideKind(const EdVersion *v,EdRef ref){
-    if(ref.type==ED_PLAYER)return editorPlayerKind(edCount(v,0x28));
-    if(ref.type==ED_ACTOR)return edSpawn(v,ref.id)[65];
-    return -1;
-}
-
 static void edGuideRoute(const EdVersion *v,EdVec delta,int through,int wholeRoute){
     EdRef ref=v->selected;
     const uint8_t *s=edSpawn(v,ref.id);
@@ -235,11 +229,10 @@ static void edGuides(const EdDoc *d,EdCamera c,int type,int ceiling,EdVec delta,
     glDepthMask(GL_FALSE);glDepthFunc(GL_LEQUAL);
     glLineWidth(1);
     if(through)glDisable(GL_DEPTH_TEST);
-    int count[ED_TYPES]={1,edCount(v,0x14c),0,edCount(v,0x158),17,
-                         edCount(v,0x1b0),d->terrain.movers,0,d->eventCount};
     for(int k=0;k<ED_TYPES;k++){
-        if(type!=-1 && type!=k)continue;
-        for(int i=0;i<count[k];i++){
+        if(k==ED_BLOCK || k==ED_WAY || (type!=-1 && type!=k))continue;
+        int count=edBrowserCount(d,k);
+        for(int i=0;i<count;i++){
             if(selected && ref.type==k && ref.id==i)continue;
             EdRef other={k,i,0};
             EdItem r;

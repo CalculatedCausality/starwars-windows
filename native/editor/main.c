@@ -245,13 +245,9 @@ static void edList(EdWindow *u,int reveal){
 }
 static void edSelection(EdWindow *u,int reveal){
     EdDoc *d=&u->doc;
-    EdRef r=d->now.selected;
-    int actor=r.type==ED_ACTOR || r.type==ED_WAY,block=r.type==ED_BLOCK;
     EdItem item;
-    if(!edItem(d,r,&item)){
-        r=d->now.selected=(EdRef){ED_PLAYER};
-        edItem(d,r,&item);actor=block=0;
-    }
+    EdRef r=edResolveSelection(d,&item);
+    int actor=r.type==ED_ACTOR || r.type==ED_WAY,block=r.type==ED_BLOCK;
     if(reveal && (r.type==ED_WAY || r.type==ED_BLOCK || (u->view.type>=0 && u->view.type!=r.type)))
         u->view.type=r.type;
     u->changing=1;
@@ -698,8 +694,8 @@ static void edTimer(EdWindow *u){
     int right=edDown('D')-edDown('A'),forward=edDown('W')-edDown('S'),vertical=edDown('E')-edDown('Q');
     int turn=edDown(VK_RIGHT)-edDown(VK_LEFT),tilt=edDown(VK_UP)-edDown(VK_DOWN);
     if(right || forward || vertical || turn || tilt){
-        double dt=.001*min(elapsed,80),speed=dt*(edDown(VK_SHIFT)?4200:950);
-        if(turn || tilt)edViewOrbit(&u->view,turn*dt*260,tilt*dt*260);
+        double angle,speed=edFlightStep(elapsed,edDown(VK_SHIFT),&angle);
+        if(turn || tilt)edViewOrbit(&u->view,turn*angle,tilt*angle);
         edViewFly(&u->view,right*speed,forward*speed,vertical*speed);
         edRedraw(u);
     }

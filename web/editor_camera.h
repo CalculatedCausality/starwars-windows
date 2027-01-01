@@ -44,9 +44,6 @@ static void cameraRaster(const EditorCamera *c,int a[6],double rect[4]){
     rect[2]=a[0]/scale;rect[3]=a[1]/scale;
     rect[0]=a[2]-rect[2]/2;rect[1]=-a[3]-rect[3]/2;
 }
-static double cameraSpeed(double elapsed,int fast){
-    return fmax(0,fmin(80,elapsed))*.001*(fast?4200:950);
-}
 enum { NAV_REFRESH,NAV_FOCUS,NAV_ZOOM,NAV_DOWN,NAV_MOVE,NAV_UP,NAV_CANCEL,
        NAV_BLUR,NAV_KEY,NAV_RELEASE,NAV_TICK,NAV_WHEEL,NAV_LOCK };
 static int cameraSetup(EditorCamera *c,const double *a,int n){

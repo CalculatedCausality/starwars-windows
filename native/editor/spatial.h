@@ -39,6 +39,11 @@ static inline int edBasis(EdCamera c,EdVec *right,EdVec *up,EdVec *forward){
     *forward=(EdVec){x*k,y*k,s};
     return 1;
 }
+static inline double edFlightStep(double elapsed,int fast,double *angle){
+    double dt=fmax(0,fmin(80,elapsed))*.001;
+    *angle=dt*260;
+    return dt*(fast?4200:950);
+}
 
 // Continuous top-left coordinates; viewport centre is (w/2,h/2).
 // Frustum half-height 2.5 at depth 4 gives a focal length of .8*h pixels.

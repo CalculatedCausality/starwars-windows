@@ -125,7 +125,7 @@ static void edViewDraw(EdViewport *v,const EdDoc *d,EdMesh *mesh,int wholeRoute)
     edMeshOpaque(mesh,c);
     EdRef ref=d->now.selected;
     EdVec delta=v->dragging?v->delta:(EdVec){0};
-    int actors=edCount(&d->now,0x14c);
+    int actors=edBrowserCount(d,ED_ACTOR);
     for(int i=-1;i<actors;i++){
         EdRef model=i<0?(EdRef){ED_PLAYER,0,0}:(EdRef){ED_ACTOR,i,0};
         EdItem item;

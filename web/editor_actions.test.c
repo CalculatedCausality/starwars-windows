@@ -179,7 +179,8 @@ static void checkCamera(void){
     int a[6];double rect[4];
     c->w=6000;c->h=4000;cameraRaster(c,a,rect);
     assert(a[0]*a[1]<=5000000 && a[0]<=4096 && a[5]==20);
-    assert(cameraSpeed(100,1)==336 && cameraRound(-1.5)==-1);
+    double angle;
+    assert(edFlightStep(100,1,&angle)==336 && angle==20.8 && cameraRound(-1.5)==-1);
 }
 static void checkSession(void){
     checkCamera();

@@ -149,6 +149,32 @@ static int edItem(const EdDoc *d,EdRef ref,EdItem *r){
 static inline int edBelowCut(const EdItem *item,int ceiling){
     return item->location && item->z<=ceiling;
 }
+static inline EdRef edResolveSelection(EdDoc *d,EdItem *item){
+    if(!edItem(d,d->now.selected,item)){
+        d->now.selected=(EdRef){ED_PLAYER};
+        edItem(d,d->now.selected,item);
+    }
+    return d->now.selected;
+}
+static inline int edBrowserCount(const EdDoc *d,int type){
+    const EdVersion *v=&d->now;
+    switch(type){
+    case ED_PLAYER:return 1;
+    case ED_ACTOR:return edCount(v,0x14c);
+    case ED_WAY:{
+        if(v->selected.type!=ED_ACTOR && v->selected.type!=ED_WAY)return 0;
+        const uint8_t *s=edSpawn(v,v->selected.id);
+        return s?edShort(s+98):0;
+    }
+    case ED_TRIGGER:return edCount(v,0x158);
+    case ED_CAMERA:return 17;
+    case ED_EMITTER:return edCount(v,0x1b0);
+    case ED_MOVER:return d->terrain.movers;
+    case ED_BLOCK:return d->terrain.slots;
+    case ED_EVENT:return d->eventCount;
+    default:return 0;
+    }
+}
 static int edTranslate(uint8_t *p,int count,const int delta[3]){
     for(int j=0;j<count;j++,p+=8)for(int i=0;i<3;i++){
         int n=edShort(p+2*i)+delta[i];

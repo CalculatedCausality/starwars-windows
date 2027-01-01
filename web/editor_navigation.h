@@ -112,7 +112,7 @@ static void navigate(WebMap *m,EditorSession *s,const double *raw){
     case INPUT_PAN:
         cameraPan(c,c->x+a[0]*80/c->scale,c->y+a[1]*80/c->scale);break;
     case INPUT_FLIGHT:{
-        double speed=cameraSpeed(a[0],a[1]!=0),turn=fmax(0,fmin(a[0],80))*.26;
+        double turn,speed=edFlightStep(a[0],a[1]!=0,&turn);
         cameraScene(m,s,5,speed*a[2],speed*a[3],speed*a[4],turn*a[5],turn*a[6]);return;
     }
     case INPUT_START:

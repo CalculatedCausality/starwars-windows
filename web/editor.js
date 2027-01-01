@@ -1,7 +1,7 @@
 /* Classic script. Leave the game canvas alone until --editor actually starts. */
 function createTPMEditor(host,worker,display){
     let root,ctx,canvas,observer,levels,count,state,timer,bitmap,request;
-    let actions,gpu,mode3d=false,placing=false,frame,flight;
+    let actions,gpu,mode3d=false,placing=false,frame,flight,paintId;
     let seq=0,w,h,busy=true,form,query=0,focusNext,rows=[],waitingList;
     const nodes=new Map();
     function $(id){
@@ -324,8 +324,11 @@ function createTPMEditor(host,worker,display){
             post("view",[...data.view,seq]);
         };
         if(!bitmap){raster();return;}
-        draw();
+        scheduleDraw();
         timer=setTimeout(raster,45);
+    }
+    function scheduleDraw(){
+        if(!paintId)paintId=requestAnimationFrame(()=>{paintId=0;draw();});
     }
     function draw(){
         if(!state || !frame)return;
@@ -399,10 +402,10 @@ function createTPMEditor(host,worker,display){
             const image=document.createElement("canvas");
             image.width=request.w;image.height=request.h;
             image.getContext("2d",{willReadFrequently:true}).putImageData(new ImageData(new Uint8ClampedArray(data.pixels.buffer),image.width,image.height),0,0);
-            bitmap={...request,image};draw();
+            bitmap={...request,image};scheduleDraw();
             if(waitingList){
                 const pending=waitingList;waitingList=null;
-                requestAnimationFrame(()=>{if(root)showObjects(pending);});
+                requestAnimationFrame(()=>requestAnimationFrame(()=>{if(root)showObjects(pending);}));
             }
         }else if(root && data.event==="error"){
             if(waitingList){showObjects(waitingList);waitingList=null;}
@@ -416,7 +419,7 @@ function createTPMEditor(host,worker,display){
             state=data;lock(false);
             if(placing)setGun(false);
             if(data.opened){
-                bitmap=request=waitingList=undefined;
+                bitmap=request=waitingList=frame=undefined;
                 panel(false);
                 $("type").value="-1";$("search").value="";$("cut").checked=false;
                 focusNext=true;
@@ -434,6 +437,7 @@ function createTPMEditor(host,worker,display){
         return true;
     }
     function close(){
+        cancelAnimationFrame(paintId);
         window.removeEventListener("blur",blur);
         stopFlight();actions?.close();
         clearTimeout(timer);observer?.disconnect();root?.remove();nodes.clear();

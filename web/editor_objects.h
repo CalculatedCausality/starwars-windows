@@ -15,15 +15,14 @@ typedef struct {
 } EditorList;
 
 static int editorCollect(EditorList *list,EdDoc *d){
-    EdVersion *v=&d->now;
     EdItem selected;
-    if(!edItem(d,v->selected,&selected))v->selected=(EdRef){ED_PLAYER,0,0};
-    EdRef s=v->selected;
-    int counts[]={1,edCount(v,0x14c),0,edCount(v,0x158),17,edCount(v,0x1b0),
-                  d->terrain.movers,0,d->eventCount};
-    if(s.type==ED_ACTOR || s.type==ED_WAY)counts[ED_WAY]=edShort(edSpawn(v,s.id)+98);
+    EdRef s=edResolveSelection(d,&selected);
+    int counts[ED_TYPES];
     size_t n=0;
-    for(int t=0;t<ED_TYPES;t++)n+=counts[t];
+    for(int t=0;t<ED_TYPES;t++){
+        counts[t]=t==ED_BLOCK?0:edBrowserCount(d,t);
+        n+=counts[t];
+    }
     free(list->rows);
     list->count=list->request=0;
     list->rows=calloc(n,sizeof *list->rows);

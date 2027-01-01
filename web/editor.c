@@ -336,11 +336,13 @@ static void sendState(WebMap *m,EditorSession *session,int op){
     int selection=old.type!=v->selected.type || old.id!=v->selected.id || old.point!=v->selected.point;
     int inspect=changed || selection || session->pending;
     if(op==OPEN){session->list.donor=-1;session->camera.scale=.22;}
-    if(changed || selection){
+    int oldRoute=old.type==ED_ACTOR || old.type==ED_WAY?old.id:-1;
+    int newRoute=v->selected.type==ED_ACTOR || v->selected.type==ED_WAY?v->selected.id:-1;
+    if(changed || oldRoute!=newRoute){
         if(!editorCollect(&session->list,d))EM_ASM({self.tpmMap.send({event:"error",message:"Not enough memory for the object list."});});
         session->publishedSerial=v->serial;
-        session->publishedSelection=v->selected;
     }
+    session->publishedSelection=v->selected;
     if(inspect){
         EM_ASM({self.tpmMap.fields=[];});
         sendInspector(d,v->selected,session->list.donor);
