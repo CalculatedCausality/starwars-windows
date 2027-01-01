@@ -128,7 +128,7 @@ async function play(args, state, depth=0) {
     let now=1000, timer, child, exit;
     const noop = () => {};
     const context = vm.createContext({
-        console, URL, TextDecoder, TextEncoder, WebAssembly,
+        console, URL, TextDecoder, TextEncoder, WebAssembly, atob, btoa, AbortController,
         location:pathToFileURL(join(pages,dir,"worker.js")),
         performance:{now:()=>now},
         setTimeout(fn,ms) {
@@ -148,7 +148,11 @@ async function play(args, state, depth=0) {
             if (msg.type==="audio" && msg.op==="write")
                 game.waveDevices.get(msg.id).finish(msg.ticket);
         },
-        MessageChannel:class {port1={close:noop}; port2={};}
+        // Use the replay clock for the worker's frame yield, like other tasks.
+        MessageChannel:class {
+            port1={close:noop};
+            port2={postMessage:data=>context.setTimeout(()=>this.port1.onmessage?.({data}),0)};
+        }
     });
     context.self=context;
     loader.runInContext(context);

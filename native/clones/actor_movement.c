@@ -496,6 +496,22 @@ static void twinGuns(Actor* actor, s32 kind, SVec* target, SVec* angles, s32 fir
     }
 }
 
+// Scripted tanks resolve the gun bone here; free-moving turrets supply
+// the muzzle from their displayed pose. Legacy frames already timed and
+// aimed the shot in the turret controller and must consume no randoms.
+Shot* fireTankCannon(Actor* actor, SVec* origin, s32 pitch, s32 yaw, int legacy) {
+    if (!legacy) {
+        if ((u32)actor->time < 3 * 4096) return NULL;
+        pitch += 56 - spread(113);
+        yaw += 22 - spread(45);
+    }
+    Shot* shot = fireShot(SHOT_TANK, origin, (s16)pitch, (s16)yaw, actor->what);
+    if (shot || !legacy) actor->shot = shot;
+    assignShotTarget(actor, shot);
+    if (!legacy) actor->time = 0;
+    return shot;
+}
+
 static void tankCannon(Actor* actor, SVec* target, s32 yaw, s32 gun) {
     SVec pivot;
     s32 pitch = 0;
@@ -516,14 +532,9 @@ static void tankCannon(Actor* actor, SVec* target, s32 yaw, s32 gun) {
             setBoneRotationOffsetX(actor->body, actor->bones[1], -tilt);
         }
     }
-    if ((u32)actor->time < 3 * 4096) return;
     SVec origin;
     getActorBonePosition(actor, &origin, gun, CANNON);
-    s16 up = pitch + 56 - spread(113);
-    s16 around = yaw + 22 - spread(45);
-    actor->shot = fireShot(SHOT_TANK, &origin, up, around, actor->what);
-    assignShotTarget(actor, actor->shot);
-    actor->time = 0;
+    fireTankCannon(actor, &origin, pitch, yaw, 0);
 }
 
 static s32 shotKind(Actor* actor, s32 kind) {

@@ -9,7 +9,7 @@ enum {FX_SMOKE=7,SMOKE_FRAMES=16};
 static GLuint fxPictures[FX_SMOKE+SMOKE_FRAMES];
 static u32 smokeColors[2];
 static u16 smokeSize;
-static int fxCurve[9];
+static void prepareForceWave(const s32 offsets[9]);
 
 static void fxReadMesh(const char *tag,FxMesh *mesh,unsigned n,unsigned count){
     u32 words[2*32+64];
@@ -32,7 +32,9 @@ static void fxLoadArt(void){
     // Each sample turns both sway angles by 32 (one eighth of a turn).
     CHECK(assetRead("FSIZ",&smokeSize,sizeof smokeSize));
     CHECK(assetRead("FCOL",smokeColors,sizeof smokeColors));
-    CHECK(assetRead("FCRV",fxCurve,sizeof fxCurve));
+    s32 offsets[9];
+    CHECK(assetRead("FCRV",offsets,sizeof offsets));
+    prepareForceWave(offsets);
     u16 pictures[5][10];
     CHECK(assetRead("FPIC",pictures,sizeof pictures));
     unsigned size;

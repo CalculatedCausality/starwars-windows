@@ -15,10 +15,9 @@
 #include <errno.h>
 #include <sys/stat.h>
 
-typedef uint32_t UINT,DWORD,DWORD_PTR,UINT_PTR,WPARAM;
-typedef int BOOL,LRESULT,LPARAM;
+typedef uint32_t UINT,DWORD,DWORD_PTR,WPARAM;
+typedef int LRESULT,LPARAM;
 typedef uint16_t WORD;
-typedef uint8_t BYTE;
 typedef wchar_t WCHAR;
 typedef void *HWND, *HANDLE, *HDC, *HGLRC;
 typedef void (*PROC)(void);
@@ -50,7 +49,6 @@ typedef struct {int size;void *descriptor;int inherit;} SECURITY_ATTRIBUTES;
 #define _dup dup
 #define _dup2 dup2
 #define _fdopen fdopen
-#define _fileno fileno
 #define _setmode(fd,x) 0
 #define lstrlenW wcslen
 #define INVALID_HANDLE_VALUE ((HANDLE)(intptr_t)-1)
@@ -70,11 +68,9 @@ enum {
     WM_GETMINMAXINFO=36,WM_TIMER=275,WM_ENTERMENULOOP=529,WM_EXITMENULOOP,
     WM_CAPTURECHANGED=533,WM_ENTERSIZEMOVE=561,WM_EXITSIZEMOVE,
     HTCLIENT=1,MA_ACTIVATE=1,MA_NOACTIVATEANDEAT=4,MK_LBUTTON=1,MK_RBUTTON=2,WHEEL_DELTA=120,
-    VK_LBUTTON=1,VK_RBUTTON=2,VK_BACK=8,VK_TAB,VK_RETURN=13,VK_SHIFT=16,
+    VK_LBUTTON=1,VK_RBUTTON=2,VK_TAB=9,VK_RETURN=13,VK_SHIFT=16,
     VK_CONTROL,VK_MENU,VK_ESCAPE=27,VK_SPACE=32,VK_PRIOR,VK_NEXT,VK_END,
-    VK_HOME,VK_LEFT,VK_UP,VK_RIGHT,VK_DOWN,VK_DELETE=46,VK_NUMPAD0=96,
-    VK_NUMPAD9=105,VK_ADD=107,VK_SUBTRACT=109,VK_DECIMAL=110,
-    VK_OEM_PLUS=187,VK_OEM_MINUS=189,VK_OEM_PERIOD=190,
+    VK_HOME,VK_LEFT,VK_UP,VK_RIGHT,VK_DOWN,VK_DELETE=46,
     MAX_PATH=260,ERROR_SUCCESS=0,ERROR_FILE_NOT_FOUND=2,ERROR_SHARING_VIOLATION=32,
     ERROR_INSUFFICIENT_BUFFER=122,FILE_ATTRIBUTE_DIRECTORY=16,
     FILE_ATTRIBUTE_NORMAL=128,MOVEFILE_REPLACE_EXISTING=1,MOVEFILE_WRITE_THROUGH=8,
@@ -120,7 +116,6 @@ int SetWindowTextA(HWND,const char *);
 int IsWindowVisible(HWND);
 int ShowWindow(HWND,int);
 HWND GetForegroundWindow(void);
-#define SetForegroundWindow(w) ((void)0) /* The page restores focus on child exit. */
 HWND GetCapture(void);
 HWND SetCapture(HWND);
 int ReleaseCapture(void);

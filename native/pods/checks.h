@@ -75,7 +75,7 @@ static void podChecks(HWND hwnd,HDC dc){
     cinemaKey(hwnd,VK_UP);cinemaKey(hwnd,VK_RETURN);
     CHECK(r->phase==POD_GRID && !r->finished && !p->laps && !p->speed && !p->heat);
     cinemaKey(hwnd,VK_ESCAPE);cinemaKey(hwnd,VK_UP);cinemaKey(hwnd,VK_RETURN);
-    CHECK(circuit.leave && !savePath[0] && !recording);
+    CHECK(circuit.input.leave && !savePath[0] && !recording);
     puts("Podrace controls, pause, restart, finish and exit passed");
 }
 #endif

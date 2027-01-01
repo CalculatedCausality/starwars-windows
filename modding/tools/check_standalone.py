@@ -7,6 +7,7 @@ import sys
 from tempfile import TemporaryDirectory
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from save_version import SAVE_VERSION
 import benchmark_native
 from check_native_run import run
 from check_menu_load import fingerprint
@@ -111,7 +112,7 @@ def check(root):
     script.write_bytes(original)
     assert 'Mission CANYON:' in run(exe, 'CANYON', '--test-menu')
     edited = save.read_bytes()
-    assert unpack_from('<I', edited)[0] == 0x504d0002
+    assert unpack_from('<I', edited)[0] == SAVE_VERSION
     assert unpack_from('<I', edited, 20)[0] == fingerprint(level + original)
     log = run(exe, '--test-load')
     assert 'Restored 100 ticks' in log and 'Mission CANYON:' in log

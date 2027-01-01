@@ -11,6 +11,17 @@ self.inputs = [];
 self.frames = self.dx = self.dy = 0;
 let answering, started, finished, lastError;
 
+let yieldPort;
+self.waitForGameFrame = (started, original, idle) => new Promise(resolve => {
+    if (idle || !self.active) return setTimeout(resolve, original);
+    const remaining = 1000/60 - (performance.now() - started);
+    if (remaining > 5) return setTimeout(resolve, Math.min(12, Math.ceil(remaining)));
+    // Yield a task for input and audio without a nested timer's 4 ms floor.
+    yieldPort ??= new MessageChannel();
+    yieldPort.port1.onmessage = () => { yieldPort.port1.onmessage = null; resolve(); };
+    yieldPort.port2.postMessage(0);
+});
+
 function finish(code, error) {
     if (finished) return;
     finished = true;
@@ -405,7 +416,21 @@ async function start({canvas, args, manifest}) {
     await readSlot(module.FS);
     module.callMain(args);
 }
+let padEdges = 0;
+self.takePadEdges = () => {
+    const edges = padEdges;
+    padEdges = 0;
+    return edges;
+};
+function padButtons(state) {
+    if (!state) return 0;
+    let bits = state[0] | (state[1]>30 ? 65536 : 0) | (state[2]>30 ? 131072 : 0);
+    if (!(bits&12)) bits |= state[3]<-9216 ? 4 : state[3]>9216 ? 8 : 0;
+    if (!(bits&3)) bits |= state[4]<-9216 ? 2 : state[4]>9216 ? 1 : 0;
+    return bits;
+}
 function clearKeys() {
+    padEdges = 0;
     self.keys.clear();
     self.touchHeld.clear();
     self.touchTaps.clear();
@@ -456,7 +481,12 @@ self.onmessage = ({data}) => {
         self.inputs.push(data.event);
         break;
     }
-    case "pad": self.padState = data.state; break;
+    case "pad":
+        if (!self.active) break;
+        if (!data.state) padEdges = 0;
+        else padEdges |= padButtons(data.state) & ~padButtons(self.padState);
+        self.padState = data.state;
+        break;
     case "movieEnd": if (data.serial === self.movieSerial) self.movieResult = data.result; break;
     case "answer": clearKeys(); answering?.(data.value); answering = null; break;
     case "restored": self.child.ready = true; break;

@@ -1,10 +1,14 @@
 // Re-run the recovered game from a clean level, never serialise pointers.
 #include <stddef.h>
+// V3 keeps the V2 layout. Older readers must reject the slot before
+// interpreting skill, destroyer and tank flags as guard input, or missing
+// the SLING_SHOCK flag (pad bit 32 after frame zero, fix/real-deaths).
+enum { SAVE_V1=0x504d0001, SAVE_V2=0x504d0002, SAVE_VERSION=0x504d0003 };
 typedef struct {s8 x,y;u8 actions,block;u16 buttons;u8 combo,pad;} InputFrame;
 _Static_assert(sizeof(InputFrame)==8,"Windows replay frame layout");
 // Older frames sent 1 to block. Keep their original close-range behaviour
 // when replaying, even after saving again with extra native guard inputs.
-enum { NATIVE_GUARD=2 };
+enum { NATIVE_GUARD=2, GUARD_MASK=3 };
 // Frame zero reserves pad for the campaign rating. On later frames the
 // flags keep older input streams intact when the player resumes and saves.
 enum { KEEP_BURST=1, BREAK_RIFLE=2, SWIM_WALLS=4, HOLD_PERIMETER=8, SHIMMY_AXIS=16 };
@@ -55,7 +59,7 @@ static void recordInput(unsigned tick,int *actions,int *buttons,int *block,Playe
         // A partial shimmy and a fighter turn can have the same signed
         // byte. Only marked frames use the original stick's 32-unit steps.
         stickX=f.x*(tick && (f.pad&SHIMMY_AXIS)?32:4096);stickY=f.y*4096;
-        *actions=f.actions;*buttons=f.buttons;*block=f.block;
+        *actions=f.actions;*buttons=f.buttons;*block=f.block&GUARD_MASK;
         if(f.combo&COMBO_ATTACK)p->attackIdle=1;
     }else if(recording){
         if(tick>=inputCapacity){
@@ -74,6 +78,7 @@ static int replayEffect(u8 bit){
     if(recording)inputs[ticks].combo|=bit;
     return 1;
 }
+#include "rule_frame.h"
 static int replayPad(u8 bit){
     if(!ticks)return 0;
     if(restoring)return (inputs[ticks].pad&bit)!=0;
@@ -97,7 +102,7 @@ static HANDLE lockSaveSlot(void){
     return CreateFileW(path,GENERIC_WRITE,0,NULL,OPEN_ALWAYS,FILE_ATTRIBUTE_NORMAL,NULL);
 }
 static int writeSave(unsigned count,int original,int battle){
-    SaveHeader h={0x504d0002,D_800B6AD4,original,battle,count,levelHash,
+    SaveHeader h={SAVE_VERSION,D_800B6AD4,original,battle,count,levelHash,
         D_8007A7A8->at,D_800B2F10->health,actors.count,combatStats.kills,yaw,pitch,initialCarry};
     FILE *f=_wfsopen(tempPath,L"wb",_SH_DENYRW);if(!f)return 0;
     inputs[0].pad=battle?0:nextRatingTag();
@@ -129,10 +134,10 @@ static int readSaveChecked(int load,const CampaignCarry *expected){
     // original prefix for those saves; menu probes must never change carry.
     SaveHeader h={0};unsigned check;
     size_t headerBytes=offsetof(SaveHeader,initial);
-    int ok=fread(&h,headerBytes,1,f)==1 && (h.version==0x504d0001 || h.version==0x504d0002) && h.level<campaignCount &&
+    int ok=fread(&h,headerBytes,1,f)==1 && h.version>=SAVE_V1 && h.version<=SAVE_VERSION && h.level<campaignCount &&
         h.battle<customSlots && h.original<=1 && (!h.battle || (h.level==3 && !h.original)) &&
         h.count && h.count<=2000000 && isfinite(h.viewYaw) && isfinite(h.viewPitch);
-    if(ok && h.version==0x504d0002){
+    if(ok && h.version>=SAVE_V2){
         headerBytes=sizeof h;
         ok=fread(&h.initial,sizeof h.initial,1,f)==1 && validCarry(&h.initial,h.level) &&
             !(h.battle && h.initial.level);

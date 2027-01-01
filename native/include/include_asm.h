@@ -40,10 +40,10 @@ __asm__(".include \"include/labels.inc\"\n");
 
 #endif /* !defined(M2CTX) && !defined(PERMUTER) */
 
-/* A function's address that is stored or compared (bridge.h maps it for the native program) */
+/* Reference comparisons use bridge.h to map function IDs to callbacks. */
 #define FN(NAME) ((void*)NAME)
 
-/* (game.h's 24-bit addresses; the native program replaces them in bridge.h) */
+/* Base used by the upstream address macros in game.h and OR_RAM below. */
 #ifdef TPM_PORT
 extern unsigned char g_ram[];
 #endif

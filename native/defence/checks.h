@@ -148,7 +148,7 @@ static void tdChecks(HWND hwnd,HDC dc){
         CHECK(m->wave==6 && m->kills>30 && td.mounted);
         tdPress(hwnd,'E');CHECK(td.paused);
         tdPress(hwnd,VK_DOWN);tdPress(hwnd,VK_DOWN);tdPress(hwnd,VK_RETURN);
-        CHECK(td.leave);
+        CHECK(td.input.leave);
     }else{
         int shaft=m->mode==TD_SHAFT;
         if(shaft){

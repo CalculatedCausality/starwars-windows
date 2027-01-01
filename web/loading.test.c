@@ -107,14 +107,14 @@ static void checkRestart(const char *folder){
             assert(hash==levelHash);
             continue;
         }
-        for(int v=1;v<=2;v++){
+        for(int v=1;v<=(SAVE_VERSION&0xffff);v++){
             swprintf(savePath,MAX_PATH,L"%u-%d.sav",i,v);
             assert(readSave(0) && readSave(1) && restoring && inputs);
             assert(saved.levelHash==hash && hash!=levelHash && saved.level==i);
             prompts=0;
             assert(restartChangedSave(0)==(answer==IDYES?1:-1) && prompts==1);
-            assert(rating.loads==(v==2?3:0) && rating.deaths==(v==2?2:0));
-            if(v==2){
+            assert(rating.loads==(v>=2?3:0) && rating.deaths==(v>=2?2:0));
+            if(v>=2){
                 NativeStatus *p=initialCarry.player;
                 assert(initialCarry.level==i && p->health==73 && p->ammo[2]==37 && p->items[0]==8);
             }else assert(!initialCarry.level);

@@ -8,6 +8,7 @@ import sys
 from tempfile import TemporaryDirectory
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from save_version import SAVE_VERSION
 from check_population import EXE, MAP, benchmark_env, snapshot
 from edit_mission import apply_overrides, generate, keep
 from native_fixture import rebuild_world
@@ -73,7 +74,7 @@ def check(root):
             name, number = child
             assert f'Custom child passed: {name} --test-menu' in log, log
             save = slot.read_bytes()
-            assert unpack_from('<5I', save) == (0x504d0002, 3, 0, number, 100)
+            assert unpack_from('<5I', save) == (SAVE_VERSION, 3, 0, number, 100)
             assert save[52:1612] == bytes(1560) and not slot.with_suffix('.sav.rating').exists()
             loaded, replay = invoke('--test-load')
             assert loaded == 0 and 'Restored 100 ticks:' in replay and 'Custom offer:' not in replay, replay

@@ -63,8 +63,8 @@ static void fieldInput(int keys,int *actions,int *buttons){
         if(padFrames==1)padQuiet();
         else if(padFrames)padFrames--;
         if(!turn)turn=down(VK_RIGHT)-down(VK_LEFT);
-        if(!turn && padPlaying)turn=-padX;
-        if(!climb && padPlaying)climb=padY;
+        if(!turn && padPlaying)turn=-padMoveX(pad);
+        if(!climb && padPlaying)climb=padMoveY(pad);
         if(mouse.takeoff)throttle=1;
         if(!throttle)throttle=!!(pad&XINPUT_GAMEPAD_RIGHT_SHOULDER)-!!(pad&XINPUT_GAMEPAD_LEFT_SHOULDER);
         if(mouse.fire || (pad&(PAD_RT|XINPUT_GAMEPAD_X)))*actions|=ACTION_ATTACK;

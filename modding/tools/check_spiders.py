@@ -14,6 +14,7 @@ import sys
 from tempfile import TemporaryDirectory
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from save_version import SAVE_VERSION
 from check_bridge_collapse import editor_copy, require
 from check_dialogue_play import DISC, SAVE
 from check_population import EXE, benchmark_env, sha256, snapshot
@@ -133,7 +134,7 @@ def replay(root, p, args, wake):
 
     def check_file(data, count, activation):
         require(len(data) == HEADER_SIZE+8*count+4 and unpack_from('<5I', data) ==
-                (0x504d0002, CAMPAIGN.index(p.name), 1, 0, count), 'incorrect save header')
+                (SAVE_VERSION, CAMPAIGN.index(p.name), 1, 0, count), 'incorrect save header')
         require([i+1 for i, b in enumerate(data[HEADER_SIZE+6:-4:8]) if b & 2] == [activation],
                 'expected a single patrol activation')
 

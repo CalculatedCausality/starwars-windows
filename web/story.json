@@ -1,11 +1,12 @@
 {
   "source": "de9ce4ac82a6009edcf7d39e5050b8029324e873",
   "windows": "899c5e88ad3eb9583665c51f71800e6556504d47c6ce5078c8f6c6d84ca18bc5",
-  "programReason": "Initial published de9ce4a browser build verified against Windows",
+  "programReason": "The stored Windows comparison predates version 3 combat recordings. Keep the original save and rating digests until the connected campaign is replayed.",
+  "recordedSaveVersion": 2,
   "program": {
-    "game.js": "44f2a14becb54b40e23f19010639693324d2014dec92c9438dee4b201b6d0bf4",
-    "game.wasm": "da36962b8ef9f583a00f60074bf7b510790427d580e5a03f690880568226960a",
-    "worker.js": "5683bee84bc6417844f4acd8bf6dd5a7352a13f7d7f92f2da4dfe3cde3d59ea5"
+    "game.js": "2daac4db653481987e96947a76c0e037364faac14d63eb808bb98c1c81cb6510",
+    "game.wasm": "d2bf382f2d96f580c8e71f07d0f700ca34cb63c2fdeced09f84a051d54fff4b9",
+    "worker.js": "30538d950bb1e824289cd10e7811821776c99dce5f3f9d58c6782eb80ef43e0d"
   },
   "levels": {
     "FEDSHIP": {
@@ -300,7 +301,7 @@
       ]
     },
     "SWAMP": {
-      "reason": "SWAMP: original de9ce4a Windows campaign comparison",
+      "reason": "SWAMP: the pause check on entry now covers seven rows and Main Menu after both level selectors moved to the title (Matthew, 1 Jan 2027); play is unchanged",
       "level": "fba609a54ef8ede232ce0e1514a299cfc8386721c400659a81d493fed6a6f90e",
       "route": "c074415f78678c444431807048eae30a24381c5efdf6afd347f09d93e15d57a7",
       "save": "058a9bee98242cc028b4cf5b325db4c9b45e010024ee43f9605383c0db35a708",
@@ -323,7 +324,7 @@
         "tick 1 actors 25 pos 11776,-16128,-25600 hp 16 anim 22 shots 0 hits 0 kills 0 target hp/state -1/-1 talk 0 errors 0",
         "Loading modding/extracted/TPAGE1.BTP",
         "tick 31 actors 32 pos 11776,-16128,-25856 hp 16 anim 0 shots 0 hits 0 kills 0 target hp/state -1/-1 talk 0 errors 0",
-        "Pause: campaign and bonus lists, launches, tower defence and Back passed",
+        "Pause: seven rows, wrap and Main Menu launch passed",
         "Inventory: 34 slots, grid, paging, mouse, character switch, empty and playtest passed",
         "Competing save refused before writing",
         "Audio starts music/speech/fx 2/0/10, non-silent blocks 198/0/476, Windows returned 0 of 0",
@@ -2578,7 +2579,7 @@
       ]
     },
     "GUNGA": {
-      "reason": "GUNGA: original de9ce4a Windows campaign comparison",
+      "reason": "GUNGA: the pause check on entry now covers seven rows and Main Menu after both level selectors moved to the title (Matthew, 1 Jan 2027); play is unchanged",
       "level": "43cbfd6b1824a84b1102b9b54e2fdef7621fae772ad0d5f0bfe3975935696178",
       "route": "ac0881c87fc3d99bbb6192e4e0abdb759f7ea24e3bd5b6af3048d77f5e8eece5",
       "save": "d6ae45911273ec02d3cf86561a7385ec84212c56119462682702ca2d40e93f24",
@@ -2604,7 +2605,7 @@
         "51392 polygons, 81601 triangles, 0 distant quads, 34328 layered faces, 308 animated",
         "tick 31 actors 23 pos -14720,-5760,-20092 hp 55 anim 0 shots 0 hits 0 kills 0 target hp/state -1/-1 talk 0 errors 0",
         "Speech 1239: 146944 frames",
-        "Pause: campaign and bonus lists, launches, tower defence and Back passed",
+        "Pause: seven rows, wrap and Main Menu launch passed",
         "Inventory: 34 slots, grid, paging, mouse, character switch, empty and playtest passed",
         "Competing save refused before writing",
         "Audio starts music/speech/fx 2/1/4, non-silent blocks 198/48/161, Windows returned 0 of 0",
@@ -3077,7 +3078,7 @@
       ]
     },
     "GARDEN": {
-      "reason": "GARDEN: original de9ce4a Windows campaign comparison",
+      "reason": "GARDEN: the pause check on entry now covers seven rows and Main Menu after both level selectors moved to the title (Matthew, 1 Jan 2027); play is unchanged",
       "level": "fb277ec603e1ea5104dd85f5a1c8c70e554a17e871ce2698b2c3e319fd04b2c9",
       "route": "231969920f77f7cf8a34f0ca59d35a633880a69edfcf6a2ad191791a07d5c058",
       "save": "c66dc5944fe6efee4045efbbc79b85e7f4f3f8edc62147e674b3ea98a09451a2",
@@ -3100,7 +3101,7 @@
         "tick 1 actors 4 pos -7423,-15177,-25856 hp 55 anim 0 shots 0 hits 0 kills 0 target hp/state -1/-1 talk 0 errors 0",
         "Loading modding/extracted/TPAGE1.BTP",
         "tick 31 actors 5 pos -7460,-14692,-25600 hp 55 anim 12 shots 0 hits 0 kills 0 target hp/state -1/-1 talk 0 errors 0",
-        "Pause: campaign and bonus lists, launches, tower defence and Back passed",
+        "Pause: seven rows, wrap and Main Menu launch passed",
         "Inventory: 34 slots, grid, paging, mouse, character switch, empty and playtest passed",
         "Competing save refused before writing",
         "Audio starts music/speech/fx 2/0/0, non-silent blocks 198/0/0, Windows returned 0 of 0",
@@ -3230,7 +3231,7 @@
       ]
     },
     "QUEEN": {
-      "reason": "QUEEN: original de9ce4a Windows campaign comparison",
+      "reason": "QUEEN: the pause check on entry now covers seven rows and Main Menu after both level selectors moved to the title (Matthew, 1 Jan 2027); play is unchanged",
       "level": "415684483b0f94143115e8ffa6a5f8b76f3a149c13dd4cb6fd2bc5ad276dd8d2",
       "route": "39b2f787f30d9968de5dc7c10bf467ebc501c8699af86b0ce7430ad8d4521418",
       "save": "867044b7f283487d73f638ca3d9417834c7e96fa222817e57ac82c91f1d5ced8",
@@ -3254,7 +3255,7 @@
         "Loading modding/extracted/TPAGE1.BTP",
         "tick 31 actors 12 pos -8545,19177,-22528 hp 94 anim 8 shots 0 hits 0 kills 0 target hp/state -1/-1 talk 0 errors 0",
         "Speech 559: 161280 frames",
-        "Pause: campaign and bonus lists, launches, tower defence and Back passed",
+        "Pause: seven rows, wrap and Main Menu launch passed",
         "Inventory: 34 slots, grid, paging, mouse, character switch, empty and playtest passed",
         "Competing save refused before writing",
         "Audio starts music/speech/fx 2/1/0, non-silent blocks 196/108/0, Windows returned 0 of 0",
@@ -4095,7 +4096,7 @@
       ]
     },
     "ESPA": {
-      "reason": "ESPA: original de9ce4a Windows campaign comparison",
+      "reason": "ESPA: the pause check on entry now covers seven rows and Main Menu after both level selectors moved to the title (Matthew, 1 Jan 2027); play is unchanged",
       "level": "2347fe278fc86ad3bfcc116c5f0708f35cbc9c88f7fd24b8cfa0e70a4a656668",
       "route": "806647684d354479e0e4f5cc01e5241c72cdcb9793e559d0a299fd563644c264",
       "save": "27d5df1565bf57cda1bcac93ef2cce77ba10d929bd1b2d34863e9748e5b7723e",
@@ -4118,7 +4119,7 @@
         "tick 1 actors 12 pos -7681,14075,-26880 hp 100 anim 0 shots 0 hits 0 kills 0 target hp/state -1/-1 talk 0 errors 0",
         "Loading modding/extracted/TPAGE1.BTP",
         "tick 31 actors 12 pos -7683,14065,-26880 hp 100 anim 8 shots 0 hits 0 kills 0 target hp/state -1/-1 talk 0 errors 0",
-        "Pause: campaign and bonus lists, launches, tower defence and Back passed",
+        "Pause: seven rows, wrap and Main Menu launch passed",
         "Inventory: 34 slots, grid, paging, mouse, character switch, empty and playtest passed",
         "Competing save refused before writing",
         "Audio starts music/speech/fx 2/0/0, non-silent blocks 200/0/0, Windows returned 0 of 0",
@@ -4790,7 +4791,7 @@
       ]
     },
     "RACE": {
-      "reason": "RACE: original de9ce4a Windows campaign comparison",
+      "reason": "RACE: the pause check on entry now covers seven rows and Main Menu after both level selectors moved to the title (Matthew, 1 Jan 2027); play is unchanged",
       "level": "1e9e2419e54f3977e9b42899819972106b5d51a50d636af61ca7bef99cfe7ae5",
       "route": "0da147f67a595d48fd6df9567880dcf28f40d130cc8d5d69cf6ef6d51cfcb833",
       "save": "ee5e925fd294a60e02701dfc291c84efb6405d8b96cf32a1ef81b64ed9340aef",
@@ -4814,7 +4815,7 @@
         "tick 1 actors 19 pos 14075,-6017,-22784 hp 96 anim 0 shots 0 hits 0 kills 0 target hp/state -1/-1 talk 0 errors 0",
         "Loading modding/extracted/TPAGE1.BTP",
         "tick 31 actors 20 pos 14075,-6017,-22784 hp 96 anim 8 shots 0 hits 0 kills 0 target hp/state -1/-1 talk 0 errors 0",
-        "Pause: campaign and bonus lists, launches, tower defence and Back passed",
+        "Pause: seven rows, wrap and Main Menu launch passed",
         "Inventory: 34 slots, grid, paging, mouse, character switch, empty and playtest passed",
         "Competing save refused before writing",
         "Audio starts music/speech/fx 2/0/2, non-silent blocks 198/0/55, Windows returned 0 of 0",
@@ -6188,7 +6189,7 @@
       ]
     },
     "MAUL": {
-      "reason": "MAUL: original de9ce4a Windows campaign comparison",
+      "reason": "MAUL: the pause check on entry now covers seven rows and Main Menu after both level selectors moved to the title (Matthew, 1 Jan 2027); play is unchanged",
       "level": "c1c98975d45f5e8177fca4d188f4e58d3f0d4febb5e0dfcd4d56d435b5c72378",
       "route": "4875a84543edb8b57b57d308e0fb8e6478c32d68a926372436c3e9e345d5be3c",
       "save": "30843f36b9c86975bbefcc66187ff324bd2e6acf27d552fd18afe746813f490c",
@@ -6212,7 +6213,7 @@
         "tick 1 actors 31 pos 2687,1659,-26112 hp 43 anim 0 shots 0 hits 0 kills 0 target hp/state -1/-1 talk 0 errors 0",
         "Loading modding/extracted/TPAGE1.BTP",
         "tick 31 actors 31 pos 2687,1659,-26112 hp 43 anim 6 shots 0 hits 0 kills 0 target hp/state -1/-1 talk 0 errors 0",
-        "Pause: campaign and bonus lists, launches, tower defence and Back passed",
+        "Pause: seven rows, wrap and Main Menu launch passed",
         "Inventory: 34 slots, grid, paging, mouse, character switch, empty and playtest passed",
         "Competing save refused before writing",
         "Audio starts music/speech/fx 3/0/0, non-silent blocks 198/0/0, Windows returned 0 of 0",
@@ -6342,7 +6343,7 @@
       ]
     },
     "BIGCITY": {
-      "reason": "BIGCITY: original de9ce4a Windows campaign comparison",
+      "reason": "BIGCITY: the pause check on entry now covers seven rows and Main Menu after both level selectors moved to the title (Matthew, 1 Jan 2027); play is unchanged",
       "level": "7f3246bfd31a57cbc785cacbcc0c0b5861d04053f7c2723fe4bd630eaa8293dc",
       "route": "2840e59894c271707e2c1b1be1653af43a202b43b3043403a879ace7d5713dd5",
       "save": "16aabc40c024addb71bca6320c2eaa6b2c64c3a3cda12a15c30198ff1ce635a2",
@@ -6368,7 +6369,7 @@
         "Music 83: 978432 frames",
         "tick 31 actors 25 pos -11136,-10880,-9240 hp 100 anim 0 shots 0 hits 0 kills 0 target hp/state -1/-1 talk 0 errors 0",
         "Speech 838: 100352 frames",
-        "Pause: campaign and bonus lists, launches, tower defence and Back passed",
+        "Pause: seven rows, wrap and Main Menu launch passed",
         "Inventory: 34 slots, grid, paging, mouse, character switch, empty and playtest passed",
         "Competing save refused before writing",
         "Audio starts music/speech/fx 3/1/2, non-silent blocks 200/100/53, Windows returned 0 of 0",
@@ -7179,7 +7180,7 @@
       ]
     },
     "ASSAULT": {
-      "reason": "ASSAULT: original de9ce4a Windows campaign comparison",
+      "reason": "ASSAULT: the pause check on entry now covers seven rows and Main Menu after both level selectors moved to the title (Matthew, 1 Jan 2027); play is unchanged",
       "level": "a6ab6e0bbbc6344dcb89a0112b8fb7bf8557313a767f79933e6286d475bd0cf7",
       "route": "3d930cf8160a4b50f3a34d5a67fcee6b034817607ec6c0fb1793aae07f3d3d4f",
       "adjusted": "e566cf5ed4b2cc22840acd3632ae6cdf8ede92278999760e34f70011b356834e",
@@ -7204,7 +7205,7 @@
         "tick 1 actors 13 pos -16645,-18430,-22272 hp 5 anim 0 shots 0 hits 0 kills 0 target hp/state -1/-1 talk 0 errors 0",
         "Loading modding/extracted/TPAGE1.BTP",
         "tick 31 actors 13 pos -16645,-18430,-22272 hp 5 anim 0 shots 0 hits 0 kills 0 target hp/state -1/-1 talk 0 errors 0",
-        "Pause: campaign and bonus lists, launches, tower defence and Back passed",
+        "Pause: seven rows, wrap and Main Menu launch passed",
         "Inventory: 34 slots, grid, paging, mouse, character switch, empty and playtest passed",
         "Competing save refused before writing",
         "Audio starts music/speech/fx 2/0/4, non-silent blocks 199/0/215, Windows returned 0 of 0",
@@ -7703,7 +7704,7 @@
       ]
     },
     "FINAL": {
-      "reason": "FINAL: original de9ce4a Windows campaign comparison",
+      "reason": "FINAL: the pause check on entry now covers seven rows and Main Menu after both level selectors moved to the title (Matthew, 1 Jan 2027); play is unchanged",
       "level": "1f30aa3230f9a6ccaa6cc3b4f447c7b1adc2d6eae7e171f4a6a04b9dd53cf199",
       "route": "6ce4375bc117f40120f26edb6d4165cc0197aef2c7358b9953674c8450f1da53",
       "save": "5328df1eed8583a11fd0e7a0ed11d5b838837cb7767fec49635ff01140c913e6",
@@ -7729,7 +7730,7 @@
         "Music 145: 1184092 frames",
         "tick 31 actors 14 pos 2493,4294,-22136 hp 90 anim 8 shots 0 hits 0 kills 0 target hp/state -1/-1 talk 0 errors 0",
         "32519 polygons, 63250 triangles, 192 distant quads, 5030 layered faces, 2684 animated",
-        "Pause: campaign and bonus lists, launches, tower defence and Back passed",
+        "Pause: seven rows, wrap and Main Menu launch passed",
         "Inventory: 34 slots, grid, paging, mouse, character switch, empty and playtest passed",
         "Competing save refused before writing",
         "Audio starts music/speech/fx 2/0/24, non-silent blocks 189/0/470, Windows returned 0 of 0",

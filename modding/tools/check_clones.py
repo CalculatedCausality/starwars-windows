@@ -7,7 +7,9 @@ import tempfile
 
 TOOLS = Path(__file__).resolve().parent
 sys.path.insert(0, str(TOOLS))
+sys.path.insert(0, str(TOOLS.parents[1] / "web"))
 from level_names import BATTLE_VARIANTS, CAMPAIGN, CUSTOM
+import world_data
 
 ROOT = TOOLS.parents[1]
 NATIVE = ROOT / "native"
@@ -26,7 +28,10 @@ def check(name, directory):
         run = ["node", output, web / "world.tpr"]
         for level in CAMPAIGN:
             key = f"modding/extracted/{level}.LVL"
-            run.extend([key, ROOT / key])
+            # RACE, BIGCITY and FINAL ship with restored scenes.
+            reference = directory / f"{level}.LVL"
+            reference.write_bytes(world_data.campaign_level(level, (ROOT / key).read_bytes()))
+            run.extend([key, reference])
         for level in CUSTOM + BATTLE_VARIANTS:
             # Only the web pack can supply bonus references; installed maps may be stale.
             reference = web / "pack" / f"{level}.LVL"
