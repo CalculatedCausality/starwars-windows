@@ -606,6 +606,18 @@ static void arrays(GLenum mode,unsigned first,int count,const GLuint *indices){
     while(count){
         int n=(unsigned)count>COUNT(vertices)?(int)COUNT(vertices):count;
         WebVertex *out=reserve(&d,n);
+        // The model stream supplies every attribute. Avoid copying current
+        // state and resolving the same array modes for every corner.
+        if(!indices && uv && !light && client.color.enabled && client.color.type==GL_UNSIGNED_BYTE){
+            for(int j=0;j<n;j++,first++,out++){
+                memcpy(out->position,element(&client.position,first),3*sizeof(float));
+                memcpy(out->uvq,element(&client.uv,first),2*sizeof(float));
+                out->uvq[2]=1;
+                memcpy(out->color,element(&client.color,first),4);
+            }
+            count-=n;
+            continue;
+        }
         for(int j=0;j<n;j++,first++,out++){
             unsigned i=indices?indices[first]:first;
             *out=state.current;
