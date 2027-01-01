@@ -7,7 +7,7 @@ builds RIVERBANK and an isolated archive using the sibling `built` pack.
 Run `node web/river_level_test.mjs ../node-checks/web/headless.mjs /path/to/verified/pages native/build/web/river3.tpr`
 after the private web build. The test injects the archive and mission in memory.
 Leave the public pack and current Lost selection alone until approval.
-With the same files run `python3 -IB web/river_preview.py /path/to/verified/pages`
+From the worktree root run `TMPDIR=/tmp/opencode nice -n 12 python3 -IB web/river_preview.py /path/to/verified/pages`
 and open `http://127.0.0.1:8248/`. The preview starts directly in the square.
 
 ## After the shared death work lands
