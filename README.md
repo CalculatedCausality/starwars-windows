@@ -315,28 +315,32 @@ Emscripten compiles it to WebAssembly. The [browser code](web/) handles
 drawing, audio, input, file access, saves and the editor interface.
 Neither build requires an emulator or BIOS.
 
-### Prepare the game files
+### Build tools
 
-If you have a `private.tpm` export made with this version, skip to
-[Windows](#windows) or use `web/portable.py program` after building the
-WebAssembly player. Both build scripts work without any game data.
-If you already have a Windows game folder with the five converted files,
-you can [export its data](#reuse-a-windows-game-folder) without the disc.
-If you have an older export containing `EU.DAT`, keep it with its matching
-player and make a fresh export for this version. Your saves stay in place.
-To prepare the data for the first time, start with the European **SLES-02034** disc. Run the
-commands from the repository root on Linux or in WSL, with LF line endings.
-For Windows, keep the checkout on a Windows drive and enable Windows
-executable support in WSL.
-
-Use Python 3.10 or newer with Pillow, Clang 14 and LLVM 14. On Ubuntu:
+Both players build without game data. Install Clang 14 and LLVM 14 for
+the shared C code. The packaging and conversion tools use Python 3.10
+or newer. On Ubuntu:
 
 ```bash
-sudo apt install python3 python3-pil \
-  clang-14 llvm-14
+sudo apt install python3 clang-14 llvm-14
 ```
 
-Put these two files in `disc/`:
+Run the commands from the repository root on Linux or in WSL, with LF
+line endings. For Windows, keep the checkout on a Windows drive and
+enable Windows executable support in WSL. The optional image comparison
+tests also use Pillow (`python3-pil` on Ubuntu).
+
+### Prepare the game files
+
+- **Current `private.tpm` export:** Go straight to [WebAssembly](#webassembly)
+  or [Windows](#windows).
+- **Windows folder with the five converted files:** [Export its game data](#reuse-a-windows-game-folder)
+  to reuse it on either platform.
+- **Older export containing `EU.DAT`:** Keep it with its matching player
+  and make a fresh export for this version. Your saves stay in place.
+
+For a first conversion from the European **SLES-02034** disc, put these
+two files in `disc/`:
 
 - `SLES_020.34` from the disc root.
 - `Star Wars - Episode I - The Phantom Menace (Europe).bin`, the raw image
@@ -353,11 +357,23 @@ python3 -IB modding/tools/extract.py \
 ### WebAssembly
 
 Install and activate [Emscripten](https://emscripten.org/docs/getting_started/downloads.html)
-3.1.74 so that `emcc` is on your path. Build the player, convert the game
-data and start the local server:
+3.1.74 so that `emcc` is on your path. With the [shared build tools](#build-tools)
+installed, build the player:
 
 ```bash
 bash web/build.sh
+```
+
+**With a private data file:** Run the following command, open
+`phantom.html` in your browser and choose `private.tpm`.
+
+```bash
+python3 -IB web/portable.py program ../phantom.html
+```
+
+**With the extracted disc files:** Convert the data and start the local server:
+
+```bash
 python3 -IB web/records.py
 python3 -IB web/serve.py
 ```
@@ -414,15 +430,15 @@ the native movies you have in that folder.
 
 Save the file outside the repository and the Windows game folder. Keep a separate
 [backup of saves and editor files](#saves-and-backups).
-For a browser, build the WebAssembly player with `bash web/build.sh`,
-run `python3 -IB web/portable.py program ../phantom.html`, open the HTML
-file and choose `private.tpm`. For Windows, follow the instructions below.
+Use the private data file with the [browser player](#webassembly) or
+[Windows player](#windows).
 
 <details>
 <summary>Export a static site or a private offline player from the browser build</summary>
 
-After the WebAssembly build, choose a fresh output directory outside the
-repository. For a static site with the converted MP4 movies, run:
+After building the WebAssembly player and running `web/records.py`, choose
+a fresh output directory outside the repository. For a static site with
+the converted MP4 movies, run:
 
 ```bash
 python3 -IB web/pages.py \
@@ -434,17 +450,14 @@ The site contains the versioned program, a manifest and the required game
 assets. It excludes the raw image, console executable, saves and editor
 overrides. Omit `--movies` to build without the clips.
 
-For offline play with the freshly converted browser data, export the
-player and its data separately:
+For offline play, export the freshly converted data:
 
 ```bash
-python3 -IB web/portable.py program \
-  ../phantom.html
-python3 -IB web/portable.py data \
-  ../private.tpm
+python3 -IB web/portable.py data ../private.tpm
 ```
 
-Open `phantom.html` and select `private.tpm`. Keep the data file private.
+Use the [WebAssembly instructions](#webassembly) to create `phantom.html`.
+Keep the data file private.
 To include prepared native movies, add `--movies` to the `data` command.
 Choose new filenames for each export.
 
@@ -452,7 +465,8 @@ Choose new filenames for each export.
 
 ### Windows
 
-Unpack [LLVM-MinGW for Windows](https://github.com/mstorsjo/llvm-mingw/releases)
+Install the [shared build tools](#build-tools) in WSL. Unpack
+[LLVM-MinGW for Windows](https://github.com/mstorsjo/llvm-mingw/releases)
 into `toolchain/` so `toolchain/bin/i686-w64-mingw32-clang.exe` exists.
 Build the player in WSL:
 
