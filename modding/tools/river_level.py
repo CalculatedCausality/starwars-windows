@@ -5,6 +5,9 @@ from struct import pack, pack_into
 from field import FLOOR, WALL
 from front_terrain import Scene, GROUND
 from map import World
+import droids
+import fronts
+from level import Level
 
 
 def place(level, name, script, x, y, facing, hp, side, flags, active=True):
@@ -24,6 +27,36 @@ def people(level):
     place(level,'nrguard',idle,-1280,2432,3072,999,1,0)
     # This is a real slot-four pickup. Enable contact only after the briefing.
     place(level,'pwrrckt1',idle,-1132,2458,0,999,19,0x20,False)
+
+
+def forces(original, pack):
+    level = fronts.garden(original)
+    first = len(level.table)
+    brains = droids.add_brains(level, original, droids.brain_source(pack))
+    people(level)
+    # The first left rifle is just outside the corner of the flower bed.
+    for x,y in ((-976,2048),(-512,2560),(1280,2432),(640,2816)):
+        place(level,'baron',brains['baron'],x,y,2048,7,2,0x1000,False)
+    battery = level.add_script((pack/'battery.script').read_text(),dict(shot=8,anim=1,reach=5400))
+    place(level,'tank',battery,0,5888,2048,50,8,0x20,False)
+    level.table = level.table[first:]
+    return level
+
+
+def verify(data):
+    level = Level(data)
+    assert [a['name'] for a in level.actors] == [
+        'nguard','nguard','nrguard','pwrrckt1',*(['baron']*4),'tank']
+    positions = [(0,0)]
+    for i,a in enumerate(level.actors):
+        assert level.waypoints(i)==[a['pos']] and a['pos'][2]==FLOOR
+        assert bool(a['flags'] & 1)==(i<3)
+        assert data[a['at']+24]==(1,1,1,19,2,2,2,2,8)[i]
+        assert a['script'] < level.u32(8)
+        x,y,_ = a['pos']
+        assert all((x-u)**2+(y-v)**2 >= 96**2 for u,v in positions)
+        positions.append((x,y))
+    check_ground(data,positions)
 
 
 class Plaza(Scene):
