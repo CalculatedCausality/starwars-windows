@@ -613,7 +613,7 @@ or mismatched records, old saves, restarts and returning to a fresh title.
 
 ## Browser build gameplay checks
 
-Run all five families on a trusted local export beside its JSON receipt:
+Run all eight families on a trusted local export beside its JSON receipt:
 
 ```
 TMPDIR=/tmp/opencode nice -n 12 node --experimental-wasm-inlining --wasm-tiering-budget=100000 web/check_all.mjs PAGES --parallel
@@ -662,6 +662,7 @@ input, playback through speakers and storage across tabs require a browser.
 | `check_story.py` | `check_story.mjs` | Separate connected campaign and save evidence. |
 | `check_cinema.py` | `game.test.mjs`, `touch.test.mjs` | Browser movie playback, focus, sound and skip. Extend to all reels, credits, cast and menu pictures. |
 | `benchmark_native.py`, `check_rendering.py`, `record_route.py`, `check_record_route.py` | Windows only | Windows timings, frame pipes and muxing retire. See retirement inventory for host dependencies. |
+| `native/lost/checks.h` | `check_lost.mjs` | One main-route launch and win each for Swamp STAP, Across the river and Obi-Wan's AAT, using Windows inputs. |
 
 ## Campaign completion
 
