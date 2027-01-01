@@ -253,7 +253,8 @@ static void fxShot(const Shot *s){
     case SHOT_STAKE:case SHOT_MISSILE:case SHOT_MISSILE_2:case SHOT_TANK:
         if(fxDepth(p)>8 && fxDepth(p)<1024){
             fxModel(s->kind==SHOT_STAKE?&fxStake:&fxMissile,&m);
-            if(s->kind==SHOT_TANK)tankExhaust(s,transform(&m,0,-60,0));
+            if(s->kind==SHOT_TANK || (battlefield==riverLevelId && s->kind==SHOT_MISSILE_2))
+                missileExhaust(s,transform(&m,0,-60,0));
         }
         break;
     case SHOT_SPIN:{

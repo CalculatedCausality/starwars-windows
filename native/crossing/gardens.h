@@ -3,6 +3,7 @@
 
 /* New quays using the same GARDEN atlas, animated descriptors and two
    texture passes as the campaign. Group faces by reach of the river. */
+#ifndef THEED_EXPORT
 typedef struct {unsigned first,end;float lo,hi;} RiverGroup;
 static RiverGroup riverGroup[64];
 static int riverGroups;
@@ -15,6 +16,7 @@ static void riverQuad(int tile,Vec a,Vec b,Vec c,Vec d,unsigned top,unsigned bot
     terrainTile((Vec[]){a,b,c,d},(int[]){0,1,2,3},tile,(Contact){0},0,
                 (unsigned[]){top,top,bottom,bottom});
 }
+#endif
 static void riverPave(int tile,float x,float y,float w,float h,float z,unsigned tint){
     riverQuad(tile,(Vec){x,y+h,z},(Vec){x+w,y+h,z},(Vec){x,y,z},(Vec){x+w,y,z},tint,tint);
 }
@@ -29,6 +31,7 @@ static void riverStonework(float x,float y,float dx,float dy,float z){
     riverWall(103,x,y,dx,dy,z-3.25f,z-.55f,0xffeaf5ff);
     riverWall(17,x,y,dx,dy,z-.55f,z,0xffe7f6ff);
 }
+#ifndef THEED_EXPORT
 static void riverPlinth(float x,float y,float w,float h,float z,int tile){
     int nx=(int)ceilf(w/3),ny=(int)ceilf(h/3);
     for(int i=0;i<nx;i++)for(int j=0;j<ny;j++){
@@ -177,4 +180,5 @@ static void riverLandscape(const RiverRun *r,SpaceView view,float pitch){
     worldEnd();
     worldTransparent(&terrainDraw,mesh,0);
 }
+#endif
 #endif

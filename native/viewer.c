@@ -215,10 +215,20 @@ static void block(int x,int y,int z,u32 b,unsigned a,unsigned blocks,int layer){
             // Dressing is visual only, including for unfiltered sight rays.
             if(battlefield && face->flags==0x80000000u)face=NULL;
             blockHold(x,y,z,b,face,points,ids);
-            terrainPolygon(points,ids,kind,(Contact){face,0,-1,.tag=b&255},worldWinding(b),battlefield?NULL:colors);
+            const unsigned *light=battlefield?NULL:colors;
+            if(!face && battlefield==riverLevelId){
+                unsigned material=word(D_8009A994+8*kind+4);
+                unsigned tint=worldPixel((material>>12)&32767);
+                colors[ids[0]]=colors[ids[1]]=tint;
+                colors[ids[2]]=colors[ids[3]]=material&(1u<<27)?
+                    0xff000000u|(((tint&0xfcfcfcu)>>2)*3):tint;
+                light=colors;
+            }
+            terrainPolygon(points,ids,kind,(Contact){face,0,-1,.tag=b&255},worldWinding(b),light);
             // Extra points inherit a corner's light, even on a sloping face.
             if(weaponLight.enabled)for(unsigned j=first;j<vertices;j++){
-                Vec at=points[corner[ids[triangleOrder[j-first]]]];
+                int index=ids[triangleOrder[j-first]];
+                Vec at=points[battlefield?index:corner[index]];
                 lightVertex(j,capacity,(int)at.x/256,(int)at.y/256,(int)at.z/256,terrainDraw.color[j]);
             }
             terrainFadeRegister(first,vertices-first,word(D_8009A994+8*kind+4),blocks);
@@ -232,7 +242,7 @@ static void block(int x,int y,int z,u32 b,unsigned a,unsigned blocks,int layer){
 static void cells(void){
     holds.count=0;
     terrainFadeClear();
-    resetLightMap(!battlefield);
+    resetLightMap(!battlefield || battlefield==riverLevelId);
     cityRuns=0;
     waveCount=0;
     terrainDraw.count=animCount=0;
@@ -517,6 +527,7 @@ static void drawFrame(int w,int h,int battle,int shieldTest,const CameraView *in
     worldEnd();
     sceneryDraw(0);
     if(battle)glDisable(GL_FOG);
+    if(battle==riverLevelId)riverLevelShadows();
     // Models and shields use the same world projection until the HUD.
     ModelView world=modelView();
     drawModels(world);

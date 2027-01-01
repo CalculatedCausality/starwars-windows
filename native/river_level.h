@@ -1,3 +1,22 @@
+static void riverLevelShadows(void){
+    glPushAttrib(GL_ENABLE_BIT|GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT|GL_CURRENT_BIT);
+    glDisable(GL_TEXTURE_2D);glDisable(GL_ALPHA_TEST);glDisable(GL_CULL_FACE);
+    glEnable(GL_BLEND);glBlendFunc(GL_SRC_ALPHA,GL_ONE_MINUS_SRC_ALPHA);
+    glDepthMask(GL_FALSE);
+    glPushMatrix();
+    glTranslatef(0,0,mission.floor);
+    glScalef(128,128,128);
+    SVec p=D_8007A7A8->at;
+    lostShadow(scV(p.x/128.f,p.y/128.f,0),.91f);
+    for(ListNode *n=actors.first;n;n=n->next){
+        Actor *a=(Actor*)(n+1);
+        if(!a->body || a->health<=0 || !(a->body->flags&BODY_THERE))continue;
+        lostShadow(scV(a->at.x/128.f,a->at.y/128.f,0),a->spawn && a->spawn->what==8?4:.82f);
+    }
+    glPopMatrix();
+    glPopAttrib();
+}
+
 /* Reuse the selectable mission's dialogue until the other Lost levels
    migrate. No Lost movement, actors, simulation clock or rendering. */
 static void riverLevelTick(Player *p,int use){

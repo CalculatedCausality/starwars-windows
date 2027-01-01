@@ -1,6 +1,6 @@
 // The shot matrix keeps the barrel position. `from` moves forward when
 // the motor ignites, so using it would leave a gap at the tank.
-static void tankExhaust(const Shot *s,Vec nozzle){
+static void missileExhaust(const Shot *s,Vec nozzle){
     Vec muzzle=transform(&s->matrix,0,0,0);
     Vec travel=fxOffset(nozzle,muzzle,-1);
     float distance=sqrtf(travel.x*travel.x+travel.y*travel.y+travel.z*travel.z);
@@ -10,6 +10,7 @@ static void tankExhaust(const Shot *s,Vec nozzle){
         fxGlow(muzzle,112,0x217dff,flash);
         fxGlow(muzzle,49,0xc7ffff,flash);
     }
+    if(s->kind!=SHOT_TANK)return; // player missiles already emit their own smoke
     glBlendFunc(GL_SRC_ALPHA,GL_ONE_MINUS_SRC_ALPHA);
     // Anchor puffs in world space. The oldest rise and disperse first.
     for(float d=max(0.f,16*ceilf((distance-1500)/16));d<distance;d+=16){

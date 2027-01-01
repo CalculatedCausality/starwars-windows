@@ -3,6 +3,8 @@ from collections import defaultdict
 from pathlib import Path
 from struct import pack, pack_into
 import sys
+import subprocess
+from tempfile import TemporaryDirectory
 
 sys.path.insert(0,str(Path(__file__).resolve().parent))
 
@@ -43,7 +45,9 @@ def forces(original, pack):
     for x,y in ((-976,2048),(-512,2560),(1280,2432),(640,2816)):
         place(level,'baron',brains['baron'],x,y,2048,7,2,0x1000,False)
     battery = level.add_script((pack/'battery.script').read_text(),dict(shot=8,anim=1,reach=5400))
-    place(level,'tank',battery,0,5888,2048,50,8,0x20,False)
+    # One clean launcher hit, like the surviving encounter. A barrel
+    # obscured by the left plinth still spends a missile on the stone.
+    place(level,'tank',battery,0,5888,2048,15,8,0x20,False)
     level.table = level.table[first:]
     return level
 
@@ -70,64 +74,79 @@ class Plaza(Scene):
         world = World(original)
         self.paint = self
         self.ids = {}
-        self.textures = original[world.textures:world.kinds]
-        self.kinds = bytearray(8) + pack('<II', WALL, 0)
-        for tile in (6, 7, 11, 15, 17, 18, 33, 36, 41, 103, 130, 313, 325, 327, 330, 406, 426):
-            assert 24*(tile+1) <= len(self.textures)
-            for flags in (WALL, GROUND):
-                self.ids[tile, flags] = len(self.kinds)//8
-                self.kinds.extend(pack('<II', flags, tile))
+        self.textures = bytearray(original[world.textures:world.kinds])
+        self.textures.extend(bytes(-len(self.textures)%24))
+        self.kinds = bytearray(8) + pack('<4I', WALL, 0, GROUND, 0)
+        self.ids['floor',GROUND] = 2
+        self.crops = {}
+        with TemporaryDirectory() as tmp:
+            exe = Path(tmp)/'theed'
+            subprocess.run(['cc',str(Path(__file__).with_name('theed_export.c')),'-lm','-o',exe],check=True)
+            rows = subprocess.check_output([exe],text=True).splitlines()
+        for row in rows:
+            key,*args = row.split()
+            if key=='cover':
+                x,y,u,v,h = [4*round(float(q)*32) for q in args]
+                for left in range(x,u,256):
+                    for z in range(0,h,256):
+                        self.box(left,y,min(256,u-left),v-y,z,min(256,h-z),None,'floor')
+                continue
+            top,bottom = map(int,args[:2])
+            points = [tuple(float(q)*128 for q in args[i:i+3]) for i in range(2,14,3)]
+            self.surface(int(key),points,top,bottom)
+        # The engine uses tile zero for invisible collision. Retain the
+        # original contact footprints, independent of decorative cutouts.
+        for lo,hi in [(-1024,3072),(5248,7680)]:
+            for x in range(-1792,1792,256):
+                for y in range(lo//256*256,hi,256):
+                    self.add('floor',[(x+i,j,0) for j in (max(lo,y),y+256) for i in (0,256)],GROUND)
+                for y in (lo,hi):
+                    self.panel(None,(x,y),(x+256,y),0,88 if y>0 else 256)
+                    if y<0:
+                        self.panel(None,(x,y),(x+256,y),256,512)
+            for y in range(lo,hi,256):
+                for x in (-1792,1792):
+                    self.panel(None,(x,y),(x,y+256),0,108)
+        assert len(self.textures)<=4096*24 and len(self.kinds)<=4096*8
 
-        for x in range(-2560, 2560, 256):
-            for y in range(-1024, 7168, 256):
-                water = 3072 <= y < 5248
-                edge = x in (-1792, 1536) or y == 2816
-                tile = (7 if water else 130 if y >= 5248 else 18 if abs(x+128)>1792
-                        else 36 if edge else 325 if abs(x+128)<384 and 1024<=y<1536 else 33)
-                z = -224 if water else 0
-                if water:
-                    self.add(6, [(x+i,y+j,-304) for j in (0,256) for i in (0,256)], GROUND)
-                self.add(tile, [(x+i, y+j, z) for j in (0, 256) for i in (0, 256)], GROUND)
-            for y in (3072, 5376):
-                self.panel(103, (x,y), (x+256,y), -304, 0)
-                self.panel(41, (x,y), (x+256,y), 0, 88)
-            self.gallery((x,7168), (x+256,7168), (0,256))
-            self.gallery((x,-1024), (x+256,-1024), (0,-256))
-        for sign in (-1,1):
-            for y in range(-1024,7168,256):
-                x = sign*2560
-                self.gallery((x,y), (x,y+256), (sign*256,0))
-                if 3072<=y<5376:
-                    self.panel(103,(x,y),(x,y+256),-304,0)
-                if y < 3072:
-                    x = sign*1792
-                    self.panel(41, (x,y), (x,y+256), 0, 108)
-            for end,dy in ((7168,256),(-1024,-256)):
-                x = sign*2560
-                self.panel(426,(x,end),(x,end+dy),128,512)
-                self.panel(426,(x,end),(x+sign*256,end),128,512)
-            for x,y,h in ((640,1152,296),(896,2816,256)):
-                x = sign*x-128
-                self.box(x,y-128,256,256,0,40,313,11)
-                self.box(x+32,y-96,192,192,40,h-80,330,11)
-                self.box(x,y-128,256,256,h-40,40,17,11)
-            for x,y,width,depth,h in ((896,384,512,204,160),(1024,1536,512,204,180),
-                                      (448,2048,384,192,152)):
-                for dx in range(0,width,width//2):
-                    u = sign*(x+dx) - (width//2 if sign<0 else 0)
-                    self.box(u,y,width//2,depth,0,52,103,11)
-                    self.box(u,y,width//2,depth,52,h-52,18,327)
-
-    def gallery(self, a, b, offset):
-        # Recess the windows behind the transparent parts of the arch.
-        c,d = [(x+offset[0],y+offset[1]) for x,y in (a,b)]
-        self.panel(103,a,b,0,128)
-        self.panel(406,a,b,128,512)
-        self.panel(426,c,d,128,512)
-        self.panel(17,a,b,512,568)
-        self.panel(41,b,a,568,712)
-        self.panel(103,c,d,512,768)
-        self.add(15,[(*c,768),(*d,768),(*a,568),(*b,568)])
+    def surface(self, tile, points, top, bottom):
+        """Cut authored quads to fit LVL vertex ranges, retaining UV orientation."""
+        desc = self.textures[24*tile:24*(tile+1)]
+        def cut(p):
+            xyz = [(2*round(x/2),2*round(y/2),4*round(z/4)) for x,y,z,_,_ in p]
+            if len(set(xyz))<3:
+                return
+            for axis,values in enumerate(zip(*xyz)):
+                extent = (256*((max(values)-1)//256)-min(values) if axis==2
+                          else max(values)-256*(min(values)//256))
+                if extent <= (252 if axis==2 else 510):
+                    continue
+                a,b,c,d = p
+                def mid(i,j):
+                    return tuple((s+t)/2 for s,t in zip(i,j))
+                if abs(a[axis]-b[axis])+abs(c[axis]-d[axis]) >= abs(a[axis]-c[axis])+abs(b[axis]-d[axis]):
+                    cut((a,mid(a,b),c,mid(c,d)))
+                    cut((mid(a,b),b,mid(c,d),d))
+                else:
+                    cut((a,b,mid(a,c),mid(b,d)))
+                    cut((mid(a,c),mid(b,d),c,d))
+                return
+            uv = bytes(round(n) for v in p for n in v[3:])
+            index = tile
+            if uv!=desc[4:12]:
+                if (tile,uv) not in self.crops:
+                    self.crops[tile,uv] = len(self.textures)//24
+                    self.textures.extend((desc[:4]+uv)*2)
+                index = self.crops[tile,uv]
+            # RGB555 modulation and shaded lower edge in the unused high
+            # bits of the dressing descriptor. Leave collision faces alone.
+            tint = sum(((top>>(8*i+3))&31)<<(5*i) for i in range(3))
+            material = index | (tint<<12) | ((bottom!=top)<<27)
+            if (material,0x80000000) not in self.ids:
+                self.ids[material,0x80000000] = len(self.kinds)//8
+                self.kinds.extend(pack('<II',0x80000000,material))
+            self.add(material,xyz,0x80000000)
+        cut([(*v,*desc[4+i*2:6+i*2]) for i,v in enumerate(points)])
 
 
 def check_ground(data, positions):
