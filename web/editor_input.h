@@ -114,8 +114,8 @@ static EditorEffect editorInput(EditorInput *g,const EditorCamera *c,int placing
             }
         }else g->touch[i]=g->touch[--g->touches];
     }
-    if(op==NAV_CANCEL){g->active=0;return draw;}
     if(!g->active || g->start.id!=p.id)return idle;
+    if(op==NAV_CANCEL){g->active=0;return draw;}
     double x=g->start.x,y=g->start.y;
     if(op==NAV_UP){
         g->active=0;

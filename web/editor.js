@@ -153,14 +153,14 @@ function createTPMEditor(host,worker,display){
             e.preventDefault();
             nav(11,[e.deltaY,e.offsetX,e.offsetY]);
         };
-        for(const [i,name] of ["pointerdown","pointermove","pointerup","pointercancel"].entries()){
+        for(const [i,name] of ["pointerdown","pointermove","pointerup","pointercancel","lostpointercapture"].entries()){
             canvas.addEventListener(name,e=>{
                 if(!state || busy)return;
                 if(!i){
                     canvas.focus({preventScroll:true});
                     canvas.setPointerCapture(e.pointerId);
                 }
-                nav(i+3,[e.pointerId,e.offsetX,e.offsetY,e.button,+(e.pointerType==="touch"),
+                nav(Math.min(i+3,6),[e.pointerId,e.offsetX,e.offsetY,e.button,+(e.pointerType==="touch"),
                     +e.shiftKey,$("gesture").selectedIndex]);
             });
         }

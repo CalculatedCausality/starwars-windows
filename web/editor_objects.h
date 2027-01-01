@@ -13,8 +13,10 @@ typedef struct {
     char hint[160];
 } EditorList;
 
-static int editorCollect(EditorList *list,const EdDoc *d){
-    const EdVersion *v=&d->now;
+static int editorCollect(EditorList *list,EdDoc *d){
+    EdVersion *v=&d->now;
+    EdItem selected;
+    if(!edItem(d,v->selected,&selected))v->selected=(EdRef){ED_PLAYER,0,0};
     EdRef s=v->selected;
     int counts[]={1,edCount(v,0x14c),0,edCount(v,0x158),17,edCount(v,0x1b0),
                   d->terrain.movers,0,d->eventCount};

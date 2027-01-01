@@ -181,6 +181,14 @@ EM_JS(void, mapInit,(int index,int count),{
         if(data.op==="surface"){e.canvas=data.canvas;return;}
         if(!Array.isArray(data.args))data.args=null;
         if(data.op==="view"){e.view=data;return;}
+        const last=e.commands[e.commands.length-1],a=data.args;
+        if(data.op==="nav" && last && last.op==="nav" && last.token===data.token &&
+           a && last.args && ((a[0]===4 && a.length===16) || (a[0]===10 && a.length===10)) &&
+           last.args.length===a.length && a.every((v,i)=>Number.isFinite(v) &&
+             ((a[0]===4?(i===10 || i===11):i===9) || v===last.args[i]))){
+            // Absolute endpoints and clock readings supersede earlier samples.
+            e.commands.pop();
+        }
         e.commands.push(data);
     });
     e.start=()=>e.send({event:"start",index,count,levels:e.levels});
@@ -259,11 +267,10 @@ static void sendObjects(EditorSession *session,const int *a){
 static void sendState(WebMap *m,EditorSession *session,int op){
     EdDoc *d=&m->doc;
     EdVersion *v=&d->now;
-    EdRef s=v->selected;
     EM_ASM({self.tpmMap.fields=[];});
     if(op==OPEN){session->list.donor=-1;session->camera.scale=.22;}
     if(!editorCollect(&session->list,d))EM_ASM({self.tpmMap.send({event:"error",message:"Not enough memory for the object list."});});
-    sendInspector(d,s,session->list.donor);
+    sendInspector(d,v->selected,session->list.donor);
     sessionPublish(session);
     editorActionsState(d,session->generation);
     EM_ASM({self.tpmMap.forms=[];});

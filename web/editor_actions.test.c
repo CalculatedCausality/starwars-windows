@@ -30,6 +30,12 @@ static int actionMissionBytes(uint16_t *dest,int limit){
 static void actionText(int id,int speech,const char *src,int len){}
 static int actionQuery(char *out,int capacity){return 0;}
 static int actionRead(int *values,int *length){return -1;}
+static int frames;
+#undef EM_ASM
+#define EM_ASM(code,...) ((void)(strstr(#code,"send(self.tpmMap.frame)") && ++frames))
+#define editorView(...) 0
+#include "editor_navigation.h"
+#undef editorView
 
 static char error[160];
 static EdDoc map;
@@ -66,6 +72,7 @@ static void checkGestures(void){
         {NAV_DOWN,7,{11,20,20,0,1,0,3},INPUT_IDLE},
         {NAV_MOVE,7,{11,23,20,-1,1,0,3},INPUT_IDLE},
         {NAV_MOVE,7,{11,24,20,-1,1,0,3},INPUT_SCENE,6},
+        {NAV_CANCEL,7,{12,24,20,0,1},INPUT_IDLE},
         {NAV_CANCEL,7,{11,24,20,0,1},INPUT_DRAW},
         {NAV_UP,7,{11,24,20,0,1},INPUT_IDLE},
         {NAV_DOWN,7,{12,10,20,0,1},INPUT_IDLE},
@@ -136,6 +143,13 @@ static void checkCamera(void){
     assert(!sessionRead(&s,&cmd,NAVIGATE,1,setup,9));
     assert(!sessionRead(&s,&cmd,NAVIGATE,0,setup,8));
     assert(sessionRead(&s,&cmd,NAVIGATE,0,setup,9));
+    EdRef saved=map.now.selected;
+    map.now.selected=(EdRef){ED_EVENT,map.eventCount};
+    navigate(NULL,&s,setup);
+    assert(frames==1);
+    assert(editorCollect(&s.list,&map) && map.now.selected.type==ED_PLAYER);
+    free(s.list.rows);
+    map.now.selected=saved;
     EditorCamera *c=&s.camera;
     double x=cameraX(c,100),y=cameraY(c,-40);
     cameraZoom(c,1.4,x,y);

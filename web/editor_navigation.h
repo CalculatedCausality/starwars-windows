@@ -80,8 +80,8 @@ static void navigate(WebMap *m,EditorSession *s,const double *raw){
         EM_ASM({self.tpmMap.send({event:"pick",token:$0,x:$1,y:$2});},s->generation,(int)a[0],(int)a[1]);
         return;
     }
-    EdItem item;
-    if(!edItem(s->doc,s->doc->now.selected,&item))return;
+    EdItem item={0};
+    if(!edItem(s->doc,s->doc->now.selected,&item))item=(EdItem){0};
     if(c->scene)EM_ASM({self.tpmMap.send({event:"viewport",token:$0,w:$1,h:$2});},
                        s->generation,1440/c->ratio,1024/c->ratio);
     switch(effect.kind){
