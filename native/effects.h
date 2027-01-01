@@ -342,34 +342,57 @@ static void fxTriggeredExplosionAudio(const SVec *at){
 #include "particles.h"
 // Draw the arcs over the current pose. Redrawing a frame must not select
 // new bones, deal another hit or consume any of the simulation's RNG.
-static void fxShocks(void){
+static void fxShockArcs(const NativeShock *s,const Vec points[4],unsigned id){
+    float fade=s->left/(float)s->life;
+    u32 seed=ticks*731u+id;
+    for(int k=1;k<4;k++){
+        Vec from=points[k-1],d=fxOffset(points[k],from,-1),prev=from;
+        for(int j=1;j<=8;j++){
+            Vec p=fxOffset(from,d,j/8.f);
+            if(j<8){
+                p=fxOffset(p,fxRight,(int)(fxNoise(&seed)&31)-16);
+                p=fxOffset(p,fxUp,(int)(fxNoise(&seed)&31)-16);
+            }
+            fxLine(prev,p,s->color,fade,fade);
+            prev=p;
+        }
+    }
+}
+enum { FIELD_ARCS=32 };
+static int nearestShockSlots(unsigned slots[FIELD_ARCS]){
+    float distance[FIELD_ARCS];
+    int count=0;
     for(unsigned i=0;i<shockSlots;i++){
         const NativeShock *s=shocks+i;
         Body *b=s->body;
-        // Pulses stack independently. Draw one set of arcs per model so a
-        // whole volley cannot bleach that part of the battlefield white.
-        if(!b || s->newer || !(b->flags&BODY_THERE) || fxDepth((Vec){b->x,b->y,b->z})>=1024)continue;
-        float fade=s->left/(float)s->life;
-        u32 seed=ticks*731u+i;
-        Vec from={0};
+        if(!b || s->newer || !(b->flags&BODY_THERE))continue;
+        Vec v=fxOffset((Vec){b->x,b->y,b->z},eye,-1);
+        float d=v.x*v.x+v.y*v.y+v.z*v.z;
+        if(d>=8192.f*8192 || (count==FIELD_ARCS && d>=distance[count-1]))continue;
+        int j=count<FIELD_ARCS?count++:FIELD_ARCS-1;
+        while(j && distance[j-1]>d){
+            distance[j]=distance[j-1];slots[j]=slots[j-1];j--;
+        }
+        distance[j]=d;slots[j]=i;
+    }
+    return count;
+}
+static void fxShocks(void){
+    unsigned slots[FIELD_ARCS];
+    int limit=battlefield==1 && shockSlots>FIELD_ARCS;
+    unsigned count=limit?nearestShockSlots(slots):shockSlots;
+    for(unsigned j=0;j<count;j++){
+        unsigned i=limit?slots[j]:j;
+        const NativeShock *s=shocks+i;
+        Body *b=s->body;
+        if(!limit && (!b || s->newer || !(b->flags&BODY_THERE) || fxDepth((Vec){b->x,b->y,b->z})>=1024))continue;
+        Vec points[4];
         for(int k=0;k<4;k++){
             SVec at;
             int radius=getBoneBoundingSphere(b,s->bones[k],&at);
-            Vec to=fxOffset(fxPoint(at),fxForward,-min(48,radius));
-            if(k){
-                Vec d=fxOffset(to,from,-1),prev=from;
-                for(int j=1;j<=8;j++){
-                    Vec p=fxOffset(from,d,j/8.f);
-                    if(j<8){
-                        p=fxOffset(p,fxRight,(int)(fxNoise(&seed)&31)-16);
-                        p=fxOffset(p,fxUp,(int)(fxNoise(&seed)&31)-16);
-                    }
-                    fxLine(prev,p,s->color,fade,fade);
-                    prev=p;
-                }
-            }
-            from=to;
+            points[k]=fxOffset(fxPoint(at),fxForward,-min(48,radius));
         }
+        fxShockArcs(s,points,i);
     }
 }
 enum { WRECK_TANK=1, WRECK_CARRIER };
@@ -403,11 +426,7 @@ static void wreckFire(Vec at,float size,int age,int wind){
         fxGlow(p,size*(1-t)*.49f,0x6ce0ff,heat);
     }
 }
-static void drawWreck(const Breakup *d,int ground){
-    int age=ticks-d->born;
-    if(!d->count || d->part[0].bone!=1)return;
-    const Matrix *m=&d->part[0].pose;
-    int carrier=d->wreck==WRECK_CARRIER;
+static void drawHullFire(const Matrix *m,int age,int ground,int carrier){
     // A scorched footprint on the flat battlefield stays after the fire dies.
     glBlendFunc(GL_SRC_ALPHA,GL_ONE_MINUS_SRC_ALPHA);
     glBegin(GL_TRIANGLE_FAN);
@@ -430,6 +449,10 @@ static void drawWreck(const Breakup *d,int ground){
         wreckFire(transform(m,0,-193,252),185,age,2);
         wreckFire(transform(m,36,203,197),130,age-6,1);
     }
+}
+static void drawWreck(const Breakup *d,int ground){
+    if(d->count && d->part[0].bone==1)
+        drawHullFire(&d->part[0].pose,ticks-d->born,ground,d->wreck==WRECK_CARRIER);
 }
 static void drawEffects(const ModelView *view){
     if(!fxPictures[0])fxLoadArt();

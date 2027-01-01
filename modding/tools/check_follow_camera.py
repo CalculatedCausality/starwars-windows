@@ -40,7 +40,7 @@ static SVec nativeContact;
 source += world[world.index('typedef struct {Vec a,u,v,n;'):world.index('static unsigned cursor')]
 source += 'static Surface *surfaces;\n'
 source += world[world.index('static Vec sub'):world.index('static SVec narrow')]
-source += world[world.index('static int cell'):world.index('static unsigned fixedVertices')]
+source += world[world.index('static int cell'):world.index('static int queryCell')]
 follow_start = viewer.index('static void follow(void){')
 source += viewer[viewer.index('static int campaignMap;'):viewer.index('\n}', follow_start) + 2] + '\n'
 source += cameras[cameras.index('static float cameraRoof'):]

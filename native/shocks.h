@@ -7,9 +7,19 @@ typedef struct {
     u32 color;
     int bones[4],next;
 } NativeShock;
+enum { SHOCK_COLOR=0x6F2F1F, SHOCK_LIFE=0x5000, SHOCK_INTERVAL=0x800, SHOCK_WEAPON=42 };
 static NativeShock *shocks;
 static unsigned shockSlots,shockCapacity,firstFreeShock,shockID;
 static int shockTrace;
+static int shockClock(NativeShock *s,int elapsed){
+    s->left-=elapsed;
+    s->timer-=elapsed;
+    return s->timer<=0;
+}
+static void shockAttach(NativeShock *s,int bone){
+    s->bones[s->next]=bone;
+    s->next=(s->next+1)&3;
+}
 void notifyBodyOfContact(Body *who,Body *by,int what,int byPart,int part,int weapon);
 int findBodyBoneByKind(Body *b,int kind),getBoneBoundingSphere(Body *b,int bone,SVec *at);
 
@@ -64,29 +74,45 @@ void startBodyShock(Body *b,u32 color,int life,int every,int weapon){
     s->next=rand()&3;
     if(shockTrace)printf("Shock %u slot %u start side %d at %d %d %d\n",ticks,i,b->side,b->x,b->y,b->z);
 }
+static void lightningShock(Body *body){
+    startBodyShock(body,SHOCK_COLOR,SHOCK_LIFE,SHOCK_INTERVAL,SHOCK_WEAPON);
+}
 // The original keeps looking until it finds a drawn, non-root part.
 // A one-bone or fully hidden model has none. Fall back to its centre.
-static int shockBone(Skeleton *s){
-    Model *m=(Model*)s->model;
-    int random=rand(),n=min(m->boneCount,32);
+static int shockVisibleBone(const Model *m,u32 drawn,int count,unsigned random){
+    int n=min(count,32);
     if(n<2)return -1;
     int i=random%n;
     for(int left=n;left;left--){
-        if(i && ((u32)s->drawn&(1u<<i)) && m->bones[i].part>=0)return i;
+        if(i && (drawn&(1u<<i)) && (!m || m->bones[i].part>=0))return i;
         if(--i<0)i=n-1;
     }
     return -1;
+}
+static int shockBone(Skeleton *s){
+    Model *m=(Model*)s->model;
+    return shockVisibleBone(m,s->drawn,m->boneCount,rand());
+}
+// Check the recorded frame at contact, not at spawn: a save can resume
+// with both live actors and lightning already in flight. Leave disc flags
+// and spawn data alone, including when adding drill units to a disc map.
+static void enableDroidShock(Actor *a){
+    if(!a || a->what!=2 || (a->flags&ACTOR_HELD_BY_SHOCK) ||
+       (!battlefield && a->script!=&nativeDrillScript))return;
+    const char *name=a->kind->name;
+    if((!_stricmp(name,"baron.baf") || !_stricmp(name,"baronsec.baf") ||
+        !_stricmp(name,"baroncom.baf") || !_stricmp(name,"baronbaz.baf")) &&
+       replayPad(SLING_SHOCK))a->flags|=ACTOR_HELD_BY_SHOCK;
 }
 static void tickShocks(int elapsed){
     for(unsigned i=0;i<shockSlots;i++){
         NativeShock *s=shocks+i;
         Body *b=s->body;
         if(!b)continue;
-        s->left-=elapsed;
-        s->timer-=elapsed;
-        if(s->timer<=0){
+        if(shockClock(s,elapsed)){
             unsigned id=s->id;
             Touch previous=D_800B77C4;
+            if(b->process==&enemies && s->weapon==SHOCK_WEAPON)enableDroidShock(b->actor);
             notifyBodyOfContact(b,NULL,36,0,0,s->weapon);
             D_800B77C4=previous;
             // A contact can remove its own victim. Never follow the old
@@ -98,8 +124,7 @@ static void tickShocks(int elapsed){
                 printf("Shock %u slot %u pulse actor %d hp %d state %d\n",
                        ticks,i,b->actor->number,b->actor->health,b->actor->state);
         }
-        s->bones[s->next]=shockBone(b->skeleton);
-        s->next=(s->next+1)&3;
+        shockAttach(s,shockBone(b->skeleton));
         if(s->left<=0)dropShock(i);
     }
 }

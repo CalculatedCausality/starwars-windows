@@ -81,6 +81,10 @@ static int slingAim(FieldSling *s){
 }
 // Both battlefield weapons go through the victim's normal damage and
 // death script. The projectile's Body must outlive the hitBy reference.
+static void fieldProjectile(Body *by,SVec at,int kind){
+    *by=(Body){.x=at.x,.y=at.y,.z=at.z,.what=BODY_SHOT,
+        .side=BODY_PLAYER,.weapon=shotKinds[kind].how,.halo=-1,.kind=BODY_BALL};
+}
 static int fieldHit(Actor *a,Body *by){
     Process *owner=a->body->process;
     if(!owner || !owner->touched)return 0;
@@ -100,18 +104,17 @@ static void slingImpact(FieldSling *s){
     // shields, kill credit and the victim's own death script.
     Body *by=&s->impact;
     int kind=s->marked?SHOT_THERMAL:SHOT_TANK;
-    *by=(Body){.x=s->end.x,.y=s->end.y,.z=s->end.z,.what=BODY_SHOT,
-        .side=BODY_PLAYER,.weapon=shotKinds[kind].how,.halo=-1,.kind=BODY_BALL};
+    SVec at={s->end.x,s->end.y,s->end.z};
+    fieldProjectile(by,at,kind);
+    if(replayPad(SLING_SHOCK))lightningArea(by,&at);
     if(s->marked){
-        SVec at={by->x,by->y,by->z};
         effectVoice((SoundDef){0x8116,0,224,0x822,0x1c00},NULL,&at.x);
     }
     for(ListNode *n=actors.first;n;n=n->next){
         Actor *a=(Actor*)(n+1);
         if(!slingEnemy(a))continue;
         Vec p=s->marked && a->number==s->marked-1?slingHull(a):fxPoint(a->at);
-        Vec d=fxOffset(p,s->end,-1);
-        if(d.x*d.x+d.y*d.y+d.z*d.z>SL_RADIUS*SL_RADIUS)continue;
+        if(!inBlastRadius(p,s->end,SL_RADIUS))continue;
         int hp=a->health,damage=fieldHit(a,by);
         if(damage>0){
             slingHits++;

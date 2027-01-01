@@ -90,6 +90,11 @@ int spawnImpactEffectAtPoint(int n,SVec *v,int what){
     spawnImpactEffectAtCoords(n,v->x,v->y,v->z,what);
     return 0;
 }
+static void triggerBlast(SVec *at){
+    fxSource(at,16,0);
+    spawnSparkBurst(4,at,32,1,192,1,1,0x3f7f7f,0xffffff,1500);
+    spawnOrQueueExplosion(at,384,2048,15,ticks&1);
+}
 void spawnTriggeredEffect(SVec *at,int what){
     if(!at)return;
     switch(what){
@@ -113,9 +118,7 @@ void spawnTriggeredEffect(SVec *at,int what){
         if(what==19)fxSource(at,17,0);
         spawnSparkBurst(1,at,32,1,192,1,1,0xffffff,0xffffff,2000);break;
     case 20:
-        fxSource(at,16,0);
-        spawnSparkBurst(4,at,32,1,192,1,1,0x3f7f7f,0xffffff,1500);
-        spawnOrQueueExplosion(at,384,2048,15,ticks&1);
+        triggerBlast(at);
         fxTriggeredExplosionAudio(at);break;
     case 22:fxSource(at,12,0);break;
     case 23:fxSource(at,13,1);break;

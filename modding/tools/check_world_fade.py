@@ -30,6 +30,7 @@ static unsigned atlasSize;
 #include "texture_anim.h"
 ''' + terrain[terrain.index("static WorldDraw terrainDraw;"):terrain.index('#include "city.h"')] + '''
 #include "world_fade.h"
+static void fadeWeaponLights(void){} // This terrain fixture has no weapon lights.
 ''' + terrain[terrain.index("static const int triangleOrder"): ] + r'''
 static WorldGroups groups;
 static void clear(float blue){

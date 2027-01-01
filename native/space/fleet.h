@@ -2,6 +2,8 @@
 #define NATIVE_SPACE_FLEET_H
 
 #include "battle.h"
+static const int spaceFighters[]={1,10},spaceCarriers[]={20,3};
+#include "../cast_parts.h"
 #include "crew.h"
 
 /* Display lists bind their own texture names. Keep both allocations alive
@@ -13,7 +15,6 @@ typedef struct {
     int players[4];
 } SpaceBank;
 static SpaceBank spaceBanks[2];
-static const int spaceFighters[]={1,10},spaceCarriers[]={20,3};
 
 static void spaceSwapBank(SpaceBank *bank){
     SpaceBank old={edPreviews,edTextures,edPreviewCount,edTextureCount,{0}};
@@ -56,6 +57,7 @@ static int spaceLoadBank(int i,int crew,char error[160]){
     return ok;
 }
 static int spaceFleetLoad(char error[160]){
+    initModelAngles();
     spaceFleetFree();
     for(int i=0;i<2;i++)if(!spaceLoadBank(i,1,error)){spaceFleetFree();return 0;}
     return 1;
@@ -70,13 +72,10 @@ static void spaceHullState(void){
     glEnable(GL_TEXTURE_2D);glTexEnvi(GL_TEXTURE_ENV,GL_TEXTURE_ENV_MODE,GL_MODULATE);
     glColor4f(1,1,1,1);
 }
-static void spaceHull(int team,int carrier){
-    const EdPreview *p=carrier?spaceBanks[1].models+spaceCarriers[team]:
-                               spaceBanks[team].models+spaceFighters[team];
+static void spaceHullTransform(int team,int carrier,const EdPreview *p){
     float span=p->high[0]-p->low[0];
     if(carrier)for(int i=1;i<3;i++)span=fmaxf(span,p->high[i]-p->low[i]);
     float scale=(carrier?1.f:14.f)/span;
-    glPushMatrix();
     /* drdfitr bone 1 starts pitched down a quarter turn in animation 0.
        The long wing prongs and the nabfitr nose both point along local +Y. */
     if(!carrier && team)glRotatef(90,1,0,0);
@@ -84,6 +83,12 @@ static void spaceHull(int team,int carrier){
     glTranslatef(p->dx-.5f*(p->low[0]+p->high[0]),
                  p->dy-.5f*(p->low[1]+p->high[1]),
                  p->dz-.5f*(p->low[2]+p->high[2]));
+}
+static void spaceHull(int team,int carrier){
+    const EdPreview *p=carrier?spaceBanks[1].models+spaceCarriers[team]:
+                               spaceBanks[team].models+spaceFighters[team];
+    glPushMatrix();
+    spaceHullTransform(team,carrier,p);
     glCallList(p->list);
     glPopMatrix();
 }
@@ -161,8 +166,7 @@ static void spaceJets(const SpaceShip *s,int index,int tick,float distance){
         if(distance>160)spaceGlow(p,x,z,fminf(7,distance*.006f),rgb,.68f);
     }
 }
-static void spaceImpact(const SpaceShip *s,int index,int tick,SpaceVec u,SpaceVec v){
-    if(s->hp>0){
+static void spaceImpact(const SpaceShip *s,int tick,SpaceVec u,SpaceVec v){
         float hit=fminf(1,s->hit*.2f);
         SpaceVec rgb=hit>0?spaceFirelight:(SpaceVec){.19f,.71f,1};
         float a=hit>0?.77f*hit:.34f*fminf(1,s->shield*.12f);
@@ -176,23 +180,20 @@ static void spaceImpact(const SpaceShip *s,int index,int tick,SpaceVec u,SpaceVe
             spaceTint(rgb,a);spaceVertex(spaceAdd(s->pos,spaceScale(dir,r)));
         }
         glEnd();
-        return;
-    }
-    float age=(SPACE_RESPAWN-s->respawn)/(1.25f*SPACE_HZ);
-    if(age<0 || age>=1)return;
-    float fade=1-age;
-    spaceGlow(s->pos,u,v,15+age*46,spaceFirelight,fade);
-    spaceGlow(s->pos,u,v,13*fade,spaceWhite,fade);
-    for(int j=0;j<26;j++){
-        float t=j*2.4f+index;
-        float z=(j-12.5f)/13,xy=sqrtf(1-z*z);
-        SpaceVec dir={xy*cosf(t),xy*sinf(t),z};
-        float d=(4+age*(58-23*age))*(.55f+.11f*(j%7));
-        SpaceVec p=spaceAdd(s->pos,spaceScale(dir,d));
-        spaceGlow(p,u,v,4*fade,spaceFirelight,fade);
-        spaceBeam(p,spaceSub(p,spaceScale(dir,8*age)),spaceScale(u,1.5f),spaceFirelight,fade);
-        spaceGlow(p,u,v,1.5f*fade,spaceWhite,fade);
-    }
+}
+/* Ship snapshots can skip ticks or be redrawn from another camera. Derive
+   the drift from the original impulse and elapsed time, without gravity. */
+static void spaceFighterWreck(const SpaceShip *s,int seat){
+    int age=SPACE_RESPAWN-s->respawn,team=seat&1;
+    if((unsigned)age>=SPACE_RESPAWN || s->mode==SPACE_FOOT)return;
+    const TdDroid *d=spacePieces+team;
+    const EdPreview *mesh=spaceBanks[team].models+spaceFighters[team];
+    u32 seed=(u32)s->deaths*731u+seat;
+    glPushMatrix();
+    spaceShipPose(s);
+    spaceHullTransform(team,0,mesh);
+    drawFlyingPieces(d,spaceBones[team],seed,age,mesh->high[0]-mesh->low[0]);
+    glPopMatrix();
 }
 static void spaceOrdnance(const SpaceShot *shot,SpaceVec u,SpaceVec v,float distance){
     int missile=shot->target>=0;
@@ -220,7 +221,7 @@ static void spaceFleetDraw(const SpaceMatch *m,int seat,SpaceVec camera){
     SpaceVec u={view[0],view[4],view[8]},v={view[1],view[5],view[9]};
     for(int i=0;i<SPACE_SEATS;i++){
         const SpaceShip *s=m->ship+i;
-        if(s->hp<=0)continue;
+        if(s->hp<=0){spaceFighterWreck(s,i);continue;}
         if(s->mode!=SPACE_FOOT && i==seat && spaceLength(spaceSub(camera,s->pos))<15)continue;
         glPushMatrix();
         if(s->mode==SPACE_FOOT){
@@ -245,8 +246,8 @@ static void spaceFleetDraw(const SpaceMatch *m,int seat,SpaceVec camera){
             spaceJets(s,i,m->tick,spaceLength(spaceSub(camera,s->pos)));
             glPopMatrix();
         }
-        if(s->respawn || s->hit || s->shield)
-            spaceImpact(s,i,m->tick,u,v);
+        if(s->hp && (s->hit || s->shield))
+            spaceImpact(s,m->tick,u,v);
     }
     for(int i=0;i<SPACE_SHOTS;i++){
         const SpaceShot *shot=m->shot+i;

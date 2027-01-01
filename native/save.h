@@ -11,7 +11,7 @@ _Static_assert(sizeof(InputFrame)==8,"Windows replay frame layout");
 enum { NATIVE_GUARD=2, GUARD_MASK=3 };
 // Frame zero reserves pad for the campaign rating. On later frames the
 // flags keep older input streams intact when the player resumes and saves.
-enum { KEEP_BURST=1, BREAK_RIFLE=2, SWIM_WALLS=4, HOLD_PERIMETER=8, SHIMMY_AXIS=16 };
+enum { KEEP_BURST=1, BREAK_RIFLE=2, SWIM_WALLS=4, HOLD_PERIMETER=8, SHIMMY_AXIS=16, SLING_SHOCK=32 };
 // combo used to be a boolean. Keep bit zero for the attack. Mark each
 // affected frame, so resuming and resaving an old replay keeps its timing.
 enum { COMBO_ATTACK=1, COMBO_SPIDER=2, COMBO_SCATTER=4, COMBO_FADE=8, COMBO_TALK_INPUT=16, COMBO_DIALOG=32, COMBO_WIDE_DISTANCE=64, COMBO_SHOCK=128 };
