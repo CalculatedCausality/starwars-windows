@@ -26,7 +26,8 @@ static uint8_t *gameResource(const char *path,size_t limit,size_t *size){
 #include "../native/editor/tripod_files.h"
 static uint8_t *level,*mission;
 static size_t bytes,length;
-static int revision,damage;
+static int revision,damage,expectedBase,conflicts;
+static const char *expectedName;
 static FILE *asset(const char *path,const char *mode){
     if(!strcmp(path,"/tpm-copy.LVL"))return fmemopen(level,bytes,mode);
     if(!strcmp(path,"/tpm-copy.MIS"))return fmemopen(mission,length,mode);
@@ -34,9 +35,11 @@ static FILE *asset(const char *path,const char *mode){
 }
 static int mapStore(const char *name,int base,unsigned source,unsigned mis,int rev,
                     const uint8_t *lvl,int n,const char *text,int len,unsigned lh,unsigned mh,uint32_t *out){
+    assert(base==expectedBase && !strcmp(name,expectedName));
     assert(source==edCheck(level,bytes) && mis==edCheck(mission,length));
     if(!lvl){out[0]=source^damage;out[1]=mis;return revision;}
-    assert(rev==revision && n==bytes && len==length && lh==source && mh==mis);
+    if(rev!=revision){conflicts++;return -2;}
+    assert(n==bytes && len==length && lh==source && mh==mis);
     assert(!memcmp(lvl,level,n) && !memcmp(text,mission,len));
     return ++revision;
 }
@@ -51,6 +54,8 @@ int main(void){
     for(int i=0;i<17;i++){
         int base=i<campaignCount;
         const char *name=mapNameAt(i);
+        expectedBase=base;
+        expectedName=base?campaignLevels[i]:customLevels[customIdAt(i-campaignCount)];
         char path[128],error[160]={0};
         snprintf(path,sizeof path,"modding/%s/%s.LVL",base?"extracted":"built",name);
         level=gameResource(path,ED_MAX_LEVEL,&bytes);
@@ -65,6 +70,14 @@ int main(void){
             WebMap m={0};
             if(!loadMap(&m,i,base,NULL,error)){fprintf(stderr,"%s: %s\n",name,error);return 1;}
             assert(m.revision==j && saveMap(&m,error) && m.revision==j+1);
+            if(j==1){
+                revision++; /* another tab committed after our last save */
+                m.doc.now.serial++;
+                assert(!saveMap(&m,error) && conflicts==i+1);
+                assert(revision==3 && m.revision==2 && m.doc.saved!=m.doc.now.serial);
+                assert(!strcmp(error,"Another tab saved this map. Reopen it to load that copy."));
+                error[0]=0;
+            }
             release(&m);
         }
         WebMap bad={0};

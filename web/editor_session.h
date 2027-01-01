@@ -34,18 +34,26 @@ static int sessionRead(EditorSession *s,EditorCommand *cmd,int op,double token,
     static const int counts[]={-1,7,2,3,1,4,0,0,0,0,0,0,3,1,0,0,0,-1,3,-1,0,2};
     *cmd=(EditorCommand){.op=op,.count=n};
     s->error[0]=0;
-    if(op<=NONE || op>SCRIPT_SEARCH || n<0 || n>16)goto bad;
+    if(op<=NONE || op>SCRIPT_SEARCH)goto bad;
     if(token!=s->generation){
         if(op==OPEN)return edFail(s->error,"Choose a Base or Bonus map.");
         goto bad;
     }
+    /* Even a malformed current replacement supersedes the previous values.
+       A delayed input from a different selection must never clear them. */
     if(op==PROPERTY_DRAFT)s->draft=(EditorCommand){0};
+    if(n<0 || n>16 || (n && !raw))goto bad;
     for(int i=0;i<n;i++){
         double x=raw[i];
         if(!(x>=INT32_MIN && x<=INT32_MAX) || x!=(int)x)goto bad;
         cmd->args[i]=(int)x;
     }
     int *a=cmd->args;
+    if(s->talk.dirty && op!=ACTIONS && op!=DISMISS_DIALOGUE && op!=VIEW &&
+       op!=SCRIPT_SEARCH && !(op==SCENE && a[0]<7))goto bad;
+    if((op==MOVE || op==PROPERTY_DRAFT) && s->doc->now.selected.type==ED_EVENT &&
+       !edEventPosition(a[0],a[1],a[2]))
+        return edFail(s->error,"Keep the whole event inside the map.");
     if(op==SCENE){
         static const int sizes[]={7,7,9,9,8,12,11,11,11,11};
         if((unsigned)a[0]>=10 || sizes[a[0]]!=n || a[1]<1 || a[2]<1 ||

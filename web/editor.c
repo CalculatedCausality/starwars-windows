@@ -339,8 +339,10 @@ int nativeEditor(HWND game,const char *base,int original,int test){
             goto report;
         }
         if(op==PROPERTY_DRAFT)goto receive;
-        if(op!=ACTIONS && op!=SCENE && op!=VIEW)session.talk=(EditorTalkDraft){0};
-        if(op==DISMISS_DIALOGUE)goto receive;
+        if(op==DISMISS_DIALOGUE){
+            session.talk=(EditorTalkDraft){0};
+            goto receive;
+        }
         if(op==EXIT_EDITOR)break;
         if(op==OPEN){
             WebMap next={0};
@@ -367,7 +369,10 @@ int nativeEditor(HWND game,const char *base,int original,int test){
         }
 report:
         if(*error)EM_ASM({self.tpmMap.send({event:"error",message:UTF8ToString($0),view:$1});},error,op==VIEW);
-        else if(op!=VIEW)sendState(&m,&session,op);
+        else if(op!=VIEW){
+            if(op!=ACTIONS)session.talk=(EditorTalkDraft){0};
+            sendState(&m,&session,op);
+        }
 receive:
         while(!(op=mapCommand(raw)))emscripten_sleep(16);
         sessionRead(&session,&cmd,op,raw[0],raw+2,(int)raw[1]);

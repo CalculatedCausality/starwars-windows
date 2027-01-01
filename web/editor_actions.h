@@ -402,15 +402,16 @@ static int actionRun(EditorSession *session,int command,const int *a,int n,char 
     if((unsigned)command>=sizeof arity/sizeof *arity || n<0 || n>16 ||
        (arity[command]>=0?n!=arity[command]:n<2))
         return edFail(error,"Check the values or reopen the tool for the current selection.");
-    if(command!=8 && command!=TALK_ASSIGN && command!=TALK_RESET)editorRecordingStop();
+    if(session->talk.dirty && command!=8 && command!=9 && command!=TALK_APPLY &&
+       command!=TALK_ASSIGN && command!=TALK_RESET && !(command==0 && a[0]==PANEL_DIALOGUE))
+        return edFail(error,"Check the values or reopen the tool for the current selection.");
     if(command==0){
-        session->talk=(EditorTalkDraft){0};
-        int ok=actionPanel(d,a[0],error);
-        session->talk.active=ok && a[0]==PANEL_DIALOGUE;
-        return ok;
+        if(!actionPanel(d,a[0],error))return 0;
+        editorRecordingStop();
+        session->talk=(EditorTalkDraft){.active=a[0]==PANEL_DIALOGUE};
+        return 1;
     }
-    if(command!=8 && command!=9 && command!=TALK_APPLY && command!=TALK_ASSIGN && command!=TALK_RESET)
-        session->talk=(EditorTalkDraft){0};
+    if(command!=8 && command!=TALK_ASSIGN && command!=TALK_RESET)editorRecordingStop();
     switch(command){
     case 1:return edSetLink(d,actionActor(d),a[0],a[1],a[2],error);
     case 2:return actionStep(d,a,n,error);

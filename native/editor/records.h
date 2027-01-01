@@ -201,12 +201,16 @@ static int edApply(EdDoc *d,EdRef ref,const int values[],int wholeRoute,char err
     }
     return edCommit(d,&next,error);
 }
+static int edEventPosition(int x,int y,int z){
+    return x>=-32768 && x<=32767 && y>=-32768 && y<=32767 && z>=-32768 && z<=32767;
+}
 static int edMove(EdDoc *d,EdRef ref,int x,int y,int z,int wholeRoute,char error[160]){
     EdItem item;
     if(!edItem(d,ref,&item) || !item.movable)return edFail(error,"This record has no movable position.");
     if(ref.type==ED_EVENT){
         EdEvent e=d->events[ref.id];
-        if(!edEventMove(&e,x-item.x,y-item.y,z-item.z))return edFail(error,"Keep the whole event inside the map.");
+        if(!edEventPosition(x,y,z) || !edEventMove(&e,x-item.x,y-item.y,z-item.z))
+            return edFail(error,"Keep the whole event inside the map.");
         return edChangeMis(d,edEventEdit(d->now.mis,strlen(d->now.mis),&e,error),error);
     }
     int values[ED_MAX_FIELDS]={x,y,z};
