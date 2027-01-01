@@ -37,7 +37,7 @@ static void cameraScene(WebMap *m,EditorSession *s,int op,double x,double y,doub
                cameraRound(x*k),cameraRound(y*k),cameraRound(z*k),cameraRound(yaw*k),cameraRound(pitch)};
     if(op>=7){cameraIntent(s,"scene",a,11);return;}
     char error[160]={0};
-    if(editorView(&m->scene,&m->doc,&m->files,a,error)<0)
+    if(editorView(&m->scene,&m->doc,&m->files,a,c->cut,error)<0)
         EM_ASM({self.tpmMap.send({event:"error",message:UTF8ToString($0),view:true});},error);
 }
 static void cameraDrop(EditorSession *s,const EdItem *item,double x,double y,int button){

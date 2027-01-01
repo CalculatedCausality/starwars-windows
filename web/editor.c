@@ -434,7 +434,7 @@ int nativeEditor(HWND game,const char *base,int original,int test){
         }else if(!m.doc.name)edFail(error,"Open a map first.");
         else if(op==VIEW)renderMap(&m,a,error);
         else if(op==SCENE){
-            int result=editorView(&m.scene,&m.doc,&m.files,a,error);
+            int result=editorView(&m.scene,&m.doc,&m.files,a,session.camera.cut,error);
             if(result==0)op=VIEW;
         }
         else if(!changeMap(&m,&session,op,a,error) && !*error)edFail(error,"Select a matching record first.");

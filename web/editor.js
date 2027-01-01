@@ -219,7 +219,6 @@ function createTPMEditor(host,worker,display){
         blur();clearTimeout(timer);
         mode3d=on;
         $("mode").textContent=on?"Overhead":"3D view";
-        $("cutLabel").hidden=$("z").hidden=on;
         $("gesture").hidden=$("throughLabel").hidden=$("gridLabel").hidden=!on;
         canvas.setAttribute("aria-label",on?"3D map. WASD to fly, Q and E to change height, arrow keys to orbit.":
             "Overhead map. Arrow keys pan, plus and minus zoom.");

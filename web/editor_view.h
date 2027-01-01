@@ -12,7 +12,7 @@ typedef struct {const char *name,*art,*source;int original;} EdFiles;
 #include "../native/editor/pick.h"
 
 /* Use the game's draw stream for the Windows editor's mesh, actor
-   display lists and guides. Z slicing is available in the overhead rasteriser.
+   display lists and guides. Only terrain batches use world-space vertices.
    The guide pass ends the frame. Apply its coplanar edge bias directly
    to the projection (edViewDraw starts with a fresh matrix each frame). */
 static void editorDepthRange(float low,float high){
@@ -32,10 +32,15 @@ static void editorDepthRange(float low,float high){
 #define glRectd glRectf
 #define glDepthRange editorDepthRange
 #define glPolygonMode(a,b) ((void)0)
-#define glClipPlane(a,b) ((void)(b))
+static float terrainZ;
+#define glClipPlane(a,b) (terrainZ=(b)[3])
+#define edMeshOpaque(m,c) do {webTerrainCut(terrainZ);edMeshOpaque(m,c);webTerrainCut(INFINITY);} while(0)
+#define edMeshBlend(m) do {webTerrainCut(terrainZ);edMeshBlend(m);webTerrainCut(INFINITY);} while(0)
 #include "../native/editor/guides.h"
 #include "../native/editor/viewport.h"
 #undef glClipPlane
+#undef edMeshOpaque
+#undef edMeshBlend
 #undef glPolygonMode
 #undef glDepthRange
 #undef glRectd
@@ -82,7 +87,7 @@ static int editorPrepare(WebScene *s,EdDoc *d,const EdFiles *files,char error[16
 }
 
 /* 0: rendered only, 1: return a new property sheet, -1: input error. */
-static int editorView(WebScene *s,EdDoc *d,const EdFiles *files,int a[],char error[160]){
+static int editorView(WebScene *s,EdDoc *d,const EdFiles *files,int a[],int cut,char error[160]){
     EdViewport *v=&s->view;
     int op=a[0],x=a[7],y=a[8],whole=a[6];
     if(!editorPrepare(s,d,files,error)){
@@ -90,7 +95,7 @@ static int editorView(WebScene *s,EdDoc *d,const EdFiles *files,int a[],char err
         return -1;
     }
     v->camera.w=max(1,min(a[1],1440));v->camera.h=max(1,min(a[2],1024));
-    v->type=a[3];v->through=a[4];v->grid=a[5];v->ceiling=INT_MAX;
+    v->type=a[3];v->through=a[4];v->grid=a[5];v->ceiling=cut==100000?INT_MAX:cut;
     if(!v->distance || op==1)edViewFocus(v,d,0);
     switch(op){
     case 2:edViewOrbit(v,x,y);break;

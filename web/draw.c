@@ -87,6 +87,7 @@ static unsigned flag(GLenum cap){
     case GL_DEPTH_TEST:return DEPTH;
     case GL_STENCIL_TEST:return STENCIL;
     case GL_CULL_FACE:return CULL;
+    case GL_CLIP_PLANE0:return 8192;
     case GL_POLYGON_OFFSET_FILL:return OFFSET_FILL;
     case GL_FOG:return FOG;
     case GL_SCISSOR_TEST:return SCISSOR;
@@ -594,6 +595,9 @@ static void shade(uint8_t *color,const float *m,const void *normal){
     color[3]=channel(l->material[3]);
 }
 static const uint8_t *element(const Array *a,unsigned i){return a->base+a->stride*i;}
+static float terrainCut=INFINITY;
+void webTerrainCut(float z){terrainCut=z;}
+#include "editor_clip.h"
 static void arrays(GLenum mode,unsigned first,int count,const GLuint *indices){
     if(mode!=GL_TRIANGLES)return fail(GL_INVALID_ENUM);
     if(count<3 || !client.position.enabled)return;
@@ -603,6 +607,24 @@ static void arrays(GLenum mode,unsigned first,int count,const GLuint *indices){
     float normal[9];
     if(light)normalMatrix(normal);
     count-=count%3;
+    if((state.enabled&8192) && isfinite(terrainCut)){
+        for(;count;count-=3){
+            WebVertex tri[3],poly[4];
+            for(int j=0;j<3;j++,first++){
+                unsigned i=indices?indices[first]:first;
+                memcpy(tri[j].position,element(&client.position,i),3*sizeof(float));
+                memcpy(tri[j].uvq,element(&client.uv,i),2*sizeof(float));
+                tri[j].uvq[2]=1;
+                memcpy(tri[j].color,element(&client.color,i),4);
+            }
+            int n=editorClip(tri,poly,terrainCut);
+            if(n<3)continue;
+            WebVertex *v=reserve(&d,n==4?6:3);
+            memcpy(v,poly,3*sizeof *v);
+            if(n==4){v[3]=poly[0];v[4]=poly[2];v[5]=poly[3];}
+        }
+        return;
+    }
     while(count){
         int n=(unsigned)count>COUNT(vertices)?(int)COUNT(vertices):count;
         WebVertex *out=reserve(&d,n);
