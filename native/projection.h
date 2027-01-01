@@ -6,13 +6,20 @@ typedef struct {int x,y,w,h;} WorldFrame;
 /* video.c: scenes display rows 30..209 of a 320x240 projection at focal
    length 256. Fit that one crop inside the client, including on ultrawide
    monitors. Ordinary play keeps the existing vertical field of view. */
-static WorldFrame worldProjection(int w,int h,int scene){
+static WorldFrame worldFrame(int w,int h,int scene){
     WorldFrame f={0,0,w,h};
-    double right=2.5*w/h,top=2.5;
     if(scene){
         if(9LL*w>16LL*h)f.w=(int)((16LL*h+4)/9);
         else f.h=(int)((9LL*w+8)/16);
         f.x=(w-f.w)/2;f.y=(h-f.h)/2;
+    }
+    return f;
+}
+
+static WorldFrame worldProjection(int w,int h,int scene){
+    WorldFrame f=worldFrame(w,h,scene);
+    double right=2.5*w/h,top=2.5;
+    if(scene){
         right=4.*160/256;
         top=4.*90/256;
         glPushAttrib(GL_COLOR_BUFFER_BIT);

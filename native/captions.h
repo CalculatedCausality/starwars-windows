@@ -1,6 +1,7 @@
 // src/hud.c and src/menu3.c: use the same FRONT glyphs as the status HUD.
 // Selection, readiness, speech and the conversation clock belong to runTick.
 #include "game_data.h"
+#include "caption_rows.h"
 static u8 captionColors[21][4],captionMap[256];
 
 static void captionTables(void){
@@ -13,11 +14,11 @@ static void captionTables(void){
 
 static void captionBox(int lines,int rows,int green){
     if(!rows)return;
-    int y=209-12*lines;
+    int y=captionTop(lines);
     glEnable(GL_BLEND);
     glBlendFunc(GL_SRC_ALPHA,GL_ONE_MINUS_SRC_ALPHA);
     glColor4f(0,green?32.f/255:0,green?0:32.f/255,.5f);
-    glRecti(8,y,312,y+12*rows);
+    glRecti(CAPTION_LEFT,y,CAPTION_RIGHT,y+CAPTION_STEP*rows);
     glDisable(GL_BLEND);
 }
 
@@ -32,7 +33,7 @@ static void captionLine(const u8 *entry,int lines,int how){
     // FRONT colours 1 and 17 are identical yellow. Use the prompt's white for focus.
     int color=how==ANSWER_1 || how==ANSWER_NONE?20:how==ANSWER_2?5:*s=='@'?19:17;
     if(*s=='@')s++;
-    int y=218-12*lines;
+    int y=captionTop(lines)+9;
     while(*s){
         const u8 *end=s;
         int width=0;
@@ -78,21 +79,20 @@ static void captionsDraw(int w,int h){
     int count=t->answersNow?t->count:0;
     if(!prompt && !count)return;
     // Reserve space for pending replies even before they become visible.
-    int rows=0;
-    for(int i=0;i<t->count;i++)rows+=*TALK_TEXT(t->answers[i].text);
-    int lines=rows+(prompt?*prompt:0);
+    int rows[ANSWERS+1];
+    replyRows(t,rows);
+    int lines=rows[0]+(prompt?*prompt:0);
     captionTables();
     glPushAttrib(GL_ENABLE_BIT|GL_COLOR_BUFFER_BIT|GL_CURRENT_BIT);
     glDisable(GL_FOG);
     glPushMatrix();
     glScalef(w/320.f,h/240.f,1);
     if(prompt)captionBox(lines,*prompt,0);
-    if(count)captionBox(rows,rows,1);
+    if(count)captionBox(rows[0],rows[0],1);
     if(prompt)captionLine(prompt,lines,ANSWER_NONE);
     for(int i=0;i<count;i++){
         const u8 *reply=TALK_TEXT(t->answers[i].text);
-        captionLine(reply,rows,replyInk(t,i));
-        rows-=*reply;
+        captionLine(reply,rows[i],replyInk(t,i));
     }
     glPopMatrix();
     glPopAttrib();

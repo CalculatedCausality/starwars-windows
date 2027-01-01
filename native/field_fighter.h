@@ -71,7 +71,7 @@ static void fieldInput(int keys,int *actions,int *buttons){
         if(pad&XINPUT_GAMEPAD_B)*actions|=ACTION_USE;
         if(pad&XINPUT_GAMEPAD_A)*actions|=ACTION_JUMP;
         mouse.takeoff=mouse.fire=0;
-        if(field.ship.mode==SPACE_FLYING){
+        if(field.ship.mode==SPACE_FLYING && !D_800B84F4.asks){
             flightMouse(field.window,&mouse.centre,&dx,&dy);
             mouse.aiming=1;
         }

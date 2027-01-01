@@ -11,13 +11,13 @@ static int dialogLineCount(int text){return *TALK_TEXT(text);}
 
 /* Track physical controls even while walking is blocked. The player's
    actions are cleared during a question, which would repeat a held Use. */
+static int lastDialogButtons,lastDialogUse;
 static int dialogueTick(int actions,int buttons,int delta){
-    static int lastButtons,lastUse;
     Talk *t=currentTalk;
     int use=actions&ACTION_USE;
-    int buttonEdges=buttons&~lastButtons;
-    int actionEdges=use&~lastUse;
-    lastButtons=buttons;lastUse=use;
+    int buttonEdges=buttons&~lastDialogButtons;
+    int actionEdges=use&~lastDialogUse;
+    lastDialogButtons=buttons;lastDialogUse=use;
     if(!t->on)return 0;
     int locked=t->asks;
     if(!locked)buttonEdges&=BUTTON_CROSS;

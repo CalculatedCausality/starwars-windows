@@ -327,10 +327,19 @@ static int fieldPilot(Player *p,int use,int buttons);
 static void fieldCombat(void);
 static void fieldHud(int w,int h);
 static struct {int clicks,left,right,release,guard,centre,aiming,takeoff,use,fire;} mouse;
-static void resetMouse(void){
+static void cancelReply(void);
+static int replyEvent(HWND,UINT,WPARAM,LPARAM);
+#ifndef __EMSCRIPTEN__
+static POINT replyScreen;
+#endif
+static void resetCombatMouse(void){
     if(mouse.aiming)SetCursor(LoadCursor(NULL,IDC_ARROW));
     memset(&mouse,0,sizeof mouse);
     mouse.centre=1;
+}
+static void resetMouse(void){
+    cancelReply();
+    resetCombatMouse();
 }
 #include "movies.h"
 static int menuInput(HWND,UINT,WPARAM,LPARAM);
@@ -341,8 +350,9 @@ static LRESULT CALLBACK proc(HWND hwnd,UINT msg,WPARAM w,LPARAM l){
     if(msg==WM_KILLFOCUS || msg==WM_CANCELMODE || (msg==WM_ACTIVATEAPP && !w))gamepadDeactivate();
     if(movieInput(msg,w,l))return 0;
     if(menuInput(hwnd,msg,w,l))return 0;
+    if(replyEvent(hwnd,msg,w,l))return 0;
     if(fieldAboard()){
-        if(msg==WM_SETCURSOR && mouse.aiming && LOWORD(l)==HTCLIENT){SetCursor(NULL);return TRUE;}
+        if(msg==WM_SETCURSOR && mouse.aiming && !D_800B84F4.asks && LOWORD(l)==HTCLIENT){SetCursor(NULL);return TRUE;}
         if(msg==WM_KEYDOWN && w=='F')return 0;
         if(msg==WM_KEYDOWN && !(l&(1L<<30))){
             if(w=='W')mouse.takeoff=1;
@@ -410,6 +420,38 @@ static unsigned ticks;
 #include "projection.h"
 static void drillThink(Player *p);
 #include "play.h"
+static int replyEvent(HWND hwnd,UINT msg,WPARAM w,LPARAM l){
+    // Track the physical press separately from combat, which resets each
+    // question tick. Capture lets a release outside the client reach us.
+    static int held;
+    if(msg==WM_LBUTTONUP || msg==WM_CAPTURECHANGED || msg==WM_KILLFOCUS || msg==WM_CANCELMODE)
+        held=0;
+    if(msg!=WM_MOUSEMOVE && msg!=WM_LBUTTONDOWN)return 0;
+    int x=(short)LOWORD(l),y=(short)HIWORD(l);
+    int click=msg==WM_LBUTTONDOWN;
+    if(click && held && D_800B84F4.asks)return 1;
+    if(click)held=1;
+    if(!D_800B84F4.asks)return 0;
+    if(click)SetCapture(hwnd);
+#ifdef __EMSCRIPTEN__
+    // main.js marks physical, unlocked mouse motion, excluding touch input.
+    int moved=(w&0x10000)!=0;
+#else
+    // Windows can send WM_MOUSEMOVE for a stationary cursor on resize.
+    POINT screen={x,y};
+    if(!ClientToScreen(hwnd,&screen))return click;
+    int moved=screen.x!=replyScreen.x || screen.y!=replyScreen.y;
+    replyScreen=screen;
+#endif
+    // Both hosts report left and right in the low two bits, even when
+    // the combat buffer was cleared as the question opened.
+    if(click || (moved && !held && !(w&3))){
+        RECT r;
+        if(following && !restoring && !route && GetClientRect(hwnd,&r))
+            pointReply(currentTalk,replyAt(currentTalk,x,y,r.right,r.bottom,cinematicBars),click);
+    }
+    return click; // never pass a question click to the combat buffer
+}
 #include "drill_sites.h"
 #include "drill.h"
 #include "shock_checks.h"
