@@ -158,7 +158,7 @@ def main():
         archive = Path(tmp) / "world.tpr"
         inputs = records.world_inputs(ROOT / "modding/extracted", ROOT / "modding/built")
         world_data.convert({key: path for key, path in inputs.items()
-                            if key.endswith((".LVL", ".VRJ"))}, archive)
+                            if key.endswith((".LVL", ".VRJ"))}, archive, campaign=True)
         subprocess.run([exe, archive], cwd=ROOT, env=env, check=True)
 
 

@@ -220,7 +220,7 @@ static void edStepRanges(EdStep *s) {
     }
 }
 
-/* LVL scripts are ordered, with the parameter pool immediately after the
+/* LVL scripts have the parameter pool immediately after the
    steps, then optional label indices. Never follow a pointer into another
    script, the directory or the level header. */
 static int edStepDecode(const uint8_t *lvl, size_t length, int script, int step,
@@ -231,9 +231,13 @@ static int edStepDecode(const uint8_t *lvl, size_t length, int script, int step,
         n>(length-table)/4) return 0;
     const uint8_t *dir=lvl+table;
     size_t start=edStep32(dir+4*script), stop=length;
-    if (script && start<=edStep32(dir+4*(script-1))) return 0;
-    if ((uint32_t)script+1<n) stop=edStep32(dir+4*(script+1));
-    if (stop>length) return 0;
+    /* Replacing a script preserves its ID but moves its bytes. Bound the
+       record by its physical neighbour and reject duplicate pointers. */
+    for (uint32_t i=0;i<n;i++) {
+        size_t at=edStep32(dir+4*i);
+        if (at>length || (at==start && i!=(uint32_t)script)) return 0;
+        if (at>start && at<stop) stop=at;
+    }
     if (start<table) {
         if (stop>table) stop=table;
     } else if (start-table<4*n) return 0;
@@ -265,6 +269,11 @@ static int edStepDecode(const uint8_t *lvl, size_t length, int script, int step,
         /* LABEL's two raw bytes are never a pool offset. Requiring packed
            arguments rejects partial aliases as well as repeated offsets. */
         if (!direct && cmd->count) {
+            /* FINAL redirects SPECIAL 1 0 0 to STATE / RUN_STATE, leaving
+               those three packed words unused before the appended states. */
+            if ((size_t)edStep16(p+2)==words+3 && ((script==88 && i==130) || (script==130 && i==88)) &&
+                words+3<=(lp-pool)/2 && !memcmp(lvl+pool+2*words,"\1\0\0\0\0\0",6))
+                words+=3;
             if ((size_t)edStep16(p+2)!=words) return 0;
             words+=cmd->count;
             if (words>(lp-pool)/2) return 0;

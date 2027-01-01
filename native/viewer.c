@@ -927,10 +927,14 @@ int main(int argc,char **argv){
     if(customRoute && !routeFrame)CHECK(script);
     if(load && levelHash!=saved.levelHash){
         if(script)fclose(script);
-        const char *message="The level or mission script has changed since you saved.";
-        fprintf(stderr,"%s\n",message);
-        if(!saveTest)MessageBoxA(NULL,message,"Load game",MB_ICONERROR);
-        return 1;
+        int restart=restartChangedSave(hwnd);
+        if(!restart){
+            const char *message="The level or mission script has changed since you saved.";
+            fprintf(stderr,"%s\n",message);
+            if(!saveTest)MessageBoxA(NULL,message,"Load game",MB_ICONERROR);
+        }
+        if(restart<=0)return 1;
+        load=0;
     }
     SVec a=D_8009A9A0->cameraFrom,b=D_8009A9A0->cameraAt;
     eye=(Vec){a.x,a.y,a.z};
@@ -1142,12 +1146,13 @@ int main(int argc,char **argv){
             transitionTest=1;
             CHECK(!restartGame(original,menuBattle));
         }
-        if(restored){
-            CHECK(SetEvent(restored));
-            CloseHandle(restored);
-        }
-        if(saveTest==2)goto done;
     }
+    // Release the waiting menu only after replay or a confirmed fresh start.
+    if(restored){
+        CHECK(SetEvent(restored));
+        CloseHandle(restored);
+    }
+    if(load && saveTest==2)goto done;
     LARGE_INTEGER frameHz={0};
     if(battle==1 && !proof && !saveTest && !QueryPerformanceFrequency(&frameHz))
         frameHz.QuadPart=0;

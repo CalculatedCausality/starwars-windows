@@ -20,7 +20,7 @@ from benchmark_native import pack_files, sha256
 from check_menu_load import fingerprint
 from check_population import EXE, benchmark_env
 from level_names import CAMPAIGN
-from native_fixture import ASSETS, PROJECT, installed_level, stage_assets
+from native_fixture import ASSETS, PROJECT, installed_level, stage_assets, world_data
 
 # Spawn, original script and its STEP_DEAD destination, starting health.
 DEFEATS = {
@@ -69,8 +69,7 @@ def entry(slot, index, *, check_level=False, level_data=None):
     if check_level or level_data is not None:
         name = CAMPAIGN[index]
         if level_data is None:
-            # In the campaign comparison, keep the extracted level as an
-            # independent reference for the player's reconstructed fingerprint.
+            # Standalone checks against a loose, supplied level.
             files = {p.suffix: p for p in pack_files(name)}
             if '.LVL' not in files:
                 raise ValueError(f'Missing level file for {name}')
@@ -153,7 +152,8 @@ def play_route(root, level, carry, history, transition, entries):
     index = CAMPAIGN.index(level)
     path = f'modding/extracted/{level}.LVL'
     staged = installed_level(root / ASSETS / 'world.tpr', level)
-    if staged != (PROJECT / path).read_bytes():
+    supplied = (PROJECT / path).read_bytes()
+    if staged != supplied and staged != world_data.campaign_level(level, supplied):
         raise ValueError(f'Staged world.tpr differs from {path}')
     cmd = [str(root / EXE), level, '--route', f'native/routes/{level}.txt']
     if carry is not None:
@@ -220,7 +220,8 @@ def play(root, levels, entries=None):
                             'Restart matched saved campaign entry', 'Campaign transition, save and replay passed'):
                 if message not in after:
                     raise RuntimeError(f'Missing {message!r} after {level}\n{after[-1600:]}')
-            carry = entry(slot, index+1, check_level=True)
+            destination = installed_level(root / ASSETS / 'world.tpr', levels[index+1])
+            carry = entry(slot, index+1, level_data=destination)
             # CampaignCarry: destination, four 76-byte players, then GameFlags.
             # Test new handoffs here; old entry saves can contain active turns.
             if carry[4 + 4*76 + 970//8] & 0x0c:

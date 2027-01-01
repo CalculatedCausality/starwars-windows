@@ -1,4 +1,4 @@
-"""Linux: python3 -B modding/tools/check_editor_steps.py. No level is written."""
+"""Linux: python3 -B modding/tools/check_editor_steps.py. Edits stay in memory."""
 import ctypes as c
 import os
 from pathlib import Path
@@ -86,8 +86,11 @@ def reject_rows(api, b, script, size=None):
     assert not rows
 
 
-def check_level(api, path, tested):
+def check_level(api, path, tested, restored=False):
     original = path.read_bytes()
+    if restored:
+        from world_data import campaign_level
+        original = campaign_level(path.stem, original)
     level = scripts.Level(original)
     b = bytearray(original)
     buf = (c.c_ubyte * len(b)).from_buffer(b)
@@ -134,6 +137,9 @@ def check_level(api, path, tested):
             at = q + 14 + 4*i
             direct = bool(b[at-1] & 128)
             if count and not direct:
+                if restored and key in (("FINAL.LVL", 88, 130), ("FINAL.LVL", 130, 88)):
+                    assert struct.unpack_from("<3h", b, pool+2*words) == (1, 0, 0)
+                    words += 3
                 assert struct.unpack_from("<H", b, at)[0] == words, key
                 at = pool + 2*words
                 words += count
@@ -254,6 +260,10 @@ if __name__ == "__main__":
             totals = [check_level(api, path, tested) for path in files]
             scripts_n, steps, editable = map(sum, zip(*totals))
             print(f"{source}: {len(files)} levels, {scripts_n} scripts, {steps} steps, {editable} editable")
+        sys.path.insert(0, str(ROOT / "web"))
+        for name in ("RACE", "BIGCITY", "FINAL"):
+            path = ROOT / "modding/extracted" / f"{name}.LVL"
+            print(name, check_level(api, path, set(), restored=True))
         for op in (60, 61, 72, 73):
             assert any(case[:3] == (op, 0, True) and case[4:] == (51, 84) for case in tested), op
         print(f"{len(tested)} field and storage cases checked")

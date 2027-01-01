@@ -10,7 +10,7 @@ from tempfile import TemporaryDirectory
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from check_population import EXE, benchmark_env, sha256, snapshot
 from level_names import BATTLE_VARIANTS, CUSTOM
-from native_fixture import ASSETS
+from native_fixture import ASSETS, installed_level
 
 BUILT = Path('modding/built')
 DISC = Path('modding/extracted')
@@ -30,8 +30,7 @@ def make_copy(root, edition, name, art):
     receipt_label = 'Base' if base else 'Expanded'
     folder = root / EDITED / receipt_label.lower() / name
     folder.mkdir(parents=True)
-    source = DISC if base else BUILT
-    level = bytearray((root / source / f'{name}.LVL').read_bytes())
+    level = bytearray(installed_level(root / ASSETS / 'world.tpr', name, bonus=not base))
     mission = b'' if base else (root / BUILT / f'{art}.MIS').read_bytes()
     if not base:
         (folder / f'{name}.MIS').write_bytes(mission)
