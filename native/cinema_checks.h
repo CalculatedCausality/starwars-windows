@@ -14,19 +14,19 @@ static void clickMenuRow(HWND hwnd,int row){
     menuTestClick(hwnd,MENU_MID,rowTop()+rowStep()*row+rowStep()/2);
 }
 static void checkLevelPages(HWND hwnd,HDC dc){
-    CHECK(menuPage==ROOT_MENU && !strcmp(menuText(levelsRow()),"Campaign Levels"));
-    CHECK(!strcmp(menuText(bonusRow()),"Bonus Games") && !strcmp(menuText(loadRow()),"Load Game"));
-    clickMenuRow(hwnd,levelsRow());
+    CHECK(titleScreen && menuPage==ROOT_MENU && !strcmp(menuText(titleLevelsRow),"Campaign Levels"));
+    CHECK(!strcmp(menuText(titleBonusRow),"Bonus Games") && !strcmp(menuText(loadRow()),"Load Game"));
+    clickMenuRow(hwnd,titleLevelsRow);
     CHECK(menuPage==LEVELS && !menuRow && menuRows()==12);
     CHECK(!strcmp(menuText(0),"The Trade Federation Ship") && !strcmp(menuText(10),"The Final Battle"));
     CHECK(!strcmp(menuText(6),"Mos Espa Arena") && !strcmp(menuText(11),"Back"));
-    if(titleScreen)drawMenu(hwnd,dc);
+    drawMenu(hwnd,dc);
     for(int i=0;i<campaignCount;i++){
         clickMenuRow(hwnd,i);
         checkLaunch(campaignLevels[i],1,"");
     }
     clickMenuRow(hwnd,campaignCount);
-    CHECK(menuPage==ROOT_MENU && menuRow==levelsRow());
+    CHECK(menuPage==ROOT_MENU && menuRow==titleLevelsRow);
     cinemaKey(hwnd,VK_DOWN);
     cinemaKey(hwnd,VK_RETURN);
     CHECK(menuPage==BONUS_GAMES && !menuRow && menuRows()==11);
@@ -34,7 +34,7 @@ static void checkLevelPages(HWND hwnd,HDC dc){
     const char *const games[]={"Gungan battle","Canyon assault","Relay defence",
         "Podrace","Space battle","Tower defence","Hangar guns","Theed river run","Lost missions","Map editor","Back"};
     for(int i=0;i<menuRows();i++)CHECK(!strcmp(menuText(i),games[i]));
-    if(titleScreen)drawMenu(hwnd,dc);
+    drawMenu(hwnd,dc);
     for(int i=1;i<podRow;i++)if(customLevelReady(i+1)){
         clickMenuRow(hwnd,i);
         checkLaunch(customLevelName(i+1),0,"");
@@ -50,7 +50,7 @@ static void checkLevelPages(HWND hwnd,HDC dc){
     CHECK(menuPage==LOST_MISSIONS && !menuRow && menuRows()==4);
     CHECK(!strcmp(menuText(0),"Swamp STAP") && !strcmp(menuText(1),"Across the river"));
     CHECK(!strcmp(menuText(2),"Obi-Wan's AAT") && !strcmp(menuText(3),"Back"));
-    if(titleScreen){cinemaCapture="native/build/lost-missions.bmp";drawMenu(hwnd,dc);}
+    cinemaCapture="native/build/lost-missions.bmp";drawMenu(hwnd,dc);
     const char *const flags[]={" --stap"," --antitank"," --aat"};
     for(int i=0;i<3;i++){
         clickMenuRow(hwnd,i);
@@ -72,14 +72,14 @@ static void checkLevelPages(HWND hwnd,HDC dc){
     cinemaKey(hwnd,VK_ESCAPE);
     CHECK(menuPage==BONUS_GAMES && menuRow==defenceRow);
     clickMenuRow(hwnd,backRow);
-    CHECK(menuPage==ROOT_MENU && menuRow==bonusRow());
+    CHECK(menuPage==ROOT_MENU && menuRow==titleBonusRow);
     cinemaKey(hwnd,VK_UP);
     cinemaKey(hwnd,VK_RETURN);
     CHECK(menuPage==LEVELS && !menuRow);
     cinemaKey(hwnd,VK_ESCAPE);
-    CHECK(menuPage==ROOT_MENU && menuRow==levelsRow());
+    CHECK(menuPage==ROOT_MENU && menuRow==titleLevelsRow);
     cinemaKey(hwnd,VK_HOME);
-    printf("%s: campaign and bonus lists, launches, tower defence and Back passed\n",titleScreen?"Title":"Pause");
+    puts("Title: campaign and bonus lists, launches, tower defence and Back passed");
 }
 static void checkTitleInput(HWND hwnd,HDC dc){
     CHECK(titleScreen && menuPage==ROOT_MENU && !menuRow && !IsWindowVisible(hwnd));
@@ -116,7 +116,17 @@ static void checkTitleInput(HWND hwnd,HDC dc){
 // inventories byte-identical to the actual 100 ticks that will be saved.
 static void checkInventoryInput(HWND hwnd,HDC dc){
     CHECK(!IsWindowVisible(hwnd) && !titleScreen && menuPage==ROOT_MENU && !playEdited);
-    checkLevelPages(hwnd,dc);
+    const char *rows[]={"Resume","Save Game","Load Game","Restart Level",
+                        "Performance Test","Inventory","Main Menu"};
+    CHECK(menuRows()==7 && !menuRow && rowTop()==252 && rowStep()==52);
+    for(int i=0;i<menuRows();i++)CHECK(!strcmp(menuText(i),rows[i]));
+    cinemaKey(hwnd,VK_UP);
+    CHECK(menuRow==6 && !menuSlide);
+    clickMenuRow(hwnd,6);
+    checkLaunch("",1," --title");
+    cinemaKey(hwnd,VK_DOWN);
+    CHECK(!menuRow && menuPage==ROOT_MENU && !openEditor);
+    puts("Pause: seven rows, wrap and Main Menu launch passed");
     NativeStatus players[4];
     memcpy(players,characterStatus,sizeof players);
     u8 flags[itemBytes];

@@ -235,7 +235,8 @@ try {
     await released();
     await tap("Pause");
     await mode("menu");
-    assert.equal(await worker.evaluate(()=>self.controls.rows[0]?.label),"Resume");
+    assert.deepEqual(await worker.evaluate(()=>self.controls.rows.map(r=>r.label)),
+        ["Resume","Save Game","Load Game","Restart Level","Performance Test","Inventory","Main Menu"]);
     const stoppedBattle=await frame();
     assert.ok(stoppedBattle.hp>0 && stoppedBattle.tick>=moved.tick);
     await shot("pause");
@@ -248,7 +249,11 @@ try {
     await audio();
     console.log("Passed: portrait, rotation, movement with attack, release, cancel, pause and resume");
 
-    await title();
+    await tap("Pause");
+    await mode("menu");
+    await page.setViewportSize(portrait);
+    await tap("Main Menu");
+    await button("New Game").waitFor();
     await tap("Bonus Games");
     await start("Hangar guns");
     await mode("hangar");

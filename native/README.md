@@ -10,10 +10,11 @@ campaign as the WebAssembly player. Both use the eleven original EU disc
 missions and dialogue, with two extra [spider droids](#base-campaign-spider-droids).
 
 Click a menu item or use arrows and Enter. On the title
-and pause menus, **Campaign Levels** lists all eleven missions in story order.
+screen, **Campaign Levels** lists all eleven missions in story order.
 **Bonus Games** has Gungan battle, Canyon assault, Relay defence, Podrace,
 Space battle, Tower defence, Hangar guns, Theed river run, Lost missions
-and the 3D map editor. Esc pauses or
+and the 3D map editor. In a campaign mission or ground battle, press
+**Esc → Main Menu** to return to the title screen. Esc pauses or
 returns to the choice that opened a submenu. The widescreen menu uses the EU title painting,
 logo, bitmap lettering and blue selection bar. The bar slides between
 neighbouring choices and jumps when the selection wraps.
@@ -122,7 +123,7 @@ nice -n 10 native/build/level.exe GARDEN
 
 ## Lost missions
 
-Choose **Bonus Games → Lost missions** on the title or pause menu. Pick
+Choose **Bonus Games → Lost missions** on the title screen. Pick
 any mission, or play them in order by choosing the next one after a win.
 These reconstructions use the European game's models, textures and sound,
 including the STAP tutorial and the soldiers' unused dialogue. The routes,
@@ -740,7 +741,7 @@ The check is `nice -n 10 python3 -IB modding/tools/check_record_route.py`.
 
 ## Level editor
 
-Choose **Bonus Games → Map editor**, including from a paused game. The
+On the title screen, choose **Bonus Games → Map editor**. The
 Windows editor opens in its own window. One list contains eleven Base missions and
 [six custom deployments](#custom-missions), including all four army sizes.
 You can also start it with `native/build/level.exe ESPA --editor`.

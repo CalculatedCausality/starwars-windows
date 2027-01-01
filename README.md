@@ -6,7 +6,7 @@ Play all eleven missions of the European game in your browser or on Windows.
 Start aboard the Trade Federation ship, race through Mos Espa or join the
 Gungans on the plains of Naboo.
 
-Open **[Bonus Games → Lost missions](#lost-missions)** from the title or pause
+Open **[Bonus Games → Lost missions](#lost-missions)** from the title
 menu to ride a STAP through the swamp or drive an AAT through Theed.
 
 ![Sparks fly as Obi-Wan and Darth Maul duel at the end of a walkway in The Final Battle](docs/images/duel.jpg)
@@ -26,9 +26,10 @@ missions and original dialogue from the European disc. Watch for two extra
 ship and one in the Gardens of Theed. Old bookmarks ending in `?base` or
 `?expanded` open the same game without an edition selector.
 
-On the title and pause menus, **Campaign Levels** lists the story missions
+On the title screen, **Campaign Levels** lists the story missions
 in order. **Bonus Games** opens the battles, Podrace, Theed river run,
-Lost missions and the map editor.
+Lost missions and the map editor. To switch missions during a ground game,
+pause and choose **Main Menu** to return to the title screen.
 Choose **Movies** on the title screen to replay a scene.
 
 Use a browser with WebAssembly and hardware acceleration enabled. The game

@@ -22,20 +22,17 @@ static const char *currentLevelName(void){
     return levelNames[campaignCount+menuBattle-1];
 }
 enum { titleLevelsRow=1,titleBonusRow,titleLoadRow,moviesRow,creditsRow,
-       pauseLoadRow=2,pauseLevelsRow=4,pauseBonusRow,pauseDrillRow };
+       pauseLoadRow=2,pauseDrillRow=4 };
 static const char *const titleOptions[]={
     "New Game",[titleLevelsRow]="Campaign Levels",[titleBonusRow]="Bonus Games",
     [titleLoadRow]="Load Game",[moviesRow]="Movies",[creditsRow]="Credits","Quit"
 };
 static const char *const pauseOptions[]={
     "Resume","Save Game",[pauseLoadRow]="Load Game","Restart Level",
-    [pauseLevelsRow]="Campaign Levels",[pauseBonusRow]="Bonus Games",
-    [pauseDrillRow]="Performance Test","Inventory","Quit"
+    [pauseDrillRow]="Performance Test","Inventory","Main Menu"
 };
 #include "drill_menu.h"
 static int loadRow(void){return titleScreen?titleLoadRow:pauseLoadRow;}
-static int levelsRow(void){return titleScreen?titleLevelsRow:pauseLevelsRow;}
-static int bonusRow(void){return titleScreen?titleBonusRow:pauseBonusRow;}
 static int listPage(void){return menuPage==LEVELS || menuPage==BONUS_GAMES || menuPage==MOVIES;}
 static int bonusSubmenu(void){return menuPage==ARMIES || menuPage==DEFENCE_MAPS || menuPage==LOST_MISSIONS;}
 static const struct {const char *name,*option;} lostRows[]={
@@ -74,13 +71,13 @@ static int rowTop(void){
     if(listPage())return 182;
     if(menuPage==LOSS_MENU || playEdited)return 320;
     if(bonusSubmenu())return 280;
-    return titleScreen?252:242;
+    return 252;
 }
 static int rowStep(void){
     if(liveLoss)return LOSS_STEP*3;
     if(menuPage==DRILL_MENU)return 43;
     if(listPage())return 468/menuRows();
-    if(menuPage==ROOT_MENU && !playEdited)return titleScreen?52:45;
+    if(menuPage==ROOT_MENU && !playEdited)return 52;
     return titleScreen?60:56;
 }
 static void selectRow(int row,int slide){
@@ -166,8 +163,8 @@ static void menuBack(void){
     case LOST_MISSIONS:parent=BONUS_GAMES;row=lostRow;break;
     case DEFENCE_MAPS:parent=BONUS_GAMES;row=defenceRow;break;
     case ARMIES:parent=BONUS_GAMES;row=0;break;
-    case LEVELS:row=levelsRow();break;
-    case BONUS_GAMES:row=bonusRow();break;
+    case LEVELS:row=titleLevelsRow;break;
+    case BONUS_GAMES:row=titleBonusRow;break;
     case MOVIES:row=moviesRow;break;
     case DRILL_MENU:row=pauseDrillRow;break;
     default:return;
@@ -262,6 +259,12 @@ static void chooseRestart(void){
     menuNotice=menuBattle && error==ERROR_FILE_NOT_FOUND?missingPack:"Windows could not restart the level.";
     menuDirty=1;
 }
+static void returnToTitle(HWND hwnd){
+    if(saveTest==1){menuLaunch(hwnd,"",1," --title");return;}
+    if(launchGame("",1,transitionTest?" --title --test-cinema":" --title")){
+        menuNotice="Windows could not open the main menu.";menuDirty=1;
+    }else PostQuitMessage(0);
+}
 static void menuChoose(HWND hwnd){
     if(menuPage==DRILL_MENU){
         if(menuRow==DR_BACK)menuBack();
@@ -283,9 +286,7 @@ static void menuChoose(HWND hwnd){
         }
         if(menuRow==0)chooseLoad();
         else if(menuRow==1)chooseRestart();
-        else if(launchGame("",1,transitionTest?" --title --test-cinema":" --title")){
-            menuNotice="Windows could not open the main menu.";menuDirty=1;
-        }else PostQuitMessage(0);
+        else returnToTitle(hwnd);
         if(lossLeaving && menuNotice){
             lossLeaving=0;
             D_8008897C=1;D_80088A10=0;
@@ -336,9 +337,12 @@ static void menuChoose(HWND hwnd){
         menuLaunch(hwnd,customLevelName(id),0,"");
     }else if(!menuRow)resumeGame();
     else if(menuRow==loadRow())chooseLoad();
-    else if(menuRow==menuRows()-1)PostQuitMessage(0);
-    else if(menuRow==levelsRow())menuShow(LEVELS);
-    else if(menuRow==bonusRow())menuShow(BONUS_GAMES);
+    else if(menuRow==menuRows()-1){
+        if(titleScreen)PostQuitMessage(0);
+        else returnToTitle(hwnd);
+    }
+    else if(titleScreen && menuRow==titleLevelsRow)menuShow(LEVELS);
+    else if(titleScreen && menuRow==titleBonusRow)menuShow(BONUS_GAMES);
     else if(!titleScreen && menuRow==pauseDrillRow)menuShow(DRILL_MENU);
     else if(titleScreen && menuRow==moviesRow)menuShow(MOVIES);
     else if(titleScreen && menuRow==creditsRow)openCredits(0);

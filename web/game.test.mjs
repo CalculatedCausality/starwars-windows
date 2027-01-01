@@ -138,8 +138,10 @@ try {
     assert.ok(blocking.audible[0]>0,"No non-silent music in battle");
     await screenshot("battle");
     await key("Escape");
+    assert.deepEqual(await worker.evaluate(()=>self.controls.rows.map(r=>r.label)),
+        ["Resume","Save Game","Load Game","Restart Level","Performance Test","Inventory","Main Menu"]);
     await screenshot("pause");
-    await click(309); // Save
+    await click(330); // Save
     let bytes=0;
     for(let attempt=0;attempt<30 && !bytes;attempt++){
         bytes=await worker.evaluate(() => new Promise((resolve,reject) => {
@@ -154,14 +156,14 @@ try {
     }
     assert.ok(bytes>0);
     const next=page.waitForEvent("worker");
-    await page.mouse.click(640,354); // Load
+    await page.mouse.click(640,382); // Load
     await next;
     await ready();
     const restored=await frame(2,true);
     console.log("Restored",bytes,"bytes",restored);
     assert.ok(restored.tick>=blocking.tick && restored.battle===1);
     await key("Escape");
-    await click(534); // Performance Test
+    await click(486); // Performance Test
     await click(284); // 128
     await click(327); // Across level
     await click(499); // Mixed squads
@@ -173,10 +175,17 @@ try {
     console.log("Droids",added);
     await screenshot("squads");
     await key("Escape");
-    await click(534);
+    await click(486);
     await click(542); // Clear
     await click(585);
     assert.equal((await frame(2,true)).droids,0);
+    await key("Escape");
+    const titleWorker=page.waitForEvent("worker");
+    await page.mouse.click(640,590); // Main Menu
+    await titleWorker;
+    await frame();
+    assert.deepEqual(await worker.evaluate(()=>self.controls.rows.slice(0,3).map(r=>r.label)),
+        ["New Game","Campaign Levels","Bonus Games"]);
     assert.deepEqual(errors,[]);
     console.log("Passed: battle, audio, mouse, save, restore, add and clear");
 } finally {

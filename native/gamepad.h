@@ -8,7 +8,8 @@ static DWORD (WINAPI *padSet)(DWORD,XINPUT_VIBRATION *);
 static int padPort=-1,padPlaying,padHeld,padIgnore,padTaps;
 static int padX,padHangX,padY,padFrames,padPriority=-1;
 static int padLookX,padLookY,padSpaceActive;
-static int padRefocus,padPrompt,padMenuEdge;
+// A fresh title can inherit a held confirmation from the previous game.
+static int padRefocus=1,padPrompt,padMenuEdge;
 
 #ifdef _WIN32
 static void padLoad(void){
