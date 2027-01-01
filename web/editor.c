@@ -277,9 +277,18 @@ static void sendInspector(EdDoc *d,EdRef ref,int donor){
 static void sendObjects(EditorSession *session,const int *a){
     EditorList *list=&session->list;
     char query[128];
-    editorFilter(list,session->doc->now.selected,a[0],a[1],a[2],actionQuery(query,sizeof query)?query:NULL);
+    const char *text=actionQuery(query,sizeof query)?query:NULL;
+    editorFilter(list,session->doc->now.selected,a[0],a[1],a[2],text);
     list->request=a[3];
     EM_ASM({self.tpmMap.rows=[];});
+    if(a[0]==ED_BLOCK){
+        editorBlocks(list,session->doc,text);
+        for(int i=0;i<list->matches && i<200;i++){
+            EdItem item;
+            if(edItem(session->doc,(EdRef){ED_BLOCK,list->blocks[i]},&item))
+                EM_ASM({self.tpmMap.rows.push([$0,UTF8ToString($1)]);},i,item.title);
+        }
+    }
     for(int i=0;i<list->count;i++){
         EditorObject *o=list->rows+i;
         if(!o->shown)continue;
@@ -289,9 +298,12 @@ static void sendObjects(EditorSession *session,const int *a){
     }
     EM_ASM({
         const e=self.tpmMap;
-        e.send({event:"objects",token:$0,request:$1,rows:e.rows,index:$2,hidden:$3,hint:UTF8ToString($4)});
+        e.send({event:"objects",token:$0,request:$1,rows:e.rows,index:$2,help:UTF8ToString($3),hint:UTF8ToString($4)});
         e.rows=null;
-    },session->generation,list->request,list->index,a[0]==ED_BLOCK,list->hint);
+    },session->generation,list->request,list->index,a[0]==ED_BLOCK?
+      "Select a block, choose Copy block, then select the destination and choose Paste block. Undo reverses one change.":
+      a[0]==ED_EVENT?"Choose a mission line and edit its fields. Apply updates Mission rules. Reset restores the current line.":
+      a[1]?list->hint:"Select an object in the list or on the map. Drag its marker to move it. Apply saves field changes to the map.",list->hint);
 }
 static void sendState(WebMap *m,EditorSession *session,int op){
     EdDoc *d=&m->doc;

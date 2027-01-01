@@ -10,6 +10,7 @@ typedef struct {
 typedef struct {
     EditorObject *rows;
     int count,shown,index,request,donor;
+    int blocks[200],matches;
     char hint[160];
 } EditorList;
 
@@ -38,7 +39,7 @@ static int editorCollect(EditorList *list,EdDoc *d){
     return 1;
 }
 static void editorFilter(EditorList *list,EdRef selected,int type,int scene,int touch,const char *query){
-    list->index=-1;list->shown=0;
+    list->index=-1;list->shown=list->matches=0;
     for(int i=0;i<list->count;i++){
         EditorObject *o=list->rows+i;
         EdRef r=o->ref;
@@ -53,6 +54,20 @@ static void editorFilter(EditorList *list,EdRef selected,int type,int scene,int 
         type==ED_WAY?"Select an actor to see its route.":"No matches";
     if(hint)strcpy(list->hint,hint);
     else snprintf(list->hint,sizeof list->hint,"%d shown. Drag the selected marker to move it.",list->shown);
+}
+static void editorBlocks(EditorList *list,const EdDoc *d,const char *query){
+    for(int i=0;query && i<d->terrain.slots;i++){
+        EdItem item;
+        if(!edItem(d,(EdRef){ED_BLOCK,i},&item) || !edScriptMatch(item.title,query))continue;
+        if(list->matches<200){
+            if(d->now.selected.type==ED_BLOCK && d->now.selected.id==i)list->index=list->matches;
+            list->blocks[list->matches]=i;
+        }
+        list->matches++;
+    }
+    snprintf(list->hint,sizeof list->hint,list->matches>200?
+        "First 200 of %d blocks. Search by block number, Z, Empty or Shared.":
+        "%d blocks. Search by block number, Z, Empty or Shared.",list->matches);
 }
 static void editorFields(EdRef ref,EdItem *item){
     if(ref.type==ED_EVENT && item->movable){

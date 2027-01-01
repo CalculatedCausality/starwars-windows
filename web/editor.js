@@ -81,6 +81,13 @@ function createTPMEditor(host,worker,display){
             <button data-ed="clear">Clear block</button>
             <button data-ed="gun" hidden>Place mounted gun</button>
             <div data-ed="actions"></div>
+            <button data-ed="help">Help (F1)</button>
+            <dialog data-ed="guide" aria-label="Map editor help">
+              <strong>Map editor help</strong><p data-ed="context"></p>
+              <p>With the map focused, press F to focus the selection, T for overhead, or [ and ] to change the cut height by 256.</p>
+              <p>Save copy keeps your changes in this browser. F5 saves and starts a playtest. Escape cancels placement.</p>
+              <form method="dialog"><button>Close help</button></form>
+            </dialog>
           </fieldset>
           <footer><span data-ed="status" role="status">Opening map…</span><span data-ed="dirty"></span></footer>`;
         host.append(root);
@@ -88,6 +95,7 @@ function createTPMEditor(host,worker,display){
         canvas=root.querySelector("canvas");
         ctx=canvas.getContext("2d");
         $("mode").onclick=()=>{actions.cancel();changeView(!mode3d);};
+        $("help").onclick=()=>$("guide").showModal();
         $("panel").onclick=()=>{actions.cancel();panel(true);};
         $("map").onclick=()=>panel(false);
         $("cancel").onclick=()=>placing?setGun(false):actions.cancel();
@@ -173,10 +181,18 @@ function createTPMEditor(host,worker,display){
         window.addEventListener("blur",blur);
         root.onkeydown=root.onkeyup=e=>{
             e.stopPropagation();
+            if(e.defaultPrevented || e.isComposing || $("guide").open || e.altKey)return;
+            const map=e.target===canvas,mod=e.ctrlKey || e.metaKey,input=e.target.matches("input,textarea,select,[contenteditable]");
             if(e.target.closest('[data-ed="actions"]'))return;
-            const map=e.target===canvas,mod=e.ctrlKey || e.metaKey,input=e.target.tagName==="INPUT";
+            if(e.type==="keydown" && !mod && !e.shiftKey && e.key==="Enter" && (e.target===$("z") || e.target===$("list"))){
+                e.preventDefault();
+                if(e.target===$("z"))$("z").onchange();else $("focus").click();
+                return;
+            }
+            if(e.type==="keydown" && ((mod && (!map || !/^[szy]$/i.test(e.key))) ||
+                (e.shiftKey && /^F[15]$/.test(e.key))))return;
             // Browser defaults must be suppressed synchronously, before the worker replies.
-            if(e.key==="F5" || (mod && !input && /^[szy]$/i.test(e.key)) ||
+            if(/^F[15]$/.test(e.key) || (mod && map && /^[szy]$/i.test(e.key)) ||
                (map && (/^(Arrow|[+=-])/.test(e.key) || (mode3d && /^(Key[WASDQE]|Shift)/.test(e.code)))))
                 e.preventDefault();
             nav(e.type==="keydown"?8:9,[+map,+mod,+e.shiftKey,+input,performance.now()],e.code+"\n"+e.key);
@@ -272,7 +288,7 @@ function createTPMEditor(host,worker,display){
         const list=$("list");
         list.replaceChildren(...data.rows.map(([i,label])=>new Option(label,i)));
         list.selectedIndex=data.index;list.disabled=false;
-        list.hidden=$("search").hidden=!!data.hidden;
+        $("context").textContent=data.help;
         $("hint").textContent=data.hint;
     }
     function resize(){
@@ -337,13 +353,17 @@ function createTPMEditor(host,worker,display){
             if(data.on && !busy)flight=requestAnimationFrame(fly);
         }else if(root && data.event==="pick")actions.pick(data.x,data.y);
         else if(root && data.event==="button"){
-            if(data.name!=="escape")$(data.name).click();
+            if(data.name==="top"){if(mode3d)$("mode").click();$("focus").click();}
+            else if(data.name!=="escape")$(data.name).click();
             else if(!actions.cancel()){
                 if(placing)setGun(false);
                 panel(false);refresh();
             }
         }
-        else if(root && data.event==="cut")$("z").value=data.z;
+        else if(root && data.event==="cut"){
+            $("z").value=data.z;
+            if(data.enable)$("z").onchange();
+        }
         else if(root && data.event==="viewport" && gpu){
             gpu.style.width=data.w+"px";gpu.style.height=data.h+"px";
         }else if(root && data.event==="intent"){

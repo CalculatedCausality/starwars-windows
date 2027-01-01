@@ -113,8 +113,15 @@ static int sessionRead(EditorSession *s,EditorCommand *cmd,int op,double token,
     if(op==FILTER_OBJECTS && (a[0]<-1 || a[0]>=ED_TYPES || (unsigned)a[1]>1 ||
        (unsigned)a[2]>1 || a[3]<=s->list.request))goto bad;
     if(op==CHOOSE_OBJECT){
-        if(a[0]<0 || a[0]>=s->list.count || a[1]!=s->list.request || !s->list.rows[a[0]].shown)goto bad;
-        EdRef ref=s->list.rows[a[0]].ref;
+        if(a[0]<0 || a[1]!=s->list.request)goto bad;
+        EdRef ref;
+        if(s->list.matches){
+            if(a[0]>=200 || a[0]>=s->list.matches)goto bad;
+            ref=(EdRef){ED_BLOCK,s->list.blocks[a[0]]};
+        }else{
+            if(a[0]>=s->list.count || !s->list.rows[a[0]].shown)goto bad;
+            ref=s->list.rows[a[0]].ref;
+        }
         *cmd=(EditorCommand){SELECT,3,{ref.type,ref.id,ref.point}};
     }
     if(op==COPY_BLOCK && s->doc->now.selected.type!=ED_BLOCK)goto bad;

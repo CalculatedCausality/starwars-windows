@@ -25,7 +25,14 @@ static EditorEffect editorKey(EditorInput *g,int scene,int op,const double *a,co
         if(!strcmp(key,"Escape")){
             *g=(EditorInput){0};
             button="escape";
-        }else if(!strcmp(key,"F5"))button="play";
+        }else if(!a[1] && !strcmp(key,"F5"))button="play";
+        else if(!a[1] && !strcmp(key,"F1"))button="help";
+        else if(a[0] && !a[1] && !a[2]){
+            if(!strcmp(key,"f"))button="focus";
+            if(!strcmp(key,"t"))button="top";
+            if(!strcmp(key,"["))button="lower";
+            if(!strcmp(key,"]"))button="higher";
+        }
         else if(a[1] && !a[3] && key[0] && !key[1]){
             switch(key[0]){
             case 's':case 'S':button="save";break;
@@ -34,6 +41,7 @@ static EditorEffect editorKey(EditorInput *g,int scene,int op,const double *a,co
             }
         }
         if(button)return (EditorEffect){.kind=INPUT_BUTTON,.button=button};
+        if(a[1])return (EditorEffect){INPUT_IDLE};
     }
     if(scene && a[0])for(int i=0;i<12;i++){
         if(strlen(codes[i])!=n || memcmp(source,codes[i],n))continue;

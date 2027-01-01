@@ -72,6 +72,14 @@ static void navigate(WebMap *m,EditorSession *s,const double *raw){
     const double *a=effect.a;
     if(effect.kind==INPUT_IDLE)return;
     if(effect.kind==INPUT_BUTTON){
+        if(!strcmp(effect.button,"lower") || !strcmp(effect.button,"higher")){
+            EdItem selected={0};
+            edItem(s->doc,s->doc->now.selected,&selected);
+            int z=c->cut==100000?selected.z+256:c->cut;
+            c->cut=fmin(65536,fmax(-65536,z+(effect.button[0]=='l'?-256:256)));
+            EM_ASM({self.tpmMap.send({event:"cut",token:$0,z:$1,enable:true});},s->generation,c->cut);
+            return;
+        }
         if(!strcmp(effect.button,"escape"))s->placing=PLACE_NONE;
         EM_ASM({self.tpmMap.send({event:"button",token:$0,name:UTF8ToString($1)});},s->generation,effect.button);
         return;
