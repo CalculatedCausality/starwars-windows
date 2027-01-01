@@ -1015,8 +1015,9 @@ characters are protected from their fire.
 
 `level.exe --test-drill-2048 BATTLE` and `level.exe --test-drill-4096 BATTLE`
 use the pause menu to place a full mixed batch. They check squad spacing
-at placement and after 60 ticks, confirm all three types fire and clear
-the added troops. `--test-drill BATTLE` checks smaller batches together.
+at placement and after 60 ticks. They also check that all three types fire
+and the shield flashes leave the player visible, then clear the added troops.
+`--test-drill BATTLE` checks smaller batches together.
 
 `level.exe --test-reinforcements BATTLE` checks two batches of riflemen and
 clears the droidekas’ shields. `level.exe --test-reinforcements RACE` checks
@@ -1062,14 +1063,17 @@ local pack and audio files, use `level.exe BATTLE1024 --benchmark-visible 300`.
 Compare runs with matching window, audio and VSync settings. Interactive play
 can draw several frames between ticks or run multiple ticks before drawing.
 
-During Gungan battle turns, the Windows build checks four target positions
-at a time with SSE2. Each actor publishes its position after moving. Changes
-to team membership, arrivals and removals invalidate the list. The game
-checks health and eligibility at the instant of the search and keeps the
-newest actor on a tie. Teams outside the optimised range (32–2,048 targets)
-use the ordinary search. `nice -n 10 python3 -IB modding/tools/check_targets.py`
-compares both search paths with the original list traversal, including
-changes during a turn and coordinates at the limits of the map.
+In Gungan battle, Windows and the browser can skip groups of 32 targets
+when none can win the search. Windows also checks four positions at a time
+with SSE2. The game uses the ordinary search for teams with fewer than 32
+targets or when the level has more than 8,192 actors.
+
+Each actor updates its position after moving. Team changes, arrivals and
+removals invalidate the list. The search checks health and eligibility as
+it runs and keeps the newest actor on a tie. Run
+`nice -n 10 python3 -IB modding/tools/check_targets.py` to compare both
+paths with the original search, including changes during a turn and
+coordinates at the limits of the map.
 
 On OpenGL 4.4 or newer, crowded scenes can write triangles directly into
 three rotating regions of one 90 MiB buffer. The previous frame's material
