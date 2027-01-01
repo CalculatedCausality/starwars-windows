@@ -63,8 +63,29 @@ static unsigned ticks,inputCapacity;
 static int restoring,recording,stickX,stickY;
 """
 
+MOUSE = r"""
+#include "reply_mouse.h"
+typedef int HWND,UINT,WPARAM,LPARAM;
+typedef struct {int x,y;} POINT;
+typedef struct {int left,top,right,bottom;} RECT;
+enum { WM_MOUSEMOVE,WM_LBUTTONDOWN,WM_LBUTTONUP,WM_CAPTURECHANGED,WM_KILLFOCUS,WM_CANCELMODE };
+static int following=1,route,cinematicBars,captured;
+static RECT client={0,0,320,240};
+#ifndef __EMSCRIPTEN__
+static POINT replyScreen;
+#endif
+static int arrow;
+#define SetCursor(c) (arrow=1)
+#define LOWORD(l) ((l)&65535)
+#define HIWORD(l) ((l)>>16)
+#define ClientToScreen(hwnd,p) 1
+#define GetClientRect(hwnd,p) (*(p)=client,1)
+#define SetCapture(hwnd) (captured=1)
+"""
+
 TESTS = r"""
 #include "dialogue_tick.h"
+MOUSE_SOURCE
 #define T D_800B84F4
 static const char *scenario;
 static int frame;
@@ -245,6 +266,103 @@ static void recorded(unsigned i,int actions,int buttons,int delta){
     CHECK(T.on && T.asks);
     compare(actions,buttons,delta);
 }
+static void pointer(void){
+    start("reply rows",4,1);
+    strings[2][0]=2;
+    CHECK(replyAt(&T,10,149,320,240,0)==-1);
+    T.answersNow=1;
+    CHECK(replyAt(&T,8,148,320,240,0)==-1);
+    CHECK(replyAt(&T,7,149,320,240,0)==-1);
+    CHECK(replyAt(&T,8,149,320,240,0)==0);
+    CHECK(replyAt(&T,311,160,320,240,0)==0);
+    CHECK(replyAt(&T,312,160,320,240,0)==-1);
+    CHECK(replyAt(&T,8,161,320,240,0)==1);
+    CHECK(replyAt(&T,8,184,320,240,0)==1);
+    CHECK(replyAt(&T,8,185,320,240,0)==2);
+    CHECK(replyAt(&T,8,208,320,240,0)==3);
+    CHECK(replyAt(&T,8,209,320,240,0)==-1);
+    CHECK(replyAt(&T,8,209,0,0,0)==-1);
+    CHECK(replyAt(&T,300,482,1280,720,0)==0);
+    CHECK(replyAt(&T,300,483,1280,720,0)==1);
+    CHECK(replyAt(&T,600,966,2560,1440,0)==1);
+    CHECK(replyAt(&T,320,338,844,390,0)==3);
+    CHECK(replyAt(&T,320,345,844,390,0)==-1);
+    CHECK(replyAt(&T,20,716,1920,720,1)==-1);
+    CHECK(replyAt(&T,352,715,1920,720,1)==3);
+    CHECK(replyAt(&T,352,716,1920,720,1)==-1);
+    CHECK(replyAt(&T,10,209,320,241,1)==3);
+    CHECK(replyAt(&T,10,210,320,241,1)==-1);
+    T.wait=1;CHECK(replyAt(&T,8,149,320,240,0)==-1);T.wait=0;
+    // A held combat press and motion with the button down cannot select.
+    T.asks=0;
+    CHECK(!replyEvent(1,WM_LBUTTONDOWN,1,10+(180<<16)));
+    mouse.clicks=mouse.left=mouse.aiming=1;
+    T.asks=1;
+    resetCombatMouse();
+    CHECK(!mouse.clicks && !mouse.left && arrow && mouse.centre);
+#ifndef __EMSCRIPTEN__
+    replyScreen=(POINT){10,180};
+#endif
+    CHECK(replyEvent(1,WM_LBUTTONDOWN,1,10+(180<<16)));
+    replyEvent(1,WM_MOUSEMOVE,0x10001,10+(190<<16));
+    int a=0,b=0;
+    replyButtons(1,&a,&b);CHECK(!b);
+    replyEvent(1,WM_LBUTTONUP,0,0);
+    replyEvent(1,WM_MOUSEMOVE,0x10002,10+(192<<16));
+    replyButtons(1,&a,&b);CHECK(!b);
+    CHECK(replyEvent(1,WM_LBUTTONDOWN,1,10+(148<<16)) && captured);
+    replyEvent(1,WM_LBUTTONUP,0,0);
+    replyButtons(1,&a,&b);CHECK(!b);
+    // Only the final real motion matters. A repeated position after a key
+    // or a resize cannot drag focus back to the pointer.
+    replyEvent(1,WM_MOUSEMOVE,0x10000,10+(170<<16));
+    replyEvent(1,WM_MOUSEMOVE,0x10000,10+(200<<16));
+    replyButtons(1,&a,&b);CHECK(b==BUTTON_UP);compare(0,b,136);
+    CHECK(T.at==3 && T.chosen==-1);
+    compare(0,BUTTON_DOWN,136);CHECK(T.at==0);
+    client=(RECT){0,0,640,480};
+    replyEvent(1,WM_MOUSEMOVE,0,10+(200<<16));
+    b=0;replyButtons(1,&a,&b);CHECK(!b);compare(0,b,136);
+    replyEvent(1,WM_MOUSEMOVE,0x10000,40+(390<<16));
+    b=BUTTON_DOWN;replyButtons(1,&a,&b);compare(0,b,136);
+    CHECK(T.at==1 && !replyMouse.count);
+    replyEvent(1,WM_MOUSEMOVE,0x10000,40+(401<<16));
+    b=0;replyButtons(0,&a,&b);CHECK(!b && !replyMouse.count);
+    // An actual click without prior motion, even across multiple rows.
+    // The resulting frames replay through recordInput and the recovered HUD.
+    for(int n=1;n<=4;n++)for(int index=0;index<n;index++){
+        State end={0};
+        for(int pass=0;pass<2;pass++){
+            start("mouse recording and restore",n,1);
+            T.answersNow=1;
+            recording=!pass;restoring=pass;
+            if(!pass){
+                int y=208-12*(n-1-index+(index==0 && n>=2));
+                CHECK(replyEvent(1,WM_LBUTTONDOWN,1,30+((2*y)<<16)));
+                replyEvent(1,WM_LBUTTONUP,0,0);
+                replyEvent(1,WM_MOUSEMOVE,0x10000,35+(415<<16));
+            }
+            for(int i=0;i<12;i++){
+                // Enter on the intermediate row must not commit it.
+                int distant=!pass && n==4 && index==2;
+                b=distant && i==1 ? BUTTON_CROSS : 0;
+                a=distant && i==2 ? ACTION_USE : 0;
+                if(a)b=BUTTON_UP;
+                replyButtons(!pass,&a,&b);
+                if(distant && i==1)CHECK(T.at==1 && !b && T.chosen==-1);
+                CHECK(!a);
+                CHECK(!(b&~(BUTTON_UP|BUTTON_DOWN|BUTTON_CROSS)));
+                recorded(i,a,b,136);
+                if(!pass)CHECK(inputs[i].buttons==b && !inputs[i].actions);
+            }
+            CHECK(T.chosen==index && T.at==index && chosen(index+1));
+            CHECK(stream==texts[index+1].speech && !replyMouse.count);
+            if(!pass)end=state();else checkState(end);
+        }
+    }
+    free(inputs);inputs=NULL;inputCapacity=0;
+    strings[2][0]=1;
+}
 static void replay(void){
     InputFrame old[]={
         {.actions=ACTION_USE,.buttons=BUTTON_CROSS,.combo=COMBO_ATTACK,.pad=1},
@@ -299,14 +417,20 @@ int main(void){
     }
     controls();
     timing();
+    pointer();
     replay();
-    puts("Dialogue tick: recovered HUD ordering, input, timing and mixed replay passed");
+    puts("Dialogue tick: recovered HUD, mouse replies, timing and mixed replay passed");
 }
 """
 
 
 def main():
     save = (NATIVE / "save.h").read_text()
+    viewer = (NATIVE / "viewer.c").read_text()
+    projection = (NATIVE / "projection.h").read_text()
+    mouse = '\n'.join([projection[projection.index('typedef struct'):projection.index('static WorldFrame worldProjection')],
+                       MOUSE, re.search(r'^static struct .* mouse;$',viewer,re.M)[0],
+                       *functions('viewer.c','resetCombatMouse replyEvent')])
     hud = ("addDialogAnswer wasDialogAnswerChosen markDialogAnswerHandled "
            "extendDialogTimeout areDialogAnswersReady updateDialogSelection drawDialogOverlay")
     # Keep all calls within hud.c on the reference path, including readiness.
@@ -328,13 +452,14 @@ def main():
         *(f"#define {name} {alias}" for name, alias in aliases.items()),
         *functions("src/hud.c", hud),
         *(f"#undef {name}" for name in aliases),
-        TESTS,
+        TESTS.replace('MOUSE_SOURCE',mouse),
     ])
     with tempfile.TemporaryDirectory(prefix="dialogue-tick-") as tmp:
         exe = Path(tmp) / "check"
-        subprocess.run(["cc", "-std=c11", "-Wall", "-Werror", "-I", str(NATIVE),
-                        "-x", "c", "-", "-o", str(exe)], input=source, text=True, check=True)
-        subprocess.run([exe], check=True)
+        for flags in ([], ["-D__EMSCRIPTEN__"]):
+            subprocess.run(["cc", "-std=c11", "-Wall", "-Werror", "-I", str(NATIVE),
+                            *flags, "-x", "c", "-", "-o", str(exe)], input=source, text=True, check=True)
+            subprocess.run([exe], check=True)
 
 
 if __name__ == "__main__":

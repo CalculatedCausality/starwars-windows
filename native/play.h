@@ -267,6 +267,7 @@ static void stopAtDeck(Player *p,int beforeZ){
     findGroundFaceAtPoint(&p->at,&p->hero.under);
 }
 #include "dialogue_tick.h"
+#include "reply_mouse.h"
 // Observe a route or replay without changing the interpreter or speech clock.
 static void dialogueTrace(unsigned frame){
     const Talk *t=&D_800B84F4;
@@ -317,7 +318,8 @@ static void runTick(int keys,int walk,int fight){
     int buttons=keys?(down(VK_UP)*BUTTON_UP | down(VK_DOWN)*BUTTON_DOWN |
         down(VK_RETURN)*BUTTON_CROSS | down('8')*BUTTON_SCATTER):0;
     if(route)routeInput(p,&actions,&buttons,&block);
-    if(p->dead || D_800B84F4.asks || p->mode!=PLAYER_PLAYS)resetMouse();
+    int asking=D_800B84F4.asks;
+    if(p->dead || asking || p->mode!=PLAYER_PLAYS)resetCombatMouse();
     else if(keys || scenario==MOUSE || scenario==GUARD || routeWindow){
         block|=mouse.right || mouse.guard>0;
         if(mouse.guard>0)mouse.guard--;
@@ -346,10 +348,17 @@ static void runTick(int keys,int walk,int fight){
 #ifdef __EMSCRIPTEN__
     if(keys)EM_ASM({self.touchTaps.clear();});
 #endif
+    replyButtons(keys && !restoring && !route && !p->dead,&actions,&buttons);
     recordInput(ticks,&actions,&buttons,&block,p);
     if(!ticks)startScatterAmmo();
     actions|=scatterAction(buttons);
     advanceLevel(actions,buttons,block,fight);
+    if(!asking && D_800B84F4.asks && keys && !restoring){
+        resetCombatMouse(); // restore the arrow and release browser aim before drawing
+#ifndef __EMSCRIPTEN__
+        GetCursorPos(&replyScreen);
+#endif
+    }
 }
 // Also used behind the failure menu, bypassing all input and recording.
 static void advanceLevel(int actions,int buttons,int block,int fight){
@@ -372,7 +381,7 @@ static void advanceLevel(int actions,int buttons,int block,int fight){
                D_800B84F4.with==p->body,p->mode,shotCamera.fixed,taken);
     if(dialogueTick(actions,buttons,D_800B7780) || taken)
         stickX=stickY=D_80086814=D_80086374=block=0;
-    if(taken){resetMouse();use=0;}
+    if(taken){resetCombatMouse();use=0;}
     dialogueActiveForScripts=D_800B84F4.on;
     int beforeZ=p->at.z,falling=p->state==STATE_FALL;
     int fading=p->mode==PLAYER_FADES;

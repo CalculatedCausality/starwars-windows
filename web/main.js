@@ -391,7 +391,9 @@ function mouse(e) {
     const y = Math.floor((e.clientY - rect.top) * sy);
     const pos = (x & 65535) | (y << 16);
     if (e.type === "mousemove") {
-        input(512, e.buttons, pos, e.movementX * sx, e.movementY * sy);
+        // Bit 16 distinguishes physical motion from layout and touch events in replyEvent.
+        const moved = !document.pointerLockElement && (e.movementX || e.movementY);
+        input(512, e.buttons | (moved ? 0x10000 : 0), pos, e.movementX * sx, e.movementY * sy);
     } else if (e.type === "wheel") {
         e.preventDefault();
         input(522, (-Math.sign(e.deltaY) * 120 << 16) | e.buttons, pos);

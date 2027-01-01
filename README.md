@@ -65,7 +65,7 @@ take a gun. In the gun view, drag to aim and hold **Fire**.
 | Block with the lightsaber | Hold the right mouse button or **B** |
 | Force Push | **Q** |
 | Change weapons | **Z/X** to cycle |
-| Talk or use a switch | **E**. Release it, select a reply with **↑/↓**, then press **E** or **Enter**. |
+| Talk or use a switch | **E**. Release it, then click a reply or select one with **↑/↓** and press **E** or **Enter**. |
 | Check items | **I** for [Inventory](native/README.md#keycards-and-quest-items) |
 | Pause or go back | **Esc** |
 
