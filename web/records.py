@@ -24,6 +24,17 @@ RECORDS = {
     "music.tpa": "be1e1ee6ec5ca4a82f5257539ef7c4755c304476655a5b836403f705a7233b14",
 }
 
+# Web Crypto hashes one buffer at a time. The offline player checks the byte
+# length and SHA-256 of the ordered, binary SHA-256 digests of 1 MiB blocks.
+# Check these values against the same files as the whole-file pins on export.
+BROWSER_RECORDS = {
+    "game.tpr": (29317, "5ff8e6df4bbf8eca90d120eb8503e47c7e603f800ef2c2d967100514ff88c4e7"),
+    "world.tpr": (16330044, "acc7fa5843a43e082b832796e359bbaf1a5560fbab468c604627236e1b828cf1"),
+    "effects.tpa": (2716812, "ce93be35a9722804d826885311d36e4a88c2eada802b6ea6a5b31cda76bb6159"),
+    "speech.tpa": (97604368, "0858eba55e04122942c1435559690fdf3ad9cd147811d46a91262e5cbc132a5d"),
+    "music.tpa": (199529104, "481caf51013abff6ea70b717ba1ea382e2a9e790876cc3eb06189b875c171918"),
+}
+
 
 def game_data(source: bytes) -> bytes:
     """TPR1: sorted four-letter keys and length-prefixed little-endian records."""
@@ -92,6 +103,15 @@ def check(path):
     return RECORDS[path.name]
 
 
+def check_browser_record(path):
+    parts = sha256()
+    with path.open("rb") as stream:
+        for block in iter(lambda: stream.read(1024 * 1024), b""):
+            parts.update(sha256(block).digest())
+        if (stream.tell(), parts.hexdigest()) != BROWSER_RECORDS[path.name]:
+            raise ValueError(f"Unexpected offline game data: {path.name}")
+
+
 def prepare(windows=False):
     import sound_data
     import world_data
@@ -128,6 +148,7 @@ def prepare(windows=False):
             sound_data.convert(source, image, stage, extract)
         for name in RECORDS:
             check(stage / name)
+            check_browser_record(stage / name)
         if not windows:
             # Keep the generated bonus inputs available to the modding tools.
             # Only the three .MIS files are used directly by either player.

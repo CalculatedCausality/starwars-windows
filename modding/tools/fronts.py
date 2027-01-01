@@ -3,6 +3,7 @@ from math import hypot
 from struct import pack_into, unpack_from
 
 import droids
+import edit_mission
 import front_terrain as terrain
 from field import FLOOR
 from level import Level
@@ -166,7 +167,7 @@ def build(ext, pack, out, brain):
         verify(result, relay, start)
         mission = Mission(scene.paint.ids)
         (relay_mission if relay else canyon_mission)(mission)
-        (out/f'{name}.MIS').write_text(mission.text(), newline='\n')
+        edit_mission.write_pack_script(out/f'{name}.MIS', mission.text().encode('ascii'))
         (out/f'{name}.LVL').write_bytes(result)
         (out/f'{name}.VRJ').write_bytes(scene.paint.vrj())
         (out/f'{name}.VRM').write_bytes(vrm)

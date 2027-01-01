@@ -21,6 +21,21 @@ def assets():
         yield MAP.with_name(name)
 
 
+def external_paths(root, invoke):
+    # These spellings point to the same loose map, outside the built pack.
+    folder = root / 'modding/local'
+    folder.mkdir()
+    for ext in ('LVL', 'VRM', 'VRJ', 'MIS'):
+        name = f'CANYON.{ext}'
+        copyfile(MAP.with_name(name), folder / name)
+    for path in ('modding/local/CANYON', 'modding/extracted/../local/CANYON'):
+        code, log = invoke(path, '--capture')
+        assert code == 0 and f'Mission {path}: ' in log, log
+        for ext in ('LVL', 'VRM', 'VRJ'):
+            assert f'Loading {path}.{ext}' in log, log
+        assert 'Loading modding/extracted/FRONT.VRM' in log, log
+
+
 def check(root):
     snapshot(root)
     for source in assets():
@@ -67,6 +82,7 @@ def check(root):
             assert 'child passed:' not in log and not slot.exists(), log
         return log
 
+    external_paths(root, invoke)
     # Exercise a real authored pressure plate from the entrance, then change
     # only its destination using the normal saved-edit and rebuild path.
     copyfile('native/routes/CANYON.txt', root / 'CANYON.txt')

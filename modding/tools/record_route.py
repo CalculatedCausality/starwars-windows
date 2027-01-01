@@ -80,6 +80,7 @@ def record(level, route, first, last, output, *, entry_save=None, podrace=False,
         source = [level, '--route', route.resolve(strict=True).relative_to(ROOT).as_posix()]
         if original:
             source.append('--original')
+    assets = (ROOT / EXE).parent / 'assets'
     carry = None
     if entry_save is not None:
         if level not in CAMPAIGN[1:]:
@@ -87,7 +88,7 @@ def record(level, route, first, last, output, *, entry_save=None, podrace=False,
         if not entry_save.is_file():
             raise ValueError(f'Expected a Base campaign save: {entry_save}')
         from check_story import entry
-        data = installed_level((ROOT / EXE).parent / 'assets/world.tpr', level)
+        data = installed_level(assets / 'world.tpr', level)
         carry = entry(entry_save, CAMPAIGN.index(level), level_data=data)
     ffmpeg = shutil.which('ffmpeg')
     if not ffmpeg:
@@ -95,10 +96,12 @@ def record(level, route, first, last, output, *, entry_save=None, podrace=False,
     exe = ROOT / EXE
     if exe.with_suffix('.exe.sha256').read_text().split() != [sha256(exe), 'build/level.exe']:
         raise ValueError('Rebuild the Windows executable with native/build.sh')
-    # A complete PCM stream can still lack music or effects: the mixer
-    # tolerates missing banks. Check the mix sources before starting FFmpeg.
-    for name in ('speech.tpa', 'music.tpa', 'effects.tpa'):
-        records.check(exe.parent / 'assets' / name)
+    # Prevent fallback to refs/ or a partial mix. For handoffs installed_level
+    # already verified the world archive while reading the saved level.
+    for name in records.RECORDS:
+        if name == 'world.tpr' and entry_save is not None:
+            continue
+        records.check(assets / name)
     command = [exe, *source, '--tour-clip', str(first), str(last)]
     if carry is not None:
         command.append('--carry=' + carry.hex())

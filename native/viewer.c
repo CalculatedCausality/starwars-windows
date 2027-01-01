@@ -40,6 +40,9 @@ static u8 *span(unsigned offset,unsigned size){
     return file+offset;
 }
 static int useBuilt,playEdited;
+#ifndef __EMSCRIPTEN__
+static const char *externalLevel,*externalArt;
+#endif
 // The editor and game share this process's asset selection. Each caller
 // owns a fresh copy: relocating a level must never change the editor source.
 unsigned char *gameResource(const char *path,size_t limit,size_t *size){
@@ -54,9 +57,9 @@ static u8 *readFile(const char *name,const char *ext,unsigned *size){
     CHECK(len>0 && len<MAX_PATH);
     printf("Loading %s\n",path);
 #ifndef __EMSCRIPTEN__
-    // Only an explicit external Bonus path can name loose map files. A
-    // damaged or missing archive member must never fall back to local data.
-    if(!useBuilt && strncmp(path,"modding/extracted/",sizeof "modding/extracted/"-1)){
+    // Only the explicitly selected Bonus map and its art can be loose.
+    // Shared resources always come from the archive, even for external maps.
+    if(externalLevel && (!strcmp(name,externalLevel) || !strcmp(name,externalArt))){
         FILE *f=fopen(path,"rb");
         CHECK(f && !fseek(f,0,SEEK_END));
         long n=ftell(f);
@@ -893,6 +896,12 @@ int main(int argc,char **argv){
         }
         goto cleanupWindow;
     }
+#ifndef __EMSCRIPTEN__
+    if(battle && !useBuilt){
+        externalLevel=name;
+        externalArt=mapName;
+    }
+#endif
     relocate(name);
     cameraReset();
     progressionStart(base);

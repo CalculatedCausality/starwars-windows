@@ -6,6 +6,7 @@ live in a temporary fixture. Use --through LEVEL to stop after a particular win.
 ASSAULT inputs for record_route.py.
 """
 import argparse
+import hashlib
 from pathlib import Path
 import re
 from shutil import copyfile
@@ -19,7 +20,7 @@ from benchmark_native import pack_files, sha256
 from check_menu_load import fingerprint
 from check_population import EXE, benchmark_env
 from level_names import CAMPAIGN
-from native_fixture import stage_assets
+from native_fixture import ASSETS, PROJECT, installed_level, stage_assets
 
 # Spawn, original script and its STEP_DEAD destination, starting health.
 DEFEATS = {
@@ -150,6 +151,10 @@ def verify_vine(log):
 def play_route(root, level, carry, history, transition, entries):
     """Verify one Base campaign win and return its logs and timing."""
     index = CAMPAIGN.index(level)
+    path = f'modding/extracted/{level}.LVL'
+    staged = installed_level(root / ASSETS / 'world.tpr', level)
+    if staged != (PROJECT / path).read_bytes():
+        raise ValueError(f'Staged world.tpr differs from {path}')
     cmd = [str(root / EXE), level, '--route', f'native/routes/{level}.txt']
     if carry is not None:
         if level == 'ASSAULT':
@@ -164,8 +169,7 @@ def play_route(root, level, carry, history, transition, entries):
         cmd.extend(defeat_args(DEFEATS[level]))
     if transition:
         cmd.append('--test-transition')
-    path = f'modding/extracted/{level}.LVL'
-    print(level, 'LVL', sha256(Path(path)), 'route', sha256(root / cmd[3]), flush=True)
+    print(level, 'LVL', hashlib.sha256(staged).hexdigest(), 'route', sha256(root / cmd[3]), flush=True)
     env = benchmark_env()
     if level == 'SWAMP':
         env['TPM_MOVER_TRACE'] = '8000:9500'

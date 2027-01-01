@@ -138,7 +138,7 @@ def check_paths(root):
     legacy = base.replace('256 60', '0 60') + 'do 0 fall lift 12\n'
 
     def replay(text):
-        mission.write_bytes(base.encode())
+        edit_mission.write_pack_script(mission, base.encode())
         saved.write_text(json.dumps(dict(base=edit_mission.digest(base.encode()), level=edit_mission.digest(world),
                                          edited=edit_mission.digest(text.encode()), text=text)))
         with contextlib.redirect_stderr(io.StringIO()) as log:
@@ -153,7 +153,7 @@ def check_paths(root):
     revised = legacy.replace('60 15', '75 15')
     exported.write_bytes(revised.encode())
     cli(mission, '--keep', editor, exported)
-    mission.write_bytes(base.encode())
+    edit_mission.write_pack_script(mission, base.encode())
     edit_mission.apply_overrides(built)
     assert mission.read_bytes() == revised.encode()
 
@@ -466,6 +466,63 @@ def check_pickups():
         raise AssertionError('Base table changed after pickup placement')
 
 
+def check_legacy(root, name):
+    import build_pack
+    import fronts
+    from unittest import TestCase
+
+    built = root / 'built'
+    built.mkdir()
+    mission = built / f'{name}.MIS'
+    receipt = mission.with_suffix('.MIS.sha256')
+    world = empty_world()
+    # Cover the highest material index used by the generated pieces.
+    world.extend(bytes(448))
+    struct.pack_into('<2I', world, 48, 544, 1056)
+    mission.with_suffix('.LVL').write_bytes(world)
+    relay = name == 'RELAY'
+    script = fronts.Mission(fronts.terrain.palette(relay).ids)
+    (fronts.relay_mission if relay else fronts.canyon_mission)(script)
+    source = script.text().encode('ascii')
+    mission.write_bytes(source)
+    assert edit_mission.check_pack_script(mission) == receipt and not receipt.exists()
+    editor, export = root / 'editor.html', root / 'edited.MIS'
+    saved = root / 'mission-overrides' / f'{name}.json'
+    first = source.replace(b'do 0 say', b'do 1 say', 1)
+    assert first != source
+    export.write_bytes(first)
+    edit_mission.generate(mission, editor)
+    edit_mission.keep(mission, editor, export)
+    # Simulate an old build that applied the edit without issuing a receipt.
+    mission.write_bytes(first)
+    assert not receipt.exists()
+    edit_mission.check_pack_script(mission)
+    mission.write_bytes(first + b'\n')
+    with TestCase().assertRaisesRegex(ValueError, 'Existing script preserved'):
+        edit_mission.check_pack_script(mission)
+    mission.write_bytes(first)
+    edit_mission.generate(mission, editor)
+    second = first.replace(b'do 1 say', b'do 2 say', 1)
+    export.write_bytes(second)
+    edit_mission.keep(mission, editor, export)
+    assert receipt.read_text().strip() == edit_mission.digest(first)
+    assert mission.read_bytes() == first
+    edit_mission.write_pack_script(mission, source)
+    edit_mission.apply_overrides(built)
+    assert mission.read_bytes() == second
+    for path in (mission, receipt, saved):
+        target = root / path.name
+        path.rename(target)
+        path.hardlink_to(target)
+        with patch.object(build_pack, 'out', built), patch.object(build_pack, 'build_levels') as levels:
+            with TestCase().assertRaisesRegex(ValueError, 'Existing link preserved'):
+                build_pack.build()
+            levels.assert_not_called()
+        assert path.samefile(target)
+        path.unlink()
+        target.rename(path)
+
+
 def check_promotion(root, name):
     import build_pack
 
@@ -490,7 +547,7 @@ def check_promotion(root, name):
             assert 'Existing script preserved' in str(exc) and mission.read_bytes() == prior
         else:
             raise AssertionError('Overwrote a standalone script')
-        assert not receipt.exists()
+        assert not receipt.exists() and not (mission.parent / '.pack.lock').exists()
     mission.unlink()
     receipt.write_bytes(b'my notes\n')
     try:
@@ -542,7 +599,7 @@ def check(root):
             b'piece lift 128 256 0 64 -1000 -744 1 2 0 0 0\r\nshuttle lift 0 0 256 30 10 1\r\n'
             b'when\r\nif start\r\ndo 0 checkpoint3 0 0 -1000 90\r\ndo 15 wake g\r\n'
             b'when\r\nif dead g\r\ndo 20 move gate 0 0 -256 30')
-    mission.write_bytes(base)
+    edit_mission.write_pack_script(mission, base)
 
     def run(*args, fails=False):
         return cli(mission, *args, fails=fails)
@@ -597,7 +654,7 @@ def check(root):
               + b'do 2 fall gate 24\r\ndo 0 checkpoint3 32 32 -2100 3072\r\n')
     exported.write_bytes(second)
     run('--keep', editor, exported)
-    mission.write_bytes(base)
+    edit_mission.write_pack_script(mission, base)
     edit_mission.apply_overrides(built)
     assert mission.read_bytes() == second
     run('--out', editor)
@@ -650,13 +707,16 @@ def check(root):
         run('--keep', editor, exported, fails=True)
         assert saved.read_bytes() == kept
 
+    edit_mission.write_pack_script(mission, base)
     mission.write_bytes(base + b'\r\n')
     skipped()
     run('--out', editor)
-    assert 'Stale override' in run('--keep', editor, exported, fails=True)
+    assert 'Existing script preserved' in run('--keep', editor, exported, fails=True)
     mission.write_bytes(base)
     level.write_bytes(world + b'x')
     skipped()
+    run('--out', editor)
+    assert 'Stale override' in run('--keep', editor, exported, fails=True)
     level.write_bytes(world)
     saved.write_bytes(kept.replace(b'-320 45', b'-321 45'))
     skipped()
@@ -678,6 +738,9 @@ if __name__ == '__main__':
         check_excluded_overrides(Path(folder))
     print('Campaign and shared army overrides ignored and preserved')
     for name in sorted(edit_mission.PROMOTED_MAPS):
+        if name in edit_mission.LEGACY_SCRIPTS:
+            with TemporaryDirectory(dir=sys.argv[1]) as folder:
+                check_legacy(Path(folder), name)
         with TemporaryDirectory(dir=sys.argv[1]) as folder:
             check_promotion(Path(folder), name)
         print(f'Standalone {name} exports preserved when upgrading the pack')

@@ -19,8 +19,23 @@
         return;
     }
 
-    const {required, optional, digest} = __TPM_INVENTORY__;
+    const {required, optional, checks} = __TPM_INVENTORY__;
     const allowed = new Set([...required, ...optional]);
+
+    // Match records.check_browser_record. Keep just one input block and the
+    // ordered digests in memory, including when checking a long music bank.
+    async function matches(blob, size, expected) {
+        if (blob.size !== size) return false;
+        const parts = new Uint8Array(32 * Math.ceil(size / block));
+        for (let i = 0; i < size; i += block) {
+            const bytes = await blob.slice(i, i + block).arrayBuffer();
+            if (bytes.byteLength !== Math.min(block, size - i)) return false;
+            const hash = await crypto.subtle.digest("SHA-256", bytes);
+            parts.set(new Uint8Array(hash), 32 * (i / block));
+        }
+        const hash = await crypto.subtle.digest("SHA-256", parts);
+        return Array.from(new Uint8Array(hash), b => b.toString(16).padStart(2, "0")).join("") === expected;
+    }
 
     // Keep in sync with portable.py's check_movie and native/movies.h.
     async function checkMovie(movie) {
@@ -60,11 +75,9 @@
         for (const path of optional) {
             if (manifest[path]) await checkMovie(manifest[path][0][1]);
         }
-        const [[, tables]] = manifest["refs/game.tpr"];
-        if (tables.size > block) return null;
-        const hash = await crypto.subtle.digest("SHA-256", await tables.arrayBuffer());
-        const hex = Array.from(new Uint8Array(hash), byte => byte.toString(16).padStart(2, "0")).join("");
-        if (hex !== digest) return null;
+        for (const [path, check] of Object.entries(checks)) {
+            if (!await matches(manifest[path][0][1], ...check)) return null;
+        }
         return manifest;
     }
 

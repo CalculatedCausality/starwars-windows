@@ -42,6 +42,22 @@ def pack_files(level):
             yield folder / name
 
 
+def script_hashes(levels):
+    scripts = {"BATTLE" if level in BATTLE_VARIANTS else level
+               for level in levels if level not in CAMPAIGN}
+    hashes = {}
+    for name in sorted(scripts):
+        script = f"modding/built/{name}.MIS"
+        try:
+            hashes[script] = sha256(ROOT / script)
+        except FileNotFoundError:
+            if name != "BATTLE":
+                raise
+            # BATTLE and its variants also run without a mission script.
+            hashes[script] = None
+    return hashes
+
+
 def parse_result(stdout, ticks, *, disc_audio=True):
     lines = [s[10:] for s in stdout.splitlines() if s.startswith("BENCHMARK ")]
     if len(lines) != 1:
@@ -82,11 +98,7 @@ def main():
     assets = EXE.parent / "assets"
     hashes = {str((assets / name).relative_to(ROOT)): records.check(assets / name)
               for name in records.RECORDS}
-    scripts = {"BATTLE" if level in BATTLE_VARIANTS else level
-               for level in args.levels if level not in CAMPAIGN}
-    for name in sorted(scripts):
-        script = f"modding/built/{name}.MIS"
-        hashes[script] = sha256(ROOT / script)
+    hashes.update(script_hashes(args.levels))
     report = {
         "checkout": git("rev-parse", "HEAD"),
         "dirty": bool(git("--no-optional-locks", "status", "--porcelain")),

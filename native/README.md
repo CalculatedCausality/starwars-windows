@@ -99,9 +99,11 @@ restoration checks position, health, actor count and kills before resuming.
 Old Expanded saves cannot be played. Your private data and editor copies
 stay in place. Back up the old slot before you save a new game.
 
-Keep your [editor copies](#level-editor) and original disc files. To rebuild
-the six bonus maps and mounted gun parts, run both [Windows preparation
-commands](../README.md#windows). The player reads `BATTLE.MIS`, `CANYON.MIS`
+Keep your [editor copies](#level-editor) and original disc files. For an
+existing installation, run `python3 -IB web/records.py --windows` with the
+game closed. To regenerate the six bonus maps and mounted gun parts, follow
+the [first build instructions](../README.md#windows). Back up any hand-edited
+mission scripts before rebuilding. The player reads `BATTLE.MIS`, `CANYON.MIS`
 and `RELAY.MIS` directly from `modding/built/`, so script-only edits take
 effect the next time you open the map.
 

@@ -51,8 +51,10 @@ class RecordingModes(unittest.TestCase):
                     launch.side_effect = [unittest.mock.MagicMock(), StopIteration]
                     with self.assertRaises(StopIteration):
                         recorder.main(args + self.clip)
-                    self.assertEqual([call.args[0].name for call in checked.call_args_list],
-                                     ['speech.tpa', 'music.tpa', 'effects.tpa'])
+                    assets = (recorder.ROOT / recorder.EXE).parent / 'assets'
+                    self.assertCountEqual([call.args[0] for call in checked.call_args_list],
+                                          [assets / name for name in ('game.tpr', 'world.tpr',
+                                           'speech.tpa', 'music.tpa', 'effects.tpa')])
                     self.assertEqual(launch.call_args.args[0], [
                         recorder.ROOT / recorder.EXE, *source, '--tour-clip', '31', '60'])
                     self.assertIs(launch.call_args.kwargs['env'], isolated.return_value)

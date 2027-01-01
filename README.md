@@ -446,7 +446,12 @@ copies. The player runs without the disc image or `SLES_020.34`. The
 command checks the file list, all five resource files and the player receipt.
 It refuses an existing destination.
 
-**With the disc files:** After [extracting the disc](#prepare-the-game-files),
+**Upgrading a Windows installation:** Close the game. If you already have
+the extracted levels and built bonus maps, keep your edits and run only
+`python3 -IB web/records.py --windows`. This reads the existing maps and
+leaves your mission scripts in place.
+
+**First build from the disc:** After [extracting the disc](#prepare-the-game-files),
 close the game and run:
 
 ```bash

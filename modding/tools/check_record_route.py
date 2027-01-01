@@ -35,12 +35,18 @@ class Recording(unittest.TestCase):
             exe.with_suffix('.exe.sha256').write_text(f'{sha256(exe)} build/level.exe')
             out = Path(tmp) / 'clip.mp4'
             with patch.dict(records.RECORDS):
-                for name in ('speech.tpa', 'music.tpa', 'effects.tpa'):
+                for name in ('game.tpr', 'world.tpr', 'effects.tpa', 'speech.tpa', 'music.tpa'):
                     with self.assertRaisesRegex(ValueError, name):
                         record(None, None, 1, 1, out, space=True)
                     self.assertFalse(out.exists())
                     (assets / name).write_bytes(b'fixture')
                     records.RECORDS[name] = sha256(assets / name)
+                for name in ('game.tpr', 'world.tpr'):
+                    (assets / name).write_bytes(b'changed')
+                    with self.assertRaisesRegex(ValueError, name):
+                        record(None, None, 1, 1, out, space=True)
+                    self.assertFalse(out.exists())
+                    (assets / name).write_bytes(b'fixture')
             launch.assert_not_called()
             mux.assert_not_called()
 
@@ -85,6 +91,19 @@ class Recording(unittest.TestCase):
                         self.assertRaisesRegex(ValueError, 'current RACE'):
                     record('RACE', ROOT / 'native/routes/RACE.txt', 1, 2, out, entry_save=save)
                 self.assertEqual(entry(save, index, level_data=b'level'), header[52:])
+                with patch('record_route.installed_level', return_value=b'level') as installed, \
+                        patch('record_route.shutil.which', return_value='ffmpeg'), \
+                        patch.object(Path, 'read_text', return_value='hash build/level.exe'), \
+                        patch('record_route.sha256', return_value='hash'), \
+                        patch('record_route.records.check') as checked, \
+                        patch('record_route.subprocess.Popen', side_effect=StopIteration), \
+                        self.assertRaises(StopIteration):
+                    record('RACE', ROOT / 'native/routes/RACE.txt', 1, 2, out, entry_save=save)
+                assets = (ROOT / EXE).parent / 'assets'
+                installed.assert_called_once_with(assets / 'world.tpr', 'RACE')
+                self.assertCountEqual([call.args[0] for call in checked.call_args_list],
+                                      [assets / name for name in ('game.tpr', 'speech.tpa',
+                                                                  'music.tpa', 'effects.tpa')])
             for other in ('FEDSHIP', 'CANYON', 'FINAL'):
                 with self.assertRaises(ValueError):
                     record(other, ROOT / ROUTE, 1, 2, out, entry_save=save)

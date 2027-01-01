@@ -70,9 +70,16 @@ def build_levels():
 
 
 def build():
+    def check_scripts():
+        for name in sorted(edit_mission.PROMOTED_MAPS):
+            edit_mission.check_pack_script(out / f'{name}.MIS')
+
+    edit_mission.reject_link(out)
+    if out.exists() and not (out / '.pack.lock').exists():
+        check_scripts()  # Leave older packs untouched, even the lock file.
     out.mkdir(exist_ok=True)
     with edit_mission.pack_lock(out):
-        edit_mission.check_pack_script(out / 'BATTLE.MIS')
+        check_scripts()
         build_levels()
         edit_mission.apply_overrides(out)
 

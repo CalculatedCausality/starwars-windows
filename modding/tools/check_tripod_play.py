@@ -15,6 +15,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from check_editor_play import BUILT, DISC, EDITED, checksum
 from check_population import EXE, benchmark_env, sha256, snapshot
 from level import Level
+from native_fixture import ASSETS, rebuild_world, world_data
 from tripod import MAPS, append_tripod, build_tripod
 
 ROUTE = Path('native/tripod.txt')
@@ -45,6 +46,28 @@ def prepare(root):
             if not (root / path).exists():  # snapshot already copied BATTLE assets
                 shutil.copyfile(path, root / path)
     build_tripod(root / DISC, root / BUILT)
+
+
+def stage_tripod_world(root):
+    # The editor reads both supplements from world.tpr. Keep both drill
+    # model banks available when replacing the stock archive in this fixture.
+    for ext in ('LVL', 'VRM'):
+        path = DISC / f'FEDSHIP.{ext}'
+        shutil.copyfile(path, root / path)
+    rebuild_world(root)
+
+    # Check the deterministic archive against the complete playtest inputs.
+    # Missions and writable edits stay loose.
+    required = [DISC / name for name in ('FRONT.VRM', 'ETITLE.VRM', 'TPAGE1.BTP',
+                                         'FEDSHIP.LVL', 'FEDSHIP.VRM',
+                                         'ASSAULT.LVL', 'ASSAULT.VRJ', 'ASSAULT.VRM')]
+    required.extend(BUILT / f'{name}.{ext}' for name in MAPS
+                    for ext in ('LVL', 'VRJ', 'VRM', 'TPD', 'TRIPOD.VRM'))
+    with TemporaryDirectory(dir=root) as tmp:
+        expected = Path(tmp) / 'world.tpr'
+        world_data.convert({p.as_posix(): root / p for p in required}, expected)
+        if sha256(root / ASSETS / 'world.tpr') != sha256(expected):
+            raise ValueError('Staged world.tpr differs from the prepared tripod resources')
 
 
 def custom_level(root, name, original):
@@ -260,6 +283,8 @@ if __name__ == '__main__':
             if options.frames:
                 options.frames.mkdir(parents=True)
         prepare(root)
+        if not options.fixtures_only:
+            stage_tripod_world(root)
         cases = [('ASSAULT', 0), ('ASSAULT', -128)]
         cases.extend((name, 0) for name in MAPS)
         for spec in cases:

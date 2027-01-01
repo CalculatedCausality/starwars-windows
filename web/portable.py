@@ -36,8 +36,11 @@ def program():
     wasm = encode(files["/game.wasm"].read_bytes())
     loader = (serve.WEB / "portable.js").read_text(encoding="utf-8")
     required, optional = serve.inventory()
+    if records.BROWSER_RECORDS.keys() != records.RECORDS.keys():
+        raise ValueError("Incomplete offline resource checks")
     loader = loader.replace("__TPM_INVENTORY__", json.dumps({
-        "required": list(required), "optional": optional, "digest": records.RECORDS["game.tpr"],
+        "required": list(required), "optional": optional,
+        "checks": {"refs/" + name: check for name, check in records.BROWSER_RECORDS.items()},
     }))
     bootstrap = f'"use strict";\nself.tpmWasm = "{wasm}";\n{loader}\n{worker}'
 

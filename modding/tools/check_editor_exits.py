@@ -4,7 +4,7 @@ import sys
 from tempfile import TemporaryDirectory
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from edit_mission import apply_overrides, generate, keep, validate_export
+from edit_mission import apply_overrides, generate, keep, validate_export, write_pack_script
 from mission import Mission, after, enter, exit_targets, exit_to, start, win
 from level_names import CUSTOM, BATTLE_VARIANTS
 
@@ -76,7 +76,7 @@ def roundtrip(folder):
         script.with_suffix('.LVL').write_bytes((folder / 'CANYON.LVL').read_bytes())
         base = (folder / script.name).read_text().replace('\n', '\r\n').encode()
         assert b'do 0 win\r\n' in base, 'Use an unedited CANYON build'
-        script.write_bytes(base)
+        write_pack_script(script, base)
         for target in (b'exit BATTLE1024', b'exit BATTLE2048', b'exit RELAY', b'win'):
             generate(script, editor, strict=True)
             export.write_bytes(base.replace(b'do 0 win', b'do 0 exit CANYON'))
@@ -84,27 +84,27 @@ def roundtrip(folder):
             edited = base.replace(b'do 0 win', b'do 0 ' + target)
             export.write_bytes(edited)
             keep(script, editor, export)
-            script.write_bytes(base)
+            write_pack_script(script, base)
             apply_overrides(out)
             assert script.read_bytes() == edited
         area = base + b'when\r\nif enter 0 128 0 128\r\ndo 0 exit RELAY\r\n'
         generate(script, editor, strict=True)
         export.write_bytes(area)
         keep(script, editor, export)
-        script.write_bytes(base)
+        write_pack_script(script, base)
         apply_overrides(out)
         assert script.read_bytes() == area
         generate(script, editor, strict=True)
         second = area.replace(b'do 0 exit RELAY', b'do 1 dust 0 0 0 32\r\ndo 0 win')
         export.write_bytes(second)
         reject(keep, script, editor, export)
-        script.write_bytes(base)
+        write_pack_script(script, base)
         apply_overrides(out)
         assert script.read_bytes() == area
         corrected = second.replace(b'do 1 dust', b'do 0 dust')
         export.write_bytes(corrected)
         keep(script, editor, export)
-        script.write_bytes(base)
+        write_pack_script(script, base)
         apply_overrides(out)
         assert script.read_bytes() == corrected
 

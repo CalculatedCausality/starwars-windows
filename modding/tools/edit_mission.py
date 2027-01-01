@@ -7,6 +7,7 @@ import json
 import os
 from pathlib import Path
 import re
+import stat
 import struct
 import sys
 from tempfile import NamedTemporaryFile
@@ -88,9 +89,13 @@ def level_names():
 # No builder owns a sidecar on these maps. Treat even an empty one as
 # the author's file. Never generate, replace or remove it during a rebuild.
 BLANK_MAPS = set(CUSTOM).difference({'BATTLE', 'CANYON', 'RELAY'})
-# BATTLE used to accept standalone exports. Only replace a script if the
-# last pack build wrote it, even if --keep has since staged another edit.
-PROMOTED_MAPS = {'BATTLE'}
+# Exact output of fronts.py from 42a563d through 997c143, before receipts.
+# BATTLE accepted standalone exports and always requires a receipt.
+LEGACY_SCRIPTS = {
+    'CANYON': 'c67d3e8dac28105427cfcc53b05adbd0c475dc4fb326fb53d5affcdb97f82852',
+    'RELAY': 'c834e259bff28bf6c146f44f13e505d0bf8c6964c082e5fc939b7335d181e4a3',
+}
+PROMOTED_MAPS = {'BATTLE', *LEGACY_SCRIPTS}
 
 
 def require_bonus(name):
@@ -434,9 +439,20 @@ def override_dir(out):
     return out.parent / 'mission-overrides'
 
 
+def reject_link(path):
+    try:
+        info = path.lstat()
+    except FileNotFoundError:
+        return
+    if (stat.S_ISLNK(info.st_mode) or getattr(info, 'st_file_attributes', 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT
+            or (stat.S_ISREG(info.st_mode) and info.st_nlink > 1)):
+        raise ValueError(f'Existing link preserved. Move {path} aside before rebuilding.')
+
+
 @contextmanager
 def pack_lock(out):
     """Exclude another builder or export from the entire rebuild, including undo."""
+    reject_link(out / '.pack.lock')
     with (out / '.pack.lock').open('a+b') as lock:
         try:
             if os.name == 'nt':
@@ -462,20 +478,29 @@ def load_saved(path):
 
 
 def check_pack_script(mission):
-    """A previously standalone script belongs to the player until we wrote it."""
-    require_bonus(mission.stem.upper())
-    if mission.is_symlink():
-        raise ValueError(f'Existing link preserved. Move {mission} aside before rebuilding.')
-    if mission.stem.upper() not in PROMOTED_MAPS:
+    """Recognise our last output independently of any pending edit."""
+    name = mission.stem.upper()
+    require_bonus(name)
+    reject_link(mission)
+    if name not in PROMOTED_MAPS:
         return None
     receipt = mission.with_suffix('.MIS.sha256')
-    if receipt.is_symlink():
-        raise ValueError(f'Existing link preserved. Move {receipt} aside before rebuilding.')
+    saved = override_dir(mission.parent) / (mission.stem + '.json')
+    for path in (receipt, saved.parent, saved, mission.with_suffix('.LVL')):
+        reject_link(path)
     previous = receipt.read_bytes() if receipt.exists() else None
     if previous is not None and not re.fullmatch(rb'[0-9a-f]{64}\n', previous):
         raise ValueError(f'Existing file preserved. Move {receipt} aside before rebuilding.')
-    if mission.exists() and (previous is None or previous[:-1].decode() != digest(mission.read_bytes())):
-        raise ValueError(f'Existing script preserved. Move {mission} aside before rebuilding.')
+    if mission.exists():
+        current = digest(mission.read_bytes())
+        expected = previous[:-1].decode() if previous else LEGACY_SCRIPTS.get(name)
+        if current != expected:
+            if previous is None and expected and saved.exists():
+                record = load_saved(saved)
+                if (record['base'] == expected and record['edited'] == current
+                        and record['level'] == digest(level_path(mission).read_bytes())):
+                    return receipt
+            raise ValueError(f'Existing script preserved. Move {mission} aside before rebuilding.')
     return receipt
 
 
@@ -492,7 +517,7 @@ def keep(mission, editor, export):
         raise ValueError('Expected built/NAME.MIS and an exported .MIS')
     if mission.stem.upper() in BLANK_MAPS:
         raise ValueError(f'This map uses your own script. Back up your export and place a copy at {mission}.')
-    check_pack_script(mission)
+    receipt = check_pack_script(mission)
     match = re.search(r'^const data = (.*);$', editor.read_text(encoding='utf-8'), re.M)
     if not match:
         raise ValueError('Expected a generated editor HTML file')
@@ -514,6 +539,9 @@ def keep(mission, editor, export):
     edited = export.read_bytes()
     validate_export(source.decode(), edited.decode(), material_limit(level), source_map=mission.stem.upper())
     record = dict(base=base, level=data['level'], edited=digest(edited), text=edited.decode())
+    # Replacing a legacy override removes the only evidence for the installed edit.
+    if not receipt.exists() and base != digest(source):
+        atomic_write(receipt, (digest(source) + '\n').encode('ascii'))
     atomic_write(path, json.dumps(record).encode())
     print(f'Saved {path} for the next matching build. Current pack unchanged.')
 

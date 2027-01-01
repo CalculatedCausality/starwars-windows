@@ -59,11 +59,19 @@ try {
     await writeFile(join(root,"native/build/web/program.sha256"), receipt);
     const html = join(dir,"player.html"), pack = join(dir,"private.tpm");
     const records = ["game.tpr","world.tpr","speech.tpa","music.tpa","effects.tpa"]
-        .map((name,i) => [name,Buffer.from([65+i])]);
+        .map((name,i) => [name,Buffer.alloc(i === 3 ? 2097153 : 1,65+i)]);
+    records[3][1][1048576] = 100; // Distinguish the two complete music blocks.
     const hashes = Object.fromEntries(records.map(([name,record]) =>
         [name,createHash("sha256").update(record).digest("hex")]));
+    const checks = Object.fromEntries(records.map(([name,record]) => {
+        const parts = createHash("sha256");
+        for (let i=0; i<record.length; i+=1048576)
+            parts.update(createHash("sha256").update(record.subarray(i,i+1048576)).digest());
+        return [name,[record.length,parts.digest("hex")]];
+    }));
     const recordPath = join(root,"web/records.py");
-    await writeFile(recordPath, await readFile(recordPath,"utf8")+`\nRECORDS=${JSON.stringify(hashes)}\n`);
+    await writeFile(recordPath, await readFile(recordPath,"utf8")+
+        `\nRECORDS=${JSON.stringify(hashes)}\nBROWSER_RECORDS=${JSON.stringify(checks)}\n`);
     run("program", html); // Works with no game data present.
     await writeFile(join(root,"disc/SLES_020.34"), "excluded");
     await writeFile(join(build,"pack/private.MIS"), "excluded");
@@ -119,6 +127,18 @@ try {
     const again = /Export your game data again/;
     await reject(Buffer.concat([prefix([["refs/EU.DAT",1], ...tiny]),payload,Buffer.of(0)]), again);
     await reject(Buffer.concat([prefix(tiny),Buffer.alloc(names.length)]), again);
+    let offset = 8 + bytes.readUInt32LE(4);
+    for (const [name,size] of entries) {
+        if (name.startsWith("refs/")) {
+            for (const i of new Set([0, Math.floor(size/2), size-1])) {
+                const changed = Buffer.from(bytes);
+                changed[offset+i] ^= 1;
+                await reject(changed, again);
+            }
+        }
+        offset += size;
+    }
+    assert.equal(offset, bytes.length);
     const movie = "modding/movies/movie11.fmv";
     for (const name of ["../escape","modding/built/unused.MIS","modding/extracted/FEDSHIP.LVL",
         "modding/movies/movie12.fmv",movie.toUpperCase(),null,names[1]]) {
@@ -134,20 +154,25 @@ try {
     for (const bad of [Buffer.of(1), Buffer.alloc(48), clip.subarray(1), clip.subarray(0,47), long])
         await reject(Buffer.concat([prefix([...tiny,[movie,bad.length]]),payload,bad]));
 
-    // Sparse audio entries put both the digest and worker reads beyond 4 GiB.
+    // Three sparse FMV1 movies put the verified records and worker reads
+    // beyond 4 GiB without changing any of the five resources.
     const large = join(dir,"large.tpm");
-    const sizes = names.map(name => [name,name.endsWith(".tpa") ? 1500000000 :
-        name.endsWith("RELAY.MIS") ? 1048578 : 1]).sort((a,b) => b[1] - a[1]);
+    const frameCount = 3750, audioSize = 44100000;
+    const movieSize = 20 + 320 * 400 * 3 * frameCount + audioSize;
+    const movieHeader = Buffer.from(clip.subarray(0,20));
+    [320,400,frameCount,audioSize].forEach((v,i) => movieHeader.writeUInt32LE(v, 4+4*i));
+    const sizes = [0,1,2].map(i => [`modding/movies/movie0${i}.fmv`,movieSize]).concat(entries);
     const header = prefix(sizes);
     const sparse = await open(large,"wx");
     try {
         await sparse.write(header);
         let pos = header.length;
-        for (const [name,size] of sizes) {
-            if (name.endsWith("RELAY.MIS")) await sparse.write(Buffer.of(42,42),0,2,pos+1048576);
-            if (size === 1) await sparse.write(Buffer.of(65),0,1,pos);
-            pos += size;
+        for (let i=0; i<3; ++i) {
+            await sparse.write(movieHeader,0,movieHeader.length,pos);
+            pos += movieSize;
         }
+        const data = bytes.subarray(8+bytes.readUInt32LE(4));
+        await sparse.write(data,0,data.length,pos);
     } finally {
         await sparse.close();
     }
