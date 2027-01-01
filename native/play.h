@@ -97,6 +97,7 @@ static void startGame(HDC dc,int encounter,int battle){
     printf("Start %s at %d %d %d angle %d encounter %d\n",D_8007A7A8->kind->name,start.x,start.y,start.z,angle,encounter);
 }
 #include "sidestep.h"
+#include "heading.h"
 #include "route.h"
 #include "squad.h"
 static void missionItemNotice(int flag,int taken);

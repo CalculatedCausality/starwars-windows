@@ -18,9 +18,6 @@ int nativeTankControls(Actor *a){
     return (battlefield==1 || battlefield==2) && a->spawn && a->spawn->what==8 &&
         a->body && a->body->skeleton && a->kind && !_stricmp(a->kind->name,"tank.baf");
 }
-static int tankAngle(float y,float x){
-    return (int)lroundf(651.8986469f*atan2f(y,x));
-}
 static int tankWrap(int angle){return ((angle+2048)&4095)-2048;}
 static int tankLimit(int n,int limit){return max(-limit,min(n,limit));}
 static int tankRange(SVec p,SVec q){return (int)hypotf(p.x-q.x,p.y-q.y);}
@@ -81,7 +78,7 @@ static void tankAcquire(Actor *a,TankPilot *t,SVec eye){
         SVec p=tankAimPoint(b);
         int d=tankRange(a->at,p);
         if(d>5400 || abs(p.z-eye.z)>1800)continue;
-        int bearing=tankAngle(eye.x-p.x,p.y-eye.y);
+        int bearing=floatHeading(eye.x-p.x,p.y-eye.y);
         int score=d+abs(tankWrap(bearing-a->angle-t->yaw))/3;
         if(id==t->enemy)score-=520;
         if(id==TANK_PLAYER)score-=410;
@@ -194,7 +191,7 @@ static void tankDrive(Actor *a,TankPilot *t){
     if(!advance && !drift)return;
     float vx=(advance*x-drift*y)/d,vy=(advance*y+drift*x)/d;
     // Angle the hull into the drift; the gun must traverse against it.
-    int turn=tankWrap(tankAngle(-x,y)+(drift?t->flank*180:0)-a->angle);
+    int turn=tankWrap(floatHeading(-x,y)+(drift?t->flank*180:0)-a->angle);
     a->turnSpeed=9;
     a->angleTo=(a->angle+tankLimit(turn,9))&4095;
     static const float turns[][2]={{1,0},{.866f,.5f},{.866f,-.5f},{.5f,.866f},
@@ -225,11 +222,11 @@ static void tankMove(Actor *a){
     }else{
         SVec aim=tankAimPoint(enemy),pivot=tankJoint(a,7);
         SVec barrel=tankJoint(a,10),muzzle=tankJoint(a,11);
-        int yaw=tankAngle(pivot.x-aim.x,aim.y-pivot.y);
-        int bearing=tankAngle(muzzle.x-aim.x,aim.y-muzzle.y);
-        int up=tankAngle(aim.z-muzzle.z,tankRange(muzzle,aim));
-        int actual=tankAngle(barrel.x-muzzle.x,muzzle.y-barrel.y);
-        int elevation=tankAngle(muzzle.z-barrel.z,tankRange(barrel,muzzle));
+        int yaw=floatHeading(pivot.x-aim.x,aim.y-pivot.y);
+        int bearing=floatHeading(muzzle.x-aim.x,aim.y-muzzle.y);
+        int up=floatHeading(aim.z-muzzle.z,tankRange(muzzle,aim));
+        int actual=floatHeading(barrel.x-muzzle.x,muzzle.y-barrel.y);
+        int elevation=floatHeading(muzzle.z-barrel.z,tankRange(barrel,muzzle));
         // Servo against the actual barrel direction. Actor startup eases
         // all bones back every frame, so reapply the stored offsets here.
         t->yaw=tankWrap(t->yaw+tankLimit(tankWrap(yaw-a->angleTo-t->yaw),38));

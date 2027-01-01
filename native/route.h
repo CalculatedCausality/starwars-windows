@@ -104,7 +104,7 @@ static void routeInput(Player *p,int *actions,int *buttons,int *block){
                 exit(1);
             }
             if(r || combat){
-                int angle=lroundf(atan2f(-dx,dy)*651.89865f);
+                int angle=floatHeading(-dx,dy);
                 int delta=((angle-p->around+2048)&4095)-2048;
                 if(abs(delta)>14)stickX=delta>0?4096:-4096;
                 if(abs(delta)<320 && (!combat || hypotf(dx,dy)>y*.55f))stickY=4096;

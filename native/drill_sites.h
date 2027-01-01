@@ -177,7 +177,7 @@ static int drillRanks(DrillSpace *d,DrillSite *out,int want){
                 if((total-start)%2==0 && abs(hero->at.y-out[centre+1].at.y)<
                    abs(hero->at.y-out[centre].at.y))centre++;
                 SVec p=out[centre].at;
-                int angle=(int)lroundf(atan2f(p.x-hero->at.x,hero->at.y-p.y)*651.89865f)&4095;
+                int angle=floatHeading(p.x-hero->at.x,hero->at.y-p.y)&4095;
                 // Reverse the left half so every follower still has a
                 // previously placed neighbour with a checked midpoint.
                 for(int i=start,j=centre;i<j;i++,j--){
@@ -248,7 +248,7 @@ static int drillSites(DrillSite *out,int want,int kind,int ahead,unsigned seed,i
         int x=c.x+(drillRandom(&seed)>>15),y=c.y+(drillRandom(&seed)>>15);
         SVec p=hero->at;
         if(!drillFit(d,x,y,&p,1))continue;
-        int angle=(int)lroundf(atan2f(x-hero->at.x,hero->at.y-y)*651.89865f)&4095;
+        int angle=floatHeading(x-hero->at.x,hero->at.y-y)&4095;
         float sn=sinf(angle/651.89865f),cs=cosf(angle/651.89865f);
         int start=total,placed[9]={1};
         SVec rank[9]={p};

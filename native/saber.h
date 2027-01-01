@@ -25,7 +25,7 @@ static void saberFace(Player *p){
         if(abs(x)>390 || abs(y)>390)continue;
         int d=x*x+y*y;
         if(!d || d>=best)continue;
-        int angle=lroundf(atan2f(-x,y)*651.89865f);
+        int angle=floatHeading(-x,y);
         int diff=((angle-p->around+2048)&4095)-2048;
         if(abs(diff)>510 || findSphereSweepHitFace(&p->at,&a->at,96,0,3,2,0))continue;
         best=d;turn=diff;
