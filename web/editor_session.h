@@ -1,0 +1,64 @@
+#ifndef WEB_EDITOR_SESSION_H
+#define WEB_EDITOR_SESSION_H
+#include "../native/editor/records.h"
+
+/* One generation per published state, including selection changes, reloads
+   and undo back to the same document serial. Keep it outside the loaded map. */
+typedef enum {
+    NONE,VIEW,OPEN,SELECT,APPLY,MOVE,UNDO,REDO,SAVE,PLAY,CLONE,ADD_POINT,
+    BLOCK,PASTE,CLEAR,EXIT_EDITOR,ACTIONS,SCENE,GUN,PROPERTY_DRAFT
+} EditorOp;
+typedef struct {EditorOp op;int count,args[16];} EditorCommand;
+typedef struct {
+    EdDoc *doc; /* owns selection, history and saved serial */
+    unsigned generation;
+    EditorCommand draft;
+    char error[160];
+} EditorSession;
+
+static void sessionPublish(EditorSession *s){
+    s->generation++;
+    s->draft=(EditorCommand){0};
+}
+
+static int propertyCount(EdDoc *d){
+    EdItem item;
+    if(!d->name || !edItem(d,d->now.selected,&item))return 0;
+    return d->now.selected.type==ED_EVENT && item.movable?3:item.count;
+}
+
+static int sessionRead(EditorSession *s,EditorCommand *cmd,int op,double token,
+                       const double *raw,int n){
+    static const int counts[]={-1,7,2,3,1,4,0,0,0,0,0,0,3,1,0,0,0,-1,3,-1};
+    *cmd=(EditorCommand){.op=op,.count=n};
+    s->error[0]=0;
+    if(op<=NONE || op>PROPERTY_DRAFT || n<0 || n>16)goto bad;
+    if(token!=s->generation){
+        if(op==OPEN)return edFail(s->error,"Choose a Base or Bonus map.");
+        goto bad;
+    }
+    if(op==PROPERTY_DRAFT)s->draft=(EditorCommand){0};
+    for(int i=0;i<n;i++){
+        double x=raw[i];
+        if(!(x>=INT32_MIN && x<=INT32_MAX) || x!=(int)x)goto bad;
+        cmd->args[i]=(int)x;
+    }
+    int *a=cmd->args;
+    if(op==SCENE){
+        static const int sizes[]={7,7,9,9,8,12,11,11,11,11};
+        if((unsigned)a[0]>=10 || sizes[a[0]]!=n || a[1]<1 || a[2]<1 ||
+           a[3]<-1 || a[3]>=ED_TYPES || (unsigned)a[4]>1 || (unsigned)a[6]>1 ||
+           a[5]<1 || a[5]>256 || (a[5] & (a[5]-1)) || (a[5]!=1 && a[5]<8))goto bad;
+    }else if(op==PROPERTY_DRAFT){
+        if(n && n!=propertyCount(s->doc))goto bad;
+        s->draft=*cmd;
+    }else if(counts[op]!=n)goto bad;
+    if((op==APPLY && ((unsigned)a[0]>1 || !s->draft.count)) ||
+       (op==MOVE && (unsigned)a[3]>1) || (op==PASTE && a[0]<0) ||
+       (op==SELECT && ((unsigned)a[0]>=ED_TYPES || a[1]<0 || a[2]<0 ||
+                       (a[0]!=ED_WAY && a[2]))))goto bad;
+    return 1;
+bad:
+    return edFail(s->error,"Check the values or reopen the tool for the current selection.");
+}
+#endif

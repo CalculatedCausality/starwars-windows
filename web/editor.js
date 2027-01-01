@@ -14,7 +14,7 @@ function createTPMEditor(host,worker,display){
     const colours=["#fff39b","#91e6ff","#fff4c9","#ff997a","#cbbafa","#84ffc6","#ffbd65","","#f9a2de"];
     const same=(a,b)=>a.type===b.type && a.id===b.id && a.point===b.point;
     const ceiling=()=>$("cut").checked?Number($("z").value):100000;
-    const post=(op,args=[])=>worker.postMessage({type:"editor",op,args});
+    const post=(op,args=[])=>worker.postMessage({type:"editor",op,args,token:state?.actions.token??0});
     const status=text=>$("status").textContent=text;
     const discard=()=>!pending || confirm("Discard the values you haven't applied?");
     function lock(value){
@@ -128,7 +128,7 @@ function createTPMEditor(host,worker,display){
                     status("Apply or reset the property changes first.");
                     return;
                 }
-                if(discard())send(op,[donor]);
+                if(discard())send(op,op==="paste"?[donor]:[]);
             };
         }
         $("copy").onclick=()=>{
@@ -145,13 +145,13 @@ function createTPMEditor(host,worker,display){
             if(item && discard()){focusNext=true;select(item);}
             else filter();
         };
-        $("fields").oninput=()=>{pending=true;dirty();};
-        $("form").onreset=()=>{pending=false;dirty();};
+        const draft=()=>post("draft",Array.from($("fields").querySelectorAll("input"),el=>el.valueAsNumber));
+        $("fields").oninput=()=>{pending=true;dirty();draft();};
+        $("form").onreset=()=>{pending=false;dirty();post("draft");};
         $("form").onsubmit=e=>{
             e.preventDefault();
-            const values=Array.from($("fields").querySelectorAll("input"),el=>el.valueAsNumber);
-            if(state.selected.type===8)send("move",[...values,0]);
-            else send("apply",[+$("whole").checked,...values]);
+            draft();
+            send("apply",[+$("whole").checked]);
         };
         $("focus").onclick=focus;
         $("in").onclick=()=>zoom(1.4);

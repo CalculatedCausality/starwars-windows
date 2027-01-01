@@ -4,6 +4,7 @@
 #include <assert.h>
 #include "../native/editor/records.h"
 #include "../native/editor/spatial.h"
+#include "editor_session.h"
 #define EM_ASM(...) ((void)0)
 #define EM_JS(type,name,args,...) static type name args;
 typedef struct { EdCamera camera; } EdViewport;
@@ -55,8 +56,31 @@ static void load(const char *name,const char *lvl,const char *mis){
 static void undo(void){
     assert(map.cursor==1 && edHistory(&map,1,error) && map.now.serial==0);
 }
+static void checkSession(void){
+    EditorSession s={.doc=&map};
+    EditorCommand cmd;
+    sessionPublish(&s);
+    double values[16]={1,2,3,4},whole=1;
+    int n=propertyCount(&map);
+    assert(n>0 && sessionRead(&s,&cmd,PROPERTY_DRAFT,1,values,n));
+    assert(sessionRead(&s,&cmd,APPLY,1,&whole,1) && s.draft.args[2]==3);
+    values[1]=0.5;
+    assert(!sessionRead(&s,&cmd,PROPERTY_DRAFT,1,values,n));
+    assert(!sessionRead(&s,&cmd,APPLY,1,&whole,1));
+    values[1]=2147483648.;
+    assert(!sessionRead(&s,&cmd,SELECT,1,values,3));
+    values[1]=0;
+    assert(!sessionRead(&s,&cmd,SELECT,1,values,2));
+    assert(!sessionRead(&s,&cmd,SELECT,1,values,3));
+    assert(!sessionRead(&s,&cmd,SCENE,1,values,17));
+    assert(sessionRead(&s,&cmd,PROPERTY_DRAFT,1,values,n));
+    sessionPublish(&s);
+    assert(!s.draft.count && !sessionRead(&s,&cmd,UNDO,1,NULL,0) && *s.error);
+    assert(sessionRead(&s,&cmd,SAVE,2,NULL,0) && !*s.error && !map.cursor);
+}
 int main(void){
     load("ESPA","modding/extracted/ESPA.LVL",NULL);
+    checkSession();
     int a[16]={0};
     EdTalk *talks;
     int n=edTalks(&map.now,33,&talks,error),i=0;

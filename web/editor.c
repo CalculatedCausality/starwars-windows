@@ -6,6 +6,7 @@
 #include "../native/editor/raster.h"
 #include "../native/editor/spatial.h"
 #include "editor_view.h"
+#include "editor_session.h"
 
 /* The worker owns the only editable document. The game worker reopens the
    last committed pair, checking the source and copy before relocation. */
@@ -178,10 +179,11 @@ EM_JS(void, mapInit,(int index,int count),{
     self.addEventListener("message",({data})=>{
         if(!data || data.type!=="editor")return;
         if(data.op==="surface"){e.canvas=data.canvas;return;}
-        if(!Array.isArray(data.args))data.args=[];
+        if(!Array.isArray(data.args))data.args=null;
         if(data.op==="view"){e.view=data;return;}
         const last=e.commands[e.commands.length-1];
-        if(data.op==="scene" && last && last.op==="scene" && data.args[0]===last.args[0]){
+        if(data.op==="scene" && last && last.op==="scene" && last.token===data.token &&
+           data.args && last.args && data.args.length===last.args.length && data.args[0]===last.args[0]){
             const op=data.args[0];
             if(op>=2 && op<=5){
                 for(let i=7;i<data.args.length;i++)last.args[i]+=data.args[i];
@@ -194,17 +196,19 @@ EM_JS(void, mapInit,(int index,int count),{
     e.start=()=>e.send({event:"start",index,count,levels:e.levels});
 });
 
-enum {NONE,VIEW,OPEN,SELECT,APPLY,MOVE,UNDO,REDO,SAVE,PLAY,CLONE,ADD_POINT,BLOCK,PASTE,CLEAR,EXIT_EDITOR,ACTIONS,SCENE,GUN};
-EM_JS(int, mapCommand,(int *args),{
+EM_JS(int, mapCommand,(double *raw),{
     const e=self.tpmMap;
     const data=e.commands.shift() || e.view;
     if(!data)return 0;
     if(data===e.view)e.view=null;
     const ops=["","view","open","select","apply","move","undo","redo","save","play",
-               "clone","point","block","paste","clear","exit","actions","scene","gun"];
+               "clone","point","block","paste","clear","exit","actions","scene","gun","draft"];
     if(data.op==="actions")e.action=data;
-    for(let i=0;i<16;i++)HEAP32[(args>>2)+i]=data.args[i]|0;
-    return ops.indexOf(data.op);
+    const p=raw>>3, n=Array.isArray(data.args)?data.args.length:-1;
+    HEAPF64[p]=typeof data.token==="number"?data.token:NaN;
+    HEAPF64[p+1]=n;
+    for(let i=0;i<n && i<16;i++)HEAPF64[p+2+i]=typeof data.args[i]==="number"?data.args[i]:NaN;
+    return ops.indexOf(data.op)||-1;
 });
 
 static int renderMap(WebMap *m,int a[],char error[160]){
@@ -244,7 +248,7 @@ static void sendItem(EdDoc *d,EdRef ref,int selected){
 }
 
 #include "editor_actions.h"
-static void sendState(WebMap *m,int op){
+static void sendState(WebMap *m,EditorSession *session,int op){
     EdDoc *d=&m->doc;
     EdVersion *v=&d->now;
     EdRef s=v->selected;
@@ -255,7 +259,8 @@ static void sendState(WebMap *m,int op){
     for(int t=0;t<ED_TYPES;t++)for(int i=0;i<counts[t];i++)
         sendItem(d,t==ED_WAY?(EdRef){t,s.id,i}:(EdRef){t,i,0},0);
     sendItem(d,s,1);
-    editorActionsState(d);
+    sessionPublish(session);
+    editorActionsState(d,session->generation);
     EM_ASM({
         const e=self.tpmMap;
         e.send({event:"state",items:e.items,fields:e.fields,selected:e.selected,index:$0,original:$1,
@@ -264,7 +269,7 @@ static void sendState(WebMap *m,int op){
       op==OPEN,op==SAVE);
 }
 
-static int changeMap(WebMap *m,int op,int a[],char error[160]){
+static int changeMap(WebMap *m,EditorSession *session,int op,int a[],char error[160]){
     EdDoc *d=&m->doc;
     EdRef s=d->now.selected;
     switch(op){
@@ -294,7 +299,11 @@ static int changeMap(WebMap *m,int op,int a[],char error[160]){
         return s.type==ED_BLOCK && edBlockChange(d,s.id,op==CLEAR?-1:a[0],error);
     case CLONE:case ADD_POINT:
         return (s.type==ED_ACTOR || s.type==ED_WAY) && edAppend(d,s.id,op==ADD_POINT,error);
-    case APPLY:return edApply(d,s,a+1,a[0],error);
+    case APPLY:{
+        int *values=session->draft.args;
+        if(s.type==ED_EVENT)return edMove(d,s,values[0],values[1],values[2],0,error);
+        return edApply(d,s,values,a[0],error);
+    }
     case MOVE:return edMove(d,s,a[0],a[1],a[2],a[3],error);
     case UNDO:case REDO:return edHistory(d,op==UNDO,error);
     case SAVE:case PLAY:return saveMap(m,error);
@@ -305,7 +314,10 @@ static int changeMap(WebMap *m,int op,int a[],char error[160]){
 int nativeEditor(HWND game,const char *base,int original,int test){
     (void)game;(void)test;
     WebMap m={0};
-    int a[16]={-1,original};
+    EditorSession session={.doc=&m.doc};
+    EditorCommand cmd={.op=OPEN,.args={-1,original}};
+    double raw[18];
+    int *a=cmd.args;
     for(int i=0;mapNameAt(i);i++)if(!_stricmp(base,mapNameAt(i)))a[0]=i;
     mapInit(a[0],campaignCount);
     for(int i=0;mapNameAt(i);i++){
@@ -313,9 +325,16 @@ int nativeEditor(HWND game,const char *base,int original,int test){
         EM_ASM({self.tpmMap.levels.push(UTF8ToString($0));},label);
     }
     EM_ASM({self.tpmMap.start();});
-    int op=OPEN;
     for(;;){
-        char error[160]={0};
+        int op=cmd.op;
+        char *error=session.error;
+        if(*error){
+            if(op==ACTIONS)EM_ASM({self.tpmMap.send({event:"actions",command:self.tpmMap.action.command,
+                error:UTF8ToString($0)});},error);
+            if(op==VIEW || op==PROPERTY_DRAFT)goto receive;
+            goto report;
+        }
+        if(op==PROPERTY_DRAFT)goto receive;
         if(op==EXIT_EDITOR)break;
         if(op==OPEN){
             WebMap next={0};
@@ -328,7 +347,7 @@ int nativeEditor(HWND game,const char *base,int original,int test){
             int result=editorView(&m.scene,&m.doc,&m.files,a,error);
             if(result==0)op=VIEW;
         }
-        else if(!changeMap(&m,op,a,error) && !*error)edFail(error,"Select a matching record first.");
+        else if(!changeMap(&m,&session,op,a,error) && !*error)edFail(error,"Select a matching record first.");
         if(!*error && op==PLAY){
             HANDLE process=NULL;
             if(!editorPlayStart(m.doc.name,m.original,&process)){
@@ -336,13 +355,16 @@ int nativeEditor(HWND game,const char *base,int original,int test){
                 CloseHandle(process);
                 op=SAVE;
             }else{
-                sendState(&m,SAVE);
+                sendState(&m,&session,SAVE);
                 edFail(error,"Saved the copy, but the playtest could not start.");
             }
         }
+report:
         if(*error)EM_ASM({self.tpmMap.send({event:"error",message:UTF8ToString($0),view:$1});},error,op==VIEW);
-        else if(op!=VIEW)sendState(&m,op);
-        while(!(op=mapCommand(a)))emscripten_sleep(16);
+        else if(op!=VIEW)sendState(&m,&session,op);
+receive:
+        while(!(op=mapCommand(raw)))emscripten_sleep(16);
+        sessionRead(&session,&cmd,op,raw[0],raw+2,(int)raw[1]);
     }
     disposeMap(&m);
     return 0;

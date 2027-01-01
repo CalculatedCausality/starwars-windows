@@ -140,7 +140,7 @@ function createEditorActions(root,worker){
         focusTarget={type,id};
         dialog.close();
         get("map")?.click();
-        worker.postMessage({type:"editor",op:"select",args:[type,id,point]});
+        worker.postMessage({type:"editor",op:"select",args:[type,id,point],token:state.actions.token});
     }
     function movers(){
         const byId=new Map(state.items.filter(i=>i.type===6).map(i=>[i.id,i.title]));

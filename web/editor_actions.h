@@ -14,12 +14,12 @@ static int actionActor(const EdDoc *d){
     return s.type==ED_ACTOR || s.type==ED_WAY?s.id:-1;
 }
 
-static void editorActionsState(EdDoc *d){
+static void editorActionsState(EdDoc *d,unsigned generation){
     const uint8_t *actor=edSpawn(&d->now,actionActor(d));
     EM_ASM({
         const e=self.tpmMap;
-        e.actions=({token:(e.actions?e.actions.token:0)+1,actor:$0,home:$1,movers:$2});
-    },actionActor(d),actor?actor[64]:-1,d->terrain.movers);
+        e.actions=({token:$3,actor:$0,home:$1,movers:$2});
+    },actionActor(d),actor?actor[64]:-1,d->terrain.movers,generation);
 }
 
 /* Latin-1 in both the line table and the mission source. TextDecoder's
