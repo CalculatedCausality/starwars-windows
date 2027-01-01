@@ -14,7 +14,7 @@ static void riverCapture(HWND hwnd,HDC dc,const char *name){
 }
 static void riverInput(HWND hwnd,int dx,int dy,int jump){
     int keys[]={'A','D','W'},down[]={dx<0,dx>0,dy};
-    for(int i=0;i<3;i++)if(river.held[keys[i]]!=down[i])
+    for(int i=0;i<3;i++)if(river.input.held[keys[i]]!=down[i])
         SendMessageA(hwnd,down[i]?WM_KEYDOWN:WM_KEYUP,keys[i],0);
     if(jump)tdPress(hwnd,VK_SPACE);
     riverTick();
@@ -50,7 +50,7 @@ static void riverRoute(HWND hwnd,HDC dc,int side){
             if(y<120 && r->feet.y>=120)CHECK(r->grounded && r->feet.z==0);
         }
     }
-    CHECK(r->phase==RIVER_WON && r->bank==4 && j==10 && !r->falls && !river.held['W']);
+    CHECK(r->phase==RIVER_WON && r->bank==4 && j==10 && !r->falls && !river.input.held['W']);
     for(int k=0;k<RIVER_SPANS;k++)CHECK(r->fired[k]);
     printf("River %s route complete in %u ticks\n",side<0?"left":"right",r->time);
 }
@@ -111,12 +111,12 @@ static void riverChecks(HWND hwnd,HDC dc){
     riverInput(hwnd,1,1,0);
     SendMessageA(hwnd,WM_KILLFOCUS,0,0);
     riverTick();
-    CHECK(river.paused && r->tick==1 && !river.held['D'] && !river.held['W']);
+    CHECK(river.paused && r->tick==1 && !river.input.held['D'] && !river.input.held['W']);
     riverCapture(hwnd,dc,"pause");
     tdClick(hwnd,640,tdOptionY(0));
     CHECK(!riverMenu());
     tdPress(hwnd,VK_ESCAPE);tdPress(hwnd,VK_UP);tdPress(hwnd,VK_RETURN);
-    CHECK(river.leave && (!speechFile || (startsAudio[FX_BUS] && startsAudio[MUSIC_BUS])));
+    CHECK(river.input.leave && (!speechFile || (startsAudio[FX_BUS] && startsAudio[MUSIC_BUS])));
     puts("River: both routes, collapse, fall, retry, pause and exit passed");
 }
 #endif

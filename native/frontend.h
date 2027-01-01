@@ -122,6 +122,11 @@ static void menuShow(int page){
 static int lossReason(int why){
     return why>=6 && why<=13?TEXT_KILLED+why-6:0;
 }
+static void menuAudioPause(int pause){
+    if(!device)return;
+    if(pause)waveOutPause(device);
+    else waveOutRestart(device);
+}
 static void openFailure(HWND hwnd){
     liveLoss=campaignMap && !menuBattle;
     if(liveLoss){
@@ -134,7 +139,7 @@ static void openFailure(HWND hwnd){
         setCinematicLetterbox(0);
         endDialog(0);
         D_80086814=D_80086374=stickX=stickY=0;
-    }else if(device)waveOutPause(device);
+    }else menuAudioPause(1);
     if(GetCapture()==hwnd)ReleaseCapture();
     menuShow(LOSS_MENU);
     failureReason[0]=0;
@@ -191,7 +196,7 @@ static void resumeGame(void){
         setPriorityMusicTrack(-1);
         if(device)waveOutReset(device);
         titleScreen=0;
-    }else if(device)waveOutRestart(device);
+    }else menuAudioPause(0);
     menuShow(PLAYING);
 }
 #include "inventory.h"
@@ -382,6 +387,14 @@ static int menuPoint(HWND hwnd,LPARAM l,int *x,int *y){
     return *x>=0 && *x<MENU_W && *y>=0 && *y<MENU_HEIGHT;
 }
 #include "ship_log.h"
+static int menuDirection(WPARAM key,int letters){
+    if(key==VK_UP || (letters && key=='W'))return -1;
+    if(key==VK_DOWN || (letters && key=='S'))return 1;
+    return 0;
+}
+static int menuNextRow(int row,int count,int direction){
+    return (row+count+direction)%count;
+}
 static int menuInput(HWND hwnd,UINT msg,WPARAM key,LPARAM l){
     if(!menuEnabled)return 0;
     if(lossLeaving || loadWait[0] || openMovie>=0 || openEditor)return msg==WM_KEYDOWN || msg==WM_LBUTTONDOWN || msg==WM_RBUTTONDOWN;
@@ -415,7 +428,7 @@ static int menuInput(HWND hwnd,UINT msg,WPARAM key,LPARAM l){
     if(msg==WM_KEYDOWN && key==VK_ESCAPE){
         if(l&(1L<<30))return 1;
         if(!menuPage){
-            if(device)waveOutPause(device);
+            menuAudioPause(1);
             menuShow(ROOT_MENU);
         }else if(menuPage==ROOT_MENU && !titleScreen)resumeGame();
         else menuBack();
@@ -426,11 +439,11 @@ static int menuInput(HWND hwnd,UINT msg,WPARAM key,LPARAM l){
     if(msg==WM_KEYDOWN){
         int n=menuRows();
         if(liveLoss && (l&(1L<<30)))return 1;
-        if(liveLoss && (key==VK_UP || key==VK_DOWN || key=='W' || key=='S'))lossTone(1);
+        int direction=menuDirection(key,1);
+        if(liveLoss && direction)lossTone(1);
         if(menuPage==DRILL_MENU && menuRow<=DR_WHERE && (key==VK_LEFT || key==VK_RIGHT))
             drillChoose(key==VK_RIGHT?1:-1);
-        else if(key==VK_UP || key=='W')selectRow((menuRow+n-1)%n,1);
-        else if(key==VK_DOWN || key=='S')selectRow((menuRow+1)%n,1);
+        else if(direction)selectRow(menuNextRow(menuRow,n,direction),1);
         else if(key==VK_HOME)selectRow(0,0);
         else if(key==VK_END)selectRow(n-1,0);
         else if(key==VK_RETURN && !(l&(1L<<30))){movieHeld[VK_RETURN]=1;menuChoose(hwnd);return 1;}

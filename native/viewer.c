@@ -461,6 +461,7 @@ static int replyEvent(HWND hwnd,UINT msg,WPARAM w,LPARAM l){
 #include "tour.h"
 #include "benchmark.h"
 #include "render_benchmark.h"
+#include "bonus_host.h"
 #include "pods/play.h"
 #include "space/play.h"
 #include "field_fighter.h"

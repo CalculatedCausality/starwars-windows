@@ -7,24 +7,20 @@
 
 static struct {
     RiverRun run;
-    int ready,paused,row,leave,resetClock,jump;
-    u8 held[256];
+    int ready,paused,row,jump;
+    BonusInput input;
 } river;
 static int riverMenu(void){return river.paused || river.run.phase>=RIVER_LOST;}
 #include "display.h"
 
 static void riverRelease(void){
-    memset(river.held,0,sizeof river.held);
+    bonusClear(&river.input);
     river.jump=padTaps=river.row=0;
-    river.resetClock=1;
+    river.input.resetClock=1;
 }
 static void riverPause(int pause){
-    riverRelease();
     river.paused=pause;
-    if(device){
-        if(pause)waveOutPause(device);
-        else waveOutRestart(device);
-    }
+    bonusPause(&river.input,&river.row,pause,riverRelease);
 }
 static void riverNew(int retry){
     riverStart(&river.run,retry);
@@ -43,25 +39,24 @@ static void riverNew(int retry){
         }
     }
 }
-static void riverKey(int key){
-    if(!riverMenu()){
-        if(key==VK_ESCAPE)riverPause(1);
-        else if(key==VK_SPACE)river.jump=1;
-        else if((unsigned)key<256)river.held[key]=1;
-        return;
-    }
-    if(key==VK_ESCAPE){
-        if(river.paused)riverPause(0);
-        else river.leave=1;
-    }else if(key==VK_UP || key==VK_DOWN){
-        int n=riverOptions();
-        river.row=(river.row+n+(key==VK_UP?-1:1))%n;
-    }else if(key==VK_RETURN)switch(riverChoice(river.row)){
+static void riverChoose(void){
+    switch(riverChoice(river.row)){
     case RIVER_RESUME:riverPause(0);break;
     case RIVER_RETRY:riverNew(1);break;
     case RIVER_RESTART:riverNew(0);break;
-    case RIVER_EXIT:river.leave=1;break;
+    case RIVER_EXIT:river.input.leave=1;break;
     }
+}
+static int riverPaused(void){return river.paused;}
+static void riverBack(void){
+    if(river.paused)riverPause(0);
+    else river.input.leave=1;
+}
+static void riverKey(int key){
+    if(riverMenu())bonusMenuKey(key,&river.row,riverOptions(),0,riverChoose,riverBack);
+    else if(key==VK_ESCAPE)riverPause(1);
+    else if(key==VK_SPACE)river.jump=1;
+    else if((unsigned)key<256)river.input.held[key]=1;
 }
 static LRESULT CALLBACK riverProc(HWND hwnd,UINT msg,WPARAM key,LPARAM l){
     if(msg==WM_CLOSE){PostQuitMessage(0);return 0;}
@@ -75,7 +70,7 @@ static LRESULT CALLBACK riverProc(HWND hwnd,UINT msg,WPARAM key,LPARAM l){
         if(!(l&(1L<<30)))riverKey((int)key);
         return 0;
     }
-    if(msg==WM_KEYUP && key<256){river.held[key]=0;return 0;}
+    if(msg==WM_KEYUP && key<256){river.input.held[key]=0;return 0;}
     if(riverMenu() && (msg==WM_MOUSEMOVE || msg==WM_LBUTTONDOWN)){
         int x,y;
         if(menuPoint(hwnd,l,&x,&y) && abs(x-640)<=220)
@@ -99,7 +94,7 @@ static void riverSplash(SpaceVec p){
 }
 static void riverTick(void){
     if(riverMenu())return;
-    const u8 *k=river.held;
+    const u8 *k=river.input.held;
     int dx=(k['D'] || k[VK_RIGHT])-(k['A'] || k[VK_LEFT]);
     int dy=(k['W'] || k[VK_UP])-(k['S'] || k[VK_DOWN]);
     if(padPlaying){if(!dx)dx=-padX;if(!dy)dy=padY;}
@@ -129,6 +124,7 @@ static void riverTick(void){
 #ifndef __EMSCRIPTEN__
 #include "checks.h"
 #endif
+static void riverAdvance(HWND hwnd){(void)hwnd;riverTick();}
 static int riverPlay(HWND hwnd,HDC dc,int original,int test){
     char error[160]={0};
     loadTables();
@@ -161,36 +157,12 @@ static int riverPlay(HWND hwnd,HDC dc,int original,int test){
     }else{
         SetWindowTextA(hwnd,"Theed river run | The Phantom Menace");
         ShowWindow(hwnd,SW_SHOW);
-        DWORD before=GetTickCount();
-        unsigned pending=0;
-        for(;;){
-            MSG msg;
-            while(PeekMessageA(&msg,NULL,0,0,PM_REMOVE)){
-                if(msg.message==WM_QUIT)goto finished;
-                TranslateMessage(&msg);DispatchMessageA(&msg);
-            }
-            DWORD now=GetTickCount();
-            int key=gamepadPoll(GetForegroundWindow()==hwnd,riverMenu(),now);
-            if(key)riverKey(key);
-            if(river.leave){
-                if(!launchGame("",original," --title"))break;
-                river.leave=0;
-                MessageBoxA(hwnd,"Windows could not open the main menu.","Theed river run",MB_ICONERROR);
-            }
-            if(river.resetClock || riverMenu()){
-                pending=river.resetClock=0;
-                if(!river.paused)pumpAudio();
-            }else pending+=min(now-before,250u)*30;
-            before=now;
-            while(pending>=1000){riverTick();pending-=1000;}
-            if(!IsIconic(hwnd)){
-                riverDraw(hwnd);
-                CHECK(SwapBuffers(dc));
-            }
-            MsgWaitForMultipleObjects(0,NULL,FALSE,10,QS_ALLINPUT);
-        }
+        bonusPlay(hwnd,dc,original,(BonusHost){
+            .leaveRequested=&river.input.leave,.resetClock=&river.input.resetClock,
+            .menu=riverMenu,.paused=riverPaused,.key=riverKey,
+            .tick=riverAdvance,.draw=riverDraw,.title="Theed river run",.limit=250,.menuWait=10
+        });
     }
-finished:
     river.ready=0;
     riverCastFree();
     return 0;
