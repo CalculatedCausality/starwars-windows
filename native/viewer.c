@@ -44,7 +44,7 @@ static int useBuilt,playEdited;
 static const char *externalLevel,*externalArt;
 #endif
 // The editor and game share this process's asset selection. Each caller
-// owns a fresh copy: relocating a level must never change the editor source.
+// owns a fresh copy: resolveLevel replaces file offsets with host pointers.
 unsigned char *gameResource(const char *path,size_t limit,size_t *size){
     return worldRead(ASSET_PATH("world.tpr"),path,limit,size);
 }

@@ -28,7 +28,8 @@ static void benchmarkTicks(unsigned count){
 
 static int benchmarkTracing(void){
     return breakTrace || shockTrace || encounterTrace.last || traceDialogue || getenv("TPM_TANK_TRACE") ||
-           getenv("TPM_SQUAD_TRACE") || getenv("TPM_ASSAULT_TRACE");
+           getenv("TPM_SQUAD_TRACE") || getenv("TPM_FIGHTER_TRACE") ||
+           getenv("TPM_ITEM_TRACE") || getenv("TPM_SPIDER_TRACE");
 }
 
 static void benchmarkSimulation(unsigned duration){
