@@ -357,7 +357,7 @@ static int drillMove(Actor *a,DrillUnit *u,SVec goal){
             if(!i)u->detour=1;
             continue;
         }
-        a->angleTo=tankAngle(-vx,vy)&4095;
+        a->angleTo=floatHeading(-vx,vy)&4095;
         a->v.x=vx;a->v.y=vy;a->walks=1;
         a->animNext=drillTypes[u->kind].walk;
         u->blocked=0;
@@ -440,7 +440,7 @@ void drillAct(Actor *a){
         if(kind!=DR_ROLLER)a->animNext=drillTypes[kind].rest;
         return;
     }
-    a->angleTo=tankAngle(a->at.x-target.x,target.y-a->at.y)&4095;
+    a->angleTo=floatHeading(a->at.x-target.x,target.y-a->at.y)&4095;
     // Stagger volleys. Retain the real bone aim, fire key, projectiles,
     // blocking, contact damage and death handling.
     if((ticks+a->number*13)%90<54){

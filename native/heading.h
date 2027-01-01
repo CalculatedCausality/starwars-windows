@@ -6,6 +6,3 @@
 static inline int floatHeading(float y,float x){
     return (int)lroundf(atan2f(y,x)*651.8986469f);
 }
-
-// drill.h still calls this by its tank name at both steering sites.
-#define tankAngle floatHeading

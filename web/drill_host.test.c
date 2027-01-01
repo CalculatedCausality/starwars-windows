@@ -45,6 +45,7 @@ static int cell(float x){return (int)fmaxf(0,fminf(127,floorf(x/512)+64));}
 static int queryCell(int x){return x< -32768?0:x>32767?127:(x+32768)>>9;}
 static int isPointInsideFaceXY(SVec *p,Surface *s){deltaZ=s->a.z-p->z;return 1;}
 static Vec addScaled(Vec a,Vec b,float f){return (Vec){a.x+b.x*f,a.y+b.y*f,a.z+b.z*f};}
+#include "native/heading.h"
 #include "drill_sites.h"
 #include "drill_material_filter.h"
 
