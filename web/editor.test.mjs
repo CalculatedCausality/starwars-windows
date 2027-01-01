@@ -136,6 +136,13 @@ try {
         window.lastScene=image;
         return true;
     });
+    if(!fallback)await editor.evaluate(()=>{
+        const lost=Object.getOwnPropertyDescriptor(GPUDevice.prototype,"lost");
+        const simulated=new Promise(resolve=>self.loseEditorDevice=()=>resolve({reason:"unknown",message:"test loss"}));
+        Object.defineProperty(GPUDevice.prototype,"lost",{get(){
+            return Promise.race([lost.get.call(this),simulated]);
+        }});
+    });
     await ed("mode").click();
     await sceneReady();
     await checkRenderer(editor,"3D editor");
@@ -230,6 +237,20 @@ try {
     await waitStatus(`Base: ${levels[0]}`);
     await checkX(edited);
     assert.equal(await rules.isHidden(),true);
+    if(!fallback){
+        await x.fill(String(edited+5));
+        await ed("form").getByText("Apply",{exact:true}).click();
+        await checkX(edited+5);
+        await ed("mode").click();
+        await sceneReady();
+        await editor.evaluate(()=>self.loseEditorDevice());
+        await page.locator(".ed-scene").waitFor({state:"hidden",timeout:5000});
+        await checkX(edited+5);
+        assert.equal(await ed("dirty").innerText(),"Unsaved changes");
+        assert.match(await ed("status").innerText(),/3D stopped.*reopen/i);
+        await ed("undo").click();
+        await checkX(edited);
+    }
     await ed("exit").click();
     await frame(title);
     await snapshot("menu");

@@ -32,7 +32,8 @@ static void editorDepthRange(float low,float high){
 #define glRectd glRectf
 #define glDepthRange editorDepthRange
 #define glPolygonMode(a,b) ((void)0)
-static float terrainZ;
+static float terrainZ=INFINITY;
+static float editorPlane(void){return glIsEnabled(GL_CLIP_PLANE0)?terrainZ:INFINITY;}
 static void webModelDraw(int kind,int x,int y,int z,int facing){
     int offset[3];
     if(glIsEnabled(GL_CLIP_PLANE0) && editorModelOffset(kind,offset))
@@ -42,8 +43,8 @@ static void webModelDraw(int kind,int x,int y,int z,int facing){
 }
 #define editorModelDraw webModelDraw
 #define glClipPlane(a,b) (terrainZ=(b)[3])
-#define edMeshOpaque(m,c) do {webTerrainCut(terrainZ);edMeshOpaque(m,c);webTerrainCut(INFINITY);} while(0)
-#define edMeshBlend(m) do {webTerrainCut(terrainZ);edMeshBlend(m);webTerrainCut(INFINITY);} while(0)
+#define edMeshOpaque(m,c) do {webTerrainCut(editorPlane());edMeshOpaque(m,c);webTerrainCut(INFINITY);} while(0)
+#define edMeshBlend(m) do {webTerrainCut(editorPlane());edMeshBlend(m);webTerrainCut(INFINITY);} while(0)
 #include "../native/editor/guides.h"
 #include "../native/editor/viewport.h"
 #undef glClipPlane
@@ -70,7 +71,11 @@ typedef struct {
 
 EM_ASYNC_JS(int, editorDevice,(void),{
     try {
-        if(!self.tpmGPU)self.tpmGPU=await self.createTPMRenderer(self.tpmMap.canvas);
+        if(!self.tpmGPU){
+            const e=self.tpmMap;
+            self.tpmGPU=await self.createTPMRenderer(e.canvas);
+            if(self.tpmGPU.lost)self.tpmGPU.lost.then(e.stop3D);
+        }
         return 1;
     }catch(error){
         console.error(error);
@@ -100,6 +105,11 @@ static int editorPrepare(WebScene *s,EdDoc *d,const EdFiles *files,char error[16
 
 /* 0: rendered only, 1: return a new property sheet, -1: input error. */
 static int editorView(WebScene *s,EdDoc *d,const EdFiles *files,int a[],int cut,char error[160]){
+    if(EM_ASM_INT({return +!!self.tpmMap.stopped;})){
+        if(a[0]<7)return 0;
+        edFail(error,"3D stopped before the edit. Save a copy, then close and reopen the editor to restart 3D.");
+        return -1;
+    }
     EdViewport *v=&s->view;
     int op=a[0],x=a[7],y=a[8],whole=a[6];
     if(!editorPrepare(s,d,files,error)){

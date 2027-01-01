@@ -1,6 +1,6 @@
 /* Classic script. Leave the game canvas alone until --editor actually starts. */
 function createTPMEditor(host,worker,display){
-    let root,ctx,canvas,observer,levels,count,state,timer,bitmap,request;
+    let root,ctx,canvas,observer,levels,count,state,timer,bitmap,request,needsRaster=false;
     let actions,gpu,mode3d=false,placing=false,frame,flight,paintId;
     let seq=0,w,h,busy=true,form,query=0,focusNext,rows=[],waitingList;
     const nodes=new Map();
@@ -317,10 +317,11 @@ function createTPMEditor(host,worker,display){
     function paint(data){
         if(mode3d)return;
         frame=data;
+        needsRaster=true;
         clearTimeout(timer);
         const raster=()=>{
             if(data.token!==state.actions.token)return;
-            request={id:++seq,w:data.view[0],h:data.view[1],rect:data.rect};
+            request={id:++seq,w:data.view[0],h:data.view[1],rect:data.rect,frame:data};
             post("view",[...data.view,seq]);
         };
         if(!bitmap){raster();return;}
@@ -397,8 +398,16 @@ function createTPMEditor(host,worker,display){
             $("paste").disabled=false;
             status(`Copied block ${data.id}. Select a floor block to replace.`);
         }
+        else if(root && data.event==="deviceLost"){
+            actions.cancel();
+            if(placing)setGun(false);
+            $("mode").disabled=true;
+            if(mode3d)changeView(false);
+            status("3D stopped. Your edits are still here. Save a copy, then close and reopen the editor to restart 3D.");
+        }
         else if(root && data.event==="overhead")changeView(false);
         else if(root && data.event==="image" && request?.id===data.id){
+            if(request.frame===frame)needsRaster=false;
             const image=document.createElement("canvas");
             image.width=request.w;image.height=request.h;
             image.getContext("2d",{willReadFrequently:true}).putImageData(new ImageData(new Uint8ClampedArray(data.pixels.buffer),image.width,image.height),0,0);
@@ -430,7 +439,7 @@ function createTPMEditor(host,worker,display){
             if(data.redraw || $("list").disabled)filter();
             actions.update(state);
             if(focusNext)focus();
-            else if(data.redraw)refresh();
+            else if(data.redraw || (!mode3d && needsRaster))refresh();
             focusNext=false;
             status(data.saved?"Copy saved in this browser.":mapLabel(data.index));
         }

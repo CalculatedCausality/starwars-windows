@@ -369,7 +369,7 @@ function createEditorActions(root,worker,post,blocked){
             canvas.classList.add("ed-place");
             canvas.focus();
         });
-        pick.hidden=!canvas;
+        pick.hidden=!canvas || get("mode").disabled;
         const hint=note("");
         flag.onchange=lock.onchange=()=>{
             const [,,placed,message]=panel.items[flag.selectedIndex];

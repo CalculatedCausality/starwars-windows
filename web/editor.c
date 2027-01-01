@@ -176,6 +176,12 @@ static int saveMap(WebMap *m,char error[160]){
 
 EM_JS(void, mapInit,(int index,int count),{
     const e=self.tpmMap={commands:[],levels:[],send:msg=>self.postMessage({type:"editor",...msg})};
+    e.stop3D=()=>{
+        if(e.stopped)return;
+        e.stopped=true;
+        if(e.endFrame)e.endFrame();
+        e.send({event:"deviceLost"});
+    };
     e.commands.push=function(data){
         const n=Array.prototype.push.call(this,data);
         if(e.wake)e.wake();
@@ -209,8 +215,12 @@ EM_ASYNC_JS(void,editorWait,(int rendered),{
     if(rendered){
         // Limit work in flight even when software rendering spans many refreshes.
         const gpu=self.tpmGPU;
-        await Promise.all([new Promise(resolve=>requestAnimationFrame(resolve)),
-                           gpu.submitted?gpu.submitted():null]);
+        try{
+            const done=Promise.all([new Promise(resolve=>requestAnimationFrame(resolve)),
+                                    gpu.submitted?gpu.submitted():null]);
+            await Promise.race([done,new Promise(resolve=>{e.endFrame=resolve;})]);
+        }catch(error){e.stop3D();}
+        finally{e.endFrame=null;}
     }
     if(!e.commands.length && !e.view)await new Promise(resolve=>{e.wake=resolve;});
     e.wake=null;
@@ -505,9 +515,9 @@ report:
         }
 receive:
         while(!(op=mapCommand(raw))){
-            int draw=m.scene.redraw;
+            int draw=m.scene.redraw && !EM_ASM_INT({return +!!self.tpmMap.stopped;});
+            m.scene.redraw=0;
             if(draw){
-                m.scene.redraw=0;
                 webPreviewPass(1);
                 edViewDraw(&m.scene.view,&m.doc,&m.scene.mesh,m.scene.whole);
                 webPreviewPass(0);

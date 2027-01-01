@@ -9,7 +9,7 @@ async function createTPMGPU(canvas) {
     const device = await adapter.requestDevice();
     const {queue} = device;
     device.lost.then(({reason,message}) => {
-        if (reason !== "destroyed") console.error("WebGPU device lost:", message);
+        if (reason !== "destroyed" && !self.tpmMap) console.error("WebGPU device lost:", message);
     });
     const context = canvas.getContext("webgpu");
     const format = "rgba8unorm", depthFormat = "depth24plus-stencil8";
@@ -348,6 +348,6 @@ async function createTPMGPU(canvas) {
     // Retain the owning instance and adapter as well as the device while
     // the worker waits behind the editor or another level.
     return {gpu: navigator.gpu, adapter, info, upload, remove, submit, present,
-        submitted:()=>queue.onSubmittedWorkDone(),storeGeometry,
+        submitted:()=>queue.onSubmittedWorkDone(),lost:device.lost,storeGeometry,
         dispose() { context.unconfigure(); device.destroy(); }};
 }

@@ -14,7 +14,7 @@ static int cameraRound(double x){return (int)floor(x+.5);}
 static double cameraX(const EditorCamera *c,double x){return c->w*.5+(x-c->x)*c->scale;}
 static double cameraY(const EditorCamera *c,double y){return c->h*.5-(y-c->y)*c->scale;}
 static int cameraMarker(const EditorCamera *c,const EditorObject *o){
-    return o->located && o->shown && o->z<=c->cut;
+    return o->shown && edBelowCut(&(EdItem){.location=o->located,.z=o->z},c->cut);
 }
 static int cameraHit(const EditorCamera *c,const EditorList *list,double x,double y){
     int hit=-1;

@@ -43,9 +43,9 @@ typedef struct {
         struct {unsigned primitive,serial,first,count,end;} cache;
     };
 } Command;
-typedef struct {Command *data;unsigned count,cap;int valid;} List;
+typedef struct {Command *data;unsigned count,cap;int valid,reserved;} List;
 static List *lists,*recording;
-static unsigned listCount;
+static unsigned listCount,firstFree;
 static void record(Command c){
     if(recording->count==recording->cap){
         recording->cap=recording->cap?2*recording->cap:32;
@@ -835,16 +835,25 @@ void glRectf(float x,float y,float r,float t){
 void glRecti(int x,int y,int r,int t){glRectf(x,y,r,t);}
 
 GLuint glGenLists(int range){
-    if(range<=0)return 0;
-    GLuint base=listCount+1;
-    listCount+=range;
-    lists=resize(lists,listCount,sizeof *lists);
-    memset(lists+base-1,0,range*sizeof *lists);
-    return base;
+    if(range<=0 || recording)return 0;
+    unsigned start=firstFree,n=(unsigned)range;
+    for(unsigned i=start;i<listCount && i-start<n;i++)
+        if(lists[i].reserved)start=i+1;
+    if(start>=SIZE_MAX/sizeof *lists || n>SIZE_MAX/sizeof *lists-start)return 0;
+    if(start+n>listCount){
+        lists=resize(lists,start+n,sizeof *lists);
+        memset(lists+listCount,0,(start+n-listCount)*sizeof *lists);
+        listCount=start+n;
+    }
+    for(unsigned i=start;i<start+n;i++)lists[i].reserved=1;
+    while(firstFree<listCount && lists[firstFree].reserved)firstFree++;
+    return start+1;
 }
 void glDeleteLists(GLuint base,int range){
     for(int i=0;i<range && base && base<=listCount;i++,base++){
         List *l=lists+base-1;
+        if(l==recording)continue;
+        if(base-1<firstFree)firstFree=base-1;
         free(l->data);
         *l=(List){0};
     }
@@ -853,6 +862,7 @@ GLboolean glIsList(GLuint id){return id && id<=listCount && lists[id-1].valid;}
 void glNewList(GLuint id,GLenum type){
     if(recording || !id || id>listCount || type!=GL_COMPILE)return fail(GL_INVALID_OPERATION);
     recording=lists+id-1;
+    recording->reserved=1;
     recording->count=recording->valid=0;
 }
 void glEndList(void){
