@@ -73,7 +73,6 @@ try {
                 if (self.frames>=first+2 && !self.inputs.length &&
                     (until==="ready" || (until==="control" && f?.control) ||
                     (until==="flying" && f?.fighter===0) ||
-                     (until==="jumping" && f?.air>0 && f.y>0 && f.z>0) ||
                      (until==="riding" && f?.aboard && f.y>origin.y && f.shots>=2 &&
                          (f.mode===1 ? f.boost : f.cannon)) ||
                      (until==="blocking" && f?.guard && f.briefed) ||
@@ -312,11 +311,29 @@ try {
     const forward=await point(page.locator("#touch .stick"),1);
     const jump=await point(button("Jump"),2);
     forward.y-=36;
-    await touch("touchStart",forward);
+    // Observe the jump before sending input. A slow CDP round trip can
+    // outlast the whole jump. Check both contacts on the same drawn frame.
+    await worker.evaluate(()=>{
+        const wait=self.waitForGameFrame;
+        self.jumpSeen=new Promise(resolve=>{
+            const timeout=setTimeout(()=>{self.waitForGameFrame=wait;resolve(null);},30000);
+            self.waitForGameFrame=(...args)=>{
+                const f=self.gameFrame;
+                if(f.air>0 && f.y>0 && f.z>0 && self.touchHeld.size===2){
+                    clearTimeout(timeout);
+                    self.waitForGameFrame=wait;
+                    resolve({frame:f,held:[...self.touchHeld].sort()});
+                }
+                return wait(...args);
+            };
+        });
+    });
     await touch("touchStart",forward,jump);
-    const jumping=await frame("jumping");
+    const seen=await worker.evaluate(()=>self.jumpSeen);
+    assert.ok(seen,"No airborne frame with both contacts held");
+    const jumping=seen.frame;
     assert.ok(jumping.y>bank.y && jumping.air>0 && jumping.z>0);
-    assert.deepEqual(await worker.evaluate(()=>[...self.touchHeld].sort()),[32,87]);
+    assert.deepEqual(seen.held,[32,87]);
     await touch("touchEnd");
     await frame();
     await shot("river-landscape");

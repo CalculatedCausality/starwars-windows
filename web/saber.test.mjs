@@ -68,11 +68,15 @@ try {
     await page.keyboard.down("w");
     await wait("x",-3500);
     await page.keyboard.up("w");
+    // The commander starts at Y=320. Walk the last part of the sidestep:
+    // waiting for a running stride to overshoot 200 depends on frame timing.
+    await page.keyboard.up("Shift");
     await page.keyboard.down("Alt");
     await page.keyboard.down("a");
-    await wait("y",200,90);
+    await wait("y",300,90);
     await page.keyboard.up("a");
     await page.keyboard.up("Alt");
+    await page.keyboard.down("Shift");
     await page.keyboard.down("w");
     await page.mouse.down();
     await wait("strikes",3);
