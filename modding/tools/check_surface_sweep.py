@@ -33,7 +33,9 @@ static float carrierTime;
 static int crateVisible(int i){return i==7;}
 '''
 source += viewer[viewer.index('typedef struct {float x,y,z;} Vec;'):viewer.index('static Vec eye;')]
-source += save[save.index('enum { KEEP_BURST='):save.index('// Keep the same handle')]
+flags = save.index('enum { KEEP_BURST=')
+source += save[flags:save.index(';', flags)+1] + '\n'
+source += save[save.index('static int replayPad('):save.index('static int useHoldPerimeters(')]
 source += world[world.index('typedef struct {Vec a,u,v,n;'):world.index('void beginFaceSearch')]
 source += r'''
 static Face *carrierSweep(Vec a,Vec dir,int radius,int mask,float *best){
