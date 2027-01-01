@@ -9,6 +9,7 @@ import {sha,fingerprint,levels,levelBytes,SAVE_VERSION} from "./story_checks.mjs
 let shared;
 export const shippedWasm="053d068dcfd45776d457d22c85838d12d5b3c31890cd423ac06bb36e4389a670";
 const earlyRelease3="d7526961951a6ea1d76f18d3566e346a049b655318cef7b062fc5f2d1ec68855";
+const simdRelease3="2249e782f4adda9b62e9a8418cf6e892babd1749469c13d4a4a82950f6ffcbc6";
 export function loadGame(pages,build,version=SAVE_VERSION) {
     if(shared?.pages===pages && !build) return shared.game;
     const hashes={};
@@ -49,7 +50,7 @@ export function loadGame(pages,build,version=SAVE_VERSION) {
     const [parts,size]=manifest["refs/world.tpr"];
     const world=Buffer.concat(parts.map(asset));
     assert.equal(world.length,size);
-    if(hashes["game.wasm"]===earlyRelease3) version=0x504d0003;
+    if([earlyRelease3,simdRelease3].includes(hashes["game.wasm"])) version=0x504d0003;
     else if(version!==SAVE_VERSION) assert.equal(hashes["game.wasm"],shippedWasm);
     return {play:play.bind(null,{pages,dir,asset,loader,worker,manifest,wasm,world,version}),
         expect:assert,version,hashes,world,asset,manifest};
