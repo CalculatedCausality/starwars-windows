@@ -43,7 +43,8 @@ static const char *lossOptions[]={"Load game","Restart level","Main menu"};
 static WCHAR failureReason[64];
 static char lossLabels[4][64];
 static int lossLeaving,lossFirst;
-enum { LOSS_TOP=84, LOSS_STEP=18, LOSS_X=160, LOSS_HALF=60 };
+enum { LOSS_TOP=84, LOSS_BASE=LOSS_TOP+16, LOSS_STEP=18, LOSS_X=160, LOSS_HALF=60,
+       LOSS_ROWS=sizeof lossOptions/sizeof *lossOptions };
 // The original title menu plays the behind-the-scenes reel. Also let the
 // player revisit individual campaign clips in story order.
 static const struct {int id,level;const char *name;} movieRows[]={
@@ -56,7 +57,7 @@ static int menuRows(void){
     if(menuPage==LOADING)return 0;
     if(menuPage==DRILL_MENU)return DR_ROWS;
     if(playEdited)return sizeof playtestOptions/sizeof *playtestOptions;
-    if(menuPage==LOSS_MENU)return sizeof lossOptions/sizeof *lossOptions;
+    if(menuPage==LOSS_MENU)return LOSS_ROWS;
     if(menuPage==LEVELS)return campaignCount+1;
     if(menuPage==BONUS_GAMES)return bonusRows;
     if(menuPage==LOST_MISSIONS)return sizeof lostRows/sizeof *lostRows;

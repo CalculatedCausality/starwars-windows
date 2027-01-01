@@ -12,29 +12,25 @@ static void lossFrame(int y,int w,int h,int color){
                       ink,i==1?4:0,j==1?4:0);
     }
 }
-static void lossText(const char *line,int x,int y,const u8 *color){
-    for(;*line;line++){
-        unsigned id=FONT_BIG+captionMap[(u8)*line];
-        if(*line==' ' || (u8)*line==160 || id>=statusCount){x+=4;continue;}
-        const u8 *g=statusFile+4+8*id;
-        overlayRegion(x,y+g[0]-g[6],0,0,id,color,0,0);
-        x+=g[7]+1;
-    }
+static void lossText(const char *line,int x,int y,u8 *color){
+    frontOverlay((FrontLine){.next=(const u8*)line,.face=FONT_BIG,.style=FRONT_OVERLAY},x,y,color);
+}
+static void lossCentered(const char *line,int y,u8 *color){
+    lossText(line,LOSS_X-hudTextWidth(line,FONT_BIG)/2,y,color);
 }
 static void drawLoss(void){
     // SCOL in existing packs stops at 20. SLES_020.34 0x683bc + 28*4.
-    static const u8 reasonInk[]={9,123,127},disabled[]={64,64,64};
+    static u8 reasonInk[]={9,123,127},disabled[]={64,64,64};
     if(failureReason[0]){
         char line[64];
         for(int i=0;i<64;i++)if(!(line[i]=(char)failureReason[i]))break;
-        lossFrame(146,200,48,15);
-        lossText(line,LOSS_X-hudTextWidth(line,FONT_BIG)/2,176,reasonInk);
+        lossFrame(LOSS_BASE+46,200,48,15);
+        lossCentered(line,LOSS_BASE+76,reasonInk);
     }
-    lossFrame(74,120,72,13);
-    for(int i=0;i<3;i++){
-        const char *line=menuText(i);
-        lossText(line,LOSS_X-hudTextWidth(line,FONT_BIG)/2,100+i*LOSS_STEP,
-                 menuDisabled(i)?disabled:captionColors[i==menuRow?17:20]);
+    lossFrame(LOSS_BASE-26,2*LOSS_HALF,72,13);
+    for(int i=0;i<LOSS_ROWS;i++){
+        lossCentered(menuText(i),LOSS_BASE+i*LOSS_STEP,
+                     menuDisabled(i)?disabled:captionColors[i==menuRow?17:20]);
     }
     int touch=0;
 #ifdef __EMSCRIPTEN__
