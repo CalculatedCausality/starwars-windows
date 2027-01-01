@@ -1,5 +1,6 @@
 """Serve the browser program and read-only local game files on loopback."""
 import argparse
+import base64
 import hashlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
@@ -115,6 +116,13 @@ class Game(BaseHTTPRequestHandler):
             super().log_request(code, size)
 
 
+def stream_directory(name, block):
+    if name not in ("refs/music.tpa", "refs/speech.tpa"):
+        return []
+    count = int.from_bytes(block[8:12], "little")
+    return [base64.b64encode(block[:16 + 12 * count]).decode()]
+
+
 def open_server(port):
     files = program()
     resources = assets(movies=True, allow_legacy=True)
@@ -123,6 +131,9 @@ def open_server(port):
         url = f"data/{i}"
         files["/" + url] = path
         manifest[name] = [url, path.stat().st_size]
+        if name in ("refs/music.tpa", "refs/speech.tpa"):
+            with path.open("rb") as stream:
+                manifest[name].extend(stream_directory(name, stream.read(32768)))
     server = ThreadingHTTPServer(("127.0.0.1", port), Game)
     server.files = files
     server.hosts = {f"{h}:{server.server_port}" for h in ("127.0.0.1", "localhost")}

@@ -14,6 +14,7 @@ let answering, started, finished, lastError;
 function finish(code, error) {
     if (finished) return;
     finished = true;
+    self.stopStreams?.();
     if (error) console.error(error);
     postMessage({type:"exit", code, error:error?.message || (code === 1 && lastError)});
 }
@@ -23,6 +24,221 @@ function finish(code, error) {
 function mount(FS, manifest) {
     const chunks = new Map(), block = 1024 * 1024;
     let used = 0;
+    const streams = [];
+    let level, networkAudio = false;
+    function remember(key, bytes) {
+        if (chunks.has(key)) return;
+        chunks.set(key, bytes);
+        used += bytes.length;
+        while (used > 32 * block) {
+            const oldest = chunks.keys().next().value;
+            used -= chunks.get(oldest).length;
+            chunks.delete(oldest);
+        }
+    }
+    // Cache Storage cannot be cancelled. Ignore late results and let the
+    // consumer proceed with the network or its next job.
+    async function bounded(operation) {
+        let timer;
+        try {
+            return await Promise.race([operation, new Promise((_,reject) => {
+                timer = setTimeout(() => reject(new Error("Audio cache timeout")),1500);
+            })]);
+        } finally { clearTimeout(timer); }
+    }
+    async function validPart(bytes,length,hash) {
+        if (bytes.length !== length) return false;
+        if (!hash) return true;
+        const digest = await self.crypto.subtle.digest("SHA-256",bytes);
+        return Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,"0")).join("") === hash;
+    }
+    // Only immutable Pages parts enter persistent storage. Each of two
+    // consumers waits for its write, bounding temporary copies on phones.
+    async function warm(state, job) {
+        const {key, address, length, range} = job;
+        const {signal} = state.controller;
+        let cache;
+        const hash = !range && /\/([a-f0-9]{64})\.dat$/.exec(address)?.[1];
+        let reload = false;
+        if (hash) try {
+            cache = await bounded(self.caches.open("tpm-audio-1"));
+            const hit = await bounded(cache.match(address));
+            if (hit) {
+                const bytes = new Uint8Array(await bounded(hit.arrayBuffer()));
+                if (hit.ok && await validPart(bytes,length,hash)) {
+                    if (!signal.aborted) remember(key, bytes);
+                    return;
+                }
+                reload = true;
+                await bounded(cache.delete(address));
+            }
+        } catch {} // insecure context, private browsing or storage denied
+        for (let i = 0; i < 2; i++) {
+            if (signal.aborted || job.deferred || chunks.has(key)) return;
+            if (job.priority >= 2) {
+                if (!self.active) { job.deferred = true; return; }
+                if (!state.remaining || self.navigator?.connection?.saveData) return;
+                state.remaining--;
+            }
+            let bytes;
+            const request = new AbortController();
+            const cancel = () => request.abort();
+            job.cancel = cancel;
+            signal.addEventListener("abort", cancel);
+            const timeout = setTimeout(cancel, 12000);
+            try {
+                const response = await fetch(address, {signal:request.signal,
+                    cache:reload || i ? "reload" : "default",
+                    priority:job.priority < 2 ? "high" : "low",
+                    headers:range ? {Range:range} : {}});
+                if (response.status !== (range ? 206 : 200)) continue;
+                bytes = new Uint8Array(await response.arrayBuffer());
+                if (!await validPart(bytes,length,hash)) continue;
+            } catch { continue; }
+            finally {
+                job.cancel = null;
+                clearTimeout(timeout);
+                signal.removeEventListener("abort", cancel);
+            }
+            if (signal.aborted || job.deferred) return;
+            remember(key, bytes);
+            if (cache) try {
+                await bounded(cache.put(address, new Response(bytes)));
+                const keys = await bounded(cache.keys());
+                await bounded(Promise.all(keys.slice(0, -64).map(old=>cache.delete(old))));
+            } catch {} // quota failure cannot affect playback
+            return;
+        }
+        if (!job.deferred && job.priority < 2) state.failed.add(key);
+    }
+    async function consume(state) {
+        state.busy++;
+        while (level === state && state.queue.size) {
+            let job;
+            for (const item of state.queue.values()) {
+                if (!self.active && item.priority >= 2) continue;
+                if (!job || item.priority < job.priority) job = item;
+            }
+            if (!job) break;
+            state.queue.delete(job.key);
+            state.pending.set(job.key,job);
+            if (!chunks.has(job.key)) await warm(state, job);
+            state.pending.delete(job.key);
+            if (job.deferred && level === state) {
+                job.deferred = false;
+                state.queue.set(job.key,job);
+                continue;
+            }
+            job.resolve?.(level === state && chunks.has(job.key));
+        }
+        state.busy--;
+    }
+    function dispatch(job) {
+        // Give a spoken line a slot immediately even on a congested link.
+        if (job.priority === 0 && level.busy === 2 && level.queue.has(job.key)) {
+            const slower = [...level.pending.values()].filter(item => item.priority && item.cancel);
+            const last = slower.sort((a,b) => b.priority-a.priority)[0];
+            if (last) {
+                last.deferred = true;
+                last.cancel();
+            }
+        }
+        drain();
+    }
+    function drain() {
+        while (level.busy < 2 && level.queue.size) {
+            if (!self.active && ![...level.queue.values()].some(job=>job.priority<2)) break;
+            consume(level);
+        }
+    }
+    self.focusStreams = () => {
+        if (!level) return;
+        if (self.active) return drain();
+        for (const job of level.pending.values()) if (job.priority >= 2 && job.cancel) {
+            job.deferred = true;
+            job.cancel();
+        }
+    };
+    // 0/1: current speech/music; 2: upcoming lines; 3/4: later music.
+    function requestPart(source, start, priority) {
+        const {url, path, size} = source;
+        const key = path + ":" + start;
+        if (chunks.has(key)) return true;
+        if (!level || level.failed.has(key)) return false;
+        const existing = level.pending.get(key) || level.queue.get(key);
+        if (existing) {
+            if (priority < existing.priority) {
+                existing.priority = priority;
+                dispatch(existing);
+            }
+            return existing.done;
+        }
+        if (priority >= 2 && (self.navigator?.connection?.saveData ||
+            level.hints.has(key) || level.hints.size >= 16)) return;
+        if (priority >= 2) level.hints.add(key);
+        const length = Math.min(block,size-start);
+        const parts = Array.isArray(url);
+        const address = new URL(parts ? url[start/block] : url, self.location.href).href;
+        const range = parts ? null : `bytes=${start}-${start+length-1}`;
+        const job = {key,address,length,range,priority};
+        if (self.strictAudio) job.done = new Promise(resolve => {job.resolve = resolve;});
+        level.queue.set(key,job);
+        dispatch(job);
+        return job.done;
+    }
+    self.waitStream = (stereo,pos) => requestPart(streams[stereo],pos-pos%block,stereo);
+    self.streamFailed = (stereo,pos) =>
+        level?.failed.has(streams[stereo].path + ":" + (pos-pos%block));
+    self.stopStreams = () => {
+        level?.controller.abort();
+        if (level) for (const jobs of [level.queue,level.pending])
+            for (const job of jobs.values()) job.resolve?.(false);
+        level = null;
+    };
+    self.beginStreams = (args = []) => {
+        self.stopStreams();
+        // Automated captures yield via Asyncify on a miss. The standalone
+        // editor has no play phase; portable reads local slices.
+        networkAudio = !self.tpmReadFile && !args.includes("--editor") && !args.includes("--test-editor");
+        self.strictAudio = networkAudio && args.some(arg =>
+            /^--(test-|tour|benchmark|route|capture|fight|walk|require-defeat|record)/.test(arg));
+        if (!streams.length || !networkAudio) return;
+        level = {controller:new AbortController(), queue:new Map(), pending:new Map(),
+            busy:0, remaining:16, hints:new Set(), failed:new Set()};
+        // First music, first line and first transition on recorded campaign
+        // routes. Start during save loading, before Wasm reads the level.
+        const openings = {
+            FEDSHIP:[102,27,89], SWAMP:[105,1275,106], GUNGA:[121,1239,122],
+            GARDEN:[118,545,99], ESPA:[96,22,12], RACE:[138,828,21],
+            BIGCITY:[0,838,83], QUEEN:[134,559,116], ASSAULT:[104,2274,103],
+            MAUL:[21,1357,129], FINAL:[145,2274,153]
+        };
+        if (args.includes("--title")) self.hintStream(1,145,false);
+        const opening = openings[args.find(name => Object.hasOwn(openings,name))];
+        if (opening) {
+            self.hintStream(0,opening[1],false);
+            self.hintStream(1,opening[0],false);
+            self.hintStream(1,opening[2],false);
+        }
+    };
+    self.hintStream = (stereo, id, playing) => {
+        const source = streams[stereo];
+        if (!level || !source || id < 0 || id >= source.table.getUint32(8,true)) return;
+        const {path, table} = source;
+        const offset = table.getUint32(16 + id*12,true);
+        const plane = table.getUint32(20 + id*12,true) / (1+stereo);
+        // Both channel starts first; look farther ahead once selected.
+        for (let n = 0; n < (playing ? plane+block : 1); n += block) {
+            for (let ch = 0; ch <= stereo; ch++) {
+                const first = offset + ch*plane;
+                const part = Math.floor(first/block) + n/block;
+                const start = part*block, key = path + ":" + start;
+                if (start >= first + plane) continue;
+                if (playing) level.failed.delete(key);
+                requestPart(source,start,playing && !n ? stereo : !stereo ? 2 : playing ? 3 : 4);
+            }
+        }
+    };
     function download(url, start, end) {
         const parts = Array.isArray(url);
         const file = parts ? url[start / block] : url;
@@ -47,41 +263,55 @@ function mount(FS, manifest) {
     function get(path, url, start, size) {
         const key = path + ":" + start;
         let bytes = chunks.get(key);
-        if (bytes) chunks.delete(key);
+        if (bytes) {
+            chunks.delete(key);
+            chunks.set(key, bytes);
+        }
         else {
             const end = Math.min(start + block, size) - 1;
             bytes = self.tpmReadFile ? self.tpmReadFile(url, start, end) : download(url, start, end);
             if (bytes?.byteLength !== end - start + 1)
                 throw new Error(`Could not load ${path}. Reload the game to try again.`);
-            used += bytes.length;
-            while (used > 32 * block) {
-                const oldest = chunks.keys().next().value;
-                used -= chunks.get(oldest).length;
-                chunks.delete(oldest);
-            }
+            remember(key, bytes);
         }
-        chunks.set(key, bytes);
         return bytes;
     }
     for (const dir of ["refs","modding/built","modding/extracted","modding/movies",
                         "native/build","native/routes","PhantomMenaceNative"]) FS.mkdirTree("/" + dir);
     self.movies = [];
-    for (const [path, [url, size]] of Object.entries(manifest)) {
+    for (const [path, [url, size, index]] of Object.entries(manifest)) {
         const movie = /^modding\/movies\/movie(0[0-9]|1[01])\.mp4$/.exec(path);
         if (movie) {
             self.movies[Number(movie[1])] = new URL(url, self.location.href).href;
             continue;
         }
+        const directory = index && Uint8Array.from(atob(index), c => c.charCodeAt(0));
+        const stereo = Number(path === "refs/music.tpa");
+        const audio = stereo || path === "refs/speech.tpa";
+        if (directory) streams[stereo] = {path, url, size, table:new DataView(directory.buffer)};
         const stream_ops = {read(stream, out, offset, length, pos) {
+            if (directory && pos < directory.length) {
+                const bytes = directory.subarray(pos, pos + length);
+                out.set(bytes, offset);
+                return bytes.length;
+            }
             const count = Math.max(0, Math.min(length, size - pos));
-            for (let n = 0; n < count;) {
+            let n = 0;
+            while (n < count) {
                 const at = (pos + n) % block;
-                const chunk = get(path, url, pos + n - at, size);
+                const start = pos + n - at, key = path + ":" + start;
+                // Never enter download() on a live audio miss. A short read
+                // tells the mixer to try the next block on its normal clock.
+                if (audio && networkAudio && !chunks.has(key)) {
+                    if (directory) requestPart(streams[stereo],start,stereo);
+                    break;
+                }
+                const chunk = get(path, url, start, size);
                 const take = Math.min(count - n, chunk.length - at);
                 out.set(chunk.subarray(at, at + take), offset + n);
                 n += take;
             }
-            return count;
+            return n;
         }};
         const node = FS.create("/" + path, 0o444);
         node.usedBytes = size;
@@ -171,6 +401,7 @@ async function start({canvas, args, manifest}) {
     self.tpmGPU = device;
     if (device) postMessage({type:"gpu", info:device.info});
     mount(module.FS, manifest);
+    self.beginStreams(args);
     await readSlot(module.FS);
     module.callMain(args);
 }
@@ -194,6 +425,7 @@ self.onmessage = ({data}) => {
         if (self.active && !data.active) self.inactiveSince = performance.now();
         if (!self.active && data.active) self.hiddenMs += performance.now() - self.inactiveSince;
         self.active = data.active;
+        self.focusStreams?.();
         if (!data.active) {
             clearKeys();
             self.inputs.push([8,0,0]); // WM_KILLFOCUS

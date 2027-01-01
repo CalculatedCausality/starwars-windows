@@ -1,5 +1,6 @@
 """python3 -IB web/pages_test.py. No built game or private pack required."""
 from hashlib import sha256
+from base64 import b64decode
 import json
 from pathlib import Path
 import sys
@@ -86,6 +87,20 @@ class Pages(unittest.TestCase):
             url = "../data/" + sha256(data).hexdigest() + ".dat"
             self.assertEqual(entries[name], [[url], len(data)])
             self.assertEqual((manifest.parent / url).read_bytes(), data)
+
+    def test_stream_directory(self):
+        name = "refs/speech.tpa"
+        path = self.target.parent / "speech.tpa"
+        header = b"TPA1SPCH" + (1).to_bytes(4, "little") + bytes(16)
+        path.write_bytes(header + bytes(32))
+        with patch.dict(pages.serve.records.RECORDS, {path.name: sha256(path.read_bytes()).hexdigest()}):
+            self.assets[name] = path
+            pages.build(self.target)
+        manifest = next(self.target.glob("game-*/assets"))
+        urls, size, directory = json.loads(manifest.read_bytes())[name]
+        self.assertEqual(b64decode(directory), header)
+        self.assertEqual(size, path.stat().st_size)
+        self.assertEqual((manifest.parent / urls[0]).read_bytes(), path.read_bytes())
 
 
 if __name__ == "__main__":

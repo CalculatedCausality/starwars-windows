@@ -48,6 +48,7 @@ def write_part(folder, data, suffix):
 
 
 def parts(folder, name, path):
+    directory = []
     size = path.stat().st_size
     if not size or path.resolve() != path or size > MAX_SITE:
         raise ValueError(f"Invalid game file: {name}")
@@ -61,6 +62,9 @@ def parts(folder, name, path):
             url = []
             digest = sha256()
             while block := stream.read(BLOCK):
+                if not url:
+                    # Keep durations available even when the first part is offline.
+                    directory = serve.stream_directory(name, block)
                 if not url and block.startswith(b"PS-X EXE"):
                     raise ValueError(f"Unexpected console executable: {name}")
                 digest.update(block)
@@ -69,7 +73,7 @@ def parts(folder, name, path):
                 raise ValueError(f"Unexpected EU record: {name}")
         if stream.tell() != size or path.stat().st_size != size:
             raise ValueError(f"{name} changed during export")
-    return [url, size]
+    return [url, size, *directory]
 
 
 def build(target, movies=False):

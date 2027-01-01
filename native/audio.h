@@ -1,5 +1,5 @@
 // Native stereo PCM mixer. Only the main thread touches game objects.
-static FILE *speechFile;
+static FILE *speechFile,*musicFile;
 const char *audioSourcePath(void){
     return ASSET_PATH("speech.tpa");
 }
@@ -17,6 +17,30 @@ static unsigned soundSize(FILE *fp,const char *kind,unsigned count){
 #include "banks.h"
 
 typedef struct {s16 *data;int frames,channels,loop;} Clip;
+static int clampSample(int x){return max(-32768,min(32767,x));}
+#include "stream.h"
+static Stream streams[2],fadingStream;
+#ifdef __EMSCRIPTEN__
+EM_JS(void,hintStream,(int stereo,int id,int playing),{
+    self.hintStream(stereo,id,playing);
+});
+static void prepareStreams(void){
+    Level *l=D_8009A9A0;
+    uintptr_t a=(uintptr_t)l->sounds-(uintptr_t)file;
+    uintptr_t b=(uintptr_t)l->dialogueIndex-(uintptr_t)file;
+    int sounds=a<=length && (unsigned)l->soundCount<=(length-a)/sizeof(SoundDef)?l->soundCount:0;
+    int lines=b<=length && (unsigned)l->dialogueCount<=(length-b)/sizeof(TalkText)?l->dialogueCount:0;
+    // Reserve the first slots for dialogue, then alternate with music.
+    int line=0;
+    while(line<lines && line<8)hintStream(0,TALK_TEXTS[line++].speech,0);
+    for(int i=1;i<sounds;i++)if(l->sounds[i].flags&SND_SPEECH){
+        hintStream(1,l->sounds[i].id,0);
+        if(line<lines)hintStream(0,TALK_TEXTS[line++].speech,0);
+    }
+    for(int i=1;i<sounds;i++)if(l->sounds[i].flags&SND_MUSIC)hintStream(1,l->sounds[i].id,0);
+    for(;line<lines;line++)hintStream(0,TALK_TEXTS[line].speech,0);
+}
+#endif
 typedef struct {
     Clip clip;
     double pos,step;
@@ -42,7 +66,6 @@ static unsigned nextBuffer;
 static HANDLE audioEvent;
 static int audioProof;
 
-static int clampSample(int x){return max(-32768,min(32767,x));}
 // 16-byte blocks: two header bytes, then 28 low-nibble-first residuals.
 static Clip decodeClip(const u8 *src,unsigned bytes,int channels){
     Clip c={NULL,0,channels,-1};
@@ -51,45 +74,29 @@ static Clip decodeClip(const u8 *src,unsigned bytes,int channels){
     c.data=malloc(frames*channels*sizeof(s16));
     if(!c.data)return c;
     c.frames=frames;
-    static const int filters[][2]={{0,0},{60,0},{115,-52},{98,-55},{122,-60}};
     for(int ch=0;ch<channels;ch++){
-        int prev=0,older=0;
+        Predictor p={0};
         for(int j=0;j<c.frames/28;j++){
             int offset=ch*(bytes/channels)+j*16;
             const u8 *b=src+offset;
-            int shift=b[0]&15,filter=b[0]>>4;
-            if(filter>4)filter=0;
-            if(shift>12)shift=9;
             if(channels==1 && (b[1]&4))c.loop=j*28;
-            for(int i=0;i<28;i++){
-                int nibble=(b[2+i/2]>>(4*(i&1)))&15;
-                int x=((nibble^8)-8)*(4096>>shift);
-                x+=(prev*filters[filter][0]+older*filters[filter][1]+32)>>6;
-                older=prev;prev=clampSample(x);
-                c.data[(j*28+i)*channels+ch]=prev;
-            }
+            decodeBlock(b,&p,c.data+j*28*channels+ch,channels);
         }
     }
     return c;
 }
+// The standalone editor hands one complete buffer to the device.
 static Clip readStream(FILE *fp,unsigned id,int stereo){
-    unsigned count=stereo?MUSIC_COUNT:SPEECH_COUNT;
-    unsigned size=soundSize(fp,stereo?"MUSC":"SPCH",count);
-    u8 entry[12];
-    if(!size || id>=count || fseek(fp,16+id*12,SEEK_SET) ||
-       fread(entry,1,12,fp)!=12)return (Clip){0};
-    unsigned offset=word(entry),bytes=word(entry+4);
-    int loop=(s32)word(entry+8);
-    if(offset<16+12*count || offset>size || !bytes || bytes>size-offset ||
-       bytes>16000000 || loop< -1 || (!stereo && loop!=-1) ||
-       (loop>=0 && (loop%28 || (unsigned)loop>=bytes/32*28)) ||
-       fseek(fp,offset,SEEK_SET))return (Clip){0};
+    Stream s;
+    Clip info=streamInfo(&s,fp,id,stereo);
+    if(!info.frames || fseek(fp,s.offset,SEEK_SET))return (Clip){0};
+    unsigned bytes=s.plane*info.channels;
     u8 *raw=malloc(bytes);
     if(!raw)return (Clip){0};
     Clip clip={0};
     if(fread(raw,1,bytes,fp)==bytes){
         clip=decodeClip(raw,bytes,stereo?2:1);
-        if(stereo)clip.loop=loop;
+        if(stereo)clip.loop=info.loop;
     }
     free(raw);
     return clip;
@@ -112,15 +119,18 @@ static void streamClip(int bus,int id){
     if(bus==MUSIC_BUS && v->clip.data && v->id==id)return;
     if(bus==MUSIC_BUS && v->clip.data){
         free(outgoing.clip.data);outgoing=*v;*v=(Voice){0};
+        fadingStream=streams[MUSIC_BUS];
         fadeFrames=22050;
     }
     stopVoice(bus);
     int stereo=bus==MUSIC_BUS;
     if(!speechFile || (unsigned)id>=(stereo?MUSIC_COUNT:SPEECH_COUNT))return;
-    FILE *fp=stereo?fopen(ASSET_PATH("music.tpa"),"rb"):speechFile;
-    v->clip=readStream(fp,id,stereo);
-    if(stereo && fp)fclose(fp);
+    v->clip=streamInfo(streams+bus,stereo?musicFile:speechFile,id,stereo);
+    if(v->clip.frames)v->clip.data=malloc(28*v->clip.channels*sizeof(s16));
     if(!v->clip.data)return;
+#ifdef __EMSCRIPTEN__
+    hintStream(stereo,id,1);
+#endif
     v->step=.5;v->id=id;v->left=v->right=stereo?.28f:.8f;
     startsAudio[bus]++;
     printf("%s %d: %d frames\n",stereo?"Music":"Speech",id,v->clip.frames);
@@ -253,8 +263,8 @@ static void mixAudio(s16 *out){
                     break;
                 }
             }
-            int index=(int)v->pos*c->channels;
-            float l=c->data[index]*v->left,r=c->data[index+c->channels-1]*v->right;
+            const s16 *pcm=i<FX_BUS?streamFrame(streams+i,c,(int)v->pos):c->data+(int)v->pos*c->channels;
+            float l=pcm[0]*v->left,r=pcm[c->channels-1]*v->right;
             if(i==MUSIC_BUS && fadeFrames>j){
                 float gain=1.f-(fadeFrames-j)/22050.f;
                 l*=gain;r*=gain;
@@ -271,7 +281,8 @@ static void mixAudio(s16 *out){
         if(frame>=outgoing.clip.frames)fadeFrames=0;
         else{
             float a=fadeFrames/22050.f;
-            for(int k=0;k<2;k++)mix[2*j+k]+=outgoing.clip.data[2*frame+k]*outgoing.left*a;
+            const s16 *pcm=streamFrame(&fadingStream,&outgoing.clip,frame);
+            for(int k=0;k<2;k++)mix[2*j+k]+=pcm[k]*outgoing.left*a;
             outgoing.pos+=outgoing.step;fadeFrames--;
         }
         if(!fadeFrames){free(outgoing.clip.data);outgoing=(Voice){0};}
@@ -317,12 +328,20 @@ static void audioTick(void){
 }
 static void initAudio(const char *level,int output){
     speechFile=fopen(audioSourcePath(),"rb");
+#ifdef __EMSCRIPTEN__
+    if(speechFile)setvbuf(speechFile,NULL,_IONBF,0);
+#endif
     if(!soundSize(speechFile,"SPCH",SPEECH_COUNT)){
         if(speechFile)fclose(speechFile);
         speechFile=NULL;
         fprintf(stderr,"Speech resource unavailable: audio disabled\n");
         return;
     }
+    musicFile=fopen(ASSET_PATH("music.tpa"),"rb");
+#ifdef __EMSCRIPTEN__
+    if(musicFile)setvbuf(musicFile,NULL,_IONBF,0);
+    prepareStreams();
+#endif
     initReverb(level);
     initBanks(level);
     D_80077B34.speechOn=D_80077B34.musicOn=D_80077B34.soundOn=1;
@@ -349,6 +368,12 @@ static void closeAudio(void){
     if(audioEvent)CloseHandle(audioEvent);
     for(int i=0;i<VOICE_COUNT;i++)stopVoice(i);
     free(outgoing.clip.data);
+    outgoing=(Voice){0};fadeFrames=0;
+#ifdef __EMSCRIPTEN__
+    EM_ASM({self.stopStreams();});
+#endif
+    if(musicFile)fclose(musicFile);
+    musicFile=NULL;
     freeBanks();
     if(speechFile)fclose(speechFile);
     speechFile=NULL;
