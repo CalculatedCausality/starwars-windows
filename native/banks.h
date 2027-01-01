@@ -7,13 +7,15 @@ typedef struct {
     unsigned tones;
 } EffectBank;
 static EffectBank staticBank,levelBank;
+/* A borrowed cast can have a different sound bank from its scenery. */
+static EffectBank castBank;
 static u8 *effectsData;
 static unsigned effectsSize,sampleStart;
 
 static void freeBanks(void){
     free(effectsData);
     effectsData=NULL;
-    staticBank=levelBank=(EffectBank){0};
+    staticBank=levelBank=castBank=(EffectBank){0};
 }
 
 static void initBanks(const char *level){
@@ -39,6 +41,7 @@ static void initBanks(const char *level){
         }
         sampleStart+=count*12;
         EffectBank bank={effectsData+offset,count};
+        if(!_stricmp((const char *)row,"ASSAULT"))castBank=bank;
         if(!_stricmp((const char *)row,"STATIC"))staticBank=bank;
         else if(!_stricmp((const char *)row,base))levelBank=bank;
     }

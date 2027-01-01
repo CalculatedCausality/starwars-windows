@@ -1,6 +1,8 @@
 """Check native trigger audio against recovered level.c without running the game."""
 import argparse
 import re
+import subprocess
+from tempfile import TemporaryDirectory
 from pathlib import Path
 
 
@@ -33,12 +35,41 @@ def main():
     if args.helper_only:
         print("Trigger 20 sound definition matches level.c; caller unchecked")
         return
-    particles = compact("particles.h")
-    trigger = particles.split("voidspawnTriggeredEffect(", 1)[1].split("case20:", 1)[1]
-    assert trigger.split("break;", 1)[0].endswith(
-        "spawnOrQueueExplosion(at,384,2048,15,ticks&1);fxTriggeredExplosionAudio(at);"
-    ), "call fxTriggeredExplosionAudio(at) immediately after queueing trigger 20"
-    assert particles.count("fxTriggeredExplosionAudio(") == 1
+    particles = (NATIVE / "particles.h").read_text()
+    source = r'''
+#include <assert.h>
+typedef struct {int x,y,z;} SVec;
+static int ticks, D_800B6AD4, stage;
+static SVec point;
+#define fxSource(p,id,follow) assert(!stage && (id)==16)
+#define fxFlash(...) assert(0)
+#define spawnSparkBurst(...) assert(!stage)
+static void spawnOrQueueExplosion(SVec *p,int size,int speed,int delay,int kind){
+    assert(!stage && p==&point && size==384 && speed==2048 && delay==15 && kind==(ticks&1));
+    stage=1;
+}
+static void fxTriggeredExplosionAudio(SVec *p){
+    assert(stage==1 && p==&point);
+    stage=2;
+}
+'''
+    for name in ("static void triggerBlast(", "void spawnTriggeredEffect("):
+        start = particles.index(name)
+        source += particles[start:particles.index("\n}", start)+2] + "\n"
+    source += r'''
+int main(void){
+    for(ticks=0;ticks<2;ticks++){
+        stage=0;
+        spawnTriggeredEffect(&point,20);
+        assert(stage==2);
+    }
+}
+'''
+    with TemporaryDirectory() as directory:
+        binary = Path(directory) / "trigger-audio"
+        subprocess.run(["cc", "-std=c11", "-Wall", "-Werror", "-x", "c", "-", "-o", binary],
+                       text=True, input=source, check=True)
+        subprocess.run([binary], check=True)
     print("Trigger 20 queues the flash and starts its sound once at the trigger site")
 
 

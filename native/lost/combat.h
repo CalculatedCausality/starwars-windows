@@ -30,10 +30,11 @@ static SpaceVec lostCentre(const LostEnemy *e){
     float z=e->kind==LM_RIFLE?1.1f:e->kind==LM_SCOUT?1.52f:1.9f;
     return lostAbove(e->p,z);
 }
+#include "debris.h"
 static void lostSpark(LostMission *m,SpaceVec p,int size){
     m->sparks[m->spark++%LM_SPARKS]=(LostSpark){p,0,size};
     float pan=sfClamp((p.x-m->p.x)*.06f,.85f);
-    spaceCue(size>1?0x8116:0x8106,size>1?.24f:.07f,pan,size==3?.74f:1);
+    spaceCue(size>1?0x8116:0x8106,size>1?.24f:.07f,pan,1);
 }
 static void lostDamage(LostMission *m,int amount){
     if(m->hit || m->ending)return;
@@ -42,22 +43,18 @@ static void lostDamage(LostMission *m,int amount){
     m->hit=9;
     requestControllerVibration(*hp?6:10);
     if(!*hp){
-        lostSpark(m,lostAbove(m->p,1),3);
-        m->ending=35;
+        if(m->aboard)lostBreak(m,NULL,1);
+        m->ending=lostFall.count;
     }
 }
-static void lostStrike(LostMission *m,LostEnemy *e,int heavy){
-    SpaceVec p=lostCentre(e);
-    if(e->kind>=LM_ARMOUR && !heavy)return;
+enum { LM_LIGHT_HIT,LM_HEAVY_HIT,LM_SABER_HIT };
+static void lostStrike(LostMission *m,LostEnemy *e,int hit){
+    if(!e->hp || (e->kind>=LM_ARMOUR && hit!=LM_HEAVY_HIT))return;
     e->hit=7;
     if(--e->hp>0)return;
-    if(e->kind==LM_BARRIER){
-        for(int j=-2;j<=2;j++)lostSpark(m,spaceAdd(p,scV(j*theedWidth(p.y)*.38f,0,0)),3);
-        m->breaks++;
-    }else{
-        lostSpark(m,p,e->kind==LM_ARMOUR?3:2);
-        m->kills++;
-    }
+    lostBreak(m,e,hit!=LM_LIGHT_HIT);
+    if(e->kind==LM_BARRIER)m->breaks++;
+    else m->kills++;
 }
 static const float lostSpeed[]={.72f,.62f,1.28f,1.43f,1.12f};
 static void lostFire(LostMission *m,int kind,int owner,SpaceVec from,SpaceVec at){
@@ -182,7 +179,7 @@ static void lostWeapons(LostMission *m,LostInput key){
             if(!e->hp || e->kind!=LM_RIFLE || len>2.44f ||
                lostCoverRay(m->mode,lostAbove(m->p,1),sfUnit(d),len)<=len)continue;
             m->bearing=lostDirection(m->p,e->p);
-            lostStrike(m,e,0);
+            lostStrike(m,e,LM_SABER_HIT);
         }
         return;
     }

@@ -173,9 +173,9 @@ static int positionSound(Voice *v){
 // menu3.c disables new level effects and emitter updates, but existing
 // voices and streams keep playing. Menu tones come from the static bank.
 static int liveLoss;
-static int startEffect(SoundDef def,s16 *owner,const s16 *at,int menu){
+static int startEffect(SoundDef def,s16 *owner,const s16 *at,const EffectBank *bank){
     int bytes,rate;
-    const u8 *data=menu?bankTone(&staticBank,def.id,&bytes,&rate):bankSample(def.id,&bytes,&rate);
+    const u8 *data=bank?bankTone(bank,def.id,&bytes,&rate):bankSample(def.id,&bytes,&rate);
     if(!data || rate<=0)return -1;
     int i=-1;
     for(int j=FX_BUS;j<VOICE_COUNT;j++){
@@ -203,7 +203,7 @@ static int effectVoice(SoundDef def,s16 *owner,const s16 *at){
     return liveLoss?-1:startEffect(def,owner,at,0);
 }
 static void lossTone(int id){
-    startEffect((SoundDef){id,0,255,SND_FIXED,0},NULL,NULL,1);
+    startEffect((SoundDef){id,0,255,SND_FIXED,0},NULL,NULL,&staticBank);
 }
 void stopSoundChannel(int i){if(i>=FX_BUS && i<VOICE_COUNT)stopVoice(i);}
 void setCustomSoundParameter(int what,int value){

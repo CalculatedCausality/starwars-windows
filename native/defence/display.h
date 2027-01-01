@@ -134,7 +134,7 @@ static void tdUnits(const TdMatch *m,int close){
     for(int i=0;i<TD_CAP;i++){
         const TdEnemy *e=m->enemy+i;
         if(!e->hp)continue;
-        tdModel(e->kind,e->x,e->y,e->yaw,!e->stun,tdEnemyAttack(e),m->tick+3*i,close?1:1.21f);
+        if(!castLive(i))tdModel(e->kind,e->x,e->y,e->yaw,!e->stun,tdEnemyAttack(e),m->tick+3*i,close?1:1.21f);
         if(e->kind==TD_MAUL)tdCircle(e->x,e->y,1.18f,HUD_FIRE,1);
     }
 }
@@ -157,13 +157,17 @@ static SpaceVec tdMainEye(const TdMatch *m){
 static Vec tdEffectEye(SpaceVec p){
     return (Vec){p.x*TD_UNITS,p.y*TD_UNITS,p.z*TD_UNITS};
 }
-static void tdRounds(const TdMatch *m,SpaceView v){
+static void tdBeginEffects(SpaceView v){
     eye=tdEffectEye(v.eye);
     fxRight=(Vec){v.right.x,v.right.y,v.right.z};
     fxUp=(Vec){v.up.x,v.up.y,v.up.z};
     fxForward=(Vec){v.forward.x,v.forward.y,v.forward.z};
     glPushMatrix();
     glScalef(1.f/TD_UNITS,1.f/TD_UNITS,1.f/TD_UNITS);
+}
+static void tdRounds(const TdMatch *m,SpaceView v,int close){
+    tdBeginEffects(v);
+    castArcs(m,close);
     for(int i=0;i<TD_ROUNDS;i++){
         const TdRound *r=m->round+i;
         if(!r->power || !r->age)continue;
@@ -180,12 +184,13 @@ static void tdRounds(const TdMatch *m,SpaceView v){
         shot.matrix.m[1][2]=lroundf(r->dir.z*4096);
         fxShot(&shot);
     }
+    drawSmoke();
     fxParticles();
     glPopMatrix();
 }
-static void tdEffects(const TdMatch *m,SpaceView v){
+static void tdEffects(const TdMatch *m,SpaceView v,int close){
     glEnable(GL_BLEND);glBlendFunc(GL_SRC_ALPHA,GL_ONE);glDepthMask(GL_FALSE);
-    tdRounds(m,v);
+    tdRounds(m,v,close);
     for(int i=0;i<TD_CELLS;i++){
         const TdPost *p=m->post+i;
         if(p->attack>9 && (p->type==TD_MARKSMAN || p->type==TD_CAPTAIN))
@@ -213,13 +218,13 @@ static void tdEffects(const TdMatch *m,SpaceView v){
         const TdSpark *s=m->spark+i;
         if(!s->life)continue;
         SpaceVec a=tdAbove(s->x,s->y,1.2f),colour=s->parry?spacePlumes[1]:spaceFirelight;
-        float f=s->life/(s->kill?13.f:6.f);
-        spaceGlow(a,v.right,v.up,(s->kill?2.5f:1.2f)*f,colour,1);
+        float f=s->life/6.f;
+        spaceGlow(a,v.right,v.up,1.2f*f,colour,1);
         spaceGlow(a,v.right,v.up,.88f*f,spaceWhite,1);
         for(int k=0;k<7;k++){
             float t=2.4f*k+i;
             SpaceVec r=spaceAdd(spaceScale(v.right,cosf(t)),spaceScale(v.up,sinf(t)));
-            SpaceVec b=spaceAdd(a,spaceScale(r,(1.25f-f)*(s->kill?2.2f:1.3f)));
+            SpaceVec b=spaceAdd(a,spaceScale(r,(1.25f-f)*1.3f));
             spaceBeam(b,a,spaceScale(k&1?v.up:v.right,.09f),colour,f);
         }
     }
@@ -268,7 +273,7 @@ static void tdRoom(const TdMatch *m,const TdEnemy *watch){
     tdDrawDebris(m,close);
     // On the flat planning map a pixel has the same width in every lane.
     if(!close)fxOrthoPixel=TD_UNITS/tdScale();
-    tdEffects(m,v);
+    tdEffects(m,v,close);
     fxOrthoPixel=0;
     if(td.mounted){
         /* The weapon sits in front of the camera. Use the same mesh as

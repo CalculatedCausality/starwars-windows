@@ -282,8 +282,7 @@ static void fieldBolt(int i){
     spawnImpactEffectAtPoint(0,&at,8);
     if(!hit || !slingEnemy(hit))return;
     Body *by=field.impact+i;
-    *by=(Body){.x=at.x,.y=at.y,.z=at.z,.what=BODY_SHOT,.side=BODY_PLAYER,
-               .weapon=shotKinds[SHOT_THERMAL].how,.halo=-1,.kind=BODY_BALL};
+    fieldProjectile(by,at,SHOT_THERMAL);
     int damage=fieldHit(hit,by);
     if(damage>0){
         field.hits++;

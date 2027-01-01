@@ -81,6 +81,83 @@ static void checkBreakup(void){
     destroySkeleton(s);
     puts("Breakup: visibility, pose, bounce, random stream and reassignment passed");
 }
+static void checkArcLimit(Body *sample){
+    Body group[FIELD_ARCS+1];
+    Skeleton poses[FIELD_ARCS+1];
+    Vec savedEye=eye;
+    eye=(Vec){0};
+    for(int i=0;i<=FIELD_ARCS;i++){
+        poses[i]=*sample->skeleton;
+        group[i]=*sample;
+        group[i].skeleton=poses+i;
+        poses[i].body=group+i;
+        group[i].flags|=BODY_THERE;
+        group[i].x=FIELD_ARCS-i;
+        startBodyShock(group+i,0,500,100,42);
+    }
+    unsigned slots[FIELD_ARCS];
+    CHECK(nearestShockSlots(slots)==FIELD_ARCS && shockSlots==FIELD_ARCS+1);
+    for(int i=0;i<FIELD_ARCS;i++)CHECK(shocks[slots[i]].body->x==i);
+    for(int i=0;i<=FIELD_ARCS;i++)clearBodyShocks(group+i);
+    eye=savedEye;
+}
+static void checkDroidShockReplay(InputFrame *frame){
+    int map=battlefield;
+    BodyKind kind={.name="baron.baf"};
+    Actor a={.what=2,.kind=&kind};
+    battlefield=1;
+    restoring=1;
+    enableDroidShock(&a);
+    CHECK(!a.flags);
+    restoring=0;recording=1;
+    enableDroidShock(&a);
+    CHECK(a.flags==ACTOR_HELD_BY_SHOCK && frame->pad==(BREAK_RIFLE|SLING_SHOCK));
+    recording=0;restoring=1;
+    a.flags=0;
+    battlefield=0;
+    enableDroidShock(&a);
+    CHECK(!a.flags);
+    a.script=&nativeDrillScript;
+    enableDroidShock(&a);
+    CHECK(a.flags==ACTOR_HELD_BY_SHOCK);
+    a.flags=0;
+    strcpy(kind.name,"destroyr.baf");
+    enableDroidShock(&a);
+    CHECK(!a.flags);
+    restoring=0;
+    battlefield=map;
+}
+static void checkSlingReplay(List *test,Body *a,Body *b){
+    unsigned now=ticks;
+    List *world=D_8007A094,live=actors;
+    D_8007A094=test;
+    actors=(List){0};
+    ticks=1;
+    InputFrame frames[2]={{0},{.combo=COMBO_SHOCK,.pad=BREAK_RIFLE}};
+    inputs=frames;
+    checkDroidShockReplay(&frames[1]);
+    a->x=515;b->x=516;
+    for(int marked=0;marked<=1;marked++){
+        FieldSling s={.marked=marked};
+        frames[1].pad=BREAK_RIFLE;
+        restoring=1;
+        slingImpact(&s);
+        CHECK(!shockSlots && s.landed==1);
+        restoring=0;recording=1;
+        frames[1].combo=0;
+        slingImpact(&s);
+        CHECK(frames[1].pad==(BREAK_RIFLE|SLING_SHOCK) && frames[1].combo==COMBO_SHOCK);
+        CHECK(shockSlots==1 && isBodyShocked(a) && !isBodyShocked(b));
+        CHECK(shocks->color==0x6f2f1f && shocks->weapon==42 && shocks->life==0x5000 && shocks->every==0x800);
+        clearBodyShocks(a);
+        recording=0;restoring=1;
+        slingImpact(&s);
+        CHECK(shockSlots==1 && isBodyShocked(a) && !isBodyShocked(b));
+        clearBodyShocks(a);
+    }
+    restoring=0;inputs=NULL;ticks=now;
+    actors=live;D_8007A094=world;
+}
 static void checkShocks(void){
     extern int resolveShotImpact(Shot*,int,Body*);
     Body *hero=D_8007A7A8->body;
@@ -124,6 +201,8 @@ static void checkShocks(void){
     CHECK(resolveShotImpact(&direct,1,b)==1 && isBodyShocked(b));
     clearBodyShocks(b);
 
+    checkSlingReplay(&test,a,b);
+    checkArcLimit(a);
     // Grow through several reallocations, leave holes and reuse the first.
     for(int i=0;i<67;i++)startBodyShock(i&1?b:a,0,4096,2048,42);
     CHECK(shockSlots==67 && a->skeleton->shock==67 && b->skeleton->shock==66);

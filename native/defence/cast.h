@@ -22,14 +22,9 @@ static const TdActor tdActors[TD_CAST]={
 typedef struct {EdPreview mesh; Matrix grip;} TdPose;
 static TdPose tdPoses[TD_CAST][TD_POSES];
 static SpaceBank tdCastBank;
-enum { TD_BONES=22 };
-typedef struct {
-    Matrix pose[TD_POSES][TD_BONES];
-    GLuint list[TD_BONES];
-    ModelPart shape[TD_BONES];
-    s16 scale[3];
-} TdDroid;
 static TdDroid tdDroid[2]; /* baron and destroyr */
+static Matrix tdBones[2][TD_POSES][TD_BONES];
+static DeathClip tdDeath;
 static const SpaceVec tdGunOffset={0,.52f,-1.67f};
 
 static void tdCastFree(void){
@@ -38,33 +33,11 @@ static void tdCastFree(void){
         if(list)glDeleteLists(list,1);
     }
     memset(tdPoses,0,sizeof tdPoses);
-    for(int i=0;i<2;i++)for(int j=0;j<TD_BONES;j++)
-        if(tdDroid[i].list[j])glDeleteLists(tdDroid[i].list[j],1);
-    memset(tdDroid,0,sizeof tdDroid);
+    for(int i=0;i<2;i++)tdFreePieces(tdDroid+i);
+    freeDeath(&tdDeath);
     spaceSwapBank(&tdCastBank);
     editorModelsFree();
     spaceSwapBank(&tdCastBank);
-}
-
-/* Keep one textured mesh per visible bone in local coordinates. The
-   ASSAULT file is released after loading, so copy its bounds too. */
-static int tdBakePieces(TdDroid *d,BodyKind *kind){
-    Model *model=&kind->model;
-    if(!(model->flags&1) || model->boneCount>TD_BONES)return 0;
-    for(int k=0;k<3;k++)d->scale[k]=kind->scale;
-    Matrix identity={.m={{4096,0,0},{0,4096,0},{0,0,4096}}};
-    for(int j=1;j<model->boneCount;j++){
-        int part=model->bones[j].part;
-        if(part<0)continue;
-        d->shape[j]=model->parts[part];
-        for(unsigned k=0;k<materialCount;k++)materials[k].count=0;
-        addPart(model,part,&identity,0xffffffff,0,NULL);
-        EdPreview mesh={0};
-        int ok=edBakeMesh(&mesh);
-        d->list[j]=mesh.list;
-        if(!ok)return 0;
-    }
-    return 1;
 }
 
 static int tdModelId(int kind){
@@ -104,7 +77,7 @@ static int tdBakeActor(int id){
     memcpy(base,kind.model.bones,a->bones*sizeof *base);
     kind.model.bones=base;
     TdDroid *droid=id==TD_RIFLE || id==TD_ROLLER?tdDroid+(id==TD_ROLLER):NULL;
-    if(droid && !tdBakePieces(droid,&kind))return 0;
+    if(droid && (!(kind.model.flags&1) || !tdBakePieces(droid,&kind,0)))return 0;
     /* edBakePreview draws every part. Remove the other selectable weapons
        and the flat blade cards, preserving the original pistols and hilts. */
     int grip=-1;
@@ -115,6 +88,7 @@ static int tdBakeActor(int id){
     }else if(id==TD_MAUL){
         grip=8;
         for(int j=9;j<=14;j++)base[j].part=-1;
+        if(!bakeDeath(&tdDeath,&kind,30,66))return 0;
     }else if(id==TD_QUEEN){
         for(int j=13;j<=16;j++)base[j].part=-1;
     }
@@ -134,7 +108,7 @@ static int tdBakeActor(int id){
         Matrix bones[32];
         if(!edBakePose(&p->mesh,&kind,pose,bones) || !(p->mesh.high[2]>p->mesh.low[2]))return 0;
         if(grip>=0)p->grip=bones[grip];
-        if(droid)memcpy(droid->pose[i],bones,a->bones*sizeof *bones);
+        if(droid)memcpy(tdBones[id==TD_ROLLER][i],bones,a->bones*sizeof *bones);
         if(id==TD_TRIPOD && !i && !tdBarrels(&kind.model,bones,&p->mesh))return 0;
     }
     return 1;

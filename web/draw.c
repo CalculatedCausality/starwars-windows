@@ -677,6 +677,21 @@ static void arrays(GLenum mode,unsigned first,int count,const GLuint *indices){
         }
         return;
     }
+    // Large model batches already have the GPU layout. Drain earlier draws
+    // before passing the material storage directly to the synchronous submit.
+    if(count>=4096 && !indices && uv && !light && client.color.enabled &&
+       client.color.type==GL_UNSIGNED_BYTE && client.position.stride==28 &&
+       client.uv.stride==28 && client.color.stride==28 &&
+       client.uv.base==client.position.base+12 && client.color.base==client.position.base+24){
+        glFinish();
+        while(count){
+            d.count=(unsigned)count>COUNT(vertices)?COUNT(vertices):(unsigned)count;
+            submit((WebVertex *)element(&client.position,first),d.count,&d,1);
+            first+=d.count;
+            count-=d.count;
+        }
+        return;
+    }
     while(count){
         int n=(unsigned)count>COUNT(vertices)?(int)COUNT(vertices):count;
         WebVertex *out=reserve(&d,n);

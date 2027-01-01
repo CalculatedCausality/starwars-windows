@@ -74,7 +74,9 @@ static void checkApproach(void){
     free(podGround.batch);
 }
 
-int main(void){
+int main(int argc,char **argv){
+    assert(argc==2);
+    archive=argv[1];
     EdFiles f;
     EdDoc d={.name="RACE"};
     EdMesh m={0};
@@ -150,6 +152,9 @@ int main(void){
 
 
 def main():
+    sys.path.insert(0, str(ROOT / "web"))
+    import world_data
+
     storage = (ROOT / "native/editor/storage.h").read_text()
     portable = storage[storage.index("typedef struct {uint32_t lvl,mis;"):storage.index("static void edReceipt")]
     source = HARNESS.split("static void check(")[0].replace("/* storage */", portable) + STADIUM
@@ -162,7 +167,12 @@ def main():
                         "-fno-sanitize-recover=all", "-no-pie", "-Inative/editor", "-x", "c", "-",
                         "-lm", "-o", exe], cwd=ROOT, env=dict(os.environ, TMPDIR=tmp),
                        input=source.encode(), check=True)
-        subprocess.run([exe], cwd=ROOT, check=True)
+        # The shared editor harness reads level and mesh data from a world archive.
+        archive = Path(tmp) / "world.tpr"
+        inputs = {f"modding/extracted/RACE.{ext}": ROOT / f"modding/extracted/RACE.{ext}"
+                  for ext in ("LVL", "VRJ")}
+        world_data.convert(inputs, archive, campaign=True)
+        subprocess.run([exe, archive], cwd=ROOT, check=True)
 
 
 if __name__ == "__main__":

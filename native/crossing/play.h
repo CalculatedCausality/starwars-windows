@@ -1,6 +1,7 @@
 #ifndef NATIVE_RIVER_PLAY_H
 #define NATIVE_RIVER_PLAY_H
 
+#include "../tick_delta.h"
 #include "cast.h"
 #include "bridge.h"
 #include "run.h"
@@ -125,7 +126,7 @@ static void riverTick(void){
     riverStep(r,dx,dy,river.jump || (padTaps&XINPUT_GAMEPAD_A));
     river.jump=padTaps=0;
     ticks=r->tick;
-    D_800B7780=136+((ticks%15)*8%15>=7);
+    D_800B7780=tickDelta(ticks);
     D_8009A9A0->time+=D_800B7780;
     animateTerrain();
     for(int i=0;i<RIVER_SPANS;i++)if(r->fired[i]){
