@@ -542,7 +542,7 @@ static int builtLevelPath(const char *name,const char *base){
     DWORD b=GetFullPathNameA(path,MAX_PATH,expected,NULL);
     return a && a<MAX_PATH && b && b<MAX_PATH && !_stricmp(actual,expected);
 }
-int main(int argc,char **argv){
+static int runGame(int argc,char **argv){
     setvbuf(stdout,NULL,_IONBF,0);
 #ifndef __EMSCRIPTEN__
     // Explorer starts in native/build. Locate the assets relative to this exe.
@@ -1493,4 +1493,16 @@ cleanupWindow:
     wglMakeCurrent(NULL,NULL);wglDeleteContext(rc);ReleaseDC(hwnd,dc);DestroyWindow(hwnd);
 #endif
     return exitCode;
+}
+
+int main(int argc,char **argv){
+    int code=runGame(argc,argv);
+#ifdef __EMSCRIPTEN__
+    // Asyncify resumes the Wasm export directly after a dialog or sleep.
+    // callMain's implicit exit already ran while that export was suspended.
+    // Notify the worker before returning: exit() would throw ExitStatus
+    // into a Promise callback. Worker finish() also guards normal onExit.
+    EM_ASM({Module['onExit']?.($0);},code);
+#endif
+    return code;
 }
