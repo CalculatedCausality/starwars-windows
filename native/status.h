@@ -4,11 +4,20 @@ static const u8 *statusPages[32];
 static const u8 *statusCredits;
 static unsigned statusCreditBytes;
 static unsigned statusCount;
-static struct StatusSprite {
-    GLuint texture,mask;
+// A question is white and its replies yellow. Keep each letter in every
+// colour in use: recolouring one texture several times a frame stalls phones.
+enum { STATUS_TINTS=6 };
+typedef struct {
+    GLuint texture;
     u8 tint[3];
     int opaque,blend;
+    unsigned used;
+} StatusTint;
+static struct StatusSprite {
+    GLuint mask;
+    StatusTint tints[STATUS_TINTS],*now;
 } *statusSprites;
+static unsigned statusUse;
 
 static void initStatusArt(void){
     unsigned size;
@@ -40,7 +49,8 @@ static void initStatusArt(void){
 
 static void freeStatusArt(void){
     for(unsigned i=0;i<statusCount;i++){
-        if(statusSprites[i].texture) glDeleteTextures(1,&statusSprites[i].texture);
+        for(int j=0;j<STATUS_TINTS;j++)
+            if(statusSprites[i].tints[j].texture) glDeleteTextures(1,&statusSprites[i].tints[j].texture);
         if(statusSprites[i].mask) glDeleteTextures(1,&statusSprites[i].mask);
     }
     free(statusSprites);statusSprites=NULL;statusCount=0;
@@ -57,7 +67,7 @@ static unsigned statusExtent(unsigned n){
 
 // The PSX uses 128 for neutral tint. Modulate before upload so highlights
 // above neutral saturate per texel even with the OpenGL 1.1 fixed pipeline.
-static void tintStatusArt(struct StatusSprite *sprite,const u8 *g,const u8 *color){
+static void tintStatusArt(StatusTint *sprite,const u8 *g,const u8 *color){
     unsigned clut=word(g)>>16;
     const u8 *page=statusPages[(g[1]&15)|((g[1]&128)>>3)];
     const u8 *palette=statusPages[((clut>>2)&15)|((clut>>10)&16)];
@@ -108,15 +118,23 @@ static const u8 *bindStatusArt(unsigned index,const u8 *color){
     CHECK(index<statusCount);
     const u8 *g=statusFile+4+index*8;
     struct StatusSprite *sprite=statusSprites+index;
-    if(!sprite->texture){
-        glGenTextures(1,&sprite->texture);
-        glBindTexture(GL_TEXTURE_2D,sprite->texture);
+    StatusTint *tint=sprite->tints;
+    for(int i=0;i<STATUS_TINTS;i++){
+        StatusTint *t=sprite->tints+i;
+        if(t->texture && !memcmp(t->tint,color,3)){tint=t;break;}
+        if(t->used<tint->used)tint=t; // otherwise an empty slot, then the oldest
+    }
+    sprite->now=tint;
+    tint->used=++statusUse;
+    if(!tint->texture){
+        glGenTextures(1,&tint->texture);
+        glBindTexture(GL_TEXTURE_2D,tint->texture);
         glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_NEAREST);
         glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_NEAREST);
-        tintStatusArt(sprite,g,color);
+        tintStatusArt(tint,g,color);
     }else{
-        glBindTexture(GL_TEXTURE_2D,sprite->texture);
-        if(memcmp(sprite->tint,color,3)) tintStatusArt(sprite,g,color);
+        glBindTexture(GL_TEXTURE_2D,tint->texture);
+        if(memcmp(tint->tint,color,3)) tintStatusArt(tint,g,color);
     }
     return g;
 }
@@ -128,7 +146,7 @@ static void overlayRegion(s32 x,s32 y,s32 wider,s32 higher,s32 piece,const u8 *c
     glTexEnvi(GL_TEXTURE_ENV,GL_TEXTURE_ENV_MODE,GL_REPLACE);
     unsigned index=piece&0xfff;
     const u8 *g=bindStatusArt(index,color);
-    struct StatusSprite *sprite=statusSprites+index;
+    const StatusTint *sprite=statusSprites[index].now;
     // Only palette entries with bit 15 set participate in semi-transparency.
     int half=piece&0x4000,solid=!half && (piece&0x8000);
     if(solid || sprite->opaque){

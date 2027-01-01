@@ -336,8 +336,8 @@ static void spaceRaidCheck(HWND hwnd,HDC dc,int team){
                 CHECK(sbAtFighter(p) && spaceProject(&v,foot,427,&x,&y) && y<212);
                 CHECK(spaceProject(&v,p->beam,427,&x,&y));
                 spaceFrame(dc,team?"gunner-fed":"gunner-nab");
-                CHECK(statusSprites[PIECE_FRAME].texture && statusSprites[PIECE_BAR].texture);
-                CHECK(!memcmp(statusSprites[PIECE_FRAME].tint,campaignHud.frameColors[0],3));
+                CHECK(statusSprites[PIECE_FRAME].now && statusSprites[PIECE_BAR].now);
+                CHECK(!memcmp(statusSprites[PIECE_FRAME].now->tint,campaignHud.frameColors[0],3));
             }
             for(int j=0;j<SPACE_PORT;j++){
                 SpaceSystem *q=&m->system[p->base][j];
