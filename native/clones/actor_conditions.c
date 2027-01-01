@@ -292,10 +292,13 @@ static s32 shockRoll(u32 *unused) {
     return rand() & 0xfff;
 }
 
+void drillDamage(Actor *, Body *, int);
 static void shockDamage(Actor *actor) {
     s32 damage = 3, flag0 = 0, flag1 = 0, force = 0;
     if (lookupHitDamageAndFlags(42, actor->body->what != 2, &damage, &flag0, &flag1, &force)) {
+        int alive = actor->health > 0;
         actor->health -= damage;
+        if (alive && damage > 0) drillDamage(actor, NULL, 42);
         actor->until = D_8009A9A0->time + 0x666;
         actor->unk11C = 1;
         actor->hitBy = NULL;

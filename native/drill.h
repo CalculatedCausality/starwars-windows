@@ -306,6 +306,12 @@ static int drillRoom(Actor *a,int dx,int dy,DrillRoom *room){
     }
     return 1;
 }
+// Malfunction motion bypasses drillAct. Keep the original stagger and
+// heading, but apply the same occupied-space check as a formation step.
+static void drillShockStep(Actor *a){
+    int dx=a->v.x*D_800B7780>>12,dy=a->v.y*D_800B7780>>12;
+    if(!drillRoom(a,dx,dy,&(DrillRoom){0}))a->v.x=a->v.y=0;
+}
 enum { DR_FOLLOW_TICKS=15 };
 static int drillMove(Actor *a,DrillUnit *u,SVec goal){
     int x=goal.x-a->at.x,y=goal.y-a->at.y;

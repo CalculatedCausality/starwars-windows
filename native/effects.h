@@ -361,13 +361,34 @@ static void fxShockArcs(const NativeShock *s,const Vec points[4],unsigned id){
         }
     }
 }
-static void fxShocks(void){
+enum { FIELD_ARCS=32 };
+static int nearestShockSlots(unsigned slots[FIELD_ARCS]){
+    float distance[FIELD_ARCS];
+    int count=0;
     for(unsigned i=0;i<shockSlots;i++){
         const NativeShock *s=shocks+i;
         Body *b=s->body;
-        // Pulses stack independently. Draw one set of arcs per model so a
-        // whole volley cannot bleach that part of the battlefield white.
-        if(!b || s->newer || !(b->flags&BODY_THERE) || fxDepth((Vec){b->x,b->y,b->z})>=1024)continue;
+        if(!b || s->newer || !(b->flags&BODY_THERE))continue;
+        Vec v=fxOffset((Vec){b->x,b->y,b->z},eye,-1);
+        float d=v.x*v.x+v.y*v.y+v.z*v.z;
+        if(d>=8192.f*8192 || (count==FIELD_ARCS && d>=distance[count-1]))continue;
+        int j=count<FIELD_ARCS?count++:FIELD_ARCS-1;
+        while(j && distance[j-1]>d){
+            distance[j]=distance[j-1];slots[j]=slots[j-1];j--;
+        }
+        distance[j]=d;slots[j]=i;
+    }
+    return count;
+}
+static void fxShocks(void){
+    unsigned slots[FIELD_ARCS];
+    int limit=battlefield==1 && shockSlots>FIELD_ARCS;
+    unsigned count=limit?nearestShockSlots(slots):shockSlots;
+    for(unsigned j=0;j<count;j++){
+        unsigned i=limit?slots[j]:j;
+        const NativeShock *s=shocks+i;
+        Body *b=s->body;
+        if(!limit && (!b || s->newer || !(b->flags&BODY_THERE) || fxDepth((Vec){b->x,b->y,b->z})>=1024))continue;
         Vec points[4];
         for(int k=0;k<4;k++){
             SVec at;

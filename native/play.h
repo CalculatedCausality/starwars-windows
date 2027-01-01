@@ -147,8 +147,12 @@ static inline int skipDistant(Actor *a,int i){
 #endif
 // Choose a clear step before the recovered wall, ground and body checks.
 // Keep a lane between riflemen; let troops leave a crowded deployment rack.
+static void drillShockStep(Actor *a);
 void steerSquad(Actor *a){
-    if(a->script==&nativeDrillScript)return;
+    if(a->script==&nativeDrillScript){
+        if(a->state==ACTOR_SHOCKED)drillShockStep(a);
+        return;
+    }
     tankMove(a);
     squadMove(a);
     if(!battlefield || !infantry(a) || (!a->v.x && !a->v.y) ||

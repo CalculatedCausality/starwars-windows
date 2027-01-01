@@ -93,6 +93,17 @@ static int shockBone(Skeleton *s){
     Model *m=(Model*)s->model;
     return shockVisibleBone(m,s->drawn,m->boneCount,rand());
 }
+// Check the recorded frame at contact, not at spawn: a save can resume
+// with both live actors and lightning already in flight. Leave disc flags
+// and spawn data alone, including when adding drill units to a disc map.
+static void enableDroidShock(Actor *a){
+    if(!a || a->what!=2 || (a->flags&ACTOR_HELD_BY_SHOCK) ||
+       (!battlefield && a->script!=&nativeDrillScript))return;
+    const char *name=a->kind->name;
+    if((!_stricmp(name,"baron.baf") || !_stricmp(name,"baronsec.baf") ||
+        !_stricmp(name,"baroncom.baf") || !_stricmp(name,"baronbaz.baf")) &&
+       replayPad(SLING_SHOCK))a->flags|=ACTOR_HELD_BY_SHOCK;
+}
 static void tickShocks(int elapsed){
     for(unsigned i=0;i<shockSlots;i++){
         NativeShock *s=shocks+i;
@@ -101,6 +112,7 @@ static void tickShocks(int elapsed){
         if(shockClock(s,elapsed)){
             unsigned id=s->id;
             Touch previous=D_800B77C4;
+            if(b->process==&enemies && s->weapon==SHOCK_WEAPON)enableDroidShock(b->actor);
             notifyBodyOfContact(b,NULL,36,0,0,s->weapon);
             D_800B77C4=previous;
             // A contact can remove its own victim. Never follow the old
