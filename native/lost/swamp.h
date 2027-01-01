@@ -3,6 +3,10 @@
 
 /* Metres, including the flared foot of each cypress. The simulator uses
    these before the level tables and the renderer are available. */
+static const float swampPatrol[][2]={
+    {-4,25},{3,29},{2,49},{-5,54},{5,58},{-3,78},{4,85},
+    {-6,99},{1,105},{6,109},{-2,127},{5,134},{-5,149},{2,156}
+};
 static const float swampTrees[][3]={
     { 1, 26,1.7f},{ 8, 40,1.5f},{ 0, 54,1.9f},{-7, 68,1.6f},
     {-2, 82,2.1f},{ 4, 96,1.6f},{ 3,111,1.9f},{ 5,124,1.5f},
@@ -22,6 +26,7 @@ static float swampWidth(float y){
     return 11+1.3f*sinf(.126f*y-.8f)+.65f*cosf(.235f*y);
 }
 
+#ifndef SWAMP_COURSE_ONLY
 /* SWAMP near descriptors. Some of the plant and root pictures have
    bottom-first UVs. Keep their stem ends tucked into the ground. */
 enum {
@@ -190,4 +195,5 @@ static void lostSwampBuild(void){
         }
     }
 }
+#endif
 #endif

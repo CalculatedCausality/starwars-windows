@@ -148,13 +148,9 @@ static void lostStart(LostMission *m,int mode){
         lostPlace(m,LM_RIFLE,10,19,1);
         lostPlace(m,LM_RIFLE,5,22,1);
     }else if(mode==LM_SWAMP){
-        static const float patrol[][2]={
-            {-4,25},{3,29},{2,49},{-5,54},{5,58},{-3,78},{4,85},
-            {-6,99},{1,105},{6,109},{-2,127},{5,134},{-5,149},{2,156}
-        };
-        for(unsigned i=0;i<sizeof patrol/sizeof *patrol;i++){
-            float y=patrol[i][1];
-            lostPlace(m,LM_SCOUT,swampCentre(y)+patrol[i][0],y,2);
+        for(unsigned i=0;i<sizeof swampPatrol/sizeof *swampPatrol;i++){
+            float y=swampPatrol[i][1];
+            lostPlace(m,LM_SCOUT,swampCentre(y)+swampPatrol[i][0],y,2);
         }
         lostPlace(m,LM_RIFLE,-3.5f,175,1);
         lostPlace(m,LM_RIFLE,3.5f,175,1);

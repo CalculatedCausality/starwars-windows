@@ -113,7 +113,7 @@ static void lostShips(const LostMission *m){
         }
     }
 }
-static void lostEffects(const LostMission *m,SpaceView v){
+static void lostWake(const LostMission *m,SpaceView v){
     if(m->mode==LM_SWAMP && m->aboard && m->walking && m->p.y>10 && m->p.y<171){
         for(int j=0;j<12;j++)for(int side=-1;side<=1;side+=2){
             float d=(j+(m->tick%4)*.25f)*.26f;
@@ -121,6 +121,9 @@ static void lostEffects(const LostMission *m,SpaceView v){
             spaceGlow(a,v.right,v.up,.27f+.14f*d,scV(.63f,.87f,.83f),.29f*(1-d*.29f));
         }
     }
+}
+static void lostEffects(const LostMission *m,SpaceView v){
+    lostWake(m,v);
     for(int i=0;i<m->foes;i++){
         const LostEnemy *e=m->enemy+i;
         if(!e->hp)continue;

@@ -1,0 +1,44 @@
+-- Keep attack and death animations from the SWAMP rifle donor. The two
+-- shore guards hold their position; mounted patrols shift between bursts.
+DEAD else alive
+STATE {state.di}
+RUN_STATE
+:alive
+RUN_STATE
+
+state wa
+SPEED 0
+NEAR 0 2 3328 else wait
+CLEAR_SHOT 0 else wait
+SET 1 29
+STATE {state.at}
+:wait
+END
+
+state at
+LESS1 1
+IF 1 2 0 else shoot
+SET 2 23
+STATE {state.sl}
+END
+:shoot
+CLEAR_SHOT 0 else blocked
+SHOOT {k0} {k1} 0 {k3}
+:blocked
+END
+
+state sl
+LESS1 2
+IF 2 2 0 else move
+STATE {state.wa}
+END
+:move
+SIDESTEP 2 320 else busy
+:busy
+END
+
+state di
+ANIM 0 {death} 0 else falling
+DIE 5
+:falling
+END

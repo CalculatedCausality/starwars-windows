@@ -2,6 +2,11 @@ static LostMission channel;
 static s16 channelEngine=-1;
 static double channelRate;
 static int channelAboard(void){return channel.aboard;}
+// The actor retains its script, collision and health. On the lethal hit
+// return its rig to drawModels for the game's own falling animation.
+static int channelScout(const Actor *a){
+    return channel.mode && a && a->number>=2 && a->number<16 && a->health>0;
+}
 static void channelStart(void){
     char error[160];
     CHECK(riverCastLoad(error,lostBakeBike));
@@ -85,6 +90,21 @@ static void channelDraw(void){
     glPushMatrix();
     glTranslatef(0,0,mission.floor);glScalef(128,128,128);
     lostSTAP(channel.craft,channel.heading,channel.lean,channel.aboard,ticks);
+    for(ListNode *n=actors.first;n;n=n->next){
+        Actor *a=(Actor*)(n+1);
+        if(!channelScout(a) || !a->body || !(a->body->flags&BODY_THERE))continue;
+        SpaceVec at=scV(a->at.x/128.f,a->at.y/128.f,(a->at.z-mission.floor)/128.f);
+        if(fabsf(at.y-eye.y/128.f)<48)lostScout(at,-a->angle/651.89865f,ticks+15*a->number);
+    }
+    glPushAttrib(GL_ENABLE_BIT|GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT|GL_CURRENT_BIT);
+    glDisable(GL_TEXTURE_2D);glDisable(GL_ALPHA_TEST);glDisable(GL_CULL_FACE);
+    glEnable(GL_BLEND);glDepthMask(GL_FALSE);
+    glBlendFunc(GL_SRC_ALPHA,GL_ONE_MINUS_SRC_ALPHA);
+    lostShadow(channel.craft,1.38f);
+    glBlendFunc(GL_SRC_ALPHA,GL_ONE);
+    channel.tick=ticks;
+    lostWake(&channel,(SpaceView){.right=spaceRight(0),.up=spaceUp(0,pitch)});
+    glPopAttrib();
     glPopMatrix();
 }
 // Keep the LVL collision deck in engine units. Append the authored SWAMP

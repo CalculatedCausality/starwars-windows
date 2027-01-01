@@ -502,6 +502,7 @@ static u32 modelTint(Body *b,int swimming){
 }
 #include "model_stream.h"
 static int channelAboard(void);
+static int channelScout(const Actor *a);
 static void drawModels(ModelView view){
     beginModelStream();
     for(ListNode *n=bodies.first;n;n=n->next){
@@ -510,6 +511,7 @@ static void drawModels(ModelView view){
         if(!s || !(b->flags&BODY_THERE))continue;
         Player *p=D_8007A7A8;
         if(b==p->body && channelAboard())continue;
+        if(b->what==2 && channelScout(b->actor))continue;
         int swimming=b==p->body && !b->actor && p->hero.lit;
         u32 tint=modelTint(b,swimming);
         // body.c draws the head in the original light only for nonzero own color.
