@@ -1,6 +1,6 @@
 // node web/check_play.mjs PAGES [failure|menu|rating|scene|gate]
 import {readFileSync} from "node:fs";
-import {loadGame,slot,cases,shippedWasm} from "./headless.mjs";
+import {loadGame,slot,cases,shippedWasm,referenceWasm} from "./headless.mjs";
 import {sha,fingerprint,levelBytes,verifySave} from "./story_checks.mjs";
 
 const {play,world,hashes,version,expect:assert}=loadGame(process.argv[2]);
@@ -56,8 +56,8 @@ async function failure() {
         const log=await lose(level,5);
         assert(log.includes(`Restart point: Gungan battle: ${label}`) && log.includes(`Campaign child passed: ${level} --capture`));
     }
-    const old=hashes["game.wasm"]===shippedWasm;
-    if(old) console.warn("b0647d5: delayed failure hook unavailable. Checking SWAMP and cross-level load from GUNGA.");
+    const old=[shippedWasm,referenceWasm].includes(hashes["game.wasm"]);
+    if(old) console.warn("Reference predates delayed failure hook. Checking SWAMP and cross-level load from GUNGA.");
     const death=old?"SWAMP":"GARDEN",source=old?"GUNGA":"FEDSHIP";
     assert((await lose(death,5)).includes(`Campaign child passed: ${death} --capture`));
     for(let why=6;why<=13;why++) assert.match(await lose(old?"SWAMP":source,why),/Fresh FEDSHIP title and first tick passed/);

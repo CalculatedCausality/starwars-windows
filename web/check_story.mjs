@@ -26,7 +26,7 @@ function compareLog(name,lines,wanted) {
         break;
     }
 }
-const {play,hashes,world}=loadGame(pages,build);
+const {play,hashes,world,version}=loadGame(pages,build);
 for (const [name,digest] of Object.entries(hashes)) compare(`Program ${name}`,digest,expected.program[name]);
 const maps={}, routes={};
 for (const name of levels) {
@@ -91,7 +91,7 @@ for (const [index,name] of levels.entries()) {
             const incoming=lines.splice(win+1,lines.length-win-2);
             compareLog(`${next} from ${name}`,incoming,expected.levels[next].incoming);
             save=state.save;
-            verifySave(save,maps[next],times);
+            verifySave(save,maps[next],times,version);
             compare(`${next} save`,sha(save[0]),expected.levels[next].save);
             compare(`${next} rating`,sha(save[1]),expected.levels[next].rating);
         }

@@ -3,13 +3,14 @@
 import assert from "node:assert/strict";
 import {inspect} from "node:util";
 import {loadGame,shareExport,rows,referenceWasm} from "./headless.mjs";
-import {SAVE_VERSION,levels} from "./story_checks.mjs";
+import {SAVE_VERSION,levels,levelBytes,sha,fingerprint} from "./story_checks.mjs";
+import story from "./story.json" with {type:"json"};
 
 function cause(level,line) {
     if(/Plate|Salvo|Signal|sling|catapult/i.test(line)) return "sling timing/targeting (provisional)";
     if(/destroyr|destroyer|shield/i.test(line)) return "destroyer contact damage";
     if(/tank|mtt|cannon/i.test(line)||level.startsWith("BATTLE")) return "tank scatter/reload, destroyer damage or sling order";
-    if(/skill|deaths|Rating/.test(line)) return "campaign skill; reductions at deaths 3 and 7";
+    if(/skill|deaths|Rating/.test(line)) return "campaign skill; reductions at failures 3 and 7";
     if(levels.includes(level)) return "campaign difficulty or destroyer damage; verify first changed input";
     return "no known rule change; investigate";
 }
@@ -99,6 +100,7 @@ export async function prepare(reference,pages) {
         shareExport(pages,{...game,collect:list=>Object.assign(checks,list),
             expect:candidate?expect:assert,
             reviewTrace:(oldDigest,digest,entry)=>{
+                if(!candidate) return assert.equal(digest,oldDigest);
                 if(!entry?.reason||entry.digest!==digest)
                     emit(current.level,current.tick,"requires rule review: "+oldDigest,entry?.digest??oldDigest,digest);
             },
@@ -151,6 +153,18 @@ export async function prepare(reference,pages) {
                 if(r.args[0]!=="--test-load"||r.slot?.[0]!==2||!r.trace) continue;
                 current=r;
                 try {
+                    if(r.level==="FINAL") {
+                        // Release 2 added the two reflection lines and changed
+                        // the camera. The game must refuse the earlier LVL.
+                        const map=levelBytes(next.world,r.level);
+                        assert.equal(sha(map),story.levels.FINAL.level);
+                        assert.equal(r.slot.readUInt32LE(20),fingerprint(levelBytes(old.world,r.level)));
+                        assert.notEqual(r.slot.readUInt32LE(20),fingerprint(map));
+                        const {log}=await next.play(r.args,{save:[r.slot,null],readOnly:true,code:1});
+                        assert.match(log,/This level has new content.*Your save will stay unchanged/);
+                        assert.doesNotMatch(log,/Restored /);
+                        continue;
+                    }
                     const {log}=await next.play(r.args,{save:[r.slot,null],trace:r.trace,readOnly:true});
                     const prefix=s=>rows(s.split("\nRestored ")[0],/^(Break|Wreck|Fighter|Shock|Plate|Salvo|Signal) /);
                     const label="legacy replay "+key;

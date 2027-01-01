@@ -2,6 +2,7 @@
 // Continue from a verified historical entrance after a broken route. Never
 // count a campaign with an archive restart as a connected win.
 import assert from "node:assert/strict";
+import {execFileSync} from "node:child_process";
 import {readFileSync} from "node:fs";
 import {join} from "node:path";
 import {loadGame,carry,routeText,column,editedSave} from "./headless.mjs";
@@ -57,8 +58,9 @@ const idle="0 0 0 1 -";
 function changes(name,skill) {
     if(fixed) return recorded[name];
     if(name==="FINAL") {
-        if(skill===7) return {...edits.FINAL,85:170,103:1224,164:"0 0 0 1 Z\n13500 512 120 320 RA",295:1475};
-        if(skill===8) return lift;
+        // Seven objective losses lead to skill 8 here. Change weapons
+        // before the hangar and time the last platform from that fight.
+        if(skill===8) return {...lift,136:8,164:"0 0 0 1 Z\n13500 512 120 320 RA",295:1685};
         // Break off earlier to heal, then re-engage before crossing back.
         return {...lift,349:"132 300 180 720 RC",355:"132 300 145 720 RC",356:idle,357:idle,
             360:"132 400 0 1400 RC"};
@@ -110,8 +112,12 @@ async function probe(name,entry,route) {
             outcome.find(s=>/^Restored /.test(s))??"different final state");
     }
 }
+let historical;
 function entrance(name) {
-    const record=story.levels[name];
+    // Archive hashes predate the three release 2 scene edits.
+    historical??=JSON.parse(execFileSync("git",["show","15140d4:web/story.json"],
+        {cwd:new URL("../",import.meta.url),maxBuffer:4*1024*1024}));
+    const record=historical.levels[name];
     const pair=["",".rating"].map(ext=>readFileSync(join(archive,"entries",name+".sav"+ext)));
     assert.equal(sha(pair[0]),record.save);
     assert.equal(sha(pair[1]),record.rating);
@@ -174,7 +180,7 @@ async function mission(name,entry,loads=0) {
     const text=routeText(name);
     assert.equal(sha(text),record.route);
     const digest=sha(levelBytes(world,name));
-    if(digest!==record.level) console.log("Changed map",name,digest);
+    assert.equal(digest,record.level,`${name} map differs from the reviewed campaign`);
     const route=name==="ASSAULT"?carriedAssault(Buffer.from(text)).toString():text;
     if(name==="ASSAULT") assert.equal(sha(route),record.adjusted);
     const args=[name,"--route","input",...entry,"--test-transition"];

@@ -52,7 +52,8 @@ export function loadGame(pages,build) {
     assert.equal(world.length,size);
     const version=[shippedWasm,referenceWasm,story.program["game.wasm"]].includes(hashes["game.wasm"])
         ?0x504d0000+story.recordedSaveVersion:SAVE_VERSION;
-    return {play:play.bind(null,{pages,dir,asset,loader,worker,manifest,wasm,world,version}),
+    const legacyExit=[shippedWasm,referenceWasm].includes(hashes["game.wasm"]);
+    return {play:play.bind(null,{pages,dir,asset,loader,worker,manifest,wasm,world,version,legacyExit}),
         expect:assert,version,hashes,world,asset,manifest};
 }
 // Only the combined command shares its immutable snapshot across families.
@@ -83,7 +84,7 @@ function recording([b,r],name,n,world,blocked,version) {
 
 // Supply the same environment variable as check_story.py through WASI.
 // The worker loader doesn't export Emscripten's private ENV object.
-function instantiate(wasm,trace) {
+function instantiate(wasm,trace,legacyExit,done) {
     return (imports, receive) => {
         let instance;
         if (trace) {
@@ -105,8 +106,23 @@ function instantiate(wasm,trace) {
             };
         }
         instance = new WebAssembly.Instance(wasm,imports);
-        receive(instance,wasm);
-        return instance.exports;
+        // viewer.c reports normal returns. route.h's explicit exit(1)
+        // still throws ExitStatus outside callMain on an Asyncify rewind.
+        // Only older comparison builds also need normal return detection.
+        const raw=instance.exports;
+        const exports={...raw,__main_argc_argv(...args) {
+            try {
+                const code=raw.__main_argc_argv(...args);
+                if(legacyExit&&!raw.asyncify_get_state()) done(code);
+                return code;
+            } catch(error) {
+                if(error.name!=="ExitStatus") throw error;
+                done(error.status);
+                return error.status;
+            }
+        }};
+        receive({exports},wasm);
+        return exports;
     };
 }
 
@@ -190,7 +206,7 @@ async function play(host,args, state={}, depth=0) {
     const trace=state.trace ?? (state.name==="SWAMP" && !state.failure ? "TPM_MOVER_TRACE=8000:9500" : "");
     const game = await context.createTPM({
         noInitialRun:true, print, printErr:print,
-        instantiateWasm:instantiate(wasm,trace),
+        instantiateWasm:instantiate(wasm,trace,host.legacyExit,code=>{exit??=code;}),
         onExit:code=>{exit??=code;}
     });
     const fs = game.FS;

@@ -186,7 +186,10 @@ async function standalone() {
     for(const text of [complete.log,resumed.log,restored]) assert(text.includes(`Plate solid1 completed at ${start+59}`));
     assert.match(resumed.log,/Resaved 160 ticks/);
     assert(restored.includes(`Restored 160 ticks: ${pos} `));
-    assert(restored.includes("Restored 160 ticks: -3726,-5,-24464 health 90 actors 27"));
+    // 8efc96b: clearing ORIGINAL_TANK alone breaks this replay; clearing
+    // SLING_SHOCK preserves the 95 HP landing and both coordinates.
+    const landing=version>0x504d0002?"-3718,-2,-24464 health 95":"-3726,-5,-24464 health 90";
+    assert(restored.includes(`Restored 160 ticks: ${landing} actors 27`));
     files[canyon]=original;
     const {save}=await play(["CANYON","--test-menu"],{files});
     header(save,"CANYON",fingerprint(Buffer.concat([levelBytes(world,"CANYON","built"),Buffer.from(original)])));

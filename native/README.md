@@ -647,9 +647,17 @@ same entrance, without recording a death or reducing skill. The first
 zero-health frame can precede the end of the death animation. The last
 waypoint announcement can precede both.
 
-The ASSAULT retry is the furthest partial route. Panaka reaches place 43
-with 10 health, then dies while the player still has 58. The trace prints
-actor 47 for both failures. FINAL therefore uses an archive entrance.
+ASSAULT branches from the connected BIGCITY handoff. Each loss resumes
+a pre-failure recording, waits for outcome 10 and selects Restart Level.
+The next attempt uses the game's returned carry and rating. Check zero
+deaths and skills 9, 9, 8, 8, 8, 8, 7. Win ASSAULT and FINAL from the
+third and seventh restarts and from the untouched entrance. A win with
+zero deaths increases skill again, up to 9.
+
+`node web/refresh_scenes.mjs PAGES` imports the reviewed RACE, BIGCITY
+and FINAL records from integration/release-3 after verifying map and
+route hashes, release 2 program identity and reasons. Keep the v2
+archive separate from the release 3 combat probes.
 
 After a failed level, the next level uses the hash-checked historical
 entrance and prints `Archive restart`. Supplying a starting level after
@@ -676,7 +684,7 @@ all four deployment spawn tables have valid script, model and actor links,
 and the tripod runs take animation 56, mounted 54 and released 15.
 
 **Release 3 review, once the final build and the merged source agree.**
-Use two trusted local exports with their receipts; `OLD` is `pages-b0647d5`.
+Use two trusted local exports with their receipts; `OLD` is `pages-15140d4`.
 
 ```
 TMPDIR=/tmp/opencode nice -n 12 node --experimental-wasm-inlining --wasm-tiering-budget=100000 web/check_all.mjs FINAL --parallel --review OLD
@@ -700,6 +708,38 @@ reason in `check_combat.mjs` (`reviewed`, keyed by the former trace ID).
 An unreviewed trace fails the normal command. Keep Windows comparisons
 on historical rules and unchanged replay prefixes. Review campaign records
 separately through `check_story.mjs`.
+
+### 6c8853d compared with 15140d4
+
+The following classifications apply to this pair only. `possibleRule`
+is a search hint. Treat every difference outside the explained groups
+below as unexplained, including later samples from the same run.
+
+* `8efc96b` changes cannon scatter and reload. At tick 31 the deployments
+  have two fewer shots. Clearing block bit 8 restores 50 shots in BATTLE
+  and 48 in BATTLE512. The same bit alone changes the CANYON lift replay
+  result; clearing pad bit 32 leaves the new landing unchanged.
+* `1588c53` adds sling lightning. In BATTLE512, disabling both that rule
+  and the cannon rule reproduces all 26 fighter samples. Either rule
+  alone still differs at tick 166. Save differences confined to block
+  bit 8 and pad bit 32 after frame zero identify these two replay rules.
+* `bc13446` budgets Space frame waits. Advancing simulated time on each
+  positive wait restores the results and return-to-title checks.
+* Release 2 changed the three maps listed by `refresh_scenes.mjs`.
+  FINAL header byte offset 20 is the map fingerprint. The earlier save
+  produces the changed-content prompt and stays intact.
+* The reference lacks `2fb19ce`'s delayed failure hook. Its SWAMP/GUNGA
+  probes replace GARDEN/FEDSHIP. The new GARDEN release at tick 622
+  against minimum 623 remains unexplained.
+
+Other unexplained groups: BATTLE2048 fails the bounds check after
+waypoint 7; the BATTLE fighter diverges at tick 297 and the siege leaves
+259 alive at exhaustion (680); the BATTLE tripod trace differs despite
+passing mount checks. The shock and breakup traces, actor counts, other
+input changes and resumed states remain open. Clearing both rules on
+the 900-frame recording recovers only 526 events against 561, with the
+first breakup at 207 instead of 167. Orders and fighter checks after
+the failed routes were not reached. Keep their original expectations.
 
 Keep these files through the last Windows release. This is the cut list for
 the 40 Python files in `modding/tools` and the associated player, build and
