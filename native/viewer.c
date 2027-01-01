@@ -975,7 +975,7 @@ static int runGame(int argc,char **argv){
             fprintf(stderr,"%s\n",message);
             if(!saveTest)MessageBoxA(NULL,message,"Load game",MB_ICONERROR);
         }
-        if(restart<=0)return 1;
+        if(restart<=0)return restart<0 && !saveTest?LOAD_CANCELLED:1;
         load=0;
     }
     SVec a=D_8009A9A0->cameraFrom,b=D_8009A9A0->cameraAt;
