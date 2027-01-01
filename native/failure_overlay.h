@@ -35,17 +35,5 @@ static void drawLoss(void){
         lossCentered(menuText(i),LOSS_BASE+i*LOSS_STEP,
                      menuDisabled(i)?disabled:captionColors[i==menuRow?17:20]);
     }
-    int touch=0;
-#ifdef __EMSCRIPTEN__
-    touch=EM_ASM_INT({return !!self.lastTouch;});
-#endif
-    if(!touch){
-        int width=hudTextWidth(lossLabels[3],FONT_SMALL);
-        const char *key=padPrompt?"A":"Enter";
-        int extra=max(0,hudTextWidth(key,FONT_BIG)-11);
-        overlayRegion(254-width,197,width+25+extra,16,0x4000|22,captionColors[20],4,4);
-        lossText(lossLabels[3],259-width,216,captionColors[7]);
-        lossText(key,264,216,captionColors[7]);
-    }
     if(menuNotice)hudLabel(menuNotice,160,61,0,292,FONT_SMALL,HUD_GOLD);
 }
