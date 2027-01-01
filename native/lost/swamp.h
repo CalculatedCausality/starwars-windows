@@ -159,10 +159,61 @@ static unsigned swampShade(float x,float y){
     return 0xff000000u|((unsigned)(255*k)<<16)|((unsigned)(250*k)<<8)|(unsigned)(223*k);
 }
 static int swampIslands;
-static void lostSwampBuild(void){
+// Keep the original mission's four-metre paving intact. On the collision
+// deck, share each corner between adjacent patches and curl the lip down
+// into the water. The walking strip stays level to the physical shoreline.
+static Vec swampShorePoint(int end,int i,int j){
+    float x=i*1.5f+.31f*sinf(i*5.1f+j*1.7f)+.74f*sinf(j*.91f);
+    float edge=end?171:7,side=end?1:-1;
+    float depth=j*1.5f+.24f*cosf(i*2.4f+j);
+    if(!j)depth=-.48f-.38f*sinf(x*1.3f)-.08f*cosf(x*3);
+    float rise=fmaxf(0,fabsf(x)-8.6f)*.22f;
+    return (Vec){x,edge+side*depth,j?rise:0};
+}
+static void swampShore(int end){
+    float edge=end?171:7,side=end?1:-1;
+    riverSection(end?169:-19,end?201:9);
+    for(int i=-12;i<12;i++){
+        Vec a=swampShorePoint(end,i,0),b=swampShorePoint(end,i+1,0);
+        riverQuad(SW_TWIGS,a,b,(Vec){a.x,a.y-.42f*side,-.5f},
+                  (Vec){b.x,b.y-.42f*side,-.5f},0xffc6cdae,0xff685f4c);
+        for(int j=1;j<=18;j++){
+            Vec c=swampShorePoint(end,i,j),d=swampShorePoint(end,i+1,j);
+            float x=(a.x+b.x)*.5f,t=x*2.7f+j*1.3f;
+            int tile=i==-1 || i==0?SW_MUD:SW_GRASS;
+            unsigned light=swampShade(x,a.y);
+            riverQuad(tile,a,b,c,d,light,swampShade(x,c.y));
+            if(fabsf(x)>3.65f && fabsf(x)<10 && sinf(t*3.3f)>.4f){
+                Vec p={x,a.y+(.66f+.55f*cosf(t))*side,a.z-.04f};
+                swampPlant(p,t,1.1f+.53f*sinf(t),j==1?SW_RUSH:i%3?SW_FERN:SW_PALM);
+                swampPlant(swampOffset(p,t,.55f,0),t+1,.61f,SW_FERN);
+            }
+            a=c;b=d;
+        }
+    }
+    for(int s=-1;s<=1;s+=2){
+        for(int j=0;j<3;j++){
+            float y=edge+side*(2.1f+6*j+s*.8f);
+            swampTree((Vec){s*10.5f,y,.12f},2.15f,1.6f*s+j,1);
+            for(int k=-1;k<=1;k+=2){
+                Vec root={s*9.8f,y,.24f},bend={s*(7+.62f*k),y+k,.06f};
+                Vec tip={s*(4.1f+.85f*j),y+k*1.85f,-.04f};
+                Vec ridge={bend.x,bend.y+.14f,.36f};
+                riverQuad(SW_ROOT,root,bend,(Vec){root.x,y,.98f},ridge,0xff766957,0xffcbd4ae);
+                riverQuad(SW_ROOT,bend,tip,ridge,(Vec){tip.x,tip.y+.19f,0},0xff766957,0xffb7bb96);
+            }
+        }
+        for(int j=0;j<9;j++){
+            float x=s*(3.75f+.72f*j);
+            swampPlant((Vec){x,edge-.24f*side,-.12f},x,.8f+.38f*sinf(x*4),j%3?SW_REED:SW_RUSH);
+        }
+    }
+}
+static void lostSwampBuild(int shore){
     for(int y=-17;y<199;y+=4){
         if((y+17)%20==0)riverSection(y,y+20);
         int wet=y>=7 && y<171;
+        if(shore && !wet)continue;
         for(int x=-24;x<24;x+=4){
             int tile=wet?SW_MUD:fabsf(x+2.f)<4?SW_STONES:SW_MOSS;
             riverPave(tile,x,y,4,4,wet?-.52f:0,wet?0xfffbd2a8:0xffffffff);
@@ -176,6 +227,7 @@ static void lostSwampBuild(void){
             }
         }
     }
+    if(shore){swampShore(0);swampShore(1);}
     swampBank(-1);
     swampBank(1);
     swampIslands=riverGroups;

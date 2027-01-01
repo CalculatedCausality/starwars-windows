@@ -4,7 +4,7 @@
 /* The two blockades occupy separate ranges in the Garden atlas. Keep
    their side piers in the permanent scenery when the centre gives way. */
 static void lostBuild(int mode){
-    if(mode==LM_SWAMP)lostSwampBuild();
+    if(mode==LM_SWAMP)lostSwampBuild(battlefield==swampLevelId);
     else{
         riverSection(-16,190);
         lostTheedBuild(mode);
