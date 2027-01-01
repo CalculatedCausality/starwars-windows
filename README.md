@@ -289,19 +289,21 @@ and sound mix approximate the PlayStation presentation.
 
 ![The browser map editor showing the player start and its coordinates aboard the Trade Federation ship](docs/images/editor.jpg)
 
-Choose **Bonus Games → Map editor**. One list covers the eleven Base missions
-and six bonus maps: four sizes of Gungan battle, Canyon assault and Relay
-defence. In the browser, select a level and
-choose **Open**. On a phone, tap **Properties** to see the object list.
+Choose **Bonus Games → Map editor**, pick a Base mission or bonus map and
+select **Open**. On a phone, tap **Properties** for the object list.
+Try moving **Player start** by changing a coordinate and choosing **Apply**.
 
-Select **Player start**, change a coordinate and choose **Apply**.
-Choose **Save & playtest** (**Playtest** on a phone) or press **F5** in
-the [Windows editor](native/README.md#level-editor). Use **Esc → End playtest**
-to return to your changes. Playtests leave your campaign save alone.
+- Under **Mission events**, edit a delay or change the bounds of a trigger.
+- Under **Terrain blocks**, search by block number, Z height, `Empty` or `Shared`.
+- In 3D, use **Cut at Z** to see below a roof. With the map focused, press
+  `[` or `]` to adjust the height, **F** to centre the selection or **T** for overhead.
 
-Switch between the overhead map and 3D view to check a route. You can
-also listen to dialogue, change replies, link switches to platforms and
-place mounted guns on custom maps.
+**F1** opens Help. **F5** saves a copy and starts a playtest in the browser
+or the [Windows editor](native/README.md#level-editor). On a phone, tap
+**Playtest**. Use **Esc → End playtest** to return. Your campaign save stays intact.
+
+You can also listen to dialogue, change replies, link switches to platforms
+and place mounted guns on custom maps.
 
 To use the [offline mission editors](native/README.md#offline-mission-editors),
 run `python3 -IB modding/tools/edit_mission.py modding/built --all` from
