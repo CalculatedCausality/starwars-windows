@@ -1,6 +1,6 @@
 """Exercise both Windows flight modes in a private copy.
 
-Run from the repository root with the EU disc image, after native/build.sh.
+Run from the repository root with native audio, after native/build.sh.
 Pass --pictures DIR to keep the actual 720p game frames.
 """
 import argparse
@@ -13,8 +13,9 @@ from tempfile import TemporaryDirectory
 from PIL import Image
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from check_cinema import DISC, run
+from check_cinema import run
 from check_population import EXE, sha256, snapshot
+from native_fixture import rebuild_world, stage_audio
 
 
 def check(root, pictures):
@@ -28,18 +29,20 @@ def check(root, pictures):
         path = root / 'modding/extracted' / name
         held = path.rename(path.with_suffix('.missing'))
         try:
+            rebuild_world(root)
             log = run(root, '--test-space', expected=1)
             assert 'Missing original space battle files' in log and 'Space battle:' not in log
         finally:
             held.rename(path)
-    copyfile(DISC, root / DISC)
+            rebuild_world(root)
+    stage_audio(root)
     log = run(root, '--test-space')
     for marker in ('Space battle: 24 fighters, 60 reinforcements per side',
                    'Space controls, both teams, respawns, scores and exit passed',
                    'Fresh FEDSHIP title and first tick passed',
                    'Campaign child passed:  --title --test-cinema'):
         assert log.count(marker) == 1, log[-2200:]
-    assert 'EU disc image unavailable' not in log and 'Failed line ' not in log
+    assert 'audio disabled' not in log and 'Failed line ' not in log
     assert not list(root.rglob('*.sav*'))
     for team in (0, 1):
         result = re.search(rf'^Space solo {team}: tick (\d+), deaths (\d+), respawns (\d+), '

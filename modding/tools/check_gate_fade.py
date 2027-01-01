@@ -26,7 +26,7 @@ def run(root, *args):
     proc = subprocess.run([str(root / EXE), *args], cwd=root, env=env, timeout=90,
                           capture_output=True, text=True, errors='replace')
     log = proc.stdout + proc.stderr
-    if (proc.returncode or 'EU disc image unavailable' in log or 'Speech 315:' not in log or
+    if (proc.returncode or 'audio disabled' in log or 'Speech 315:' not in log or
             'Mission ASSAULT:' in log or 'Loading modding/extracted/ASSAULT.LVL' not in log):
         raise RuntimeError(f'{args} exit {proc.returncode}\n{log[-1200:]}')
     return log
@@ -115,7 +115,7 @@ def check(root):
     entry(root / SLOT, 1, check_level=True)
     rating_entry(root / SLOT, 1)
     print('SWAMP carry and rating verified')
-    next((root / 'disc').glob('*.bin')).unlink()
+    (root / EXE.parent / 'assets/speech.tpa').unlink()
     for flags in (['--original'], []):
         proc = subprocess.run([str(root / EXE), 'FEDSHIP', '--route', 'native/routes/FEDSHIP.txt', *flags],
                               cwd=root, env=benchmark_env(), timeout=120, text=True,
@@ -123,7 +123,7 @@ def check(root):
         print('Silent', flags, 'exit', proc.returncode)
         if (proc.returncode or 'Route won FEDSHIP' not in proc.stdout
                 or 'Loading modding/extracted/FEDSHIP.LVL' not in proc.stdout or 'Mission FEDSHIP:' in proc.stdout
-                or 'EU disc image unavailable' not in proc.stderr or 'Mechanics test:' in proc.stdout):
+                or 'audio disabled' not in proc.stderr or 'Mechanics test:' in proc.stdout):
             raise RuntimeError(proc.stdout[-500:] + proc.stderr[-500:])
 
 

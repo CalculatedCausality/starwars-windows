@@ -19,6 +19,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from benchmark_native import pack_files, sha256
 from check_population import EXE, benchmark_env
 from movies import END, SECTOR, scan
+from native_fixture import stage_assets
 
 HEADER = Struct('<4s4I')
 DISC = Path('disc/Star Wars - Episode I - The Phantom Menace (Europe).bin')
@@ -87,11 +88,7 @@ def check(root, visible, pictures):
     originals = excerpts(movies)
     files = [p.relative_to(Path.cwd()) for p in pack_files('FEDSHIP')]
     assert set(files) == {Path('modding/extracted') / f'FEDSHIP.{ext}' for ext in ('LVL', 'VRM', 'VRJ')}
-    files += [Path('disc/SLES_020.34')]
-    files += [Path('modding/extracted')/name for name in ('FRONT.VRM','ETITLE.VRM','TPAGE1.BTP')]
-    for src in files:
-        (root/src).parent.mkdir(parents=True, exist_ok=True)
-        copyfile(src, root/src)
+    stage_assets(root)
     log = run(root, '--test-cinema')
     assert 'Movie menu, input release, credits and close passed' in log
     assert sorted(map(int, re.findall(r'Movie (\d+): .* result 2', log))) == list(range(12))

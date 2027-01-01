@@ -16,8 +16,7 @@ TEST = r'''
 #include "../levels.h"
 #define MAX_PATH 260
 typedef struct {char *name,*art,*source;int original;} EdFiles;
-static int edMissing(const char *path){return 1;}
-static uint8_t *edReadFile(const char *path,int n,size_t *len,void *stamp,char *error){return NULL;}
+static uint8_t *edReadSource(const char *path,size_t limit,size_t *size,char error[160]){abort();}
 typedef void (*PROC)(void);
 #define wglGetProcAddress(name) NULL
 #include "mesh.h"

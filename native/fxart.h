@@ -1,4 +1,4 @@
-// EU data records only. Keep the model addresses as offsets, never host pointers.
+// Each model stores packed coordinates, RGB colours and indexed triangles.
 typedef struct {
     signed char xyz[32][4];
     u32 colors[32],faces[64];
@@ -11,16 +11,13 @@ static u32 smokeColors[2];
 static u16 smokeSize;
 static int fxCurve[9];
 
-static void fxReadMesh(FILE *f,long address,FxMesh *mesh){
-    u32 desc[5];
-    table(f,address-0xf800,desc,sizeof desc);
-    unsigned n=desc[1],count=desc[4];
+static void fxReadMesh(const char *tag,FxMesh *mesh,unsigned n,unsigned count){
+    u32 words[2*32+64];
     CHECK(n && n<=32 && count && count<=64);
-    for(int i=0;i<4;i++)if(i!=1)
-        CHECK(desc[i]>=0x80079000u && desc[i]<0x8007a100u);
-    table(f,desc[0]-0x8000f800u,mesh->xyz,4*n);
-    table(f,desc[2]-0x8000f800u,mesh->colors,4*n);
-    table(f,desc[3]-0x8000f800u,mesh->faces,4*count);
+    CHECK(assetRead(tag,words,(2*n+count)*sizeof *words));
+    memcpy(mesh->xyz,words,4*n);
+    memcpy(mesh->colors,words+n,4*n);
+    memcpy(mesh->faces,words+2*n,4*count);
     for(unsigned i=0;i<count;i++)
         for(int j=0;j<3;j++)CHECK(((mesh->faces[i]>>(8*j))&255)<n);
     mesh->count=count;
@@ -29,18 +26,15 @@ static void fxReadMesh(FILE *f,long address,FxMesh *mesh){
 // 80022BA0 splits the 4-bit page into frames. The CLUT coordinates
 // are relative to that same page. Decode once, including transparent zero.
 static void fxLoadArt(void){
-    FILE *f=openEUTables();
-    CHECK(f);
-    fxReadMesh(f,0x79f98,&fxStake);
-    // The last fin vertex uses the low 24 bits of the word immediately
-    // after the 14 palette entries, just as drawShotModel does.
-    fxReadMesh(f,0x7a070,&fxMissile);
+    fxReadMesh("FSTK",&fxStake,7,10);
+    fxReadMesh("FMSL",&fxMissile,15,20);
     // EU missile particles: three samples per tick, life 255, aging 16.
     // Each sample turns both sway angles by 32 (one eighth of a turn).
-    long smoke=0x78a90-0xf800;
-    table(f,smoke+0x40,&smokeSize,sizeof smokeSize);
-    table(f,smoke+0x48,smokeColors,sizeof smokeColors);
-    table(f,0x7a084-0xf800,fxCurve,sizeof fxCurve);
+    CHECK(assetRead("FSIZ",&smokeSize,sizeof smokeSize));
+    CHECK(assetRead("FCOL",smokeColors,sizeof smokeColors));
+    CHECK(assetRead("FCRV",fxCurve,sizeof fxCurve));
+    u16 pictures[5][10];
+    CHECK(assetRead("FPIC",pictures,sizeof pictures));
     unsigned size;
     u8 *page=readFile(useBuilt?"TPAGE1":"modding/extracted/TPAGE1","BTP",&size);
     CHECK(size==32768);
@@ -49,8 +43,7 @@ static void fxLoadArt(void){
     const int ids[]={13,14,15,6,7};
     for(unsigned j=0;j<sizeof ids/sizeof *ids;j++){
         int id=ids[j],side=id==6?16:32;
-        u16 pic[10];
-        table(f,0x79018-0xf800+24*id,pic,sizeof pic);
+        const u16 *pic=pictures[j];
         int rows=id==13 || id==7?4:1,cols=id==7?4:1;
         CHECK(pic[8]==rows && pic[9]==cols && !pic[6] && pic[7]==(id==6 || id==7?2:0));
         CHECK(pic[2]==side*cols && pic[3]==side*rows && pic[0]+pic[2]<=256 && pic[1]+pic[3]<=256);
@@ -72,7 +65,6 @@ static void fxLoadArt(void){
         }
     }
     free(page);
-    fclose(f);
 }
 
 static void fxModel(const FxMesh *mesh,const Matrix *m){

@@ -23,12 +23,8 @@ static int movieInput(UINT msg,WPARAM key,LPARAM l){
 
 // menu1.c: playLevelIntroMovie uses one signed byte per level (-1 = none).
 static int levelMovie(unsigned level){
-    if(level>=11)return -1;
-    FILE *exe=openEUTables();
-    if(!exe)return -1;
-    int id=fseek(exe,0x684a8+level,SEEK_SET)?-1:fgetc(exe);
-    fclose(exe);
-    return id<MOVIE_COUNT?id:-1;
+    static const signed char intros[]={-1,4,5,6,-1,7,1,-1,8,9,-1};
+    return level<sizeof intros?intros[level]:-1;
 }
 
 static void movieDraw(HWND hwnd,HDC dc,const unsigned char *pixels,int w,int h){

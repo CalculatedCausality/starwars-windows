@@ -379,7 +379,7 @@ static void spaceChecks(HWND hwnd,HDC dc){
     CHECK(!sortie.match.assault && !sortie.assault);
     cinemaKey(hwnd,VK_ESCAPE);
     CHECK(sortie.leave && !recording && !savePath[0] && !ticks);
-    if(discImage)CHECK(audible[FX_BUS] && audible[MUSIC_BUS] && !startsAudio[SPEECH_BUS]);
+    if(speechFile)CHECK(audible[FX_BUS] && audible[MUSIC_BUS] && !startsAudio[SPEECH_BUS]);
     puts("Space controls, both teams, respawns, scores and exit passed");
 }
 #endif

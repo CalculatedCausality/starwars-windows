@@ -2,15 +2,29 @@
 from pathlib import Path
 import struct
 import subprocess
+import sys
 from tempfile import TemporaryDirectory
 
 root = Path(__file__).resolve().parents[2]
 tmp = Path('/tmp/opencode/show/phantom/native-editor/haze')
 tmp.mkdir(parents=True, exist_ok=True)
-exe = root / 'disc/SLES_020.34'
-with exe.open('rb') as f:
-    f.seek(0x47890)
-    data = f.read(0x1e8)
+sys.path.insert(0, str(root / 'web'))
+from scene_data import sections
+
+disc = (root / 'disc/SLES_020.34').read_bytes()
+data = disc[0x47890:0x47890+0x1e8]
+packed = sections(disc)['SHAZ']
+for offset, value in [(0x5f, 0x80), (0x1e4, 1), (4, 0)]:
+    # Out-of-range color, missing sentinel, nonnegative slope.
+    bad = bytearray(disc)
+    bad[0x47890+offset] = value
+    if offset == 4:
+        bad[0x47895] = 0
+    try:
+        sections(bytes(bad))
+    except ValueError:
+        continue
+    raise AssertionError(offset)
 
 # Campaign order. Probe outside all rooms, then both sides of every face.
 defaults = [(0,-524,34), (0,-1310,18), (0x1c1404,-1310,31),
@@ -47,12 +61,20 @@ for level, (color, slope, bottom) in enumerate(defaults):
 
 source = r'''
 #include <assert.h>
+#include <stdio.h>
+#include <string.h>
+#define NATIVE_GAME_DATA_H
+static int assetRead(const char *tag,void *dest,size_t size){
+    assert(!strcmp(tag,"SHAZ"));
+    return fread(dest,1,size,stdin)==size;
+}
 #include "haze.h"
-int main(int argc,char **argv){
-    assert(argc==2);
-    FILE *f=fopen("disc/SLES_020.34","rb");
-    assert(hazeLoad(f));
-    fclose(f);
+int main(void){
+    for(int i=0;i<2;i++){
+        assert(!hazeLoad());
+        assert(!hazeAt(8,0,0,0,0,0).slope);
+    }
+    assert(hazeLoad());
     int l,x,y,z,s,b;
     unsigned c;
     while(scanf("%d%d%d%d%u%d%d",&l,&x,&y,&z,&c,&s,&b)==7){
@@ -72,18 +94,7 @@ int main(int argc,char **argv){
     h=hazeAt(8,7*256,-80*256,boundary,-21,27);
     assert(h.color==0x282828 && h.bottom==46*256);
     assert(!hazeAt(-1,0,0,0,0,0).slope && !hazeAt(11,0,0,0,0,0).slope);
-    unsigned char copy[hazeSize];
-    for(int i=0;i<hazeSize;i++)copy[i]=hazeData[i];
-    for(int i=0;i<3;i++){
-        f=fopen(argv[1],"w+b");
-        assert(f && !fseek(f,0x47890,SEEK_SET));
-        if(i==1)copy[0x5f]=0x80; // color beyond table
-        if(i==2){copy[0x5f]=0xff;copy[0x1e4]=1;} // missing final sentinel
-        size_t n=hazeSize-(i==0);
-        assert(fwrite(copy,1,n,f)==n && !hazeLoad(f));
-        assert(!hazeAt(8,0,0,0,0,0).slope);
-        fclose(f);
-    }
+    assert(!hazeLoad() && !hazeAt(8,0,0,0,0,0).slope);
 }
 '''
 with TemporaryDirectory(dir=tmp) as work:
@@ -91,6 +102,8 @@ with TemporaryDirectory(dir=tmp) as work:
     subprocess.run(['cc','-std=c11','-Wall','-Wextra','-Werror','-pedantic',
                     '-I','native','-x','c','-','-o',binary], cwd=root,
                    input=source, text=True, check=True)
-    subprocess.run([binary,Path(work)/'bad-table'], cwd=root, text=True, check=True,
-                   input=''.join(' '.join(map(str,row))+'\n' for row in cases))
+    bad_count = packed[:7]+b'\xff'+packed[8:]
+    bad_slope = packed[:4]+b'\0\0'+packed[6:]
+    probes = ''.join(' '.join(map(str,row))+'\n' for row in cases).encode()
+    subprocess.run([binary], cwd=root, check=True, input=bad_count+bad_slope+packed+probes)
 print(f'Haze: 11 levels, {len(cases)} probes, FEDSHIP opening, BIGCITY and invalid data passed')

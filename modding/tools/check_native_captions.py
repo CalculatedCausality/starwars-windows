@@ -30,17 +30,16 @@ static u8 statusFile[4+400*8];
 static unsigned statusCount=400;
 #define FONT_SMALL 243
 #define CHECK assert
-// Never open the game executable. Substitute a maximum-width character map.
-#define fopen(...) stdin
-#define fclose(f) ((void)(f))
-static void table(FILE *f,long pos,void *dst,size_t size){
-    assert(f==stdin);
-    if(pos==0x683bc){assert(size==84);return;}
-    assert(pos==0x68db8 && size==256);
+// Substitute a maximum-width character map.
+#define NATIVE_GAME_DATA_H
+static int assetRead(const char *name,void *dst,size_t size){
+    if(!strcmp(name,"SCOL")){assert(size==84);memset(dst,0,size);return 1;}
+    assert(!strcmp(name,"SMAP") && size==256);
     int widest=0;
     for(int i=0;i<157;i++)
         if(statusFile[11+8*(243+i)]>statusFile[11+8*(243+widest)])widest=i;
     memset(dst,widest,size);
+    return 1;
 }
 static int boxes,glyphs,depth,green,colors[21],baseline[4];
 static int bounds[2][2];

@@ -35,7 +35,10 @@ def program():
     worker = worker.replace(imports[0], "\n;\n".join(map(source, dependencies)) + "\n;")
     wasm = encode(files["/game.wasm"].read_bytes())
     loader = (serve.WEB / "portable.js").read_text(encoding="utf-8")
-    loader = loader.replace("__EU_SHA256__", records.RECORDS["EU.DAT"])
+    required, optional = serve.inventory()
+    loader = loader.replace("__TPM_INVENTORY__", json.dumps({
+        "required": list(required), "optional": optional, "digest": records.RECORDS["game.tpr"],
+    }))
     bootstrap = f'"use strict";\nself.tpmWasm = "{wasm}";\n{loader}\n{worker}'
 
     # Data URLs preserve defer order and keep HTML end tags inside JS strings

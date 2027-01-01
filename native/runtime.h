@@ -1,4 +1,3 @@
-#include "ids.h"
 #include "player.h"
 #include "gameplay.h"
 #include "shot.h"
@@ -56,23 +55,7 @@ typedef int (*ShotAction)(Shot *,int);
 int aimAndDrawHomingLightningShot(Shot*,int),handleGrenadeShot(Shot*,int),handleSpinShot(Shot*,int),
     handleLightningBallShot(Shot*,int),handleThermalDetonatorShot(Shot*,int),handleMissileShot(Shot*,int),
     handleExplosionSphereShot(Shot*,int),handleForceWaveShot(Shot*,int);
-static ShotAction shotAction(u32 eu){
-    if(!eu)return NULL;
-    switch(eu-0x30){
-    case ID_aimAndDrawHomingLightningShot:return aimAndDrawHomingLightningShot;
-    case ID_handleGrenadeShot:return handleGrenadeShot;
-    case ID_handleSpinShot:return handleSpinShot;
-    case ID_handleLightningBallShot:return handleLightningBallShot;
-    case ID_handleThermalDetonatorShot:return handleThermalDetonatorShot;
-    case ID_handleMissileShot:return handleMissileShot;
-    case ID_handleExplosionSphereShot:return handleExplosionSphereShot;
-    case ID_handleForceWaveShot:return handleForceWaveShot;
-    // Draw-only callbacks.
-    case 0x800256A4:case 0x80026498:case 0x80026B38:case 0x80026D84:
-    case 0x8002788C:case 0x80027AC0:return NULL;
-    default:fprintf(stderr,"Unknown shot callback %08x\n",eu);exit(1);
-    }
-}
+#include "clones/dispatch.h"
 Shot *activeShots;
 static SVec muzzleOffsets[6];
 static s32 nextMuzzle,shotTick;
@@ -97,67 +80,37 @@ CombatStats combatStats;
 s32 gameDifficulty=4;
 #include "clones/hit_damage.h"
 
-// Read just the EU data records. File pointers are discarded; CPU code
-// is never loaded. The EU strike, hit and jump tables are 44 bytes later.
 #include "game_data.h"
-static void table(FILE *exe,long offset,void *out,size_t n){
-    CHECK(!fseek(exe,offset,SEEK_SET) && fread(out,1,n,exe)==n);
-}
-static PlayerFunc playerFunction(u32 address){
-    if(address<=2)return (PlayerFunc)address;
-    switch(address){
-#define PLAYER(name) case ID_##name:return name;
-#include "player-functions.inc"
-#undef PLAYER
-    default:fprintf(stderr,"Unknown player callback %08x\n",address);exit(1);
-    }
-}
-static void stateTable(FILE *exe,long at,PlayerFunc *dest,int count){
-    for(int i=0;i<count;i++){
-        u32 value;
-        table(exe,at+44-0xf800+4*i,&value,4);
-        dest[i]=playerFunction(value>2?value-0x30:value);
-    }
-    CHECK(dest[count-1]==USUAL_ALL);
-}
 static void loadTables(void){
-    FILE *exe=openEUTables();
-    CHECK(exe);
-#define GET(at,dest) table(exe,(at)-0xf800,dest,sizeof(dest))
-    GET(0x7a3a4,playerStrikes);
-    GET(0x7ac78,hitProfiles);
-    GET(0x7a7c4,D_8007A798);
-    GET(0x7a1f4,stances);
+    s32 weapons[12][6];
+    SVec views[4];
+    CHECK(assetRead("PSTR",playerStrikes,sizeof playerStrikes));
+    CHECK(assetRead("PHIT",hitProfiles,sizeof hitProfiles));
+    CHECK(assetRead("PJMP",D_8007A798,sizeof D_8007A798));
+    CHECK(assetRead("PANI",stances,sizeof stances));
     D_8007A1C8=stances[0];
-    GET(0x7a724,D_8007A6F8);
-    GET(0x7a7b4,D_8007A788);
-#define STATE(at) stateTable(exe,0x##at,D_800##at,sizeof(D_800##at)/sizeof(PlayerFunc))
-    STATE(7A7AC);STATE(7A7E4);STATE(7A7FC);STATE(7A824);STATE(7A848);
-    STATE(7A868);STATE(7A888);STATE(7A8B4);STATE(7A8E0);STATE(7A90C);
-    STATE(7A938);STATE(7A964);STATE(7A980);STATE(7A9B0);STATE(7A9E8);
-#undef STATE
-    GET(0x7ab58,campaignHud.ammoPerPickup);
-    GET(0x7a744,D_8007A718);
-    GET(0x7a754,D_8007A728);
-    GET(0x7a764,D_8007A738);
-    GET(0x7a774,D_8007A748);
-    table(exe,0x7a264-0xf800,&D_8007A238,sizeof(SVec));
-    table(exe,0x7a26c-0xf800,&D_8007A240,sizeof(SVec));
-    table(exe,0x7a274-0xf800,&D_8007A248,sizeof(SVec));
-    table(exe,0x7a27c-0xf800,&D_8007A250,sizeof(SVec));
-    GET(0x7a284,D_8007A258);
-    GET(0x79380,shotKinds);
-    GET(0x79f08,muzzleOffsets);
-#undef GET
-    fclose(exe);
+    CHECK(assetRead("PHNG",D_8007A6F8,sizeof D_8007A6F8));
+    CHECK(assetRead("PBOO",D_8007A788,sizeof D_8007A788));
+    resetPlayerDispatch();
+    CHECK(assetRead("PAMM",campaignHud.ammoPerPickup,sizeof campaignHud.ammoPerPickup));
+    CHECK(assetRead("PDIE",D_8007A718,sizeof D_8007A718));
+    CHECK(assetRead("PBRK",D_8007A728,sizeof D_8007A728));
+    CHECK(assetRead("PCRY",D_8007A738,sizeof D_8007A738));
+    CHECK(assetRead("PFST",D_8007A748,sizeof D_8007A748));
+    CHECK(assetRead("PCAM",views,sizeof views));
+    D_8007A238=views[0];D_8007A240=views[1];
+    D_8007A248=views[2];D_8007A250=views[3];
+    CHECK(assetRead("PWEA",weapons,sizeof weapons));
+    CHECK(assetRead("PSHT",shotKinds,sizeof shotKinds));
+    CHECK(assetRead("PMUZ",muzzleOffsets,sizeof muzzleOffsets));
     CHECK(playerStrikes[6].animation==71 && D_8007A798[0]==2048 && shotKinds[1].how==45);
     for(int i=0;i<12;i++){
-        unsigned delta=(u32)D_8007A258[i].anims-0x8007a1f4;
-        CHECK(delta<sizeof stances && delta%sizeof(PlayerAnims)==0);
-        D_8007A258[i].anims=&stances[delta/sizeof(PlayerAnims)];
+        const s32 *w=weapons[i];
+        CHECK((u32)w[1]<sizeof stances/sizeof *stances);
+        D_8007A258[i]=(PlayerWeapon){w[0],&stances[w[1]],w[2],w[3],w[4],w[5]};
     }
     for(int i=0;i<41;i++){
-        shotKinds[i].act=shotAction((u32)shotKinds[i].act);
+        shotKinds[i].act=shotActions[i];
         shotKinds[i].model=NULL;
     }
     combatStats.skill=gameDifficulty;

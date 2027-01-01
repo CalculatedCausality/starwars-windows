@@ -26,7 +26,7 @@ def check(root, pictures):
                 copyfile(path, dest)
     exe = root / EXE
     save = exe.with_name('menu-test.sav')
-    labels = (root / 'disc/SLES_020.34').read_bytes()
+    labels = (Path(__file__).resolve().parents[2] / 'disc/SLES_020.34').read_bytes()
     if pictures:
         pictures.mkdir(mode=0o700)
 

@@ -1,4 +1,4 @@
-"""Play both Base patrols with ordinary health and the EU disc mix.
+"""Play both Base patrols with ordinary health and native audio.
 
 From the project root in WSL:
   nice -n 10 python3 -IB modding/tools/check_spiders.py [--clips NEW_DIRECTORY]
@@ -15,10 +15,11 @@ from tempfile import TemporaryDirectory
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from check_bridge_collapse import editor_copy, require
-from check_dialogue_play import DISC, IMAGE, SAVE
+from check_dialogue_play import DISC, SAVE
 from check_population import EXE, benchmark_env, sha256, snapshot
 from check_story import CAMPAIGN, HEADER_SIZE, fingerprint
 from level import Level
+from native_fixture import stage_audio
 
 Patrol = namedtuple('Patrol', 'name actor script turn weapon first last')
 PATROLS = (Patrol('FEDSHIP', 131, 56, 4, 2, 7701, 8060),
@@ -69,7 +70,7 @@ def play(root, *args):
     log = result.stdout+result.stderr
     require(not result.returncode and 'Mechanics test:' not in log,
             f'{args} exit {result.returncode}\n{log[-900:]}')
-    require('EU disc image unavailable' not in log and
+    require('audio disabled' not in log and
             re.search(r'non-silent blocks [1-9]\d*/[1-9]\d*/[1-9]\d*', log),
             f'{args}: missing music, speech or effects\n{log[-400:]}')
     return log.splitlines()
@@ -202,7 +203,7 @@ if __name__ == '__main__':
     with TemporaryDirectory(dir='native/build', prefix='spiders-') as tmp:
         folder = Path(tmp)
         snapshot(folder)
-        copyfile(IMAGE, folder / IMAGE)
+        stage_audio(folder)
         for patrol in PATROLS:
             for ext in ('LVL', 'VRM', 'VRJ'):
                 src = DISC / f'{patrol.name}.{ext}'

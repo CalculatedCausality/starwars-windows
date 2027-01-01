@@ -1,6 +1,6 @@
 """After native/build.sh: nice -n 10 python3 -IB modding/tools/check_dialogue_play.py
 
-Run the Base campaign from the repository root on WSL with the EU audio image.
+Run the Base campaign from the repository root on WSL with native audio.
 Use --edited-only to run just the private reply-operand swap.
 """
 import argparse
@@ -16,9 +16,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from check_population import EXE, benchmark_env, sha256, snapshot
 from level import Level
 from level_names import CAMPAIGN
+from native_fixture import rebuild_world, stage_audio
 
 DISC = Path('modding/extracted')
-IMAGE = Path('disc/Star Wars - Episode I - The Phantom Menace (Europe).bin')
 SAVE = Path('native/build/menu-test.sav')
 ROUTE = Path('native/routes/ESPA.txt')
 # Watto, actor 0, script 33 steps 258 and 322. Values are text IDs, not clips.
@@ -44,7 +44,7 @@ def run(root, *args):
     require(not proc.returncode, f'Base {args}: exit {proc.returncode}', log)
     require(not (root / 'PhantomMenaceNative').exists(), 'ordinary save directory created', log)
     require('Loading modding/extracted/ESPA.LVL' in log and 'Mission ESPA:' not in log, 'wrong mission', log)
-    require('EU disc image unavailable' not in log, 'missing speech image', log)
+    require('audio disabled' not in log, 'missing native audio', log)
     return log
 
 
@@ -174,11 +174,12 @@ def main():
         for ext in ('LVL', 'VRJ', 'VRM'):
             path = DISC / f'ESPA.{ext}'
             shutil.copyfile(path, root / path)
-        shutil.copyfile(IMAGE, root / IMAGE)
+        stage_audio(root)
         level = root / DISC / 'ESPA.LVL'
         clips = [i for i, _ in Level(level.read_bytes()).texts()]
         if args.edited_only:
             swap_replies(level)
+            rebuild_world(root)
             print('Private ESPA script 33: swapped replies at steps 259 and 262', flush=True)
         check(root, clips, args.edited_only)
 

@@ -315,8 +315,11 @@ Neither build requires an emulator or BIOS.
 
 ### Prepare the game files
 
-If you already have a `private.tpm` export, skip to [Windows](#windows)
-or use `web/portable.py program` after building the WebAssembly player.
+If you have a `private.tpm` export made with this version, skip to
+[Windows](#windows) or use `web/portable.py program` after building the
+WebAssembly player. Both build scripts work without any game data.
+If you have an older export containing `EU.DAT`, keep it with its matching
+player and make a fresh export for this version. Your saves stay in place.
 To prepare the data for the first time, start with the European **SLES-02034** disc. Run the
 commands from the repository root on Linux or in WSL, with LF line endings.
 For Windows, keep the checkout on a Windows drive and enable Windows
@@ -333,7 +336,7 @@ Put these two files in `disc/`:
 
 - `SLES_020.34` from the disc root.
 - `Star Wars - Episode I - The Phantom Menace (Europe).bin`, the raw image
-  with 2,352 bytes per sector. Keep this exact name for audio and leave
+  with 2,352 bytes per sector. Keep this exact name for conversion and leave
   only this one `.bin` in the directory.
 
 ```bash
@@ -346,8 +349,8 @@ python3 -IB modding/tools/extract.py \
 ### WebAssembly
 
 Install and activate [Emscripten](https://emscripten.org/docs/getting_started/downloads.html)
-3.1.74 so that `emcc` is on your path. Build the player, prepare the EU
-tables, sound archives and bonus maps, then start the local server:
+3.1.74 so that `emcc` is on your path. Build the player, convert the game
+data and start the local server:
 
 ```bash
 bash web/build.sh
@@ -356,9 +359,13 @@ python3 -IB web/serve.py
 ```
 
 Open `http://127.0.0.1:8234/`. When you're done, press **Ctrl+C** in the
-terminal to stop the server. After changing pack sources, run `web/records.py`
-again to rebuild `native/build/web/pack/`. This leaves the Windows pack
-and your edits alone.
+terminal to stop the server. The converter builds the bonus maps separately
+in `native/build/web/pack/` so your Windows edits stay private. Run it again
+after changing the pack sources.
+
+The browser and Windows players share [five resource files](native/README.md#game-files-and-saves)
+and the three editable bonus mission scripts. During play they read those
+files directly. Keep the original disc files for rebuilding and modding.
 
 <details>
 <summary>Prepare the twelve movies or export dialogue</summary>
@@ -436,12 +443,19 @@ python3 -IB web/portable.py windows ../private.tpm ../phantom-windows
 Open `phantom-windows/native/build/level.exe`. Keep the folder together.
 It includes any movies in your export and has its own save slot and editor
 copies. The player runs without the disc image or `SLES_020.34`. The
-command checks the file list, EU tables, audio archives and player receipt.
+command checks the file list, all five resource files and the player receipt.
 It refuses an existing destination.
 
 **With the disc files:** After [extracting the disc](#prepare-the-game-files),
-run `python3 -IB modding/tools/build_pack.py` to build the bonus content.
-Double-click `native/build/level.exe` in the repository to play.
+close the game and run:
+
+```bash
+python3 -IB modding/tools/build_pack.py
+python3 -IB web/records.py --windows
+```
+
+Double-click `native/build/level.exe` in the repository to play. Keep
+`native/build/assets/` and your `modding/built/*.MIS` files in place.
 
 ## Source and credits
 

@@ -142,11 +142,9 @@ static int tdBakeActor(int id){
 
 static int tdCastLoad(char error[160]){
     tdCastFree();
-    FILE *f=fopen("modding/extracted/ASSAULT.LVL","rb");
-    long n=f && !fseek(f,0,SEEK_END)?ftell(f):-1;
-    u8 *data=n==884116?malloc(n):NULL;
-    int ok=data && !fseek(f,0,SEEK_SET) && fread(data,1,n,f)==(size_t)n;
-    if(f)fclose(f);
+    size_t n;
+    u8 *data=gameResource("modding/extracted/ASSAULT.LVL",884116,&n);
+    int ok=data && n==884116;
     if(!ok){
         free(data);
         snprintf(error,160,"Could not read the EU ASSAULT.LVL cast.");

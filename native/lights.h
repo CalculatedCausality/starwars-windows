@@ -34,13 +34,9 @@ static void advanceWorldGlows(u32 elapsed){
 }
 
 static void loadLights(void){
-    // EU disc data: eleven pairs (water tint, ambient RGB), quarter wave.
-    FILE *art=openEUTables();
-    CHECK(art);
-    table(art,0x79328-0xf800,D_800792FC,11*sizeof D_800792FC[0]);
-    table(art,0x82480-0xf800,glowCurve,sizeof glowCurve);
-    table(art,0x72f00,weaponLight.falloff,sizeof weaponLight.falloff);
-    fclose(art);
+    CHECK(assetRead("SLIT",D_800792FC,11*sizeof D_800792FC[0]));
+    CHECK(assetRead("SGLO",glowCurve,sizeof glowCurve));
+    CHECK(assetRead("SFAL",weaponLight.falloff,sizeof weaponLight.falloff));
     u32 end=word(D_8009A998-4),start=word(D_8009A998-8);
     CHECK(end<=length-(D_8009A998-file) && end>=start+516);
     u32 bytes=word(D_8009A99C+512);

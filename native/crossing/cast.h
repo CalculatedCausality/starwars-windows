@@ -85,11 +85,9 @@ static int riverBakeCast(void){return riverBakeRunner() && riverBakeTank(0);}
    any additional actors baked by the lost missions. */
 static int riverCastLoad(char error[160],int (*bake)(void)){
     riverCastFree();
-    FILE *f=fopen("modding/extracted/GARDEN.LVL","rb");
-    long n=f && !fseek(f,0,SEEK_END)?ftell(f):-1;
-    u8 *data=n==672612?malloc(n):NULL;
-    int ok=data && !fseek(f,0,SEEK_SET) && fread(data,1,n,f)==(size_t)n;
-    if(f)fclose(f);
+    size_t n;
+    u8 *data=gameResource("modding/extracted/GARDEN.LVL",672612,&n);
+    int ok=data && n==672612;
     if(!ok){
         free(data);
         snprintf(error,160,"Could not read the EU GARDEN.LVL cast.");

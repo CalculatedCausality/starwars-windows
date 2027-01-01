@@ -69,7 +69,7 @@ static void podChecks(HWND hwnd,HDC dc){
     CHECK(p->split[0]>0 && p->split[0]<p->split[1] && p->split[1]<p->split[2] && p->split[2]==r->tick);
     for(int i=1;i<POD_COUNT;i++)CHECK(r->pod[i].laps==2 && r->pod[i].distance<p->distance);
     podCheckFrame(dc,"native/build/pod-result.bmp");
-    if(discImage)CHECK(audible[MUSIC_BUS] && audible[FX_BUS] && !startsAudio[SPEECH_BUS]);
+    if(speechFile)CHECK(audible[MUSIC_BUS] && audible[FX_BUS] && !startsAudio[SPEECH_BUS]);
     printf("Podrace keys: %d boost, %d hot, %d behind, %d rivals, place %d\n",
            boost,cooling,behind,POD_COUNT-1,p->place);
     cinemaKey(hwnd,VK_UP);cinemaKey(hwnd,VK_RETURN);

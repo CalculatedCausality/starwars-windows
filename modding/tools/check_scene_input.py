@@ -1,6 +1,6 @@
 """From repository root: nice -n 10 python3 -IB modding/tools/check_scene_input.py
 
-Use the EU speech image: without it, dialogue uses text timeouts and the
+Use the speech resource: without it, dialogue uses text timeouts and the
 opening ends earlier. All generated saves and screenshots are private.
 """
 import argparse
@@ -17,6 +17,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from check_menu_load import fingerprint
 from check_population import EXE, benchmark_env, sha256, snapshot
 from check_story import HEADER_SIZE
+from native_fixture import stage_assets, stage_audio
 
 LAST = 930
 RELEASE = 896
@@ -25,24 +26,30 @@ OLD = 'c01032009d748b5d2b53de36838c60152ec2f146b48d2d2473216577cccce05f'
 
 
 def prepare(root, private_exe, expected):
-    assets = ['disc/Star Wars - Episode I - The Phantom Menace (Europe).bin',
-              'modding/extracted/FEDSHIP.LVL',
-              'modding/extracted/FEDSHIP.VRJ', 'modding/extracted/FEDSHIP.VRM']
     if private_exe:
         (root / EXE).parent.mkdir(parents=True)
         shutil.copyfile(private_exe, root / EXE)
-        assets.extend(['disc/SLES_020.34', 'modding/extracted/FRONT.VRM',
-                       'modding/extracted/TPAGE1.BTP', 'modding/extracted/ETITLE.VRM'])
     else:
         snapshot(root)
     digest = sha256(root / EXE)
     if expected and digest != expected:
         raise ValueError(f'Build changed to {digest}; no Windows process started')
     print('FEDSHIP', private_exe or EXE, digest, flush=True)
-    for src in assets:
-        dst = root / src
-        dst.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(src, dst)
+    if private_exe and digest == OLD:
+        # Only the pinned pre-resource executable needs the original files.
+        assets = ['disc/Star Wars - Episode I - The Phantom Menace (Europe).bin',
+                  'disc/SLES_020.34', 'modding/extracted/FRONT.VRM',
+                  'modding/extracted/TPAGE1.BTP', 'modding/extracted/ETITLE.VRM',
+                  'modding/extracted/FEDSHIP.LVL', 'modding/extracted/FEDSHIP.VRJ',
+                  'modding/extracted/FEDSHIP.VRM']
+        for src in assets:
+            dst = root / src
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(src, dst)
+    elif private_exe:
+        stage_assets(root, audio=True)
+    else:
+        stage_audio(root)
     # No steering or Use. The first two samples are neutral in both runs.
     held_route(root, LAST + 1)
     (root / 'idle.txt').write_text(f'0 0 0 {LAST + 1} I\n')
@@ -61,7 +68,7 @@ def run(root, *args):
                           capture_output=True, text=True, errors='replace')
     log = proc.stdout + proc.stderr
     print(*args, 'exit', proc.returncode, flush=True)
-    if (proc.returncode or 'EU disc image unavailable' in log or 'Speech 543:' not in log
+    if (proc.returncode or 'audio disabled' in log or 'EU disc image unavailable' in log or 'Speech 543:' not in log
             or 'Mission FEDSHIP:' in log or 'Loading modding/extracted/FEDSHIP.LVL' not in log):
         raise RuntimeError(log[-1200:])
     return log

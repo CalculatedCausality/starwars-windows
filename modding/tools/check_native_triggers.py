@@ -1,4 +1,5 @@
 """Linux host: nice -n 10 python3 -IB modding/tools/check_native_triggers.py"""
+from hashlib import sha256
 import os
 from pathlib import Path
 import re
@@ -8,7 +9,7 @@ from tempfile import TemporaryDirectory
 
 native = Path(__file__).resolve().parents[2] / 'native'
 sys.path.insert(0, str(native.parent / 'web'))
-import records
+import effect_data
 
 level = (native / 'src/level.c').read_text()
 actor = (native / 'clones/actor_conditions.c').read_text()
@@ -38,8 +39,20 @@ source = r'''
 #define SIZE(type,n) _Static_assert(sizeof(void*)!=4 || sizeof(type)==n,#type)
 #define AT(type,field,n) _Static_assert(__builtin_offsetof(type,field)==n,#field)
 #define CHECK assert
-static void table(FILE *f,long at,void *p,size_t n){
-    assert(fseek(f,at,SEEK_SET)==0 && fread(p,1,n,f)==n);
+static FILE *disc;
+static int assetRead(const char *tag,void *p,size_t n){
+    if(disc){
+        long offset;
+        if(!strcmp(tag,"FKND") && n==18*88)offset=0x691e0;
+        else if(!strcmp(tag,"FSIN") && n==1024)offset=0x6b868;
+        else return 0;
+        return !fseek(disc,offset,SEEK_SET) && fread(p,1,n,disc)==n;
+    }
+    FILE *file=fopen(tag,"rb");
+    if(!file)return 0;
+    int ok=fread(p,1,n,file)==n && fgetc(file)==EOF && !ferror(file);
+    fclose(file);
+    return ok;
 }
 static Level level;
 Level *D_8009A9A0=&level;
@@ -164,12 +177,12 @@ static void checkDraw(void){
     }
     *batch=(MissileSmoke){0};
 }
-static void vents(FILE *art,int replay){
+static void vents(int replay){
     Trigger vents[2]={{-1907,8077,-22004,1,-32762,3072},{-896,8089,-22016,1,-32762,3072}};
     Spawn spawn={.triggers={1,2}};
     Actor a={.spawn=&spawn};
     D_800B6AD4=0;
-    fxSourcesLoad(art);
+    fxSourcesLoad();
     level.triggers=vents;level.triggerCount=2;
     shotCamera.view=(Viewer){.x=-1221,.y=5818,.z=-21376};
     scene=1;calls=0;
@@ -219,7 +232,7 @@ static void vents(FILE *art,int replay){
 
     // The same coordinates on another level use the regular steam preset.
     D_800B6AD4=1;
-    fxSourcesLoad(art);
+    fxSourcesLoad();
     vents[1].state=1;
     cameraEffectTriggers();emitAndUpdateParticles();
     assert(fxCount==1 && fxSources[0].kind==fxKinds+1 && fxPool[255].aging==3);
@@ -230,7 +243,7 @@ static void vents(FILE *art,int replay){
 
     // Exhausted sources leave a trigger armed. Reuse must not resize
     // earlier puffs, and the fixed pool survives repeated saturation.
-    fxSourcesLoad(art);
+    fxSourcesLoad();
     vents[1].state=1;
     for(int i=0;i<16;i++)spawnImpactEffectAtCoords(0,i,0,0,14);
     cameraEffectTriggers();assert(vents[1].state);
@@ -247,10 +260,10 @@ static void vents(FILE *art,int replay){
     assert(!fxCount && !fxLive);
 }
 
-static void movingSource(FILE *art){
+static void movingSource(void){
     // Reference snapshots from the port: interpolate from the preceding tick,
     // newest first. The last frame remains visible after the list empties.
-    fxSourcesLoad(art);
+    fxSourcesLoad();
     FxPlace moving={1,2,3,0};
     SVec velocity={-7,13,0};
     ParticleKind kind={.every=2,.count=3,.life=4,.aging=2,.size=40,.randomSize=127,
@@ -275,12 +288,16 @@ static void movingSource(FILE *art){
 }
 
 int main(int argc,char **argv){
-    assert(argc==3);
+    assert(argc==2);
     compareDispatch();
     for(unsigned i=0;i<sizeof fxPictures/sizeof *fxPictures;i++)fxPictures[i]=i;
     srand(42);int next=rand();srand(42);
-    FILE *art=fopen(argv[1],"rb");assert(art);
-    fxSourcesLoad(art);
+    disc=fopen(argv[1],"rb");assert(disc);
+    fxSourcesLoad();
+    ParticleKind kinds[18];
+    s16 sines[512];
+    memcpy(kinds,fxKinds,sizeof kinds);
+    memcpy(sines,particleSines,sizeof sines);
     // Active guards catch iteration or link writes past either endpoint.
     Trigger storage[5];
     for(int i=0;i<5;i++)storage[i]=(Trigger){10,-10,30,1,7,5};
@@ -379,12 +396,15 @@ int main(int argc,char **argv){
     t[0].what=-1;
     tick(t+2,7);
     assert(t[1].what==-1 && storage[0].what==7 && storage[4].what==7);
-    vents(art,0);
-    fclose(art);
-    art=fopen(argv[2],"rb");assert(art);
-    vents(art,1);
-    movingSource(art);
-    fclose(art);
+    vents(0);
+    fclose(disc);disc=NULL;
+    memset(fxKinds,0,sizeof fxKinds);
+    memset(particleSines,0,sizeof particleSines);
+    fxSourcesLoad();
+    assert(!memcmp(kinds,fxKinds,sizeof kinds));
+    assert(!memcmp(sines,particleSines,sizeof sines));
+    vents(1);
+    movingSource();
     assert(rand()==next);
 }
 '''
@@ -395,8 +415,10 @@ with TemporaryDirectory() as directory:
                     '-fno-sanitize-recover=all', '-I', native, '-x', 'c', '-', '-o', binary],
                    input=source, text=True, check=True, env=dict(os.environ, TMPDIR=directory))
     disc = native.parent / 'disc/SLES_020.34'
-    browser = Path(directory) / 'EU.DAT'
-    browser.write_bytes(records.tables(disc.read_bytes()))
-    records.check(browser)
-    subprocess.run([binary, disc, browser], check=True, cwd=directory)
-print(f'{len(effects)} effects, camera, actor links, both vents, steam, limits, EU browser data, redraw and RNG passed')
+    original_data = disc.read_bytes()
+    assert sha256(original_data).hexdigest() == 'b6e30fc43988623c31eee487ceec75cd827ac1a9eb824490200582f3edbb4196'
+    sections = effect_data.sections(original_data)
+    for tag in ('FKND', 'FSIN'):
+        (Path(directory) / tag).write_bytes(sections[tag])
+    subprocess.run([binary, disc], check=True, cwd=directory)
+print(f'{len(effects)} effects, camera, actor links, both vents, steam, limits, native particle sections, redraw and RNG passed')

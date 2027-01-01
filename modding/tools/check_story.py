@@ -1,6 +1,6 @@
 """Play connected campaign routes with the real state from each Windows handoff.
 
-Run from the repository root. The executable, disc audio, Base maps and test save
+Run from the repository root. The executable, packed resources and test save
 live in a temporary fixture. Use --through LEVEL to stop after a particular win.
 --entries DIR keeps each verified handoff, the route logs and the adjusted
 ASSAULT inputs for record_route.py.
@@ -19,6 +19,7 @@ from benchmark_native import pack_files, sha256
 from check_menu_load import fingerprint
 from check_population import EXE, benchmark_env
 from level_names import CAMPAIGN
+from native_fixture import stage_assets
 
 # Spawn, original script and its STEP_DEAD destination, starting health.
 DEFEATS = {
@@ -33,15 +34,14 @@ ENTRY_SIZE = HEADER_SIZE + 100*8 + 4
 
 
 def snapshot(root, levels):
-    sources = {path.relative_to(Path.cwd()) for level in levels for path in pack_files(level)}
+    references = {path.relative_to(Path.cwd()) for level in levels for path in pack_files(level)}
     for level in levels:
         if level in CAMPAIGN:
             for ext in ('LVL', 'VRJ', 'VRM'):
-                if Path('modding/extracted', f'{level}.{ext}') not in sources:
+                if Path('modding/extracted', f'{level}.{ext}') not in references:
                     raise ValueError(f'Missing Base file {level}.{ext}')
-    sources.update((EXE, Path('disc/SLES_020.34'),
-                    Path('disc/Star Wars - Episode I - The Phantom Menace (Europe).bin')))
-    sources.update(Path('modding/extracted') / name for name in ('FRONT.VRM', 'ETITLE.VRM', 'TPAGE1.BTP'))
+    stage_assets(root, audio=True)
+    sources = {EXE}
     sources.update(Path('native/routes') / f'{level}.txt' for level in levels)
     for src in sorted(sources):
         dst = root / src
@@ -53,7 +53,7 @@ def snapshot(root, levels):
     print('Native build:', digest, flush=True)
 
 
-def entry(slot, index, *, check_level=False):
+def entry(slot, index, *, check_level=False, level_data=None):
     # The child saved after playing 100 ticks. Resume testing from that
     # level's entry, not the child's later position or remaining inventory.
     if not 0 < index < len(CAMPAIGN):
@@ -65,13 +65,16 @@ def entry(slot, index, *, check_level=False):
             unpack_from('<I', raw, 52)[0] != index or
             unpack_from('<I', raw, len(raw)-4)[0] != (fingerprint(raw[:HEADER_SIZE]) ^ fingerprint(raw[HEADER_SIZE:-4]))):
         raise ValueError(f'Bad campaign test save for {CAMPAIGN[index]}')
-    if check_level:
+    if check_level or level_data is not None:
         name = CAMPAIGN[index]
-        files = {p.suffix: p for p in pack_files(name)}
-        if '.LVL' not in files:
-            raise ValueError(f'Missing level file for {name}')
-        level = files['.LVL'].read_bytes()
-        expected = fingerprint(level)
+        if level_data is None:
+            # In the campaign comparison, keep the extracted level as an
+            # independent reference for the player's reconstructed fingerprint.
+            files = {p.suffix: p for p in pack_files(name)}
+            if '.LVL' not in files:
+                raise ValueError(f'Missing level file for {name}')
+            level_data = files['.LVL'].read_bytes()
+        expected = fingerprint(level_data)
         if unpack_from('<I', raw, 20)[0] != expected:
             raise ValueError(f'Campaign entry does not match the current {name} level')
     return raw[52:HEADER_SIZE]
@@ -162,7 +165,7 @@ def play_route(root, level, carry, history, transition, entries):
     if transition:
         cmd.append('--test-transition')
     path = f'modding/extracted/{level}.LVL'
-    print(level, 'LVL', sha256(root / path), 'route', sha256(root / cmd[3]), flush=True)
+    print(level, 'LVL', sha256(Path(path)), 'route', sha256(root / cmd[3]), flush=True)
     env = benchmark_env()
     if level == 'SWAMP':
         env['TPM_MOVER_TRACE'] = '8000:9500'
@@ -178,7 +181,7 @@ def play_route(root, level, carry, history, transition, entries):
     if (result.returncode or not win or f'Loading {path}' not in log[:win.start()] or
             'Loading modding/built/' in log or f'Mission {level}:' in log or
             'Mechanics test:' in log or 'back to the checkpoint' in log or
-            'EU disc image unavailable' in log or 'Failed line ' in log or
+            'audio disabled' in log or 'Failed line ' in log or
             (index and f'Campaign entry {index} ' not in log[:win.start()])):
         raise RuntimeError(log[-2200:])
     if level in DEFEATS:

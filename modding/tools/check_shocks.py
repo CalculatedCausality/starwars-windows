@@ -8,7 +8,6 @@ import sys
 from tempfile import TemporaryDirectory
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import check_population as battle
 from check_menu_load import fingerprint
 from check_story import EXE, HEADER_SIZE, benchmark_env, snapshot
 
@@ -172,7 +171,7 @@ def check_breakup(root):
     # On this EU route actor 48 falls intact. Save with both sets of
     # parts moving, before the second one hits the floor.
     live = run(*cmd, '2174')
-    assert 'Frame 2174 ' in live and 'EU disc image unavailable' not in live
+    assert 'Frame 2174 ' in live and 'audio disabled' not in live
     assert re.search(r'^Actor 48 .* health -2 state 1 label 7 ', live, re.M)
     assert not any(' actor 48 ' in row for row in pieces(live))
     for actor, start, rest in ((92, 2039, 2123), (88, 2065, 2154)):
@@ -207,7 +206,6 @@ def check_breakup(root):
 if __name__ == '__main__':
     with TemporaryDirectory(dir='native/build', prefix='shocks-') as tmp:
         folder = Path(tmp).resolve()
-        battle.snapshot(folder)
         snapshot(folder, ['FEDSHIP', 'FINAL', 'ASSAULT'])
         check_battle(folder)
         check_battle_rifles(folder)

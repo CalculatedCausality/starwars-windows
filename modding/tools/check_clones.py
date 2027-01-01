@@ -22,9 +22,15 @@ def check(name, directory):
         # Validate actual LVL offsets using the game's 32-bit layout.
         output = directory / "levels.js"
         compiler = ["emcc", "-DTPM_PORT", "-DNON_MATCHING", "-sNODERAWFS=1", "-sENVIRONMENT=node"]
-        levels = [ROOT / "modding/extracted" / f"{level}.LVL" for level in CAMPAIGN]
-        levels += [NATIVE / "build/web/pack" / f"{level}.LVL" for level in CUSTOM + BATTLE_VARIANTS]
-        run = ["node", output, *levels]
+        web = NATIVE / "build/web"
+        run = ["node", output, web / "world.tpr"]
+        for level in CAMPAIGN:
+            key = f"modding/extracted/{level}.LVL"
+            run.extend([key, ROOT / key])
+        for level in CUSTOM + BATTLE_VARIANTS:
+            # Only the web pack can supply bonus references; installed maps may be stale.
+            reference = web / "pack" / f"{level}.LVL"
+            run.extend([f"modding/built/{level}.LVL", reference if reference.is_file() else "-"])
     else:
         output = directory / name
         compiler = ["cc", "-fsanitize=undefined", "-fno-sanitize-recover=all"]

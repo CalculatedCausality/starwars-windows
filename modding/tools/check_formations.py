@@ -13,6 +13,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from check_menu_load import fingerprint
 from check_population import EXE, MAP, benchmark_env, snapshot
 from formations import population
+from native_fixture import rebuild_world
 
 
 def check(root, pictures):
@@ -97,10 +98,12 @@ def check(root, pictures):
         for missing in (root / path, root / MAP.with_suffix('.VRM')):
             held = missing.rename(missing.with_suffix('.held'))
             try:
+                rebuild_world(root)
                 log = run('--test-load', expected=1)
                 assert 'Restored ' not in log and save.read_bytes() == good, missing
             finally:
                 held.rename(missing)
+                rebuild_world(root)
         log = run(name, '--original', '--capture', expected=1)
         assert 'original' in log.lower(), log[-2000:]
 

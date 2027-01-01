@@ -76,14 +76,10 @@ static int edModelMaterials(const char *art,int built){
     if(custom)art=customLevelName(customMapId(custom));
     char path[64];
     snprintf(path,sizeof path,"modding/%s/%s.VRM",built?"built":"extracted",art);
-    FILE *f=_fsopen(path,"rb",_SH_DENYWR);
-    if(!f)return 0;
-    long n=fseek(f,0,SEEK_END)?-1:ftell(f);
     /* 1024 descriptors and at most one page per VRAM column. */
-    u8 *data=n>=8 && n<=8+8192+16*32776?malloc(n):NULL;
-    int ok=data && !fseek(f,0,SEEK_SET) && fread(data,1,n,f)==(size_t)n && !ferror(f);
-    fclose(f);
-    ok=ok && word(data)<=8192 && readMaterialData(data,(unsigned)n);
+    size_t n;
+    u8 *data=gameResource(path,8+8192+16*32776,&n);
+    int ok=data && n>=8 && word(data)<=8192 && readMaterialData(data,(unsigned)n);
     free(data);
     return ok;
 }

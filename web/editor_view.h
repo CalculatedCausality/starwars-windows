@@ -6,8 +6,7 @@
 /* The native mesh and gun readers only need these three paths. All file
    publication stays in IndexedDB; no Windows storage calls in this build. */
 typedef struct {const char *name,*art,*source;int original;} EdFiles;
-static uint8_t *edReadFile(const char *path,size_t limit,size_t *size,FILE **keep,char error[160]);
-static int edMissing(const char *path){return GetFileAttributesA(path)==INVALID_FILE_ATTRIBUTES;}
+#include "../native/editor/source.h"
 #include "../native/editor/tripod_files.h"
 #include "../native/editor/mesh.h"
 #include "../native/editor/pick.h"

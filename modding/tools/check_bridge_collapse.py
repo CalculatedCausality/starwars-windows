@@ -1,6 +1,6 @@
 """WSL: nice -n 10 python3 -IB modding/tools/check_bridge_collapse.py [--frames DIR]
 
-Use the EU audio image for dialogue timing. Run the campaign approach, replay
+Use native audio for dialogue timing. Run the campaign approach, replay
 the recorded inputs and compare with an unmodified private editor copy.
 """
 import argparse
@@ -12,10 +12,11 @@ import sys
 from tempfile import TemporaryDirectory
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from check_dialogue_play import IMAGE, SAVE
+from check_dialogue_play import SAVE
 from check_editor_play import DISC, EDITED, checksum
 from check_population import EXE, benchmark_env, sha256, snapshot
 from level import Level
+from native_fixture import stage_audio
 
 ROUTE = Path('native/routes/GARDEN.txt')
 LAST = 860
@@ -30,7 +31,8 @@ def require(ok, reason):
 
 
 def prepare(root):
-    for path in (IMAGE, ROUTE, DISC/'GARDEN.LVL', DISC/'GARDEN.VRJ', DISC/'GARDEN.VRM'):
+    stage_audio(root)
+    for path in (ROUTE, DISC/'GARDEN.LVL', DISC/'GARDEN.VRJ', DISC/'GARDEN.VRM'):
         (root/path.parent).mkdir(parents=True, exist_ok=True)
         copyfile(path, root/path)
 
@@ -79,7 +81,7 @@ def run(root, tick, mode, view=(), route=ROUTE):
     marker = {'save': f'Saved route at tick {tick}', 'replay': f'Restored {tick} ticks:',
               'waterfall': 'Waterfall: fall ',
               'editor': 'Playing edited Base GARDEN'}[mode]
-    require(marker in log and 'EU disc image unavailable' not in log, f'{marker} or speech missing')
+    require(marker in log and 'audio disabled' not in log, f'{marker} or speech missing')
     if mode == 'waterfall':
         require(f'Restored {tick} ticks:' in log, 'wrong river save')
         print(next(s for s in log.splitlines() if s.startswith(marker)), flush=True)

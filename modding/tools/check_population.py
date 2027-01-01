@@ -17,6 +17,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from benchmark_native import parse_result, sha256
 from formations import LARGE_COUNTS, population
 from level import Level
+from native_fixture import rebuild_world, stage_assets
 
 EXE = Path('native/build/level.exe')
 MAP = Path('modding/built/BATTLE.LVL')
@@ -28,7 +29,8 @@ def snapshot(root):
     expected = receipt.read_text(encoding='ascii').split()
     if len(expected) != 2 or expected[1] != 'build/level.exe':
         raise ValueError('Expected the receipt from native/build.sh')
-    for source in (EXE, Path('disc/SLES_020.34'),
+    stage_assets(root)
+    for source in (EXE,
                    *(Path('modding/extracted') / name for name in
                      ('FRONT.VRM', 'TPAGE1.BTP', 'ETITLE.VRM')),
                    MAP, MAP.with_suffix('.VRJ'), MAP.with_suffix('.VRM')):
@@ -52,6 +54,7 @@ def deployments(root):
                 for a in level.actors):
             raise ValueError('invalid spawn table')
         path.write_bytes(data)
+        rebuild_world(root)
         yield count, sha256(path)
 
 

@@ -12,14 +12,15 @@ from check_native_run import run
 from check_menu_load import fingerprint
 from edit_mission import level_names, material_limit, validate_export
 from level_names import CAMPAIGN, CUSTOM
+from native_fixture import stage_assets
 
 
 def stage(root):
     exe = Path('native/build/level.exe')
     ext = Path('modding/extracted')
-    for source in (exe, Path('disc/SLES_020.34'), ext / 'FRONT.VRM', ext / 'TPAGE1.BTP',
-                   ext / 'ETITLE.VRM', *(ext / f'{name}.{suffix}'
-                   for name in CAMPAIGN for suffix in ('LVL', 'VRM', 'VRJ')),
+    stage_assets(root)
+    for source in (exe,
+                   *(ext / f'{name}.{suffix}' for name in CAMPAIGN for suffix in ('LVL', 'VRM', 'VRJ')),
                    *(Path('modding/built') / f'CANYON.{suffix}' for suffix in ('LVL', 'VRM', 'VRJ'))):
         dest = root / source
         dest.parent.mkdir(exist_ok=True, parents=True)

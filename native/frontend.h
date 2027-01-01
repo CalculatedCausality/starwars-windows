@@ -423,8 +423,11 @@ static void menuImage(void){
 #endif
     static u16 art[240][320];
     if(!menuTexture){
-        FILE *f=fopen("modding/extracted/ETITLE.VRM","rb");
-        CHECK(f && fread(art,sizeof art,1,f)==1);fclose(f);
+        size_t n;
+        unsigned char *data=gameResource("modding/extracted/ETITLE.VRM",163840,&n);
+        CHECK(data && n==163840);
+        memcpy(art,data,sizeof art);
+        free(data);
         glGenTextures(1,&menuTexture);
     }
     if(menuPage==CREDITS)drawCredits(dc,pixels,art);

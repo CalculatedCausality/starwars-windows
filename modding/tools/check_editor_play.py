@@ -10,6 +10,7 @@ from tempfile import TemporaryDirectory
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from check_population import EXE, benchmark_env, sha256, snapshot
 from level_names import BATTLE_VARIANTS, CUSTOM
+from native_fixture import ASSETS
 
 BUILT = Path('modding/built')
 DISC = Path('modding/extracted')
@@ -83,7 +84,7 @@ def check(root):
     (folder / 'FEDSHIP').mkdir()
     stale = folder / 'FEDSHIP/source.txt'
     stale.write_bytes(b'Expanded FEDSHIP\n')
-    sources = {p: sha256(p) for d in (DISC, BUILT, Path('disc')) for p in (root / d).iterdir()}
+    sources = {p: sha256(p) for d in (DISC, BUILT, ASSETS) for p in (root / d).iterdir()}
     sources[stale] = sha256(stale)
     run(root, 'Base', 'FEDSHIP', 'FEDSHIP', 'missing Base copy with a legacy copy present')
     run(root, 'Bonus', 'CANYON', 'CANYON', 'missing Bonus copy')

@@ -5,6 +5,7 @@
 #include <io.h>
 #include "../levels.h"
 #include "document.h"
+#include "source.h"
 #include "steps.h"
 
 /* Keep actual LVL and MIS files together. The receipt prevents accidentally
@@ -61,7 +62,8 @@ static uint8_t *edReadFile(const char *path,size_t limit,size_t *size,FILE **kee
 static int edReadPair(const EdFiles *f,const char *dir,EdVersion *v,FILE **keep,char error[160]){
     char path[MAX_PATH];
     snprintf(path,sizeof path,"%s/%s.LVL",dir?dir:f->source,f->name);
-    v->lvl=edReadFile(path,ED_MAX_LEVEL,&v->size,NULL,error);
+    v->lvl=dir?edReadFile(path,ED_MAX_LEVEL,&v->size,NULL,error):
+               edReadSource(path,ED_MAX_LEVEL,&v->size,error);
     if(!v->lvl)return 0;
     if(f->original){
         v->mis=calloc(1,1);

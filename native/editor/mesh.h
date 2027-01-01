@@ -140,7 +140,7 @@ static int edMeshLoad(EdMesh *m,const EdFiles *f,const EdDoc *d,char error[160])
     char path[MAX_PATH];
     snprintf(path,sizeof path,"%s/%s.VRJ",f->source,f->art);
     size_t size;
-    uint8_t *vrj=edReadFile(path,ED_MAX_LEVEL,&size,NULL,error);
+    uint8_t *vrj=edReadSource(path,ED_MAX_LEVEL,&size,error);
     if(!vrj)return 0;
     WorldTiles *tiles=&m->draw.tiles;
     int ok=worldTilesInit(tiles,d->now.lvl+d->terrain.textureOffset,d->terrain.textures,0);

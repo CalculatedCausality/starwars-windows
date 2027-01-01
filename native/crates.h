@@ -56,22 +56,16 @@ static void initCrates(Level *level){
     nativeCrateStorage(crateSlots,capacity);
     initializeCratePool();
 
-    // EU data is 44 bytes later. Only the flags word of each pointed-to
-    // material is needed. Never expose disc addresses to native FACE_FLAGS.
-    FILE *exe=openEUTables();
-    CHECK(exe);
-    table(exe,0x7abd0-0xf800,D_8007ABA4,sizeof D_8007ABA4);
-    table(exe,0x7ac10-0xf800,D_8007ABE4,sizeof D_8007ABE4);
+    CHECK(assetRead("FBOX",D_8007ABA4,sizeof D_8007ABA4));
+    CHECK(assetRead("FFAC",D_8007ABE4,sizeof D_8007ABE4));
     for(int i=0;i<5;i++){
         NativeCrateShape *shape=&D_8007ABE4[i];
         for(int k=0;k<4;k++)CHECK((u32)shape->corners[k]<8);
-        u32 address=shape->face&0xffffff;
-        CHECK(address>=0x10000);
-        table(exe,address-0xf800,&crateMaterials[i].flags,sizeof(u32));
+        // On disk the first word holds the material flags directly.
+        crateMaterials[i].flags=shape->face;
         CHECK(crateMaterials[i].flags&FACE_CRATE);
         shape->face=(u32)&crateMaterials[i];
     }
-    fclose(exe);
 }
 
 // Call for each search: a crate hides its own faces while testing a push.

@@ -24,6 +24,8 @@
 #include "clones/level_data.h"
 #include "task.h"
 #include "editor/api.h"
+#include "game_data.h"
+#include "world_data.h"
 
 Level *D_8009A9A0;
 s32 D_8009A9AC;
@@ -38,26 +40,38 @@ static u8 *span(unsigned offset,unsigned size){
     return file+offset;
 }
 static int useBuilt,playEdited;
+// The editor and game share this process's asset selection. Each caller
+// owns a fresh copy: relocating a level must never change the editor source.
+unsigned char *gameResource(const char *path,size_t limit,size_t *size){
+    return worldRead(ASSET_PATH("world.tpr"),path,limit,size);
+}
 static u8 *readFile(const char *name,const char *ext,unsigned *size){
     char path[MAX_PATH];
-    if(useBuilt){
-        CHECK(snprintf(path,sizeof path,"modding/built/%s.%s",name,ext)<MAX_PATH);
-        if(GetFileAttributesA(path)==INVALID_FILE_ATTRIBUTES){
-            CHECK(GetLastError()==ERROR_FILE_NOT_FOUND);
-            CHECK(_stricmp(name,"BATTLE") && _stricmp(name,"CANYON") && _stricmp(name,"RELAY"));
-            CHECK(snprintf(path,sizeof path,"modding/extracted/%s.%s",name,ext)<MAX_PATH);
-        }
-    }else CHECK(snprintf(path,sizeof path,"%s.%s",name,ext)<MAX_PATH);
+    const char *prefix="";
+    if(useBuilt)prefix=!strcmp(name,"FRONT") || !strcmp(name,"TPAGE1")?
+        "modding/extracted/":"modding/built/";
+    int len=snprintf(path,sizeof path,"%s%s.%s",prefix,name,ext);
+    CHECK(len>0 && len<MAX_PATH);
     printf("Loading %s\n",path);
-    FILE *f=fopen(path,"rb");
-    CHECK(f && !fseek(f,0,SEEK_END));
-    long n=ftell(f);
-    CHECK(n>0);
-    rewind(f);
-    u8 *p=malloc(n);
-    CHECK(p && fread(p,1,n,f)==(size_t)n);
-    fclose(f);
-    *size=n;
+#ifndef __EMSCRIPTEN__
+    // Only an explicit external Bonus path can name loose map files. A
+    // damaged or missing archive member must never fall back to local data.
+    if(!useBuilt && strncmp(path,"modding/extracted/",sizeof "modding/extracted/"-1)){
+        FILE *f=fopen(path,"rb");
+        CHECK(f && !fseek(f,0,SEEK_END));
+        long n=ftell(f);
+        CHECK(n>0 && n<=16*1024*1024 && !fseek(f,0,SEEK_SET));
+        u8 *p=malloc(n);
+        CHECK(p && fread(p,1,n,f)==(size_t)n);
+        fclose(f);
+        *size=(unsigned)n;
+        return p;
+    }
+#endif
+    size_t n;
+    u8 *p=gameResource(path,16*1024*1024,&n);
+    CHECK(p && n);
+    *size=(unsigned)n;
     return p;
 }
 
@@ -124,11 +138,8 @@ static int drillStarted;
 static WorldGroups terrainGroups;
 static void terrainGroupStart(int campaign){
     if(campaign){
-        FILE *exe=openEUTables();CHECK(exe);
-        table(exe,0x712f8,terrainGroups.brightness,sizeof terrainGroups.brightness);
-        table(exe,0x6a8cc,terrainGroups.step,sizeof terrainGroups.step);
-        table(exe,0x6a8d4,&terrainGroups.bits,1);
-        fclose(exe);
+        _Static_assert(sizeof(WorldGroups)==17,"terrain group record");
+        CHECK(assetRead("TGRP",&terrainGroups,sizeof terrainGroups));
     }
     terrainFadeInit(campaign?&terrainGroups:NULL);
 }
@@ -491,7 +502,8 @@ int main(int argc,char **argv){
     CHECK(len && len<MAX_PATH);
     *wcsrchr(root,L'\\')=0;
     CHECK(SetCurrentDirectoryW(root) && SetCurrentDirectoryW(L"..\\.."));
-    packedGame=GetFileAttributesA(EU_DISC_TABLES)==INVALID_FILE_ATTRIBUTES;
+    packedGame=GetFileAttributesA(INSTALLED_ASSETS "game.tpr")==INVALID_FILE_ATTRIBUTES &&
+               GetFileAttributesA("refs/game.tpr")!=INVALID_FILE_ATTRIBUTES;
 #endif
     int title=argc==1,load=0,testCarry=0,testTransition=0,testResume=0,declineExit=0;
 #ifdef __EMSCRIPTEN__
@@ -787,7 +799,7 @@ int main(int argc,char **argv){
             CHECK(base==name && !strcmp(base,customLevelName(deployment)));
     }
     CHECK(!declineExit || (battle && testTransition));
-    if(battle==1 && base!=name && builtLevelPath(name,base))name=base;
+    if(battle && (base==name || builtLevelPath(name,base)))name=base=customLevelName(deployment);
     CHECK(!(carrierTest || rollTest) || (battle==1 && carrierTest+rollTest+shieldTest==1));
     CHECK(!battle || (!original && !initialCarry.level));
     // Never select an old campaign pack by probing for a .LVL or .MIS,
@@ -917,7 +929,7 @@ int main(int argc,char **argv){
     if(battle>=2)cameraDistance=680;
     if(scenario==DOOR)cameraDistance=380;
     initAudio(battle?"GARDEN":base,(!proof && !saveTest && !cinemaTest) || scenario==AUDIO);
-    CHECK(!tourLast || (discImage && !device));
+    CHECK(!tourLast || (speechFile && !device));
     recording=!playEdited && (campaignMap || battle) && (!proof || saveTest==3) && (name==path || base==name);
     srand(1);
     breakTrace=getenv("TPM_BREAK_TRACE")!=NULL;

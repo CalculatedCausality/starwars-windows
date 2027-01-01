@@ -63,6 +63,6 @@ static void benchmarkSimulation(unsigned duration){
            WARMUP,BATCH,duration,total,total/duration,duration*1000.0/(30*total),worst,
            first.actors,peak.actors,last.actors,first.combatants,peak.combatants,last.combatants,
            first.shots,peak.shots,last.shots,first.bodies,peak.bodies,last.bodies,
-           D_800B2F10->health,!!discImage,!!reverb.size,!!getenv("TPM_CLASSIC_SQUADS"),
+           D_800B2F10->health,!!speechFile,!!reverb.size,!!getenv("TPM_CLASSIC_SQUADS"),
             benchmarkTracing());
 }

@@ -4,6 +4,7 @@
 /* The editor and game are linked into the same Windows application. A
    playtest gets its own process so the paused level stays in memory. */
 int nativeEditor(HWND game,const char *base,int original,int test);
+unsigned char *gameResource(const char *path,size_t limit,size_t *size);
 const char *audioSourcePath(void);
 /* NULL on success; offline checks decode the same PCM without opening WinMM. */
 const char *editorRecordingPlay(int speech,int offline);

@@ -1,6 +1,6 @@
 """From the repo root after native/build.sh: nice -n 10 python3 -IB modding/tools/check_pod_play.py
 
-Silent standalone checks and campaign checks with disc speech. Each case owns
+Silent standalone checks and campaign checks with native speech. Each case owns
 its executable, captures and save slot. Never stage editor maps or overrides.
 """
 from pathlib import Path
@@ -15,10 +15,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from check_population import EXE, benchmark_env, sha256, snapshot
 from check_story import entry, rating_entry
 from level_names import CAMPAIGN
+from native_fixture import rebuild_world, stage_audio
 
 EXTRACTED = Path('modding/extracted')
 ROUTE = Path('native/routes/RACE.txt')
-IMAGE = Path('disc/Star Wars - Episode I - The Phantom Menace (Europe).bin')
 TRANSITION = ('RACE', '--route', str(ROUTE), '--test-transition')
 FRAMES = ('grid', 'pause', 'straight', 'bend', 'canyon', 'return', 'result')
 MAUL = CAMPAIGN.index('MAUL')
@@ -71,9 +71,11 @@ def standalone(root):
         path = root / EXTRACTED / name
         held = path.rename(path.with_suffix('.missing'))
         try:
+            rebuild_world(root)
             run(root, '--test-podrace', refusal='Missing original arena files')
         finally:
             held.rename(path)
+            rebuild_world(root)
     if list(root.rglob('*.bmp')):
         raise ValueError('Rejected request produced a frame')
     log = run(root, '--test-podrace')
@@ -89,7 +91,7 @@ def transition(root, *, original=False):
     log = run(root, *TRANSITION, *options)
     # The route process closes audio after all its campaign children.
     audio = re.findall(r'^Audio starts music/speech/fx .*$', log, re.M)
-    if ('EU disc image unavailable' in log or not audio or
+    if ('audio disabled' in log or not audio or
             not re.match(r'Audio starts music/speech/fx \d+/[1-9]\d*/\d+, '
                          r'non-silent blocks \d+/[1-9]\d*/\d+,', audio[-1])):
         raise RuntimeError(f'Missing Arena speech\n{log[-2200:]}')
@@ -132,16 +134,11 @@ def check(folder):
             if case == 'standalone':
                 standalone(root)
                 continue
-            # Move one private image between otherwise independent fixtures.
-            image = folder / IMAGE.name
-            if case == 'direct':
-                copyfile(IMAGE, image)
-            image.rename(root / IMAGE)
+            stage_audio(root)
             if case == 'direct':
                 direct = transition(root)
             elif transition(root, original=True) != direct:
                 raise ValueError('--original changed the win, MAUL carry or rating history')
-            (root / IMAGE).rename(image)
     print('Standalone Podrace inputs, title, refusals and Base RACE to MAUL handoff passed')
 
 

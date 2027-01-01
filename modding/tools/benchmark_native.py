@@ -28,6 +28,7 @@ def sha256(path):
 
 
 def pack_files(level):
+    """Loose reference inputs for modding and conversion comparisons."""
     if level not in CAMPAIGN + CUSTOM + BATTLE_VARIANTS:
         raise ValueError(f"Unknown level: {level}")
     campaign = level in CAMPAIGN
@@ -76,12 +77,21 @@ def main():
     if args.runs < 1 or not 1 <= args.ticks <= 180000:
         parser.error("use positive runs and 1–180000 ticks")
 
-    files = {p for name in args.levels for p in pack_files(name)}
+    from native_fixture import records
+    # Measure the same verified sound banks and maps as the installed player.
+    assets = EXE.parent / "assets"
+    hashes = {str((assets / name).relative_to(ROOT)): records.check(assets / name)
+              for name in records.RECORDS}
+    scripts = {"BATTLE" if level in BATTLE_VARIANTS else level
+               for level in args.levels if level not in CAMPAIGN}
+    for name in sorted(scripts):
+        script = f"modding/built/{name}.MIS"
+        hashes[script] = sha256(ROOT / script)
     report = {
         "checkout": git("rev-parse", "HEAD"),
         "dirty": bool(git("--no-optional-locks", "status", "--porcelain")),
         "exe_sha256": sha256(EXE),
-        "pack_sha256": {p.relative_to(ROOT).as_posix(): sha256(p) for p in sorted(files)},
+        "pack_sha256": hashes,
         "counts": "start, sampled peak, end; combatants = living NPCs on sides 1 and 2",
         "runs": [],
     }
@@ -100,6 +110,8 @@ def main():
                                stderr=proc.stderr.decode(errors="replace"))
                     if proc.returncode:
                         raise ValueError(f"native exit {proc.returncode}")
+                    if "audio disabled" in run["stderr"]:
+                        raise ValueError("benchmark ran without audio")
                     run["result"] = parse_result(run["stdout"], args.ticks)
                     times.append(run["result"]["ms_per_tick"])
                 except (OSError, ValueError, TypeError, KeyError) as exc:

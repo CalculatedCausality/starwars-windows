@@ -40,19 +40,16 @@ static int stepLife;
 static u16 stepScale,stepPicture[10];
 static GLuint stepTexture;
 
-static void stepsLoad(FILE *exe){
+static void stepsLoad(void){
     // Fourteen entries only. 14 is silent and 15 has no material record.
-    table(exe,0x7ab88-0xf800,D_8007AB5C,14*sizeof(s32));
+    CHECK(assetRead("FSTP",D_8007AB5C,14*sizeof(s32)));
     for(int i=1;i<14;i++)CHECK((unsigned)D_8007AB5C[i]<(i<6?5u:9u));
     D_8007AB5C[15]=256;
-    table(exe,0x792ac-0xf800,&stepGravity,sizeof stepGravity);
-    int picture;
-    long kind=0x7919c-0xf800+7*24;
-    table(exe,kind,&picture,sizeof picture);
-    table(exe,kind+4,&stepLife,sizeof stepLife);
-    table(exe,kind+8,&stepScale,sizeof stepScale);
-    CHECK((unsigned)picture<16 && stepLife>0 && stepLife<=65535 && stepScale && stepScale<=32767);
-    table(exe,0x79018-0xf800+picture*24,stepPicture,sizeof stepPicture);
+    CHECK(assetRead("FGRV",&stepGravity,sizeof stepGravity));
+    CHECK(assetRead("FLIF",&stepLife,sizeof stepLife));
+    CHECK(assetRead("FSCL",&stepScale,sizeof stepScale));
+    CHECK(stepLife>0 && stepLife<=65535 && stepScale && stepScale<=32767);
+    CHECK(assetRead("FDRP",stepPicture,sizeof stepPicture));
     const u16 *p=stepPicture;
     CHECK(p[0]<=240 && p[1]<=240 && p[2]==16 && p[3]==16 && p[4]<=192 && !(p[4]&63)
           && p[5]<256 && !p[6] && p[7]==2 && p[8]==1 && p[9]==1);

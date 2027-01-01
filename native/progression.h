@@ -7,11 +7,10 @@ static int originalFilesReady(const char *const files[]){
     for(unsigned i=0;files[i];i++){
         char path[64];
         snprintf(path,sizeof path,"modding/extracted/%s",files[i]);
-        DWORD attr=GetFileAttributesA(path);
-        if(attr==INVALID_FILE_ATTRIBUTES || (attr&FILE_ATTRIBUTE_DIRECTORY))return 0;
+        if(!worldHas(ASSET_PATH("world.tpr"),path))return 0;
     }
-    DWORD attr=GetFileAttributesA(euTablePath());
-    return attr!=INVALID_FILE_ATTRIBUTES && !(attr&FILE_ATTRIBUTE_DIRECTORY);
+    size_t bytes;
+    return assetBlock("HBAR",&bytes)!=NULL;
 }
 static int podRaceReady(void){
     const char *files[]={"RACE.LVL","RACE.VRM","RACE.VRJ","FRONT.VRM",NULL};
@@ -45,8 +44,10 @@ static int customLevelReady(int id){
         if(i==3 && map==1)continue;
         char path[MAX_PATH];
         snprintf(path,sizeof path,"modding/built/%s.%s",i?customLevelName(map):name,extensions[i]);
-        DWORD attr=GetFileAttributesA(path);
-        if(attr==INVALID_FILE_ATTRIBUTES || (attr&FILE_ATTRIBUTE_DIRECTORY))return 0;
+        if(i==3){
+            DWORD attr=GetFileAttributesA(path);
+            if(attr==INVALID_FILE_ATTRIBUTES || (attr&FILE_ATTRIBUTE_DIRECTORY))return 0;
+        }else if(!worldHas(ASSET_PATH("world.tpr"),path))return 0;
     }
     return 1;
 }

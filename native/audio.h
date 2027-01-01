@@ -1,30 +1,18 @@
 // Native stereo PCM mixer. Only the main thread touches game objects.
-static FILE *discImage;
+static FILE *speechFile;
 const char *audioSourcePath(void){
-    return packedGame?"refs/FILE.001":"disc/Star Wars - Episode I - The Phantom Menace (Europe).bin";
+    return ASSET_PATH("speech.tpa");
 }
-static int discRead(int archive,unsigned offset,void *dst,unsigned bytes){
-    // EU ISO root FILE.000 through FILE.002, Mode 2 payloads.
-    static const unsigned sector[]={23,17110,64753,164563};
-    if(!discImage || (unsigned)archive>=3)return 0;
-    unsigned size=(sector[archive+1]-sector[archive])*2048;
-    if(offset>size || bytes>size-offset)return 0;
-    if(packedGame){
-        // The editor and mixer keep the speech file open. Banks and
-        // tracks use offsets relative to their own archive.
-        FILE *fp=archive==1?discImage:fopen(archive?"refs/FILE.002":"refs/FILE.000","rb");
-        if(!fp)return 0;
-        int ok=!fseek(fp,offset,SEEK_SET) && fread(dst,1,bytes,fp)==bytes;
-        if(fp!=discImage)fclose(fp);
-        return ok;
-    }
-    while(bytes){
-        unsigned start=offset%2048,n=min(bytes,2048-start);
-        if(fseek(discImage,(sector[archive]+offset/2048)*2352+24+start,SEEK_SET)
-           || fread(dst,1,n,discImage)!=n)return 0;
-        offset+=n;dst=(u8*)dst+n;bytes-=n;
-    }
-    return 1;
+enum { SPEECH_COUNT=2624, MUSIC_COUNT=168, BANK_COUNT=17 };
+// TPA1 layout is defined in web/sound_data.py. Check kind and physical
+// length before using any file-relative offset, including in editor previews.
+static unsigned soundSize(FILE *fp,const char *kind,unsigned count){
+    u8 header[16];
+    if(!fp || fseek(fp,0,SEEK_SET) || fread(header,1,16,fp)!=16 ||
+       memcmp(header,"TPA1",4) || memcmp(header+4,kind,4) ||
+       word(header+8)!=count || fseek(fp,0,SEEK_END))return 0;
+    long size=ftell(fp);
+    return size>=16 && (uint64_t)size==word(header+12)?(unsigned)size:0;
 }
 #include "banks.h"
 
@@ -51,7 +39,6 @@ static HWAVEOUT device;
 static WAVEHDR buffers[QUEUE];
 static s16 samples[QUEUE][FRAMES*2];
 static unsigned nextBuffer;
-static u8 speechEntries[2624][8],musicEntries[168][8];
 static HANDLE audioEvent;
 static int audioProof;
 
@@ -59,7 +46,7 @@ static int clampSample(int x){return max(-32768,min(32767,x));}
 // 16-byte blocks: two header bytes, then 28 low-nibble-first residuals.
 static Clip decodeClip(const u8 *src,unsigned bytes,int channels){
     Clip c={NULL,0,channels,-1};
-    if(!bytes || bytes>16000000 || bytes%16 || (channels==2 && bytes%4096))return c;
+    if(!bytes || bytes>16000000 || bytes%(16*channels))return c;
     int frames=bytes/16*28/channels;
     c.data=malloc(frames*channels*sizeof(s16));
     if(!c.data)return c;
@@ -68,7 +55,7 @@ static Clip decodeClip(const u8 *src,unsigned bytes,int channels){
     for(int ch=0;ch<channels;ch++){
         int prev=0,older=0;
         for(int j=0;j<c.frames/28;j++){
-            int offset=channels==1?j*16:(j/128*2+ch)*2048+j%128*16;
+            int offset=ch*(bytes/channels)+j*16;
             const u8 *b=src+offset;
             int shift=b[0]&15,filter=b[0]>>4;
             if(filter>4)filter=0;
@@ -84,6 +71,28 @@ static Clip decodeClip(const u8 *src,unsigned bytes,int channels){
         }
     }
     return c;
+}
+static Clip readStream(FILE *fp,unsigned id,int stereo){
+    unsigned count=stereo?MUSIC_COUNT:SPEECH_COUNT;
+    unsigned size=soundSize(fp,stereo?"MUSC":"SPCH",count);
+    u8 entry[12];
+    if(!size || id>=count || fseek(fp,16+id*12,SEEK_SET) ||
+       fread(entry,1,12,fp)!=12)return (Clip){0};
+    unsigned offset=word(entry),bytes=word(entry+4);
+    int loop=(s32)word(entry+8);
+    if(offset<16+12*count || offset>size || !bytes || bytes>size-offset ||
+       bytes>16000000 || loop< -1 || (!stereo && loop!=-1) ||
+       (loop>=0 && (loop%28 || (unsigned)loop>=bytes/32*28)) ||
+       fseek(fp,offset,SEEK_SET))return (Clip){0};
+    u8 *raw=malloc(bytes);
+    if(!raw)return (Clip){0};
+    Clip clip={0};
+    if(fread(raw,1,bytes,fp)==bytes){
+        clip=decodeClip(raw,bytes,stereo?2:1);
+        if(stereo)clip.loop=loop;
+    }
+    free(raw);
+    return clip;
 }
 #include "editor/recording.h"
 static void stopVoice(int i){
@@ -107,24 +116,10 @@ static void streamClip(int bus,int id){
     }
     stopVoice(bus);
     int stereo=bus==MUSIC_BUS;
-    if(!discImage || (unsigned)id>=(stereo?168:2624))return;
-    u8 *entry=stereo?musicEntries[id]:speechEntries[id];
-    int sector=(bankBcd(entry[0])*60+bankBcd(entry[1]))*75+bankBcd(entry[2])-150;
-    unsigned bytes=word(entry+4);
-    if(sector<0 || !bytes || bytes>16000000)return;
-    u8 *raw=malloc(bytes);CHECK(raw);
-    if(discRead(stereo?2:1,sector*2048,raw,bytes)){
-        if(stereo && bytes>2048){
-            // stream.c 80014864: the first sector holds stereo byte positions.
-            unsigned end=word(raw+4),again=word(raw+8);
-            v->clip=decodeClip(raw+2048,(bytes-2048)&~4095u,2);
-            if(end && end<=bytes-2048 && again<end){
-                v->clip.frames=end/32*28;
-                v->clip.loop=again/32*28;
-            }
-        }else if(!stereo)v->clip=decodeClip(raw,bytes,1);
-    }
-    free(raw);
+    if(!speechFile || (unsigned)id>=(stereo?MUSIC_COUNT:SPEECH_COUNT))return;
+    FILE *fp=stereo?fopen(ASSET_PATH("music.tpa"),"rb"):speechFile;
+    v->clip=readStream(fp,id,stereo);
+    if(stereo && fp)fclose(fp);
     if(!v->clip.data)return;
     v->step=.5;v->id=id;v->left=v->right=stereo?.28f:.8f;
     startsAudio[bus]++;
@@ -310,16 +305,15 @@ static void audioTick(void){
     }
 }
 static void initAudio(const char *level,int output){
-    discImage=fopen(audioSourcePath(),"rb");
-    if(!discImage){
-        fprintf(stderr,"%s unavailable: audio disabled\n",packedGame?"Audio archive":"EU disc image");
+    speechFile=fopen(audioSourcePath(),"rb");
+    if(!soundSize(speechFile,"SPCH",SPEECH_COUNT)){
+        if(speechFile)fclose(speechFile);
+        speechFile=NULL;
+        fprintf(stderr,"Speech resource unavailable: audio disabled\n");
         return;
     }
-    FILE *exe=openEUTables();CHECK(exe);
-    table(exe,0x627d4,speechEntries,sizeof speechEntries);
-    table(exe,0x679d4,musicEntries,sizeof musicEntries);
-    initReverb(exe,level);
-    fclose(exe);initBanks(level);
+    initReverb(level);
+    initBanks(level);
     D_80077B34.speechOn=D_80077B34.musicOn=D_80077B34.soundOn=1;
     for(int i=0;i<D_8009A9A0->emitterCount;i++)D_8009A9A0->emitters[i].channel=-1;
     if(!output)return;
@@ -344,5 +338,7 @@ static void closeAudio(void){
     if(audioEvent)CloseHandle(audioEvent);
     for(int i=0;i<VOICE_COUNT;i++)stopVoice(i);
     free(outgoing.clip.data);
-    freeBanks();if(discImage)fclose(discImage);
+    freeBanks();
+    if(speechFile)fclose(speechFile);
+    speechFile=NULL;
 }

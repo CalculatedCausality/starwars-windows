@@ -131,9 +131,7 @@ static int spacePlay(HWND hwnd,HDC dc,int original,int test,int map,int team,int
         return 1;
     }
     initStatusArt();
-    FILE *art=openEUTables();CHECK(art);
-    loadBarColours(art);
-    fclose(art);
+    loadBarColours();
     initAudio("FEDSHIP",!test && !tourLast);
     sortie.team=team;sortie.map=map;sortie.assault=assault;sortie.testing=test;
     sortie.ready=1;

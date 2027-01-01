@@ -2,32 +2,20 @@
 #define NATIVE_ITEM_DATA_H
 #include "items.h"
 
-/* EU menu pointers address Latin-1 strings. Inventory descriptions keep
-   their authored line breaks; single-line labels reject control codes. */
-static int discString(FILE *f,unsigned index,char *text,size_t cap,int multiline){
-    u32 address;
+static int discLabel(unsigned index,WCHAR text[64]){
+    size_t length;
     text[0]=0;
-    if(!f || index>223 || fseek(f,0x68844+index*4,SEEK_SET) ||
-       fread(&address,sizeof address,1,f)!=1 || address<0x8000f800 ||
-       fseek(f,address-0x8000f800,SEEK_SET))return 0;
-    for(size_t n=0;n<cap;n++){
-        int c=fgetc(f);
-        if(!c){text[n]=0;return (int)n;}
-        if(c<32 && !(multiline && c=='\n'))break;
-        text[n]=(char)c;
+    if(index>TEXT_LOAD_GAME)return 0;
+    const unsigned char *labels=assetBlock("SLBL",&length);
+    if(!labels || length!=(TEXT_LOAD_GAME+1)*64)return 0;
+    const unsigned char *label=labels+64*index;
+    for(int i=0;i<64;i++){
+        text[i]=label[i]; // widen Latin-1
+        if(!label[i])return i;
+        if(label[i]<32)break;
     }
     text[0]=0;
     return 0;
-}
-
-static int discLabel(unsigned index,WCHAR text[64]){
-    char bytes[64];
-    FILE *f=openEUTables();
-    int n=index<=TEXT_LOAD_GAME?discString(f,index,bytes,sizeof bytes,0):0;
-    if(f)fclose(f);
-    for(int i=0;i<n;i++)text[i]=(u8)bytes[i];
-    text[n]=0;
-    return n;
 }
 
 static struct {
@@ -36,14 +24,13 @@ static struct {
 } itemArt[ITEM_COUNT];
 static int traceItems;
 
-static void loadItemArt(FILE *f){
-    /* EU D_80077D7C + 0x2c. Each entry is a FRONT picture and a text ID. */
-    u16 pair[ITEM_COUNT][2];
-    table(f,0x685a8,pair,sizeof pair);
+static void loadItemArt(void){
+    _Static_assert(sizeof itemArt[0]==164,"SART layout");
+    CHECK(assetRead("SART",itemArt,sizeof itemArt));
     for(int i=0;i<ITEM_COUNT;i++){
-        itemArt[i].picture=pair[i][0];
-        CHECK(pair[i][1]>=196 && discString(f,pair[i][1],itemArt[i].description,
-                                         sizeof itemArt[i].description,1));
+        const char *s=itemArt[i].description;
+        CHECK(*s && memchr(s,0,sizeof itemArt[i].description));
+        for(;*s;s++)CHECK((u8)*s>=32 || *s=='\n');
     }
     traceItems=getenv("TPM_ITEM_TRACE")!=NULL;
 }

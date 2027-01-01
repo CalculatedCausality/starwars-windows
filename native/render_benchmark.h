@@ -76,7 +76,7 @@ static void renderBenchmarkReport(unsigned count){
            renderBench.simulationMs,renderBench.simulationMs/count,
            first.actors,peak.actors,last.actors,first.combatants,peak.combatants,last.combatants,
            first.shots,peak.shots,last.shots,first.bodies,peak.bodies,last.bodies,
-           D_800B2F10->health,!!device,!!discImage,!!reverb.size,!!getenv("TPM_CLASSIC_SQUADS"),
+           D_800B2F10->health,!!device,!!speechFile,!!reverb.size,!!getenv("TPM_CLASSIC_SQUADS"),
             benchmarkTracing());
     renderGLString(GL_VERSION);
     printf(",\"gl_renderer\":");

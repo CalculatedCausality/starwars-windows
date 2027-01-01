@@ -44,7 +44,7 @@ static void lostListen(HWND hwnd,int buttons,int a,int b,int c,int d){
     const LostMission *m=&lost.run;
     int takes[]={a,b,c,d,0};
     CHECK(!memcmp(takes,m->dialogue,sizeof takes));
-    if(!discImage)return;
+    if(!speechFile)return;
     int n=d?4:3;
     for(int t=0;t<500 && !lostMenu();t++){
         if(m->line==n && !voices[SPEECH_BUS].clip.data)return;
@@ -171,7 +171,7 @@ static void lostChecks(HWND hwnd,HDC dc){
     const LostMission *m=&lost.run;
     int mode=m->mode;
     CHECK(!IsWindowVisible(hwnd) && terrainDraw.texture && trackByTile[mode==LM_SWAMP?34:7]);
-    CHECK(!discImage || mode==LM_TANK || voices[SPEECH_BUS].id==(mode==LM_SWAMP?2615:1490));
+    CHECK(!speechFile || mode==LM_TANK || voices[SPEECH_BUS].id==(mode==LM_SWAMP?2615:1490));
     lostCapture(hwnd,dc,"start");
     CHECK(campaignHud.frameColors[0][0] && !memcmp(statusSprites[PIECE_FRAME].tint,campaignHud.frameColors[0],3));
     lostDrive(hwnd,1,0,LC_FIRE);
@@ -209,7 +209,7 @@ static void lostChecks(HWND hwnd,HDC dc){
     if(mode==LM_TANK)tdPress(hwnd,VK_DOWN);
     tdPress(hwnd,VK_RETURN);
     CHECK(lost.launch && !strcmp(lost.launch,mode==LM_TANK?" --title":lostRows[mode].option));
-    CHECK(!discImage || (audible[FX_BUS] && audible[MUSIC_BUS] && (mode==LM_TANK || audible[SPEECH_BUS])));
+    CHECK(!speechFile || (audible[FX_BUS] && audible[MUSIC_BUS] && (mode==LM_TANK || audible[SPEECH_BUS])));
     puts("Lost mission: both routes, failure, restart, pause and exit passed");
 }
 #endif

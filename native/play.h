@@ -27,10 +27,10 @@ static int traceDialogue;
 static Spawn *target;
 static int balls,opposing;
 static void noticeStart(int level);
-static void stepsLoad(FILE *exe);
-static void fxSourcesLoad(FILE *art);
-static void loadBarColours(FILE *art){
-    table(art,0x7ab48-0xf800,campaignHud.frameColors,sizeof campaignHud.frameColors);
+static void stepsLoad(void);
+static void fxSourcesLoad(void);
+static void loadBarColours(void){
+    CHECK(assetRead("HBAR",campaignHud.frameColors,sizeof campaignHud.frameColors));
 }
 #include "shocks.h"
 Body *getTargetablePlayerBody(void);
@@ -48,20 +48,18 @@ static void startGame(HDC dc,int encounter,int battle){
     traceDialogue=getenv("TPM_DIALOG_TRACE")!=NULL;
     loadTables();
     initStatusArt();
-    FILE *art=openEUTables();CHECK(art);
-    loadItemArt(art);
-    loadBarColours(art);
-    table(art,0x7ab30-0xf800,campaignHud.weaponIcons,sizeof campaignHud.weaponIcons);
+    loadItemArt();
+    loadBarColours();
+    CHECK(assetRead("HICO",campaignHud.weaponIcons,sizeof campaignHud.weaponIcons));
     if(scatterEnabled){
         D_8007A258[WEAPON_SCATTER]=D_8007A258[3];
         D_8007A258[WEAPON_SCATTER].wait=3072;
         campaignHud.weaponIcons[WEAPON_SCATTER]=campaignHud.weaponIcons[3];
     }
-    table(art,0x82740-0xf800,heights,sizeof heights);
-    stepsLoad(art);
-    fxSourcesLoad(art);
-    CHECK(hazeLoad(art));
-    fclose(art);
+    CHECK(assetRead("WAVE",heights,sizeof heights));
+    stepsLoad();
+    fxSourcesLoad();
+    CHECK(hazeLoad());
     noticeStart(campaignMap?D_800B6AD4:-1);
     campaignHud.shownHealth=100;
     D_80077B34.subtitles=1;

@@ -1,11 +1,8 @@
 // Private copies of the original EU casts, loaded only on first request.
 static u8 *drillRead(const char *path,unsigned bytes,unsigned hash){
-    FILE *f=fopen(path,"rb");
-    if(!f)return NULL;
-    u8 *data=malloc(bytes);
-    int ok=data && fread(data,1,bytes,f)==bytes && fgetc(f)==EOF && !ferror(f)
-           && fingerprint(data,bytes)==hash;
-    fclose(f);
+    size_t n;
+    u8 *data=gameResource(path,bytes,&n);
+    int ok=data && n==bytes && fingerprint(data,bytes)==hash;
     if(!ok){free(data);return NULL;}
     return data;
 }

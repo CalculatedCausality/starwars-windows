@@ -192,9 +192,7 @@ static int lostPlay(HWND hwnd,HDC dc,int original,int mode,int test){
     textures(level);
     lostBuild(mode);
     initStatusArt();
-    FILE *art=openEUTables();CHECK(art);
-    loadBarColours(art);
-    fclose(art);
+    loadBarColours();
     initAudio(swamp?"SWAMP":"GARDEN",!test);
     lost.ready=1;lost.testing=test;
     lostNew(mode);

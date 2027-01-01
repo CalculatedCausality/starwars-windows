@@ -142,9 +142,7 @@ static int riverPlay(HWND hwnd,HDC dc,int original,int test){
     CHECK(levelHash==0x73266a1du);
     D_800B6AD4=3; /* GARDEN water colours */
     loadLights();
-    FILE *art=openEUTables();CHECK(art);
-    stepsLoad(art);
-    fclose(art);
+    stepsLoad();
     terrainGroupStart(0);
     textures(garden);
     riverBridges();

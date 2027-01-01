@@ -1,52 +1,68 @@
-"""Prepare the browser's data tables, sound archives and standalone bonus maps."""
+"""Build the shared Windows and WebAssembly resources from the supplied EU data."""
+import argparse
 from hashlib import sha256
 from pathlib import Path
-from struct import unpack_from
+import re
+from struct import pack
 import sys
 import tempfile
+from zlib import adler32
 
 ROOT = Path(__file__).resolve().parents[1]
 BUILD = ROOT / "native/build/web"
+INSTALLED = ROOT / "native/build/assets"
 IMAGE = ROOT / "disc/Star Wars - Episode I - The Phantom Menace (Europe).bin"
-EU_SHA256 = "b6e30fc43988623c31eee487ceec75cd827ac1a9eb824490200582f3edbb4196"
+sys.path[:0] = [str(ROOT / "web"), str(ROOT / "modding/tools")]
 
-# The shared readers seek to offsets in SLES-02034. Start from zeroes and
-# copy only their data, never the executable header, code or complete file.
-# Half-open byte ranges in the original file, after EU relocation.
-TABLES = (
-    (0x47890, 0x47A78),  # haze.h: rooms and colours
-    (0x61DE4, 0x67F14),  # banks.h and audio.h: file, speech and music indices
-    (0x68184, 0x68284),  # pitches
-    (0x683BC, 0x68410), (0x68DB8, 0x68EB8),  # captions
-    (0x684A8, 0x684B3), (0x685A8, 0x68630),  # movies and item art
-    (0x68844, 0x68BC4),  # menu and inventory string pointers
-    (0x691E0, 0x69290), (0x69398, 0x695A8), (0x69600, 0x69810),  # level/impact sources
-    (0x692D0, 0x692D2), (0x692D8, 0x692E0),  # missile smoke
-    (0x69818, 0x69998), (0x69A44, 0x69A4E), (0x69AAC, 0x69AB4),  # particles
-    (0x69B28, 0x6A8A8),  # ambient light, projectiles, meshes and curves
-    (0x6A8CC, 0x6A8D5), (0x712F8, 0x71300),  # terrain groups
-    (0x6A9F4, 0x6AF24),  # stances, blades, weapons and hits
-    (0x6AF24, 0x6B244),  # player settings, inventory and state dispatch IDs
-    (0x6B330, 0x6B474),  # HUD, steps and crates
-    (0x6B478, 0x6B868), (0x6B868, 0x6BC68),  # player animations and particle sines
-    (0x6DF84, 0x6DF9C), (0x6DFF8, 0x6E18C),  # reverb presets
-    (0x72C80, 0x72D00), (0x72F00, 0x73040),  # light curves and waves
-)
+# The standalone exporters need only this inventory, never the conversion
+# tools, raw image, extracted maps or an installed Windows game.
+RECORDS = {
+    "game.tpr": "30e5f7ed90501a89d7994bbd03cd5264343dfddf5f50d476bfd32c080d6b1f8a",
+    "world.tpr": "f020db894ab4ed2ef457112a43106236bd1d5f703cde56964cb031d30fbcdeb9",
+    "effects.tpa": "7ea7058d164adb7011ff3b6cd26e85ec055a35b4bc784aa73e44070332eac93b",
+    "speech.tpa": "e20de279f1053b8c9c66b3b1462f26fe80866489f2c132a15774aed9a42be327",
+    "music.tpa": "be1e1ee6ec5ca4a82f5257539ef7c4755c304476655a5b836403f705a7233b14",
+}
 
 
-def tables(source):
-    if sha256(source).hexdigest() != EU_SHA256:
-        raise ValueError("Expected the unmodified European SLES_020.34")
-    data = bytearray(max(end for _, end in TABLES))
-    for start, end in TABLES:
-        data[start:end] = source[start:end]
-    for i in range(1, 224):
-        pos = unpack_from("<I", source, 0x68844 + i * 4)[0] - 0x8000F800
-        if not 0x6EEE4 <= pos <= 0x70298:
-            raise ValueError("Bad EU string offset")
-        end = source.index(0, pos, pos + 160) + 1
-        data[pos:end] = source[pos:end]
-    return data
+def game_data(source: bytes) -> bytes:
+    """TPR1: sorted four-letter keys and length-prefixed little-endian records."""
+    import combat_data
+    import effect_data
+    import scene_data
+    import sound_data
+
+    sections = {
+        "HICO": source[0x6B330:0x6B348],
+        "HBAR": source[0x6B348:0x6B358],
+        "WAVE": source[0x72F40:0x73040],
+        "TGRP": source[0x712F8:0x71300] + source[0x6A8CC:0x6A8D5],
+    }
+    # Combat checks the revision before interpreting any source pointers.
+    for module in (combat_data, effect_data, scene_data, sound_data):
+        for tag, data in module.sections(source).items():
+            if not re.fullmatch("[A-Z]{4}", tag) or tag in sections or not data:
+                raise ValueError(f"Invalid or duplicate game record: {tag}")
+            sections[tag] = data
+    body = b"".join(pack("<4sI", tag.encode("ascii"), len(data)) + data
+                    for tag, data in sorted(sections.items()))
+    if len(sections) > 96 or 12 + len(body) > 65536:
+        raise ValueError("Game records exceed the native reader limits")
+    return pack("<4sII", b"TPR1", len(sections), adler32(body)) + body
+
+
+def world_inputs(extracted: Path, pack: Path) -> dict[str, Path]:
+    """Logical names are stable across platforms, including BATTLE variants."""
+    from level_names import CAMPAIGN, CUSTOM, BATTLE_VARIANTS
+
+    original = ["ETITLE.VRM", "FRONT.VRM", "TPAGE1.BTP"]
+    original.extend(f"{name}.{ext}" for name in CAMPAIGN for ext in ("LVL", "VRJ", "VRM"))
+    bonus = [f"{name}.LVL" for name in BATTLE_VARIANTS]
+    bonus.extend(f"{name}.{ext}" for name in CUSTOM
+                 for ext in ("LVL", "VRJ", "VRM", "TRIPOD.VRM", "TPD"))
+    files = {f"modding/extracted/{name}": extracted / name for name in original}
+    files.update({f"modding/built/{name}": pack / name for name in bonus})
+    return files
 
 
 def extract(image, first, count, output):
@@ -61,44 +77,6 @@ def extract(image, first, count, output):
         count -= n
 
 
-def prepare():
-    source = (ROOT / "disc/SLES_020.34").read_bytes()
-    data = tables(source)
-    BUILD.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(dir=BUILD) as temp:
-        stage = Path(temp)
-        (stage / "EU.DAT").write_bytes(data)
-        with IMAGE.open("rb") as image:
-            # Only the PCV banks in FILE.000. Zero the gaps and omit the
-            # remaining archive, which also contains all the original maps.
-            with (stage / "FILE.000").open("wb") as out:
-                for pos in range(0x61DE4, 0x627D4, 24):
-                    m, s, f, length, name = unpack_from("<3BxI16s", source, pos)
-                    if not name.rstrip(b"\0").endswith(b".PCV"):
-                        continue
-                    m, s, f = (int(f"{v:x}") for v in (m, s, f))
-                    sector = (m * 60 + s) * 75 + f - 150
-                    out.seek(sector * 2048)
-                    extract(image, 23 + sector, (length + 2047) // 2048, out)
-                    out.truncate(sector * 2048 + length)
-            for i, (first, end) in enumerate(((17110, 64753), (64753, 164563)), 1):
-                with (stage / f"FILE.00{i}").open("wb") as out:
-                    extract(image, first, end - first, out)
-        for name in RECORDS:
-            check(stage / name)
-        # Do not read or overwrite Windows editor overrides or installed packs.
-        sys.path.insert(0, str(ROOT / "modding/tools"))
-        import build_pack
-        build_pack.out = stage / "pack"
-        build_pack.build()
-        for name in RECORDS:
-            (stage / name).replace(BUILD / name)
-        (BUILD / "pack").mkdir(exist_ok=True)
-        for path in build_pack.out.iterdir():
-            if path.is_file():
-                path.replace(BUILD / "pack" / path.name)
-
-
 def checksum(path):
     digest = sha256()
     with path.open("rb") as stream:
@@ -108,16 +86,65 @@ def checksum(path):
 
 
 def check(path):
-    if path.is_symlink() or not path.is_file() or checksum(path) != RECORDS[path.name]:
-        raise ValueError(f"Missing or incorrect {path.name}. Run python3 -IB web/records.py")
+    if path.name not in RECORDS or path.is_symlink() or not path.is_file() or checksum(path) != RECORDS[path.name]:
+        option = " --windows" if path.parent.name == "assets" else ""
+        raise ValueError(f"Missing or incorrect {path.name}. Run python3 -IB web/records.py{option}")
+    return RECORDS[path.name]
 
 
-RECORDS = {
-    "EU.DAT": "f8d14c7f0d90ab5c76d64d185da5e25f16340ba07de340ee035bec3e1dd13121",
-    "FILE.000": "9750a866d1a5794c97076d258066f8cdce6d8a0a1363a937983f456a49370b78",
-    "FILE.001": "0ae006d4ab8a48b3f87d4ce546890ce59eada6e8d4c9c91fbcf9c42f1276b997",
-    "FILE.002": "7197db299035ae262025c43523439894489a854740531dccb1f218ef2274670f",
-}
+def prepare(windows=False):
+    import sound_data
+    import world_data
+    from level_names import CUSTOM
+
+    source = (ROOT / "disc/SLES_020.34").read_bytes()
+    data = game_data(source)
+    dest = INSTALLED if windows else BUILD
+    if dest.resolve() != dest:
+        raise ValueError(f"Expected an ordinary build folder: {dest}")
+    dest.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=dest) as temp:
+        stage = Path(temp)
+        if windows:
+            # Leave mission overrides, edits and the Windows pack untouched.
+            bonus = ROOT / "modding/built"
+        else:
+            # The public build must always use an independent, fresh pack.
+            import build_pack
+            bonus = stage / "pack"
+            previous = build_pack.out
+            try:
+                build_pack.out = bonus
+                build_pack.build()
+            finally:
+                build_pack.out = previous
+        for name in CUSTOM:
+            mission = bonus / f"{name}.MIS"
+            if not mission.is_file() or not mission.stat().st_size or mission.resolve() != mission:
+                raise ValueError(f"Missing {mission}. Build the bonus maps first.")
+        (stage / "game.tpr").write_bytes(data)
+        world_data.convert(world_inputs(ROOT / "modding/extracted", bonus), stage / "world.tpr")
+        with IMAGE.open("rb") as image:
+            sound_data.convert(source, image, stage, extract)
+        for name in RECORDS:
+            check(stage / name)
+        if not windows:
+            # Keep the generated bonus inputs available to the modding tools.
+            # Only the three .MIS files are used directly by either player.
+            target = dest / "pack"
+            if target.resolve() != target:
+                raise ValueError(f"Expected an ordinary pack folder: {target}")
+            target.mkdir(exist_ok=True)
+            for path in bonus.iterdir():
+                if path.is_file():
+                    path.replace(target / path.name)
+        for name in RECORDS:
+            (stage / name).replace(dest / name)
+            print(f"{name}: {(dest / name).stat().st_size} bytes")
+
 
 if __name__ == "__main__":
-    prepare()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--windows", action="store_true",
+                        help="prepare native/build/assets from the Windows bonus pack")
+    prepare(parser.parse_args().windows)

@@ -42,13 +42,17 @@ class RecordingModes(unittest.TestCase):
         with patch.object(recorder.shutil, 'which', return_value='ffmpeg'), \
                 patch.object(Path, 'read_text', return_value='hash build/level.exe'), \
                 patch.object(recorder, 'sha256', return_value='hash'), \
+                patch.object(recorder.records, 'check') as checked, \
                 patch.object(recorder, 'benchmark_env', return_value={}) as isolated, \
                 patch.object(recorder.subprocess, 'Popen') as launch:
             for args, source in cases:
                 with self.subTest(args=args):
+                    checked.reset_mock()
                     launch.side_effect = [unittest.mock.MagicMock(), StopIteration]
                     with self.assertRaises(StopIteration):
                         recorder.main(args + self.clip)
+                    self.assertEqual([call.args[0].name for call in checked.call_args_list],
+                                     ['speech.tpa', 'music.tpa', 'effects.tpa'])
                     self.assertEqual(launch.call_args.args[0], [
                         recorder.ROOT / recorder.EXE, *source, '--tour-clip', '31', '60'])
                     self.assertIs(launch.call_args.kwargs['env'], isolated.return_value)

@@ -11,9 +11,9 @@ assert '#include "clones/player_status.h"' in runtime
 assert play.count('statusTick(D_800B7780);') == 1
 assert play.count('if(!cinematicBars)statusDraw();') == 1
 assert 'lastDraw' not in play
-assert '0x7ab48-0xf800,campaignHud.frameColors' in play
-assert '0x7ab30-0xf800,campaignHud.weaponIcons' in play
-assert '0x7ab58,campaignHud.ammoPerPickup' in runtime
+assert 'CHECK(assetRead("HBAR",campaignHud.frameColors,sizeof campaignHud.frameColors));' in play
+assert 'CHECK(assetRead("HICO",campaignHud.weaponIcons,sizeof campaignHud.weaponIcons));' in play
+assert 'CHECK(assetRead("PAMM",campaignHud.ammoPerPickup,sizeof campaignHud.ammoPerPickup));' in runtime
 with (native.parent / 'disc/SLES_020.34').open('rb') as disc:
     disc.seek(0x7ab48 - 0xf800)
     assert disc.read(4) == bytes([72, 127, 72, 0])

@@ -24,32 +24,12 @@ int editorRecordingDone(void){
 }
 
 static const char *edReadRecording(int speech){
-    const char *missing="This line has no playable recording.";
-    if((unsigned)speech>=sizeof speechEntries/sizeof *speechEntries)return missing;
-    u8 entry[8];
-    FILE *exe=openEUTables();
-    if(!exe)return "Cannot open the recording index. Check your game files.";
-    int ok=!fseek(exe,0x627d4L+speech*8,SEEK_SET) && fread(entry,1,8,exe)==8;
-    fclose(exe);
-    if(!ok)return "Cannot read the recording index. Check your game files.";
-    for(int i=0;i<3;i++)if((entry[i]&15)>9 || entry[i]>0x99)return missing;
-    int seconds=bankBcd(entry[1]),frames=bankBcd(entry[2]);
-    int sector=(bankBcd(entry[0])*60+seconds)*75+frames-150;
-    unsigned bytes=word(entry+4);
-    if(seconds>=60 || frames>=75 || sector<0 || !bytes || bytes%16 || bytes>16000000)return missing;
-
-    /* discRead bounds the entire request to FILE.001. Never replace a game handle. */
-    if(discImage)return "The game is already using the audio files.";
-    u8 *raw=malloc(bytes);
-    if(!raw)return "Not enough memory to preview this recording.";
-    discImage=fopen(audioSourcePath(),"rb");
-    ok=discImage && discRead(1,sector*2048,raw,bytes);
-    if(discImage)fclose(discImage);
-    discImage=NULL;
-    Clip clip=ok?decodeClip(raw,bytes,1):(Clip){0};
-    free(raw);
-    if(!ok)return "Cannot read this recording. Check the game's audio files.";
-    if(!clip.data)return "Not enough memory to preview this recording.";
+    if((unsigned)speech>=SPEECH_COUNT)return "This line has no playable recording.";
+    if(speechFile)return "The game is already using the audio files.";
+    FILE *fp=fopen(audioSourcePath(),"rb");
+    Clip clip=readStream(fp,speech,0);
+    if(fp)fclose(fp);
+    if(!clip.data)return "Cannot read this recording. Check the game's audio files.";
     int i=0;
     while(i<clip.frames && !clip.data[i])i++;
     if(i==clip.frames){free(clip.data);return "This recording is silent.";}

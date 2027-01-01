@@ -56,13 +56,18 @@ class Windows(unittest.TestCase):
 
     def test_round_trip(self):
         paths, _ = serve.inventory()
-        self.assertEqual(len(paths), 61)
-        self.files["modding/extracted/FEDSHIP.LVL"] = b"x" * (1024**2 + 7)
+        self.assertEqual(paths, {
+            **{"refs/" + name: serve.BUILD / name for name in
+               ("game.tpr", "world.tpr", "speech.tpa", "music.tpa", "effects.tpa")},
+            **{"modding/built/" + name: serve.BUILD / "pack" / name for name in
+               ("BATTLE.MIS", "CANYON.MIS", "RELAY.MIS")},
+        })
+        self.files["modding/built/RELAY.MIS"] = b"x" * (1024**2 + 7)
         for name, path in paths.items():
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_bytes(self.files[name])
         (serve.BUILD / "pack/FEDSHIP.MIS").write_bytes(b"excluded")
-        (self.root / self.movie).parent.mkdir()
+        (self.root / self.movie).parent.mkdir(parents=True)
         (self.root / self.movie).write_bytes(self.clip)
         with self.pack.open("xb") as out:
             portable.data(out, True)
@@ -79,7 +84,17 @@ class Windows(unittest.TestCase):
         portable.windows(self.pack, self.target)
         self.assertFalse((self.target / "disc").exists())
         self.assertFalse((self.target / "modding/movies").exists())
-        self.assertEqual((self.target / "refs/EU.DAT").read_bytes(), b"EU.DAT")
+        self.assertEqual((self.target / "refs/game.tpr").read_bytes(), b"game.tpr")
+
+    def test_large_index(self):
+        sizes = {name: len(data) for name, data in self.files.items()}
+        for name in ("speech.tpa", "effects.tpa", "music.tpa"):
+            sizes["refs/" + name] = 1500000000
+        header = archive({}, list(sizes.items()))
+        self.pack.write_bytes(header)
+        with self.pack.open("rb") as src, patch("portable.os.fstat") as stat:
+            stat.return_value.st_size = len(header) + sum(sizes.values())
+            self.assertEqual(portable.windows_index(src), sizes)
 
     def test_invalid_data(self):
         good = archive(self.files)
@@ -88,10 +103,12 @@ class Windows(unittest.TestCase):
         entries = [[name, len(data)] for name, data in self.files.items()]
         for bad in (["../escape", 1], ["modding/built/FEDSHIP.LVL", 1],
                     ["modding/mission-overrides/BATTLE.json", 1], [self.movie.upper(), 1],
-                    [self.movie, True], [self.movie, -1], [self.movie, 0], [self.movie], entries[0]):
+                    ["refs/EU.DAT", 1], ["modding/extracted/FEDSHIP.LVL", 1], [None, 1],
+                    [self.movie, True], [self.movie, -1], [self.movie, 0], [self.movie, 1.5],
+                    [self.movie, 2**31], [self.movie, "1"], [self.movie, 1, 1], [self.movie], entries[0]):
             self.reject(archive(self.files, entries + [bad]) + b"x")
         missing = self.files.copy()
-        del missing["modding/built/RELAY.TRIPOD.VRM"]
+        del missing["modding/built/RELAY.MIS"]
         self.reject(archive(missing))
         for name in records.RECORDS:
             self.reject(archive(self.files | {"refs/" + name: b"x" * len(name)}))

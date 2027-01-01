@@ -221,12 +221,12 @@ static void tdChecks(HWND hwnd,HDC dc){
         CHECK(m->phase==TD_LOST);
         tdPress(hwnd,VK_RETURN);CHECK(!m->wave && m->core==100);
     }
-    if(discImage)CHECK(audible[0] && audible[FX_BUS]);
+    if(speechFile)CHECK(audible[0] && audible[FX_BUS]);
     printf("%s controls, waves and rendering passed\n",m->mode==TD_GUNS?"Hangar":m->mode==TD_SHAFT?"Catwalk":"Tower");
 }
 static void tdFilm(HWND hwnd,HDC dc){
     TdMatch *m=&td.match;
-    CHECK(discImage && !device);
+    CHECK(speechFile && !device);
     if(m->mode==TD_GUNS)tdPress(hwnd,'E');
     for(unsigned n=1;n<=tourLast;n++){
         CHECK(m->core);

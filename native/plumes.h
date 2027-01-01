@@ -17,13 +17,11 @@ static u32 stepMix(u32 a,u32 b,int part);
 // Indices in the EU ParticleKind table, starting at D_800789B4. The
 // missile trails have their own batched storage for large battles.
 static ParticleKind fxKinds[18];
-static void fxSourcesLoad(FILE *art){
+static void fxSourcesLoad(void){
     AT(Trigger,state,6);
     AT(FxPlace,flags,6);
-    table(art,0x691e0,fxKinds,2*sizeof *fxKinds);
-    table(art,0x69398,fxKinds+5,6*sizeof *fxKinds);
-    table(art,0x69600,fxKinds+12,6*sizeof *fxKinds);
-    table(art,0x6b868,particleSines,sizeof particleSines);
+    CHECK(assetRead("FKND",fxKinds,sizeof fxKinds));
+    CHECK(assetRead("FSIN",particleSines,sizeof particleSines));
     CHECK(fxKinds[0].every==2 && fxKinds[0].from==0x304030 && particleSines[128]==512);
     D_8005B678=0;
     fxResetParticles();

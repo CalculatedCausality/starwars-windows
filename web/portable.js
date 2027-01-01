@@ -19,33 +19,52 @@
         return;
     }
 
+    const {required, optional, digest} = __TPM_INVENTORY__;
+    const allowed = new Set([...required, ...optional]);
+
+    // Keep in sync with portable.py's check_movie and native/movies.h.
+    async function checkMovie(movie) {
+        const header = new DataView(await movie.slice(0, 20).arrayBuffer());
+        const [w, h, frames, audio] = [4, 8, 12, 16].map(i => header.getUint32(i, true));
+        if (header.getUint32(0) !== 0x464d5631 || !w || w > 320 || w % 4 || !h || h > 400
+            || !frames || frames > 4000 || !audio || audio > 48 * block || audio % 4
+            || Math.abs(Math.ceil(frames * 1000 / 15) - Math.ceil(audio * 1000 / 176400)) > 3000
+            || movie.size !== 20 + w * h * 3 * frames + audio) throw Error("Invalid FMV1 movie");
+    }
+
     async function index(file) {
         const prefix = new DataView(await file.slice(0, 8).arrayBuffer());
         if (prefix.getUint32(0) !== 0x54504d31) throw Error("Expected TPM1");
         const length = prefix.getUint32(4, true);
-        if (length > block) throw Error("Invalid game file index");
+        if (!length || length > block) throw Error("Invalid game file index");
         let offset = 8 + length;
-        const entries = JSON.parse(await file.slice(8, offset).text());
+        const entries = JSON.parse(new TextDecoder("utf-8", {fatal:true}).decode(
+            await file.slice(8, offset).arrayBuffer()));
+        if (!Array.isArray(entries)) throw Error("Invalid game file index");
+        // Previous exports contain the old disc tables and a much longer index.
+        if (entries.some(entry => Array.isArray(entry) && entry[0] === "refs/EU.DAT")) return null;
+        if (entries.length > allowed.size) throw Error("Invalid game file index");
         const manifest = Object.create(null);
-        for (const [path, size] of entries) {
-            if (typeof path !== "string" ||
-                !/^(?:refs\/(?:EU\.DAT|FILE\.00[012])|modding\/(?:built|extracted|movies)\/[A-Za-z0-9_][A-Za-z0-9_.-]*)$/.test(path)
-                || Object.hasOwn(manifest, path) || !Number.isSafeInteger(size) || size < 0
+        for (const entry of entries) {
+            if (!Array.isArray(entry) || entry.length !== 2) throw Error("Invalid game file entry");
+            const [path, size] = entry;
+            if (!allowed.has(path) || Object.hasOwn(manifest, path)
+                || !Number.isSafeInteger(size) || size < 1 || size > 0x7fffffff
                 || offset + size > file.size) throw Error("Invalid game file entry");
             // The offset also distinguishes the worker's stringified cache keys.
             manifest[path] = [[offset, file.slice(offset, offset + size)], size];
             offset += size;
         }
-        if (offset !== file.size || !manifest["refs/EU.DAT"] || !manifest["refs/FILE.000"]
-            || !manifest["refs/FILE.001"] || !manifest["refs/FILE.002"]
-            || !manifest["modding/extracted/ETITLE.VRM"] || !manifest["modding/extracted/FEDSHIP.LVL"])
+        if (offset !== file.size || required.some(path => !manifest[path]))
             throw Error("Incomplete game data");
-        // Older exports have the same index and table size but lack effect data.
-        const [[, tables]] = manifest["refs/EU.DAT"];
+        for (const path of optional) {
+            if (manifest[path]) await checkMovie(manifest[path][0][1]);
+        }
+        const [[, tables]] = manifest["refs/game.tpr"];
         if (tables.size > block) return null;
-        const digest = await crypto.subtle.digest("SHA-256", await tables.arrayBuffer());
-        const hex = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
-        if (hex !== "__EU_SHA256__") return null;
+        const hash = await crypto.subtle.digest("SHA-256", await tables.arrayBuffer());
+        const hex = Array.from(new Uint8Array(hash), byte => byte.toString(16).padStart(2, "0")).join("");
+        if (hex !== digest) return null;
         return manifest;
     }
 

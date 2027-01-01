@@ -2,6 +2,7 @@
 import os
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -12,8 +13,18 @@ HARNESS = r'''
 #include "document.h"
 #define _stricmp strcasecmp
 #include "../levels.h"
+#include "../world_data.h"
+static const char *archive;
+static unsigned char *gameResource(const char *path,size_t limit,size_t *size){
+    return worldRead(archive,path,limit,size);
+}
+#include "source.h"
 #define MAX_PATH 260
-#define _fsopen(path,mode,share) fopen(path,mode)
+static FILE *openMission(const char *path,const char *mode){
+    assert(strrchr(path,'.') && !strcmp(strrchr(path,'.'),".MIS"));
+    return fopen(path,mode);
+}
+#define _fsopen(path,mode,share) openMission(path,mode)
 /* storage */
 
 typedef void (*PROC)(void);
@@ -118,7 +129,9 @@ static void check(const char *name,int original){
     edMeshFree(&m);edMeshFree(&m);
     assert(deletes==uploads);
 }
-int main(void){
+int main(int argc,char **argv){
+    assert(argc==2);
+    archive=argv[1];
     for(int i=0;i<campaignCount;i++)check(campaignLevels[i],1);
     for(int i=0;i<customCount;i++)check(customLevelName(customIdAt(i)),0);
 }
@@ -126,6 +139,10 @@ int main(void){
 
 
 def main():
+    sys.path.insert(0, str(ROOT / "web"))
+    import records
+    import world_data
+
     storage = (ROOT / "native/editor/storage.h").read_text()
     portable = storage[storage.index("typedef struct {uint32_t lvl,mis;"):storage.index("static void edReceipt")]
     scratch = Path("/tmp/opencode/show/phantom/native-editor/mesh")
@@ -138,7 +155,11 @@ def main():
                         "-fno-sanitize-recover=all", "-no-pie", "-Inative/editor", "-x", "c", "-",
                         "-lm", "-o", exe], cwd=ROOT, env=env, check=True,
                        input=HARNESS.replace("/* storage */", portable).encode())
-        subprocess.run([exe], cwd=ROOT, env=env, check=True)
+        archive = Path(tmp) / "world.tpr"
+        inputs = records.world_inputs(ROOT / "modding/extracted", ROOT / "modding/built")
+        world_data.convert({key: path for key, path in inputs.items()
+                            if key.endswith((".LVL", ".VRJ"))}, archive)
+        subprocess.run([exe, archive], cwd=ROOT, env=env, check=True)
 
 
 if __name__ == "__main__":

@@ -116,7 +116,7 @@ static void riverChecks(HWND hwnd,HDC dc){
     tdClick(hwnd,640,tdOptionY(0));
     CHECK(!riverMenu());
     tdPress(hwnd,VK_ESCAPE);tdPress(hwnd,VK_UP);tdPress(hwnd,VK_RETURN);
-    CHECK(river.leave && (!discImage || (startsAudio[FX_BUS] && startsAudio[MUSIC_BUS])));
+    CHECK(river.leave && (!speechFile || (startsAudio[FX_BUS] && startsAudio[MUSIC_BUS])));
     puts("River: both routes, collapse, fall, retry, pause and exit passed");
 }
 #endif

@@ -7,7 +7,7 @@ from pathlib import Path
 from struct import pack, pack_into
 import subprocess
 import sys
-from tempfile import TemporaryDirectory
+from tempfile import TemporaryDirectory, TemporaryFile
 import unittest
 from unittest.mock import patch
 
@@ -22,6 +22,28 @@ FIRST, LAST = 31, 60
 
 
 class Recording(unittest.TestCase):
+    def test_incomplete_audio_pack(self):
+        with TemporaryDirectory() as tmp, patch('record_route.ROOT', Path(tmp)), \
+                patch('record_route.shutil.which', return_value='ffmpeg'), \
+                patch('record_route.subprocess.Popen') as launch, \
+                patch('record_route.mux_clip') as mux:
+            exe = Path(tmp) / EXE
+            assets = exe.parent / 'assets'
+            assets.mkdir(parents=True)
+            exe.write_bytes(b'fixture')
+            from record_route import records, sha256
+            exe.with_suffix('.exe.sha256').write_text(f'{sha256(exe)} build/level.exe')
+            out = Path(tmp) / 'clip.mp4'
+            with patch.dict(records.RECORDS):
+                for name in ('speech.tpa', 'music.tpa', 'effects.tpa'):
+                    with self.assertRaisesRegex(ValueError, name):
+                        record(None, None, 1, 1, out, space=True)
+                    self.assertFalse(out.exists())
+                    (assets / name).write_bytes(b'fixture')
+                    records.RECORDS[name] = sha256(assets / name)
+            launch.assert_not_called()
+            mux.assert_not_called()
+
     def test_stream(self):
         packet = bytes(RGB_BYTES + PCM_BYTES)
         for bad in (packet[:RGB_BYTES-1], packet[:-1], packet + b'x'):
@@ -58,7 +80,11 @@ class Recording(unittest.TestCase):
                 self.assertEqual(entry(save, index, check_level=True), header[52:])
                 level.write_bytes(b'changed')
                 with self.assertRaisesRegex(ValueError, 'current RACE'):
+                    entry(save, index, check_level=True)
+                with patch('record_route.installed_level', return_value=b'changed'), \
+                        self.assertRaisesRegex(ValueError, 'current RACE'):
                     record('RACE', ROOT / 'native/routes/RACE.txt', 1, 2, out, entry_save=save)
+                self.assertEqual(entry(save, index, level_data=b'level'), header[52:])
             for other in ('FEDSHIP', 'CANYON', 'FINAL'):
                 with self.assertRaises(ValueError):
                     record(other, ROOT / ROUTE, 1, 2, out, entry_save=save)
@@ -152,7 +178,8 @@ class Recording(unittest.TestCase):
         # Independently play from tick one and slice the native mix before AAC.
         cmd = [ROOT / EXE, 'CANYON', '--route', ROUTE.as_posix(), '--tour-clip', '1', str(LAST)]
         source = array('h')
-        with subprocess.Popen(cmd, cwd=ROOT, env=benchmark_env(), stdout=subprocess.PIPE) as game:
+        with TemporaryFile() as diagnostics, subprocess.Popen(
+                cmd, cwd=ROOT, env=benchmark_env(), stdout=subprocess.PIPE, stderr=diagnostics) as game:
             for tick in range(1, LAST+1):
                 frame = game.stdout.read(RGB_BYTES)
                 self.assertEqual(len(frame), RGB_BYTES)
@@ -167,7 +194,9 @@ class Recording(unittest.TestCase):
                 if tick >= FIRST:
                     source.frombytes(pcm)
             self.assertEqual(game.stdout.read(1), b'')
-        self.assertEqual(game.returncode, 0)
+            self.assertEqual(game.wait(), 0)
+            diagnostics.seek(0)
+            self.assertNotIn(b'audio disabled', diagnostics.read())
         mix = array('h', decoded[:len(source)*2])  # ignore final AAC padding
         self.assertEqual(len(mix), len(source))
         for channel in (mix[::2], mix[1::2]):

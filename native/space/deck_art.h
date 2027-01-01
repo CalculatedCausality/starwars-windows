@@ -37,12 +37,10 @@ static int daLoad(void){
         float u=((i%4)*64+.5f)/256,v=((i/4)*64+.5f)/256;
         daUV[i]=(DeckUV){u,v,u+x/256.f,v+y/256.f};
     }
-    FILE *f=fopen("modding/extracted/FEDSHIP.VRJ","rb");
-    if(!f)return 0;
     const size_t size=4+512*476;
-    uint8_t *data=malloc(size);
-    int ok=data && fread(data,1,size,f)==size && fgetc(f)==EOF && !ferror(f);
-    fclose(f);
+    size_t n;
+    uint8_t *data=gameResource("modding/extracted/FEDSHIP.VRJ",size,&n);
+    int ok=data && n==size;
     WorldDraw g={0};
     if(ok && worldTilesInit(&g.tiles,table,DA_COUNT,0)){
         g.tiles.size=256; /* exactly four rows of four, no auxiliary slots */

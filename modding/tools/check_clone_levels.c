@@ -4,16 +4,21 @@
 #include <stdlib.h>
 #include <string.h>
 #include "clones/level_data.h"
+#include "world_data.h"
 
-static void checkLevel(const char *path) {
-    FILE *file = fopen(path, "rb");
-    assert(file && !fseek(file, 0, SEEK_END));
-    long size = ftell(file);
-    assert(size >= (long)sizeof(Level));
-    rewind(file);
-    u8 *raw = malloc(size), *data = malloc(size);
-    assert(raw && data && fread(raw, 1, size, file) == (size_t)size);
-    fclose(file);
+static void checkLevel(const char *archive, const char *key, const char *reference) {
+    size_t size;
+    u8 *raw = worldRead(archive, key, 16u << 20, &size);
+    assert(raw && size >= sizeof(Level));
+    u8 *data = malloc(size);
+    assert(data);
+    if (strcmp(reference, "-")) {
+        FILE *file = fopen(reference, "rb");
+        assert(file && fread(data, 1, size, file) == size);
+        assert(fgetc(file) == EOF && !ferror(file));
+        fclose(file);
+        assert(!memcmp(raw, data, size));
+    }
     LevelImage image = {data, size};
     Level *level = (Level *)data;
     const Level *disk = (const Level *)raw;
@@ -81,7 +86,7 @@ static void checkLevel(const char *path) {
 }
 
 int main(int argc, char **argv) {
-    assert(argc > 1);
-    for (int i = 1; i < argc; ++i) checkLevel(argv[i]);
-    printf("%d levels: models, scripts, spawns, dialogue, audio, triggers and world offsets passed\n", argc-1);
+    assert(argc == 2 + 2 * 17);
+    for (int i = 2; i < argc; i += 2) checkLevel(argv[1], argv[i], argv[i+1]);
+    printf("%d levels: models, scripts, spawns, dialogue, audio, triggers and world offsets passed\n", (argc-2)/2);
 }

@@ -14,20 +14,14 @@ BUILD = ROOT / "native/build/web"
 sys.path.insert(0, str(WEB))
 sys.path.insert(0, str(ROOT / "modding/tools"))
 import records
-from level_names import CAMPAIGN, CUSTOM, BATTLE_VARIANTS
+from level_names import CUSTOM
 
 
 def inventory():
     # An explicit list keeps private maps, editor overrides, routes and
     # unrelated files out of every export. Never use the installed pack.
-    extracted = ["ETITLE.VRM", "FRONT.VRM", "TPAGE1.BTP"]
-    extracted.extend(f"{name}.{ext}" for name in CAMPAIGN for ext in ("LVL", "VRJ", "VRM"))
-    pack = [f"{name}.LVL" for name in BATTLE_VARIANTS]
-    pack.extend(f"{name}.{ext}" for name in CUSTOM
-                for ext in ("LVL", "VRJ", "VRM", "TRIPOD.VRM", "TPD", "MIS"))
-    result = {f"modding/extracted/{name}": ROOT / "modding/extracted" / name for name in extracted}
-    result.update({f"modding/built/{name}": BUILD / "pack" / name for name in pack})
-    result.update({"refs/" + name: BUILD / name for name in records.RECORDS})
+    result = {"refs/" + name: BUILD / name for name in records.RECORDS}
+    result.update({f"modding/built/{name}.MIS": BUILD / "pack" / f"{name}.MIS" for name in CUSTOM})
     return result, [f"modding/movies/movie{i:02}.fmv" for i in range(12)]
 
 

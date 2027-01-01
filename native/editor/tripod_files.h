@@ -16,15 +16,15 @@ static int edReadGunFiles(const EdFiles *f,EdGunFiles *gun,char error[160]){
     size_t n;
     enum { maxVrm=8+8192+16*32776 };
     snprintf(path,sizeof path,"modding/built/%s.VRM",f->art);
-    uint8_t *old=edReadFile(path,maxVrm,&n,NULL,error);
+    uint8_t *old=edReadSource(path,maxVrm,&n,error);
     if(!old)return 0;
     gun->oldHash=edCheck(old,n);
     free(old);
     snprintf(path,sizeof path,"modding/built/%s.TPD",f->art);
-    gun->patch=edReadFile(path,ED_TPD_HEADER+ED_TPD_BYTES,&gun->bytes,NULL,error);
+    gun->patch=edReadSource(path,ED_TPD_HEADER+ED_TPD_BYTES,&gun->bytes,error);
     if(!gun->patch)goto fail;
     snprintf(path,sizeof path,"modding/built/%s.TRIPOD.VRM",f->art);
-    gun->textures=edReadFile(path,maxVrm,&gun->size,NULL,error);
+    gun->textures=edReadSource(path,maxVrm,&gun->size,error);
     if(!gun->textures){free(gun->patch);goto fail;}
     gun->newHash=edCheck(gun->textures,gun->size);
     return 1;
@@ -56,7 +56,7 @@ static int edInsertGun(const EdFiles *f,EdDoc *d,int x,int y,int z,char error[16
     if(!edMisCustom(f->name))return edFail(error,"Choose a custom map to place a mounted gun.");
     if(!edReadGunFiles(f,&gun,error))return 0;
     size_t size;
-    uint8_t *donor=edReadFile("modding/extracted/ASSAULT.LVL",884116,&size,NULL,error);
+    uint8_t *donor=edReadSource("modding/extracted/ASSAULT.LVL",884116,&size,error);
     int ok=donor && edAddTripod(d,x,y,z,edShort(d->now.lvl+0x36),
                                 gun.patch,gun.bytes,gun.oldHash,gun.newHash,donor,size,error);
     free(donor);free(gun.patch);free(gun.textures);

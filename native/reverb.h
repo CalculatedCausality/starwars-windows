@@ -6,7 +6,7 @@ static struct {
     unsigned size,pos,half;
 } reverb;
 
-static void initReverb(FILE *exe,const char *level){
+static void initReverb(const char *level){
     memset(&reverb,0,sizeof reverb);
     const char *enabled=getenv("TPM_REVERB");
     if(!enabled || strcmp(enabled,"1") || !level)return;
@@ -18,12 +18,13 @@ static void initReverb(FILE *exe,const char *level){
     };
     for(unsigned i=0;i<sizeof rooms/sizeof rooms[0];i++){
         if(_stricmp(level,rooms[i].name))continue;
-        unsigned mode=rooms[i].mode,start;
+        u8 presets[6][68];
+        if(!assetRead("ARVB",presets,sizeof presets))return;
+        const u8 *preset=presets[rooms[i].mode-1];
         // SPU work area starts and tap addresses are in eight-byte units.
-        if(fseek(exe,0x6df80+4*mode,SEEK_SET) || fread(&start,4,1,exe)!=1 ||
-           start<0xe000 || start>=0x10000 ||
-           fseek(exe,0x6dfb4+68*mode,SEEK_SET) ||
-           fread(reverb.reg,sizeof reverb.reg,1,exe)!=1)return;
+        unsigned start=word(preset);
+        if(start<0xe000 || start>=0x10000)return;
+        memcpy(reverb.reg,preset+4,sizeof reverb.reg);
         reverb.size=(0x10000-start)*4;
         return;
     }

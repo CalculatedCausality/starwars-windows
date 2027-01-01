@@ -121,7 +121,7 @@ static void checkWeapons(int slot){
     };
     int scatter=slot==WEAPON_SCATTER;
     CHECK(slot>=2 && slot<=11 && scatter==scatterEnabled);
-    CHECK(!recording && !restoring && discImage && !device && !getenv("TPM_ROUTE_SAFE"));
+    CHECK(!recording && !restoring && speechFile && !device && !getenv("TPM_ROUTE_SAFE"));
     CHECK(target==D_8009A9A0->spawns[weaponEncounter(slot)]);
     if(scatter)checkScatterReplay();
     for(int i=0;i<4;i++){advanceMoving();runTick(0,0,0);audioTick();}

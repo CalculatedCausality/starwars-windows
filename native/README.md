@@ -66,18 +66,23 @@ Health, shields and ammunition still go straight to their usual meters.
 
 ## Game files and saves
 
-For a [portable Windows copy](../README.md#windows), the player reads
-`refs/EU.DAT` and `refs/FILE.000` through `refs/FILE.002` from your `.tpm`
-export. Keep the exported files together. The game selects the data source
-once on launch, including for recording previews.
+Follow the [Windows setup](../README.md#windows) to prepare the five files.
+A portable copy reads them from `refs/` and an installation built from the
+disc reads them from `native/build/assets/`. The player, map editor and
+recording previews use the same folder for the whole session.
 
-For a disc installation use trusted, unmodified EU files: `disc/SLES_020.34` for game data tables and the
-`.LVL`, `.VRJ` and `.VRM` files in `modding/extracted/` for each level.
-Keep `FRONT.VRM`, `ETITLE.VRM` and `TPAGE1.BTP` in that directory too.
-For sound, keep `Star Wars - Episode I - The Phantom Menace (Europe).bin`
-in `disc/`. `audio.h` reads effects, speech and music from FILE.000–002,
-decodes ADPCM to stereo PCM and plays it with Windows waveOut. Missing audio
-hardware or a missing image allows silent play.
+| File | What it contains |
+| --- | --- |
+| `game.tpr` | Combat settings, effects, text, inventory art references, lighting and terrain settings |
+| `world.tpr` | Level sections, dialogue, models, textures, mounted gun parts and title artwork |
+| `effects.tpa` | Sound banks, pitches and shared samples |
+| `speech.tpa` | The original spoken lines, indexed by recording number |
+| `music.tpa` | Stereo tracks and their loop points |
+
+`world_data.h` reconstructs each map before the game checks its save
+fingerprint or the editor checks a copy. `audio.h` decodes the recordings
+and plays them through Windows waveOut. You can play silently if the sound
+device is unavailable. Movies stay in `modding/movies/`.
 
 **Save game** in the pause menu writes one slot at `saves/game.sav` in a
 portable copy or `%LOCALAPPDATA%\PhantomMenaceNative\game.sav` in a disc
@@ -94,10 +99,11 @@ restoration checks position, health, actor count and kills before resuming.
 Old Expanded saves cannot be played. Your private data and editor copies
 stay in place. Back up the old slot before you save a new game.
 
-Run `nice -n 10 python3 -IB modding/tools/build_pack.py` to rebuild only
-the bonus content under `modding/built/`, including the six custom maps,
-their scripts and mounted gun files. Keep your [editor copies](#level-editor)
-and original disc files. Story missions load from `modding/extracted/`.
+Keep your [editor copies](#level-editor) and original disc files. To rebuild
+the six bonus maps and mounted gun parts, run both [Windows preparation
+commands](../README.md#windows). The player reads `BATTLE.MIS`, `CANYON.MIS`
+and `RELAY.MIS` directly from `modding/built/`, so script-only edits take
+effect the next time you open the map.
 
 FEDSHIP keeps commander
 script 3: approaching within 1,163 units sets world[3] to 2. Qui-Gon's
@@ -388,8 +394,9 @@ credited above and the port's existing behaviour. Edit these modules directly:
 
 `src/` remains available for source comparisons and the whole-source inventory.
 Neither player builds code from it. The build no longer generates patched
-sources or extracts functions by line number. `runtime.h` reads the EU tables
-and maps their callback IDs to C functions. The modules call each other
+sources or extracts functions by line number. [dispatch.h](clones/dispatch.h)
+binds player and shot actions to C functions. [game_data.h](game_data.h)
+reads named records from `game.tpr`. The modules call each other
 directly using the types in [gameplay.h](include/gameplay.h), `player.h`,
 `shot.h` and `talk.h`. Keep the original disc files separately; the contents
 of `build/` can be regenerated.
@@ -414,6 +421,12 @@ python3 -IB modding/tools/check_contact_tags.py
 python3 -IB modding/tools/check_dialogue_tick.py
 python3 -IB modding/tools/check_clones.py ground movers audio animation
 python3 -IB modding/tools/check_clones.py levels
+python3 -IB modding/tools/check_game_data.py --eu
+python3 -IB modding/tools/check_combat_data.py
+python3 -IB modding/tools/check_scene_data.py
+python3 -IB modding/tools/check_effect_data.py
+python3 -IB modding/tools/check_world_data.py
+python3 -IB modding/tools/check_sound_data.py --eu
 python3 -IB modding/tools/check_status_bars.py
 python3 -IB modding/tools/check_native_triggers.py
 python3 -IB modding/tools/check_switch_sequence.py
@@ -694,7 +707,7 @@ any route as raw 1280x720 RGB24 on standard output, bottom row first.
 
 ### Record gameplay with sound
 
-From WSL, with the disc image, built pack, Windows executable and FFmpeg:
+From WSL, with the prepared Windows game, bonus maps and FFmpeg:
 
 ```
 nice -n 10 python3 -IB modding/tools/record_route.py FEDSHIP native/routes/FEDSHIP.txt 1 360 native/build/ship.mp4
@@ -775,8 +788,9 @@ actions.
 the floor and set **Facing** in Properties. Press F5, walk up to the gun
 and press E to mount. Aim with WASD, fire with the left mouse button
 and press E to leave. `check_tripod_play.py` checks the playtests.
-Rebuild the pack if the matching `.TPD` and `.TRIPOD.VRM` files are
-missing. They supply the original gun and its textures to edited maps.
+If gun parts or textures are missing, [rebuild the bonus maps and
+resources](../README.md#windows). The converter includes the matching
+`.TPD` and `.TRIPOD.VRM` files in `world.tpr`.
 
 **Branching dialogue.** In Mos Espa, select actor 0 and open **Dialogue**.
 Find prompt #227 in script 33. Select each reply to see its recording and
@@ -800,7 +814,7 @@ rebuild `8db7fd2` and use a save made with that version.
 `--test-editor` exercises the Windows controls and records editor views
 in `native/build/`. `check_editor_play.py` checks isolated playtests and
 `check_dialogue_play.py` follows Watto's six branches and replays private
-saves. The latter needs the EU disc image for speech.
+saves. The latter uses the installed speech recordings.
 Set `TPM_DIALOG_TRACE=1` for prompt, reply and recording IDs during play.
 `check_editor_pose.py` checks the original starting poses. Add `--sampler`
 to check animation interpolation and bounds in the shared editor and

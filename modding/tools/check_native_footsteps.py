@@ -1,11 +1,32 @@
 """Compare shared movement effects with the supplied level.c on Linux."""
 from pathlib import Path
 import os
+import struct
 import subprocess
+import sys
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[2]
 NATIVE = ROOT / "native"
+sys.path.insert(0, str(ROOT / "web"))
+import effect_data
+
+
+def samples():
+    source = (ROOT / "disc/SLES_020.34").read_bytes()
+    resources = effect_data.sections(source)
+    kind = 0x7919c - 0xf800 + 7 * 24
+    picture, = struct.unpack_from("<I", source, kind)
+    assert picture < 16
+    records = {"FSTP": (0x7ab88 - 0xf800, 56), "FGRV": (0x792ac - 0xf800, 8),
+               "FLIF": (kind + 4, 4), "FSCL": (kind + 8, 2),
+               "FDRP": (0x79018 - 0xf800 + picture * 24, 20)}
+    rows = []
+    for name, (offset, size) in records.items():
+        data = resources[name]
+        assert len(data) == size and data == source[offset:offset + size]
+        rows.append(f'{{"{name}",{size},{{{",".join(map(str, data))}}}}}')
+    return ",\n".join(rows)
 
 
 def reference():
@@ -64,8 +85,15 @@ int playCustomSoundEffect(int n,int id,s16 *owner,s16 *at,int flags){
 }
 void playNonPositionalSound(int id,int flags){assert(!flags);calls++;last=id;}
 int spawnImpactEffectAtPoint(int n,SVec *v,int what){assert(!n && v && what==15);dust++;return 0;}
-static void table(FILE *f,long pos,void *dest,size_t n){
-    assert(!fseek(f,pos,SEEK_SET) && fread(dest,1,n,f)==n);
+#define NATIVE_GAME_DATA_H
+static int assetRead(const char *name,void *dest,size_t n){
+    static const struct {char name[5];size_t size;u8 bytes[56];} records[]={SAMPLES};
+    for(size_t i=0;i<sizeof records/sizeof *records;i++)if(!strcmp(name,records[i].name)){
+        assert(n==records[i].size);
+        memcpy(dest,records[i].bytes,n);
+        return 1;
+    }
+    return 0;
 }
 static int useBuilt,vertices;
 static Vec fxRight={1,0,0},fxUp={0,0,1};
@@ -113,8 +141,7 @@ static void snapshot(void){
     fwrite(D_800BBCC4,sizeof D_800BBCC4,1,stdout);
 }
 int main(void){
-    FILE *f=fopen("disc/SLES_020.34","rb");assert(f);
-    stepsLoad(f);
+    stepsLoad();
     assert(stepGravity.z<0 && stepLife>4096 && stepScale>0);
     srand(37);int expected=rand();srand(37);
     updatePlayerMovementEffects(MOVE_LAND,0,NULL);
@@ -143,7 +170,7 @@ int main(void){
     move(MOVE_LAND,8,0,0);assert(dust==1 && last==0x8000+180+D_8007AB5C[8]);
     move(MOVE_LAND,0,0,0);move(MOVE_LAND,14,0,0);move(MOVE_LAND,15,0,0);
     assert(calls==7);
-    stepsLoad(f);
+    stepsLoad();
     for(int i=0;i<4;i++)move(MOVE_WALK,12,i,0);
     assert(rings()==1 && stepRings[0].at.z==30);
     for(int i=0;i<4;i++)move(MOVE_SWIM,13,5+i,0);
@@ -154,7 +181,7 @@ int main(void){
     s.model=(u32)(uintptr_t)&model;
     snapshot();
     for(int deep=0;deep<=1;deep++){
-        stepsLoad(f);
+        stepsLoad();
         move(MOVE_LAND,12+deep,0,0);
         int count=deep?32:8;
         assert(rings()==2+deep && dropsActive()==count && stepRings[0].at.z==140);
@@ -169,19 +196,19 @@ int main(void){
     }
     model.boneCount=7;
     for(int action=1;action<=11;action++)for(int ground=0;ground<32;ground++){
-        stepsLoad(f);
+        stepsLoad();
         D_800B8894=ground%6-1;
         for(int key=0;key<=33;key++)move(action,ground,key,(ground>>1)&1);
         move(action,ground,0,0);move(action,ground,33,0);
         snapshot();
     }
     assert(rand()==expected);
-    fclose(f);
 }
 """
 
 
 def main():
+    host = HOST.replace("SAMPLES", samples())
     particles = (NATIVE / "particles.h").read_text()
     noise = particles[particles.index("static u32 fxNoise"):particles.index("void spawnSparkBurst")]
     with tempfile.TemporaryDirectory() as work:
@@ -190,7 +217,7 @@ def main():
             subprocess.run(["nice", "-n", "10", "cc", "-std=c11", "-O1", "-Wall", "-Werror",
                             "-no-pie", "-fno-strict-aliasing", "-fsanitize=undefined,bounds",
                             "-fno-sanitize-recover=all", "-I", str(NATIVE), "-x", "c", "-",
-                            "-lm", "-o", str(binary)], input=HOST + noise + code + CHECKS,
+                            "-lm", "-o", str(binary)], input=host + noise + code + CHECKS,
                            text=True, check=True, cwd=ROOT, env=dict(os.environ, TMPDIR=work))
             return subprocess.check_output(["nice", "-n", "10", str(binary)], cwd=ROOT)
 

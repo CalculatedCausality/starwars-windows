@@ -29,7 +29,11 @@ static const char *mapNameAt(int i){
     return i<0?NULL:i<campaignCount?campaignLevels[i]:customLevelName(customIdAt(i-campaignCount));
 }
 
-static uint8_t *edReadFile(const char *path,size_t limit,size_t *size,FILE **keep,char error[160]){
+static uint8_t *readAsset(const char *dir,const char *name,const char *ext,
+                          size_t limit,size_t *size,char error[160]){
+    char path[MAX_PATH];
+    snprintf(path,sizeof path,"%s/%s.%s",dir,name,ext);
+    if(*dir && strcmp(ext,"MIS"))return edReadSource(path,limit,size,error);
     FILE *f=fopen(path,"rb");
     long n=-1;
     uint8_t *p=NULL;
@@ -41,16 +45,8 @@ static uint8_t *edReadFile(const char *path,size_t limit,size_t *size,FILE **kee
     }else{
         p[n]=0;*size=n;
     }
-    if(p && keep){rewind(f);*keep=f;}
-    else if(f)fclose(f);
+    if(f)fclose(f);
     return p;
-}
-
-static uint8_t *readAsset(const char *dir,const char *name,const char *ext,
-                          size_t limit,size_t *size,char error[160]){
-    char path[MAX_PATH];
-    snprintf(path,sizeof path,"%s/%s.%s",dir,name,ext);
-    return edReadFile(path,limit,size,NULL,error);
 }
 
 /* Single transaction for both files, with optimistic concurrency between

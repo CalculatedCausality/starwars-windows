@@ -18,22 +18,17 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from check_cinema import run
 from check_population import EXE, benchmark_env, sha256
 from check_story import HEADER_SIZE
+from native_fixture import stage_assets
 
 
 def prepare(root, exe):
-    files = [Path('disc/SLES_020.34'), Path('disc/Star Wars - Episode I - The Phantom Menace (Europe).bin')]
-    files += [Path('modding/extracted') / n for n in ('FRONT.VRM', 'TPAGE1.BTP', 'ETITLE.VRM')]
-    files += [Path('modding/extracted') / f'{name}.{ext}'
-              for name in ('GARDEN', 'FINAL') for ext in ('LVL', 'VRJ', 'VRM')]
     (root / EXE.parent).mkdir(parents=True)
     copyfile(exe, root / EXE)
     digest = sha256(root / EXE)
     if exe.with_suffix('.exe.sha256').read_text().split() != [digest, 'build/level.exe']:
         raise ValueError('Native executable differs from its build receipt')
     print('Native build:', digest, flush=True)
-    for path in files:
-        (root / path.parent).mkdir(parents=True, exist_ok=True)
-        copyfile(path, root / path)
+    stage_assets(root, audio=True)
 
 
 def check_missile_picture(image, moment):
@@ -67,7 +62,7 @@ def check(root, pictures, slots):
         log = (p.stdout + p.stderr).decode('ascii', 'replace').replace('\r', '')
         if pictures:
             (pictures / f'weapon-{slot}.log').write_text(log, encoding='utf-8')
-        if p.returncode or f'Weapon {slot} passed' not in log.splitlines():
+        if p.returncode or 'audio disabled' in log or f'Weapon {slot} passed' not in log.splitlines():
             print(f'{slot}: exit {p.returncode}\n{log[-930:]}', flush=True)
             failed.append(slot)
             continue
@@ -96,9 +91,8 @@ def scatter_replay(root):
     # quick mouse tap. T traces the completed switch before the next input.
     built = Path('modding/built')
     (root / built).mkdir(parents=True, exist_ok=True)
-    for ext in ('LVL', 'MIS', 'VRJ', 'VRM'):
-        src = built / f'CANYON.{ext}'
-        copyfile(src, root / src)
+    script = built / 'CANYON.MIS'
+    copyfile(script, root / script)
     route = root / 'switch.txt'
     lines = ['0 0 0 5 -']
     for key in '8mX8Z':

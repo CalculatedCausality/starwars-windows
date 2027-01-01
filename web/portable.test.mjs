@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import {execFileSync} from "node:child_process";
 import {createHash} from "node:crypto";
-import {copyFile, mkdir, mkdtemp, readFile, rm, writeFile} from "node:fs/promises";
+import {copyFile, mkdir, mkdtemp, open, readFile, rm, writeFile} from "node:fs/promises";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {pathToFileURL} from "node:url";
@@ -14,14 +14,20 @@ const root = join(dir, "fixture");
 const run = (...args) => execFileSync("python3", ["-IB", "web/portable.py", ...args],
     {cwd:root, stdio:"pipe"});
 let browser;
+function prefix(entries) {
+    const header = Buffer.from(JSON.stringify(entries));
+    const bytes = Buffer.from("TPM1\0\0\0\0");
+    bytes.writeUInt32LE(header.length, 4);
+    return Buffer.concat([bytes, header]);
+}
+
 try {
     const build = join(root, "native/build/web");
     for (const folder of ["web","native/build/web/pack","disc","modding/extracted","modding/movies"])
         await mkdir(join(root, folder), {recursive:true});
     for (const name of ["portable.py","portable.js","serve.py","index.html","records.py"])
         await copyFile(new URL(name, import.meta.url), join(root,"web",name));
-    await writeFile(join(root,"web/level_names.py"),
-        `CAMPAIGN=["FEDSHIP"]\nCUSTOM=BATTLE_VARIANTS=[]\n`);
+    await writeFile(join(root,"web/level_names.py"), `CUSTOM=["BATTLE","CANYON","RELAY"]\n`);
     const template = await readFile(join(root,"web/index.html"), "utf8");
     for (const [,name] of template.matchAll(/(?:href|src)="([\w.-]+\.(?:css|js))"/g))
         await writeFile(join(root,"web",name), name.endsWith(".css") ? "body{color:red}" : 'void "</script>";');
@@ -34,12 +40,12 @@ try {
     await writeFile(join(root,"web/gpu.js"), 'const marker = "</script>";');
     await writeFile(join(root,"web/worker.js"), `importScripts("gpu.js", "game.js");
         self.onmessage = ({data}) => {
-            const [disc] = data["refs/EU.DAT"];
-            const [level] = data["modding/extracted/FEDSHIP.LVL"];
+            const [game] = data["refs/game.tpr"];
+            const [level] = data["modding/built/RELAY.MIS"];
             let bounded = false;
             try { tpmReadFile(level, 0, 1048576); } catch { bounded = true; }
-            postMessage([marker, valid(), bounded, String(disc) !== String(level),
-                ...tpmReadFile(disc,0,0), ...tpmReadFile(level,1048576,1048577)]);
+            postMessage([marker, valid(), bounded, String(game) !== String(level),
+                ...tpmReadFile(game,0,0), ...tpmReadFile(level,1048576,1048577), game[0]]);
         };`);
     let receipt = "";
     for (const [name, bytes] of [
@@ -52,7 +58,8 @@ try {
     }
     await writeFile(join(root,"native/build/web/program.sha256"), receipt);
     const html = join(dir,"player.html"), pack = join(dir,"private.tpm");
-    const records = ["EU.DAT","FILE.000","FILE.001","FILE.002"].map((name,i) => [name,Buffer.from([65+i])]);
+    const records = ["game.tpr","world.tpr","speech.tpa","music.tpa","effects.tpa"]
+        .map((name,i) => [name,Buffer.from([65+i])]);
     const hashes = Object.fromEntries(records.map(([name,record]) =>
         [name,createHash("sha256").update(record).digest("hex")]));
     const recordPath = join(root,"web/records.py");
@@ -61,20 +68,29 @@ try {
     await writeFile(join(root,"disc/SLES_020.34"), "excluded");
     await writeFile(join(build,"pack/private.MIS"), "excluded");
     for (const [name,record] of records) await writeFile(join(build,name),record);
-    for (const name of ["ETITLE.VRM","FRONT.VRM","TPAGE1.BTP","FEDSHIP.VRM","FEDSHIP.VRJ"])
-        await writeFile(join(root,"modding/extracted",name), "art");
+    await writeFile(join(root,"modding/extracted/FEDSHIP.LVL"), "excluded");
     await writeFile(join(build,"pack/FEDSHIP.MIS"), "excluded campaign script");
     await writeFile(join(build,"pack/FEDSHIP.LVL"), "excluded campaign overlay");
     await writeFile(join(build,"pack/unused.unit"), "excluded");
-    await writeFile(join(root,"modding/extracted/FEDSHIP.LVL"), Buffer.alloc(1048578, 42));
-    await writeFile(join(root,"modding/movies/movie00.fmv"), "optional");
+    for (const name of ["BATTLE","CANYON","RELAY"])
+        await writeFile(join(build,`pack/${name}.MIS`), Buffer.alloc(name === "RELAY" ? 1048578 : 1, 42));
+    const clip = Buffer.alloc(48);
+    clip.write("FMV1");
+    [4,2,1,4].forEach((v,i) => clip.writeUInt32LE(v, 4 + 4*i));
+    clip.write("optional",20);
+    await writeFile(join(root,"modding/movies/movie00.fmv"), clip);
     assert.throws(() => run("data", "bad.tpm"), /outside the repository/);
     run("data", pack);
     assert.throws(() => run("data", pack), /File exists/);
     const bytes = await readFile(pack);
     assert(!bytes.includes("optional") && !bytes.includes("excluded"));
-    run("data", join(dir,"movies.tpm"), "--movies");
-    assert((await readFile(join(dir,"movies.tpm"))).includes("optional"));
+    const movies = join(dir,"movies.tpm");
+    run("data", movies, "--movies");
+    assert((await readFile(movies)).includes(clip));
+    const entries = JSON.parse(bytes.subarray(8,8 + bytes.readUInt32LE(4)));
+    const names = [...records.map(([name]) => "refs/" + name),
+        ...["BATTLE","CANYON","RELAY"].map(name => `modding/built/${name}.MIS`)];
+    assert.deepEqual(entries.map(([name]) => name).sort(), names.slice().sort());
 
     browser = await chromium.launch();
     const page = await browser.newPage({viewport:{width:390,height:844}, isMobile:true, offline:true});
@@ -85,24 +101,64 @@ try {
     await page.goto(pathToFileURL(html).href);
     assert.deepEqual(errors, []);
     const picker = page.locator('input[type="file"]');
-    await picker.setInputFiles({name:"short.tpm",mimeType:"application/octet-stream",buffer:bytes.subarray(0,200)});
-    await page.getByText(/complete .tpm/).waitFor();
-    const old = Buffer.from(bytes);
-    const start = 8 + old.readUInt32LE(4);
-    let offset = start;
-    for (const [name,size] of JSON.parse(old.subarray(8,start))) {
-        if (name === "refs/EU.DAT") break;
-        offset += size;
+    async function reject(buffer, prompt = /complete .tpm/) {
+        await picker.setInputFiles({name:"bad.tpm",mimeType:"application/octet-stream",buffer});
+        await page.waitForFunction(() => {
+            const input = document.querySelector('input[type="file"]');
+            return input && !input.disabled && !input.value;
+        });
+        await page.getByText(prompt).waitFor();
+        assert.equal(page.workers().length, 0);
+        assert(await picker.isEnabled());
     }
-    assert.equal(old[offset], 65);
-    old[offset] = 0;
-    await picker.setInputFiles({name:"old.tpm",mimeType:"application/octet-stream",buffer:old});
-    await page.getByText(/Export your game data again/).waitFor();
-    assert.equal(page.workers().length, 0);
-    assert(await picker.isEnabled());
-    await picker.setInputFiles(pack);
-    await page.waitForFunction(() => window.result);
-    assert.deepEqual(await page.evaluate(() => window.result), ["</script>",true,true,true,65,42,42]);
+    await reject(bytes.subarray(0,200));
+    const tiny = names.map(name => [name,1]);
+    const payload = Buffer.alloc(names.length,65);
+    await reject(Buffer.concat([prefix(tiny),payload,Buffer.of(0)]));
+    await reject(Buffer.concat([prefix(tiny.slice(0,-1)),payload.subarray(1)]));
+    const again = /Export your game data again/;
+    await reject(Buffer.concat([prefix([["refs/EU.DAT",1], ...tiny]),payload,Buffer.of(0)]), again);
+    await reject(Buffer.concat([prefix(tiny),Buffer.alloc(names.length)]), again);
+    const movie = "modding/movies/movie11.fmv";
+    for (const name of ["../escape","modding/built/unused.MIS","modding/extracted/FEDSHIP.LVL",
+        "modding/movies/movie12.fmv",movie.toUpperCase(),null,names[1]]) {
+        await reject(Buffer.concat([prefix([...tiny,[name,clip.length]]),payload,clip]));
+    }
+    const relay = names.at(-1);
+    for (const bad of [[relay],[relay,1,1],[relay,true],[relay,"1"],[relay,-1],[relay,0],[relay,1.5],[relay,2**31]]) {
+        await reject(Buffer.concat([prefix([...tiny.slice(0,-1),bad]),bad[1] === 0 ? payload.subarray(1) : payload]));
+    }
+    const long = Buffer.alloc(20 + 60*24 + 4);
+    clip.copy(long);
+    long.writeUInt32LE(60,12);
+    for (const bad of [Buffer.of(1), Buffer.alloc(48), clip.subarray(1), clip.subarray(0,47), long])
+        await reject(Buffer.concat([prefix([...tiny,[movie,bad.length]]),payload,bad]));
+
+    // Sparse audio entries put both the digest and worker reads beyond 4 GiB.
+    const large = join(dir,"large.tpm");
+    const sizes = names.map(name => [name,name.endsWith(".tpa") ? 1500000000 :
+        name.endsWith("RELAY.MIS") ? 1048578 : 1]).sort((a,b) => b[1] - a[1]);
+    const header = prefix(sizes);
+    const sparse = await open(large,"wx");
+    try {
+        await sparse.write(header);
+        let pos = header.length;
+        for (const [name,size] of sizes) {
+            if (name.endsWith("RELAY.MIS")) await sparse.write(Buffer.of(42,42),0,2,pos+1048576);
+            if (size === 1) await sparse.write(Buffer.of(65),0,1,pos);
+            pos += size;
+        }
+    } finally {
+        await sparse.close();
+    }
+    for (const file of [pack,movies,large]) {
+        if (file !== pack) await page.reload();
+        await picker.setInputFiles(file);
+        await page.waitForFunction(() => window.result);
+        const result = await page.evaluate(() => window.result);
+        assert.equal(result.pop() > 2**32, file === large);
+        assert.deepEqual(result, ["</script>",true,true,true,65,42,42]);
+    }
     assert.deepEqual(errors, []);
     console.log("Offline program, private pack, retry, worker Wasm and bounded reads passed.");
 } finally {

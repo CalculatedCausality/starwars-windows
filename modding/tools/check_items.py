@@ -50,7 +50,7 @@ def run(root, *args):
                             text=True, errors='replace', stdout=subprocess.PIPE,
                             stderr=subprocess.STDOUT)
     log = result.stdout
-    if result.returncode or any(s in log for s in ('Mechanics test:', 'EU disc image unavailable',
+    if result.returncode or any(s in log for s in ('Mechanics test:', 'audio disabled',
                                                    'Failed line ', 'back to the checkpoint')):
         raise RuntimeError(f'{args} exit {result.returncode}\n{log[-2000:]}')
     return log

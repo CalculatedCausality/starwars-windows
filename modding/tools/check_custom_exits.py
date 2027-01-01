@@ -10,6 +10,7 @@ from tempfile import TemporaryDirectory
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from check_population import EXE, MAP, benchmark_env, snapshot
 from edit_mission import apply_overrides, generate, keep
+from native_fixture import rebuild_world
 
 
 def assets():
@@ -113,6 +114,7 @@ def check(root):
         'CANYON', 'do 0 win\ndo 0 exit BATTLE', child=('RELAY', 3))
     assert 'Play Relay defence?' in run('BATTLE1024', 'do 0 exit RELAY', decline=True)
     (built / 'CANYON.VRJ').unlink()
+    rebuild_world(root)
     missing = run('RELAY', 'do 0 exit CANYON')
     assert 'Canyon assault files are missing' in missing, missing
     for dest in ('RELAY', 'FEDSHIP', 'UNKNOWN', 'canyon', '"CANYON"', 'CANYON extra', '../CANYON'):
@@ -128,6 +130,7 @@ def check(root):
     for ext in ('LVL', 'VRJ', 'VRM'):
         source = Path('modding/extracted') / f'GARDEN.{ext}'
         copyfile(source, root / source)
+    rebuild_world(root)
     code, garden = invoke('GARDEN', '--original', '--route', 'idle.txt', '--route-frame', '10')
     assert code == 0 and 'Frame 10 scripted ' in garden, garden
     assert 'Loading modding/extracted/GARDEN.LVL' in garden, garden

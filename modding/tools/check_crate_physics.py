@@ -39,12 +39,10 @@ void *memcpy(void *p, const void *q, size_t n) {
     return p;
 }
 void fillMemoryBytes(void *p, int byte, int n) { memset(p, byte, n); }
-typedef void FILE;
-FILE *fopen(const char *, const char *);
-int fclose(FILE *);
+#define NATIVE_GAME_DATA_H
+int assetRead(const char *, void *, size_t);
 void *calloc(size_t, size_t);
 void free(void *);
-void table(FILE *, long, void *, size_t);
 #define CHECK(x) do { if (!(x)) __builtin_trap(); } while (0)
 s32 D_8007AC48, D_800B6AE8;
 static Level *actorLevel;

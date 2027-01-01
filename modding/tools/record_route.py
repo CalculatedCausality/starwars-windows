@@ -17,6 +17,7 @@ from tempfile import TemporaryDirectory
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from check_population import EXE, benchmark_env, sha256
 from level_names import BATTLE_VARIANTS, CAMPAIGN, CUSTOM
+from native_fixture import installed_level, records
 
 ROOT = Path(__file__).resolve().parents[2]
 RGB_BYTES = 1280 * 720 * 3
@@ -86,13 +87,18 @@ def record(level, route, first, last, output, *, entry_save=None, podrace=False,
         if not entry_save.is_file():
             raise ValueError(f'Expected a Base campaign save: {entry_save}')
         from check_story import entry
-        carry = entry(entry_save, CAMPAIGN.index(level), check_level=True)
+        data = installed_level((ROOT / EXE).parent / 'assets/world.tpr', level)
+        carry = entry(entry_save, CAMPAIGN.index(level), level_data=data)
     ffmpeg = shutil.which('ffmpeg')
     if not ffmpeg:
         raise RuntimeError('ffmpeg is required for recording')
     exe = ROOT / EXE
     if exe.with_suffix('.exe.sha256').read_text().split() != [sha256(exe), 'build/level.exe']:
         raise ValueError('Rebuild the Windows executable with native/build.sh')
+    # A complete PCM stream can still lack music or effects: the mixer
+    # tolerates missing banks. Check the mix sources before starting FFmpeg.
+    for name in ('speech.tpa', 'music.tpa', 'effects.tpa'):
+        records.check(exe.parent / 'assets' / name)
     command = [exe, *source, '--tour-clip', str(first), str(last)]
     if carry is not None:
         command.append('--carry=' + carry.hex())

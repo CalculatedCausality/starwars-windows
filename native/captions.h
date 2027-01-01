@@ -6,13 +6,8 @@ static u8 captionColors[21][4],captionMap[256];
 static void captionTables(void){
     static int loaded;
     if(loaded)return;
-    // EU data addresses are 0x2c above D_80077B90 and D_8007858C,
-    // as for the adjacent level movie table in movies.h.
-    FILE *exe=openEUTables();
-    CHECK(exe);
-    table(exe,0x77bbc-0xf800,captionColors,sizeof captionColors);
-    table(exe,0x785b8-0xf800,captionMap,sizeof captionMap);
-    fclose(exe);
+    CHECK(assetRead("SCOL",captionColors,sizeof captionColors));
+    CHECK(assetRead("SMAP",captionMap,sizeof captionMap));
     loaded=1;
 }
 
