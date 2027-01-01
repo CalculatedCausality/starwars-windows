@@ -647,7 +647,7 @@ input, playback through speakers and storage across tabs require a browser.
 | `check_weapons.py` | `check_combat.mjs weapons` | Weapon slots and scatter replay. All captures need browser inspection: held and firing for slots 2–11, powered missile for slot 4, including missile colours. |
 | `check_guard.py` | `check_combat.mjs guard` | Guard reach, mouse test and both save formats. Check physical input in browser. |
 | `check_bridge_collapse.py` | `check_movers.mjs bridge` | Both collapses, replay, editor copy and waterfall. Inspect the crossing from the side in browser. |
-| `check_gunga_play.py`, `check_gunga_later.py` | `check_movers.mjs gunga` | Six rides, linked controls, passages, omitted Use and two edited starts. Speech disabled for direct launch. Geometry sampled at key poses; check visible seams in browser. |
+| `check_gunga_play.py`, `check_gunga_later.py` | `check_movers.mjs gunga` | Six rides, linked controls, passages, omitted Use and two edited starts. Speech disabled for direct launch. Complete traces; check visible seams in browser. |
 | `check_ship_lifts.py` | `check_movers.mjs ship` | Four trips, riding height, omitted Use and campaign win. |
 | `check_vent_camera.py`, `check_vent_collapse.py` | `check_movers.mjs vent` | Duct clearance, chute samples, grate supports, replay, edited start and landing. Inspect the full projected roof edge in browser. |
 | `check_dialogue_play.py` | `check_encounters.mjs dialogue` | Shop choices, wrap, confirmation, speech, unanswered and answered replay. Swapped lines use a private editor row; playtests do not save. |
@@ -656,6 +656,12 @@ input, playback through speakers and storage across tabs require a browser.
 | `check_spiders.py` | `check_encounters.mjs spiders` | Original map hashes, launches, both fights, breakup, activation and historical replays. Editor isolation uses an in-memory read; test IndexedDB persistence and clips in browser. |
 | `check_pod_play.py` | `check_flight.mjs pod` | Four missing assets, three laps, finish, title and both RACE to MAUL handoffs. Add seven distinct rendered views to `touch.test.mjs`. |
 | `check_space_play.py` | `check_flight.mjs space` | Six missing assets, both teams and modes through pause, results and title. Wasm excludes Windows test counters. Keep host flight, docking, hull, assault and deck tests. Extend `touch.test.mjs` for player sabotage, evacuation, scoreboard, sound and distinct views. |
+| `check_editor_play.py` | `check_maps.mjs editor` | Eight starts, artwork, missions, missing and damaged copies and wrong edition/path. Real storage: `editor.test.mjs`. |
+| `check_motion_play.py`, `check_tripod_play.py` | `check_maps.mjs motion tripod` | Five deck routes and five gun copies. Uses Python 3 for shared binary fixture generation. Keep host motion rules and tripod tests. |
+| `check_population.py` | `check_maps.mjs population` | Live combatants on all four shipped deployments; Windows timing retires. |
+| `check_story.py` | `check_story.mjs` | Separate connected campaign and save evidence. |
+| `check_cinema.py` | `game.test.mjs`, `touch.test.mjs` | Browser movie playback, focus, sound and skip. Extend to all reels, credits, cast and menu pictures. |
+| `benchmark_native.py`, `check_rendering.py`, `record_route.py`, `check_record_route.py` | Windows only | Windows timings, frame pipes and muxing retire. See retirement inventory for host dependencies. |
 
 ## Campaign completion
 

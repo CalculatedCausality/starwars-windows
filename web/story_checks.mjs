@@ -68,10 +68,13 @@ export function expectations(root) {
 
 // TPRW v1 (web/world_data.py). LVL sections occur in file order.
 export function levelBytes(world,name,folder="extracted") {
+    return member(world,`modding/${folder}/${name}.LVL`);
+}
+export function member(world,name) {
     assert.equal(world.toString("ascii",0,4),"TPRW");
     const count = world.readUInt32LE(12), base = 24+64*count;
     for (let p=24; p<base; p+=64) {
-        if (world.toString("ascii",p,p+48).replace(/\0+$/,"")!==`modding/${folder}/${name}.LVL`) continue;
+        if (world.toString("ascii",p,p+48).replace(/\0+$/,"")!==name) continue;
         const first = world.readUInt32LE(p+56), n = world.readUInt32LE(p+60);
         const parts = [];
         for (let i=first; i<first+n; i++) {
@@ -83,7 +86,7 @@ export function levelBytes(world,name,folder="extracted") {
         assert.equal(crc32(data),world.readUInt32LE(p+52),`${name} CRC`);
         return data;
     }
-    assert.fail(`Missing ${name}.LVL`);
+    assert.fail(`Missing ${name}`);
 }
 
 // Same connected route as check_story.py: the medpack changes escort timing.

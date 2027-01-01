@@ -125,7 +125,7 @@ async function play(host,args, state={}, depth=0) {
     const context = vm.createContext({
         console, URL, TextDecoder, TextEncoder, WebAssembly, atob, btoa, AbortController,
         location:pathToFileURL(join(pages,dir,"worker.js")),
-        performance:{now:()=>now},
+        performance:{now:state.clock??(()=>now)},
         setTimeout(fn,ms) {
             assert(!timer);
             timer = () => { now+=Math.max(1,state.frameMs?.(context,ms)??ms); fn(); };
@@ -150,15 +150,15 @@ async function play(host,args, state={}, depth=0) {
     context.self=context;
     // One read-only IndexedDB row. Let the shipped editor validate it.
     if(state.edit) {
-        const {key,data}=state.edit,Bytes=vm.runInContext("Uint8Array",context);
+        const {key,data,mission,lvlHash,misHash,missing}=state.edit,Bytes=vm.runInContext("Uint8Array",context);
         context.indexedDB={open(database) {
             assert.equal(database,"tpm-map-editor");
             const req={result:{close:noop,transaction(table,mode) {
                 assert.deepEqual([table,mode],["levels","readonly"]);
                 const tx={objectStore:()=>({get(id) {
                     assert.equal(id,key);
-                    const read={result:{revision:1,lvl:new Bytes(data),mis:new Bytes(),
-                        lvlHash:fingerprint(data),misHash:2166136261}};
+                    const read={result:missing?undefined:{revision:1,lvl:new Bytes(data),mis:new Bytes(mission),
+                        lvlHash,misHash}};
                     queueMicrotask(()=>{read.onsuccess();tx.oncomplete();});
                     return read;
                 }})};
@@ -292,9 +292,12 @@ export function editedSave([bytes,rating],edit,legacy=false) {
 export function scenarios(pages) {
     const game=loadGame(pages);
     function edited(name,edit) {
-        const b=levelBytes(game.world,name),key=`base/${name}/${fingerprint(b)}/2166136261`;
-        edit(b);
-        return {key,data:b};
+        const base=levels.includes(name),art=name.startsWith("BATTLE")?"BATTLE":name;
+        const b=levelBytes(game.world,name,base?"extracted":"built");
+        const script=base?Buffer.alloc(0):Buffer.concat(game.manifest[`modding/built/${art}.MIS`][0].map(game.asset));
+        const key=`${base?"base":"expanded"}/${name}/${fingerprint(b)}/${fingerprint(script)}`;
+        const {data=b,mission=script}=edit(b,script)??{};
+        return {key,data,mission,lvlHash:fingerprint(data),misHash:fingerprint(mission)};
     }
     async function run(args,options={}) {
         const r=await game.play(args.map(String),options);

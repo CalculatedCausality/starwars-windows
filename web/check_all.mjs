@@ -1,10 +1,10 @@
-// Run the five gameplay families on a single verified snapshot per process.
+// Run gameplay families on a single verified snapshot per process.
 import {spawn} from "node:child_process";
 import {loadavg} from "node:os";
 import {shareExport} from "./headless.mjs";
 const [,script,pages,mode]=process.argv;
 const groups=[["combat","play","encounters dispenser items"],
-    ["movers","bonus","encounters dialogue spiders","flight"]];
+    ["movers","bonus","encounters dialogue spiders","flight","maps"]];
 const parallel=mode==="--parallel"&&loadavg()[0]<24;
 const child=parallel?spawn(process.execPath,[...process.execArgv,script,pages,"--second"],{stdio:"inherit"}):null;
 const status=child&&new Promise(resolve=>child.once("exit",(code,signal)=>{
