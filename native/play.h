@@ -83,7 +83,7 @@ static void startGame(HDC dc,int encounter,int battle){
     beginCarry();
     spawnPlayer(l->who,&start,angle);
     commitPlayerBodyTransform();
-    yaw=-angle/651.89865f;pitch=scenario==DOOR?-.15f:battle?-.29f:-.44f;follow();
+    yaw=-angle/651.89865f;pitch=scenario==DOOR?-.15f:battle==riverLevelId?-.32f:battle?-.29f:-.44f;follow();
 #ifdef __EMSCRIPTEN__
     font=webFont(22,1,glyphWidth);
 #else

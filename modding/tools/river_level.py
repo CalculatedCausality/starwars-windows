@@ -113,7 +113,8 @@ class Plaza(Scene):
         """Cut authored quads to fit LVL vertex ranges, retaining UV orientation."""
         desc = self.textures[24*tile:24*(tile+1)]
         def cut(p):
-            xyz = [(2*round(x/2),2*round(y/2),4*round(z/4)) for x,y,z,_,_ in p]
+            # Preserve thin raised inlays above their paving after quantisation.
+            xyz = [(2*round(x/2),2*round(y/2),4 if 0<z<2 else 4*round(z/4)) for x,y,z,_,_ in p]
             if len(set(xyz))<3:
                 return
             for axis,values in enumerate(zip(*xyz)):

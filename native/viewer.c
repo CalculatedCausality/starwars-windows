@@ -318,7 +318,8 @@ static float cameraDistance=480;
 static void follow(void){
     Player *p=D_8007A7A8;
     float d=cameraDistance*cosf(pitch);
-    eye=(Vec){p->at.x-d*sinf(yaw),p->at.y-d*cosf(yaw),p->at.z+125-cameraDistance*sinf(pitch)};
+    float pivot=battlefield==riverLevelId?128*(4.45f-5.7f*tanf(.32f)):125;
+    eye=(Vec){p->at.x-d*sinf(yaw),p->at.y-d*cosf(yaw),p->at.z+pivot-cameraDistance*sinf(pitch)};
     // Campaign cameras clip once along the original arm in cameraBegin().
     // An optional mission must not also lift the eye through a low roof.
     if(campaignMap || !missionActive())return;
@@ -1034,6 +1035,7 @@ int main(int argc,char **argv){
     if(script)missionLoad(mapName,script);
     if(battle==1)cameraDistance=950;
     if(battle>=2)cameraDistance=680;
+    if(battle==riverLevelId)cameraDistance=128*5.7f/cosf(.32f);
     if(scenario==DOOR)cameraDistance=380;
     initAudio(battle?"GARDEN":base,(!proof && !saveTest && !cinemaTest) || scenario==AUDIO);
     CHECK(!tourLast || (speechFile && !device));

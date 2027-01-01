@@ -27,6 +27,7 @@ static void riverLevelTick(Player *p,int use){
         *m=(LostMission){.mode=LM_RIVER};
         lostTalk(m,1490,0,0,0);
     }
+    if(p->dead && D_800B6AD8==2)D_800B6AD8=5; // generic loss; 6 onwards name NPCs
     if(p->dead || p->mode!=PLAYER_PLAYS || levelFailed())return;
     if(m->ending){lostSay(m);return;}
     if(mission.rule[1].fired){
