@@ -115,9 +115,10 @@ int saberDamage(void *victim,void *source,int damage){
         if(!saber.stop)playNonPositionalSound(D_8007A738[3]+ticks%3,0);
         saber.stop=2;
     }
-    // Deployed shields fade with the actor's remaining health. Let them
-    // absorb half of blade and bolt damage, always allowing progress.
+    // Only old replays halved contacts. In actor2.c a defence can stop a
+    // hit; the halo itself suppresses shot shock in resolveShotImpact.
     if(a->body->halo>=0 && (blade || by->what==BODY_SHOT) &&
-       a->kind && !_strnicmp(a->kind->name,"destroyr",8))return (damage+1)/2;
+       a->kind && !_strnicmp(a->kind->name,"destroyr",8) &&
+       !replayRule(ORIGINAL_DESTROYER))return (damage+1)/2;
     return damage;
 }

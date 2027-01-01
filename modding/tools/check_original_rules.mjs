@@ -23,7 +23,10 @@ const code=String.raw`
 typedef int8_t s8;
 typedef uint8_t u8;
 typedef uint16_t u16;
-typedef struct { int attackIdle; } Player;
+typedef struct { int what,partWhat,halo,height; } Body;
+typedef struct { char *name; } Kind;
+typedef struct { int what; Body *body; Kind *kind; struct {int x,y,z;} at; } Actor;
+typedef struct { int attackIdle; Body *body; } Player;
 enum {campaignCount=11};
 static unsigned ticks,inputCapacity;
 static int campaignMap=1,D_800B6AD4,recording=1,restoring,stickX,stickY;
@@ -33,6 +36,35 @@ ${section("save.h","typedef struct {s8 x,y;","typedef struct {\n    unsigned ver
 static InputFrame *inputs;
 ${section("save.h","static void recordInput","static int replayEffect")}
 #include "rule_frame.h"
+#include <strings.h>
+#define _strnicmp strncasecmp
+#define spawnImpactEffectAtCoords(...) ((void)0)
+#define playNonPositionalSound(...) ((void)0)
+enum {BODY_SHOT=32,TOUCH_BLOW_2=2};
+static struct {int stop;} saber;
+static unsigned saberHits;
+static Player hero,*D_8007A7A8=&hero;
+${source("saber.h").slice(source("saber.h").indexOf("int saberDamage("))}
+static void shield(void){
+    Body roller={0},bolt={.what=BODY_SHOT},blade={.partWhat=TOUCH_BLOW_2};
+    Kind kind={"destroyr.baf"};
+    Actor actor={.body=&roller,.kind=&kind,.what=2};
+    hero.body=&blade;
+    // actor2.c hurt: a successful hit subtracts the full damage.
+    for(int d=1;d<=50;d++){
+        restoring=1;ticks=0;
+        assert(saberDamage(&actor,&bolt,d)==(d+1)/2);
+        assert(saberDamage(&actor,&blade,d)==(d+1)/2);
+        ticks=1;restoring=0;
+        assert(saberDamage(&actor,&bolt,d)==d);
+        assert(saberDamage(&actor,&blade,d)==d);
+        restoring=1;
+        assert(saberDamage(&actor,&bolt,d)==d && (inputs[1].block&GUARD_MASK)==2);
+    }
+    assert(saberHits==100);
+    roller.halo=-1;ticks=0;
+    assert(saberDamage(&actor,&bolt,15)==15);
+}
 static void step(unsigned tick,int guard,int expect){
     int actions=0,buttons=0;
     Player p={0};
@@ -150,6 +182,7 @@ int main(void){
     restoring=1;step(0,0,4);step(1,0,6);
     restoring=0;rating.skill=0;step(2,1,0);
     restoring=1;step(2,0,0);
+    shield();
     free(inputs);
 }
 `;
