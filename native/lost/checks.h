@@ -173,7 +173,7 @@ static void lostChecks(HWND hwnd,HDC dc){
     CHECK(!IsWindowVisible(hwnd) && terrainDraw.texture && trackByTile[mode==LM_SWAMP?34:7]);
     CHECK(!speechFile || mode==LM_TANK || voices[SPEECH_BUS].id==(mode==LM_SWAMP?2615:1490));
     lostCapture(hwnd,dc,"start");
-    CHECK(campaignHud.frameColors[0][0] && !memcmp(statusSprites[PIECE_FRAME].tint,campaignHud.frameColors[0],3));
+    CHECK(campaignHud.frameColors[0][0] && !memcmp(statusSprites[PIECE_FRAME].now->tint,campaignHud.frameColors[0],3));
     lostDrive(hwnd,1,0,LC_FIRE);
     CHECK(m->swing && !m->aboard);
     SendMessageA(hwnd,WM_KILLFOCUS,0,0);
