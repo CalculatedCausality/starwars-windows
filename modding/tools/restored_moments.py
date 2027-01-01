@@ -74,14 +74,15 @@ def _flyby(level):
         DIE 0
         END
         :move
-        SPEED 10240
+        SPEED 5120
         GO 1 0 258
         DIE 0
         END
     """, {})
     # Red taxi: movement 5 bypasses floor and obstacle probes.
     # what=0 excludes incoming bumps. PICTURE would stop movement entirely.
-    route = [(-8800, -18944, -8896), (-16992, -4756, -8896)]
+    # Cross between the camera and the landing pad, above the ship.
+    route = [(-7183, -13327, -7990), (-11279, -6233, -7990)]
     index = level.add(32, route, script=flight, here=False, facing=341)
     actor = level.record(index)
     pack_into('<I', level.g, actor, 0x800)  # THROUGH, no proximity respawn

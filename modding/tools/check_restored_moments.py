@@ -19,9 +19,9 @@ from restored_moments import restore_bigcity, restore_finale
 from scripts import Level, OPS
 
 
-# Approved outputs from ad99e17: Falcon alone and the final reflection.
+# Deterministic outputs for the near crossing and story shot.
 APPROVED = {
-    restore_bigcity: '0bda1ca11b53345ac8a9629fc568340fdec2dfb1b0e90f14c1404bbebf6bea8c',
+    restore_bigcity: '5670edb7f2ebdd61972e5069da1268a30c9125d4d74cc7c1a8b8a05a2033d60b',
     restore_finale: '64e6eebef994054d1e0c9c86a87875296863593a22edeee20afb280e7a4821b0',
 }
 CAPTIONS = {224: 'Qui-Gon is now one with the Force.',
@@ -124,9 +124,9 @@ def projected(level, x, y, z):
     pitch = up * math.tau/4096
     dx, dy, dz = x-px, y-py, z-pz-height
     ahead = dx*math.sin(yaw) + dy*math.cos(yaw)
-    assert ahead > 0
     ahead -= offset*math.cos(pitch)
     depth = ahead*math.cos(pitch) + dz*math.sin(pitch)
+    assert 0 < depth < 4096  # in front of camera 8, on the near side of the pad
     return (256*(dx*math.cos(yaw) - dy*math.sin(yaw))/depth,
             256*(dz*math.cos(pitch) - ahead*math.sin(pitch))/depth)
 
@@ -158,7 +158,7 @@ def flight(level, e, mode):
     if mode == 'full':
         assert e['full'] == [(1,), (1,)] and not e['at']
         return
-    end = {'cancel': 9, 'stuck': 51}.get(mode, 50)
+    end = {'cancel': 9, 'stuck': 51}.get(mode, 49)
     assert e['defer'] == [(201, end)] and e['remove'] == [(201, end+1)]
     assert [row[0] for row in e['at']] == list(range(2, end+2))
     assert all(row[-1] == 8 for row in e['at'])
