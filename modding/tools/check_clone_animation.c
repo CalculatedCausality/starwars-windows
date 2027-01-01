@@ -10,6 +10,54 @@ static SinCos modelAngles[1024];
 #include "clones/animation_tracks.h"
 #include "clones/animation_pose.h"
 
+static unsigned nextWord(void){
+    static unsigned n=73;
+    n=n*1664525u+1013904223u;
+    return n;
+}
+static Matrix randomMatrix(void){
+    Matrix m;
+    for(int i=0;i<3;i++){
+        for(int j=0;j<3;j++)m.m[i][j]=(s16)(nextWord()>>16);
+        m.t[i]=(s32)nextWord();
+    }
+    m.turn=nextWord();
+    return m;
+}
+
+// Sum exactly, then wrap once before the arithmetic shift. The local
+// translation uses only the low half of each word.
+static Matrix referenceTransform(Matrix a,Matrix b){
+    Matrix expected={0};
+    for(int i=0;i<4;i++)for(int j=0;j<3;j++){
+        long long sum=0;
+        for(int k=0;k<3;k++)sum+=(long long)a.m[k][j]*(i<3?b.m[i][k]:(s16)b.t[k]);
+        s32 n=(s32)(u32)sum>>12;
+        if(i==3)expected.t[j]=(u32)a.t[j]+(u32)n;
+        else expected.m[i][j]=(s16)n;
+        if(i==2 && j==2)expected.turn=(u32)n>>16;
+    }
+    return expected;
+}
+static void checkComposition(void){
+    for(int i=0;i<50000;i++){
+        Matrix a=randomMatrix(),b=randomMatrix();
+        if(!i){
+            // Two -32768 * -32768 products overflow a signed 32-bit sum.
+            for(int j=0;j<3;j++)for(int k=0;k<3;k++)a.m[j][k]=b.m[j][k]=-32768;
+            b.t[0]=b.t[1]=-32768;b.t[2]=0;
+        }
+        Matrix z=referenceTransform(a,b),x=a,y=b,out;
+        composeBoneTransforms(&out,&a,&b);
+        composeBoneTransforms(&x,&x,&b);
+        composeBoneTransforms(&y,&a,&y);
+        assert(!memcmp(&out,&z,sizeof z) && !memcmp(&x,&z,sizeof z) && !memcmp(&y,&z,sizeof z));
+        z=referenceTransform(a,a);
+        composeBoneTransforms(&a,&a,&a);
+        assert(!memcmp(&a,&z,sizeof a));
+    }
+}
+
 static void checkLocalPoses(AnimSeq *clip){
     static LocalPose cache[POSE_SLOTS];
     static Model model;
@@ -48,6 +96,7 @@ static void checkLocalPoses(AnimSeq *clip){
 }
 
 int main(void){
+    checkComposition();
     // A non-PIE static model fits the runtime's 32-bit pointer field.
     static Model model;
     assert((uintptr_t)&model<=UINT32_MAX);

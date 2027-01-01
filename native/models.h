@@ -280,21 +280,13 @@ static ModelView modelView(void){
     v.sy=projection[5];
     return v;
 }
-static int outsideView(const ModelView *v,const PartBatch *batch,const Matrix *m){
-    if(!(batch->extent>0 && v->sx>0 && v->sy>0))return 0;
+// The view rotates and translates world coordinates. Allow extra error
+// for the float vertex, camera translation and GL dot products.
+static int outsideBounds(const ModelView *v,float x,float y,float z,float radius){
+    if(!(v->sx>0 && v->sy>0))return 0;
     const float *a=v->view;
-    float x=m->t[0],y=m->t[1],z=m->t[2];
-    // Each world component moves at most max(|matrix entry|) times
-    // max(|px|+|py|+|pz|)/4096. Signed wrap can only reduce its magnitude.
-    int scale=0;
-    for(int i=0;i<3;i++)for(int j=0;j<3;j++){
-        int s=abs((int)m->m[i][j]);
-        if(s>scale)scale=s;
-    }
-    // A rotation row has L1 norm <= sqrt(3). Round up to 2 and allow
-    // extra error for float vertex, camera translation and GL dot products.
-    float pad=2*batch->extent*scale+1+0.00001f*(fabsf(x)+fabsf(y)+fabsf(z)
-                                             +fabsf(a[12])+fabsf(a[13])+fabsf(a[14]));
+    float pad=radius+1+0.00001f*(fabsf(x)+fabsf(y)+fabsf(z)
+                                +fabsf(a[12])+fabsf(a[13])+fabsf(a[14]));
     float depth=-(a[2]*x+a[6]*y+a[10]*z+a[14])+pad;
     if(depth<4)return 1;
     float right=a[0]*x+a[4]*y+a[8]*z+a[12];
@@ -302,6 +294,18 @@ static int outsideView(const ModelView *v,const PartBatch *batch,const Matrix *m
     // Only reject across a common plane. Leave the far plane to GL:
     // clip-space depth loses precision there.
     return (fabsf(right)-pad)*v->sx>depth || (fabsf(up)-pad)*v->sy>depth;
+}
+static int outsideView(const ModelView *v,const PartBatch *batch,const Matrix *m){
+    if(!(batch->extent>0))return 0;
+    // Each world component moves at most max(|matrix entry|) times
+    // max(|px|+|py|+|pz|)/4096. Signed wrap can only reduce its magnitude.
+    int scale=0;
+    for(int i=0;i<3;i++)for(int j=0;j<3;j++){
+        int s=abs((int)m->m[i][j]);
+        if(s>scale)scale=s;
+    }
+    // A rotation row has L1 norm <= sqrt(3); round up to 2.
+    return outsideBounds(v,m->t[0],m->t[1],m->t[2],2*batch->extent*scale);
 }
 typedef struct ModelBatch {
     struct ModelBatch *next;
@@ -330,9 +334,6 @@ static void freeBatches(void){
         free(b);
     }
 }
-#ifdef __SSE2__
-#include <emmintrin.h>
-#endif
 static void emitBatch(const PartBatch *batch,const ModelPart *part,Matrix *matrix,u32 tint){
     Vec point[257];
     point[256]=(Vec){0}; // Unwritten slots in the original zeroed point array.
@@ -341,15 +342,12 @@ static void emitBatch(const PartBatch *batch,const ModelPart *part,Matrix *matri
 #ifdef __SSE2__
     // One lane per output axis. Pair x,y and z,0 so both multiply-adds
     // and the final sum wrap at 32 bits before the single float conversion.
-    const s16 (*m)[3]=matrix->m;
-    __m128i ab=_mm_set_epi16(0,0,m[1][2],m[0][2],m[1][1],m[0][1],m[1][0],m[0][0]);
-    __m128i mz=_mm_set_epi32(0,m[2][2],m[2][1],m[2][0]);
+    __m128i ab=pairAxes(matrix),mz=lastAxes(matrix);
     __m128 t=_mm_set_ps(0,matrix->t[2],matrix->t[1],matrix->t[0]);
     for(int i=0;i<n;i++){
         int pair;
         memcpy(&pair,xy+2*i,sizeof pair);
-        __m128i sum=_mm_add_epi32(_mm_madd_epi16(_mm_set1_epi32(pair),ab),
-                                  _mm_madd_epi16(_mm_set1_epi32((u16)xy[2*n+i]),mz));
+        __m128i sum=projectAxes(ab,mz,pair,xy[2*n+i]);
         __m128 p=_mm_add_ps(t,_mm_mul_ps(_mm_cvtepi32_ps(sum),_mm_set1_ps(1/4096.f)));
         memcpy(point+i,&p,sizeof(Vec));
     }
@@ -500,9 +498,8 @@ static u32 modelTint(Body *b,int swimming){
     return tint;
 }
 #include "model_stream.h"
-static void drawModels(void){
+static void drawModels(ModelView view){
     beginModelStream();
-    ModelView view=modelView();
     for(ListNode *n=bodies.first;n;n=n->next){
         Body *b=(Body*)(n+1);
         Skeleton *s=b->skeleton;

@@ -256,7 +256,7 @@ int main(int argc,char **argv){
         unsigned vertices=0;
         double ms=0;
         for(int repaint=0;repaint<=detached;repaint++){
-            drawModels();
+            drawModels(modelView());
             ms=1000.*(clock()-start)/CLOCKS_PER_SEC;
             vertices=hull.count;
             flush(&hull,!bench);
@@ -305,8 +305,16 @@ def source(models, *, tint_test=None):
         draw = draw.replace(f'outsideView(&view,cached,{matrix})',
                             f'checkedOutside(&view,cached,{matrix},part->pointCount)')
         assert 'checkedOutside(' in draw
+    # The two historical renderers predate the shared camera argument.
+    if 'drawModels(void)' in draw:
+        main = main.replace('drawModels(modelView());', 'drawModels();')
+    axes = ''
+    if 'projectAxes(' in models:
+        axes = (section(models, 'typedef struct {s16 sin,cos;}', '#include "clones/animation_matrices.h"')
+                + '#include "native/clones/animation_matrices.h"\n')
     return (('#define DETACHED_POSE\n' if 's->pieces' in draw else '')
             + HOST.replace('static Vec eye;', types + 'static Vec eye;')
+            + axes
             + section(viewer, '#define CHECK(', 'static int useBuilt')
             + section(models, 'typedef struct {Vertex vertex;', '// Fine armour')
             + section(models, 'static Vec transform(', 'static void poses(')

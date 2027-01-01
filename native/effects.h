@@ -276,7 +276,15 @@ static void fxShot(const Shot *s){
 }
 // Front hemisphere, with picture 6 repeated around the rim as in 80021D10.
 static unsigned drawnHalos;
-static void fxHalo(NativeHalo *h){
+typedef struct {
+    const ModelView *view;
+    Vec dir[65];
+    int ready;
+} HaloPass;
+static float haloAlpha(float fade,float z){
+    return fminf(1,fade)*(.14f+.86f*powf(1-z,3));
+}
+static void fxHalo(NativeHalo *h,HaloPass *pass){
     Body *b=h->body;
     Vec center={b->x,b->y,b->z+b->height*.5f};
     int depth=fxDepth(center);
@@ -285,22 +293,35 @@ static void fxHalo(NativeHalo *h){
     if(depth<16 || depth>=1024 || fade<=0 || h->size<=0)return;
     float radius=h->size*5.333333f;
     float r=(h->color&255)/48.f,g=((h->color>>8)&255)/48.f,bv=((h->color>>16)&255)/48.f;
-    Vec dir[65],row[65];
-    for(int i=0;i<=64;i++){
-        float angle=i*.09817477f;
-        dir[i]=fxOffset((Vec){0},fxRight,cosf(angle));
-        dir[i]=fxOffset(dir[i],fxUp,sinf(angle));
+    drawnHalos++;
+    glBindTexture(GL_TEXTURE_2D,fxPictures[6]);
+    // The rings form a hemisphere in the orthonormal camera basis.
+    // Keep the final colour and texture coordinates even if GL would
+    // clip every strip. Use the last ring's exact cosine for alpha.
+    if(outsideBounds(pass->view,center.x,center.y,center.z,radius*1.0001f)){
+        glColor4f(r,g,bv,haloAlpha(fade,cosf(8*.19634954f)));
+        glTexCoord2f(16,1);
+        glDisable(GL_TEXTURE_2D);
+        return;
     }
+    if(!pass->ready){
+        for(int i=0;i<=64;i++){
+            float angle=i*.09817477f;
+            pass->dir[i]=fxOffset((Vec){0},fxRight,cosf(angle));
+            pass->dir[i]=fxOffset(pass->dir[i],fxUp,sinf(angle));
+        }
+        pass->ready=1;
+    }
+    Vec row[65];
     float alpha=0;
     glEnable(GL_TEXTURE_2D);
-    glBindTexture(GL_TEXTURE_2D,fxPictures[6]);
     // Keep the previous ring for the first vertex of each strip pair.
     for(int k=0;k<=8;k++){
         float t=k*.19634954f,z=cosf(t),width=radius*sinf(t);
-        float nextAlpha=fminf(1,fade)*(.14f+.86f*powf(1-z,3));
+        float nextAlpha=haloAlpha(fade,z);
         if(k)glBegin(GL_TRIANGLE_STRIP);
         for(int i=0;i<=64;i++){
-            Vec v=fxOffset(fxOffset(center,dir[i],width),fxForward,-radius*z);
+            Vec v=fxOffset(fxOffset(center,pass->dir[i],width),fxForward,-radius*z);
             if(k){
                 glColor4f(r,g,bv,alpha);
                 glTexCoord2f(i*.25f,(k-1)*.125f);
@@ -315,7 +336,6 @@ static void fxHalo(NativeHalo *h){
         alpha=nextAlpha;
     }
     glDisable(GL_TEXTURE_2D);
-    drawnHalos++;
 }
 // level.c, trigger 20: sound starts with the sparks, before the delayed
 // flash. Shots and breakups supply their own sounds at their call sites.
@@ -414,7 +434,7 @@ static void drawWreck(const Breakup *d,int ground){
         wreckFire(transform(m,36,203,197),130,age-6,1);
     }
 }
-static void drawEffects(void){
+static void drawEffects(const ModelView *view){
     if(!fxPictures[0])fxLoadArt();
     float c=cosf(yaw),sn=sinf(yaw),v=sinf(pitch),h=cosf(pitch);
     fxRight=(Vec){c,-sn,0};
@@ -443,8 +463,9 @@ static void drawEffects(void){
     drawSmoke();
     fxParticles();
     fxShocks();
+    HaloPass pass={.view=view};
     for(int i=0;i<haloCapacity;i++){
         Body *b=halos[i].body;
-        if(b && b->halo==i && b->skeleton && (b->flags&BODY_THERE))fxHalo(halos+i);
+        if(b && b->halo==i && b->skeleton && (b->flags&BODY_THERE))fxHalo(halos+i,&pass);
     }
 }

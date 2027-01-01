@@ -51,7 +51,7 @@ TEST = r'''
         for(int head=0;head<=1;head++){
             unsigned mask=1u<<player.headBone;
             e.pose.drawn=head?mask:~mask;
-            drawModels();
+            drawModels(modelView());
             unsigned vertices=0,expected=head?cases[k].head:cases[k].body;
             for(unsigned i=0;i<materialCount;i++){
                 Material *mat=materials+i;

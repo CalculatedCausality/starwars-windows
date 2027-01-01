@@ -524,14 +524,14 @@ static void drawMissionItems(void){
     }
     glPopAttrib();
 }
-static void overlay(int w,int h){
+static void overlay(int w,int h,const ModelView *view){
     glPushAttrib(GL_ENABLE_BIT|GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT|
                  GL_CURRENT_BIT|GL_LIST_BIT|GL_TRANSFORM_BIT|GL_LIGHTING_BIT);
     glDisable(GL_TEXTURE_2D);glDisable(GL_ALPHA_TEST);
     glDisable(GL_CULL_FACE);glDisable(GL_LIGHTING);glShadeModel(GL_SMOOTH);
     glEnable(GL_DEPTH_TEST);glDepthMask(GL_FALSE);
     glEnable(GL_BLEND);glBlendFunc(GL_SRC_ALPHA,GL_ONE);
-    drawEffects();
+    drawEffects(view);
     stepsDraw();
     drawHoldPlates();
     drawMissionItems();

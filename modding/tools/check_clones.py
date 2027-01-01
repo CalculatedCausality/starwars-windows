@@ -33,8 +33,10 @@ def check(name, directory):
         if name == "animation":
             compiler.append("-no-pie")
         run = [output]
-    subprocess.run([*compiler, *flags, source, "-o", output], check=True)
-    subprocess.run(run, check=True)
+    variants = [[], ["-U__SSE2__"]] if name == "animation" else [[]]
+    for extra in variants:
+        subprocess.run([*compiler, *flags, *extra, source, "-o", output], check=True)
+        subprocess.run(run, check=True)
     print(f"Passed: {name}", flush=True)
 
 

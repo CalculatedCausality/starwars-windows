@@ -1075,6 +1075,15 @@ it runs and keeps the newest actor on a tie. Run
 paths with the original search, including changes during a turn and
 coordinates at the limits of the map.
 
+Models and personal shields share the camera transform for the frame. Both
+players skip shield geometry only when the whole shield falls outside one
+view plane. Visible shields share the ring directions and keep their own
+size, colour and fade. `nice -n 10 python3 -IB modding/tools/check_halo_view.py`
+compares the strips, vertex attributes and final drawing state with `459c7a5`.
+On Windows, SSE2 also computes the three axes of each bone transform together.
+`check_clones.py animation` compares both implementations with a wide integer
+reference, including overflow and in-place updates.
+
 On OpenGL 4.4 or newer, crowded scenes can write triangles directly into
 three rotating regions of one 90 MiB buffer. The previous frame's material
 counts guide each reservation. Newly visible materials and overflow triangles

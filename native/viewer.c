@@ -441,13 +441,15 @@ static void drawFrame(int w,int h,int battle,int shieldTest,const CameraView *in
     worldEnd();
     sceneryDraw(0);
     if(battle)glDisable(GL_FOG);
-    drawModels();
+    // Models and shields use the same world projection until the HUD.
+    ModelView world=modelView();
+    drawModels(world);
     if(field.ready)fieldDraw();
     drawScatter();
     worldTransparent(&terrainDraw,mesh,!battle);
     restoreWeaponLights(terrainDraw.color);
     sceneryDraw(1);
-    overlay(frame.w,frame.h);
+    overlay(frame.w,frame.h,&world);
     worldProjectionEnd(cinematicBars);
     terrainFadeCapture(frame.x,frame.y,frame.w,frame.h);
     cameraEnd(view);
