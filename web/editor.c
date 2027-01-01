@@ -202,8 +202,9 @@ EM_JS(int, mapCommand,(double *raw),{
     if(!data)return 0;
     if(data===e.view)e.view=null;
     const ops=["","view","open","select","apply","move","undo","redo","save","play",
-               "clone","point","block","paste","clear","exit","actions","scene","gun","draft","dismiss","search","place"];
-    if(data.op==="actions" || data.op==="search")e.action=data;
+               "clone","point","block","paste","clear","exit","actions","scene","gun","draft","dismiss","search","place",
+               "filter","choose","copy"];
+    if(data.op==="actions" || data.op==="search" || data.op==="filter")e.action=data;
     const p=raw>>3, n=Array.isArray(data.args)?data.args.length:-1;
     HEAPF64[p]=typeof data.token==="number"?data.token:NaN;
     HEAPF64[p+1]=n;
@@ -237,33 +238,57 @@ EM_JS(void, pushItem,(int type,int id,int point,const char *label,int x,int y,in
     else self.tpmMap.items.push(item);
 });
 
-static void sendItem(EdDoc *d,EdRef ref,int selected){
+static void sendInspector(EdDoc *d,EdRef ref,int donor){
     EdItem r;
     if(!edItem(d,ref,&r))return;
-    pushItem(ref.type,ref.id,ref.point,r.title,r.x,r.y,r.z,r.location,r.movable,r.radius,selected);
-    if(selected)for(int i=0;i<r.count;i++){
+    pushItem(ref.type,ref.id,ref.point,r.title,r.x,r.y,r.z,r.location,r.movable,r.radius,1);
+    editorFields(ref,&r);
+    EM_ASM({
+        self.tpmMap.inspector=({route:$0,actor:$1,block:$2,paste:$3,focus:$4,edits:$5});
+    },ref.type==ED_ACTOR,ref.type==ED_ACTOR || ref.type==ED_WAY,ref.type==ED_BLOCK,donor>=0,r.location,r.count);
+    for(int i=0;i<r.count;i++){
         EdField f=r.field[i];
         EM_ASM({self.tpmMap.fields.push([UTF8ToString($0),$1,$2,$3]);},f.label,f.value,f.low,f.high);
     }
 }
 
 #include "editor_actions.h"
+static void sendObjects(EditorSession *session,const int *a){
+    EditorList *list=&session->list;
+    char query[128];
+    editorFilter(list,session->doc->now.selected,a[0],a[1],a[2],actionQuery(query,sizeof query)?query:NULL);
+    list->request=a[3];
+    EM_ASM({self.tpmMap.rows=[];});
+    for(int i=0;i<list->count;i++){
+        EditorObject *o=list->rows+i;
+        if(!o->shown)continue;
+        char label[104];
+        snprintf(label,sizeof label,"%s%s",o->ref.type==ED_ACTOR?"Actor ":"",o->title);
+        EM_ASM({self.tpmMap.rows.push([$0,UTF8ToString($1)]);},i,label);
+    }
+    EM_ASM({
+        const e=self.tpmMap;
+        e.send({event:"objects",token:$0,request:$1,rows:e.rows,index:$2,hidden:$3,hint:UTF8ToString($4)});
+        e.rows=null;
+    },session->generation,list->request,list->index,a[0]==ED_BLOCK,list->hint);
+}
 static void sendState(WebMap *m,EditorSession *session,int op){
     EdDoc *d=&m->doc;
     EdVersion *v=&d->now;
     EdRef s=v->selected;
     EM_ASM({self.tpmMap.items=[];self.tpmMap.fields=[];});
-    int counts[]={1,edCount(v,0x14c),0,edCount(v,0x158),17,edCount(v,0x1b0),
-                  d->terrain.movers,0,d->eventCount};
-    if(s.type==ED_ACTOR || s.type==ED_WAY)counts[ED_WAY]=edShort(edSpawn(v,s.id)+98);
-    for(int t=0;t<ED_TYPES;t++)for(int i=0;i<counts[t];i++)
-        sendItem(d,t==ED_WAY?(EdRef){t,s.id,i}:(EdRef){t,i,0},0);
-    sendItem(d,s,1);
+    if(op==OPEN)session->list.donor=-1;
+    if(!editorCollect(&session->list,d))EM_ASM({self.tpmMap.send({event:"error",message:"Not enough memory for the object list."});});
+    for(int i=0;i<session->list.count;i++){
+        EditorObject *o=session->list.rows+i;
+        pushItem(o->ref.type,o->ref.id,o->ref.point,o->title,o->x,o->y,o->z,o->located,0,0,0);
+    }
+    sendInspector(d,s,session->list.donor);
     sessionPublish(session);
     editorActionsState(d,session->generation);
     EM_ASM({
         const e=self.tpmMap;
-        e.send({event:"state",items:e.items,fields:e.fields,selected:e.selected,index:$0,original:$1,
+        e.send({event:"state",items:e.items,fields:e.fields,selected:e.selected,inspector:e.inspector,index:$0,original:$1,
                 actions:e.actions,undo:$2,redo:$3,dirty:$4,revision:$5,opened:$6,saved:$7});
     },m->index,m->original,d->cursor,d->total-d->cursor,d->saved!=v->serial,m->revision,
       op==OPEN,op==SAVE);
@@ -328,6 +353,10 @@ int nativeEditor(HWND game,const char *base,int original,int test){
     for(;;){
         int op=cmd.op;
         char *error=session.error;
+        if(op==FILTER_OBJECTS){
+            if(!*error)sendObjects(&session,a);
+            goto receive;
+        }
         if(op==SCRIPT_SEARCH){
             if(!*error)actionSearch(&m.doc,a[0],a[1]);
             goto receive;
@@ -339,6 +368,11 @@ int nativeEditor(HWND game,const char *base,int original,int test){
             goto report;
         }
         if(op==PROPERTY_DRAFT || op==PLACEMENT)goto receive;
+        if(op==COPY_BLOCK){
+            session.list.donor=m.doc.now.selected.id;
+            EM_ASM({self.tpmMap.send({event:"copy",token:$0,id:$1});},session.generation,session.list.donor);
+            goto receive;
+        }
         if(op==DISMISS_DIALOGUE){
             session.talk=(EditorTalkDraft){0};
             goto receive;
@@ -377,6 +411,7 @@ receive:
         while(!(op=mapCommand(raw)))emscripten_sleep(16);
         sessionRead(&session,&cmd,op,raw[0],raw+2,(int)raw[1]);
     }
+    free(session.list.rows);
     disposeMap(&m);
     return 0;
 }

@@ -2,12 +2,14 @@
 #define WEB_EDITOR_SESSION_H
 #include "../native/editor/records.h"
 #include "../native/editor/item_rules.h"
+#include "editor_objects.h"
 
 /* One generation per published state, including selection changes, reloads
    and undo back to the same document serial. Keep it outside the loaded map. */
 typedef enum {
     NONE,VIEW,OPEN,SELECT,APPLY,MOVE,UNDO,REDO,SAVE,PLAY,CLONE,ADD_POINT,
-    BLOCK,PASTE,CLEAR,EXIT_EDITOR,ACTIONS,SCENE,GUN,PROPERTY_DRAFT,DISMISS_DIALOGUE,SCRIPT_SEARCH,PLACEMENT
+    BLOCK,PASTE,CLEAR,EXIT_EDITOR,ACTIONS,SCENE,GUN,PROPERTY_DRAFT,DISMISS_DIALOGUE,SCRIPT_SEARCH,PLACEMENT,
+    FILTER_OBJECTS,CHOOSE_OBJECT,COPY_BLOCK
 } EditorOp;
 enum { PLACE_NONE,PLACE_GUN,PLACE_ITEM };
 typedef struct {EditorOp op;int count,args[16];} EditorCommand;
@@ -19,6 +21,7 @@ typedef struct {
     EditorTalkDraft talk;
     int placing;
     EdItemChoice item;
+    EditorList list;
     char error[160];
 } EditorSession;
 
@@ -36,10 +39,10 @@ static int propertyCount(EdDoc *d){
 
 static int sessionRead(EditorSession *s,EditorCommand *cmd,int op,double token,
                        const double *raw,int n){
-    static const int counts[]={-1,7,2,3,1,4,0,0,0,0,0,0,3,1,0,0,0,-1,3,-1,0,2,3};
+    static const int counts[]={-1,7,2,3,1,4,0,0,0,0,0,0,3,0,0,0,0,-1,3,-1,0,2,3,4,2,0};
     *cmd=(EditorCommand){.op=op,.count=n};
     s->error[0]=0;
-    if(op<=NONE || op>PLACEMENT)goto bad;
+    if(op<=NONE || op>COPY_BLOCK)goto bad;
     if(token!=s->generation){
         if(op==OPEN)return edFail(s->error,"Choose a Base or Bonus map.");
         goto bad;
@@ -55,7 +58,7 @@ static int sessionRead(EditorSession *s,EditorCommand *cmd,int op,double token,
     }
     int *a=cmd->args;
     if(s->talk.dirty && op!=ACTIONS && op!=DISMISS_DIALOGUE && op!=VIEW &&
-       op!=SCRIPT_SEARCH && !(op==SCENE && a[0]<7))goto bad;
+       op!=SCRIPT_SEARCH && op!=FILTER_OBJECTS && !(op==SCENE && a[0]<7))goto bad;
     if((op==MOVE || op==PROPERTY_DRAFT) && s->doc->now.selected.type==ED_EVENT &&
        !edEventPosition(a[0],a[1],a[2]))
         return edFail(s->error,"Keep the whole event inside the map.");
@@ -68,6 +71,15 @@ static int sessionRead(EditorSession *s,EditorCommand *cmd,int op,double token,
         if(n && n!=propertyCount(s->doc))goto bad;
         s->draft=*cmd;
     }else if(counts[op]!=n)goto bad;
+    if(op==FILTER_OBJECTS && (a[0]<-1 || a[0]>=ED_TYPES || (unsigned)a[1]>1 ||
+       (unsigned)a[2]>1 || a[3]<=s->list.request))goto bad;
+    if(op==CHOOSE_OBJECT){
+        if(a[0]<0 || a[0]>=s->list.count || a[1]!=s->list.request || !s->list.rows[a[0]].shown)goto bad;
+        EdRef ref=s->list.rows[a[0]].ref;
+        *cmd=(EditorCommand){SELECT,3,{ref.type,ref.id,ref.point}};
+    }
+    if(op==COPY_BLOCK && s->doc->now.selected.type!=ED_BLOCK)goto bad;
+    if(op==PASTE)a[0]=s->list.donor;
     if(op==PLACEMENT){
         if((unsigned)a[0]>PLACE_ITEM || (a[0] && (!s->doc->now.mis || !*s->doc->now.mis)))goto bad;
         EdItemChoice choice={s->doc->now.serial,a[1],a[2]};

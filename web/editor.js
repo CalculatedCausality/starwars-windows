@@ -3,7 +3,7 @@ function createTPMEditor(host,worker,display){
     let root,ctx,canvas,observer,levels,count,state,drag,timer,bitmap,request;
     let actions,gpu,mode3d=false,placing=false,ratio=1,flight,previousTime;
     const keys=new Set(),touches=new Map();
-    let cx=0,cy=0,scale=.22,seq=0,w,h,busy=true,pending=false,donor,focusNext;
+    let cx=0,cy=0,scale=.22,seq=0,w,h,busy=true,pending=false,query=0,focusNext;
     const nodes=new Map();
     function $(id){
         if(!nodes.has(id))nodes.set(id,root.querySelector(`[data-ed="${id}"]`));
@@ -12,7 +12,6 @@ function createTPMEditor(host,worker,display){
     const types=["Player start","Actors","Route points","Triggers","Cameras","Sound emitters",
                  "Movers","Terrain blocks","Mission events"];
     const colours=["#fff39b","#91e6ff","#fff4c9","#ff997a","#cbbafa","#84ffc6","#ffbd65","","#f9a2de"];
-    const same=(a,b)=>a.type===b.type && a.id===b.id && a.point===b.point;
     const ceiling=()=>$("cut").checked?Number($("z").value):100000;
     const post=(op,args=[])=>worker.postMessage({type:"editor",op,args,token:state?.actions.token??0});
     const status=text=>$("status").textContent=text;
@@ -129,21 +128,16 @@ function createTPMEditor(host,worker,display){
                     status("Apply or reset the property changes first.");
                     return;
                 }
-                if(discard())send(op,op==="paste"?[donor]:[]);
+                if(discard())send(op);
             };
         }
-        $("copy").onclick=()=>{
-            donor=state.selected.id;
-            $("paste").disabled=false;
-            status(`Copied block ${donor}. Select a floor block to replace.`);
-        };
+        $("copy").onclick=()=>post("copy");
         $("type").add(new Option("All objects",-1));
         types.forEach((name,i)=>$("type").add(new Option(name,i)));
         $("type").onchange=()=>{$("search").value="";filter();if(mode3d)refresh();};
         $("search").oninput=filter;
         $("list").onchange=()=>{
-            const item=state.items[+$("list").value];
-            if(item && discard()){focusNext=true;select(item);}
+            if($("list").value && discard()){focusNext=true;send("choose",[+$("list").value,query]);}
             else filter();
         };
         const draft=()=>post("draft",Array.from($("fields").querySelectorAll("input"),el=>el.valueAsNumber));
@@ -265,54 +259,41 @@ function createTPMEditor(host,worker,display){
             state?.revision?"Saved in this browser":"Original map";
     }
     function inspect(){
-        const s=state.selected,actor=s.type===1 || s.type===2,block=s.type===7;
-        $("title").textContent=s.title;
-        const fields=s.type===8 && s.movable?
-            ["X","Y","Z"].map(k=>[k,s[k.toLowerCase()],-32768,32767]):state.fields;
-        $("fields").replaceChildren(...fields.map(([name,value,min,max])=>{
+        const info=state.inspector;
+        $("title").textContent=state.selected.title;
+        $("fields").replaceChildren(...state.fields.map(([name,value,min,max])=>{
             const label=document.createElement("label"),input=document.createElement("input");
             label.textContent=name;
             input.type="number";input.defaultValue=value;input.required=true;
-            // Native scenery may retain zero health until the user edits it.
-            input.min=Math.min(min,value);input.max=Math.max(max,value);
+            input.min=min;input.max=max;
             label.append(input);
             return label;
         }));
-        $("route").hidden=s.type!==1;
-        $("edits").hidden=!fields.length;
-        $("clone").hidden=$("point").hidden=!actor;
-        $("copy").hidden=$("paste").hidden=$("clear").hidden=!block;
-        $("paste").disabled=donor===undefined;
+        $("route").hidden=!info.route;
+        $("edits").hidden=!info.edits;
+        $("clone").hidden=$("point").hidden=!info.actor;
+        $("copy").hidden=$("paste").hidden=$("clear").hidden=!info.block;
+        $("paste").disabled=!info.paste;
         $("gun").hidden=!state.actions.gun;
-        $("focus").disabled=!s.located;
+        $("focus").disabled=!info.focus;
         $("undo").disabled=!state.undo;$("redo").disabled=!state.redo;
         $("play").disabled=$("save").disabled=false;
         pending=false;dirty();
     }
-    function visible(item){
-        const type=+$("type").value;
-        if(type!==-1 && item.type!==type)return false;
-        return item.title.toLowerCase().includes($("search").value.trim().toLowerCase());
-    }
     function filter(){
-        const list=$("list"),type=+$("type").value;
-        const options=[];
-        let index=-1;
-        state.items.forEach((item,i)=>{
-            if(!visible(item))return;
-            if(same(item,state.selected))index=options.length;
-            options.push(new Option((item.type===1?"Actor ":"")+item.title,i));
-        });
-        list.replaceChildren(...options);list.selectedIndex=index;
-        list.hidden=type===7;
-        $("search").hidden=type===7;
-        const controls=matchMedia("(pointer:coarse)").matches?
-            "Tap to select. Pinch to zoom. Choose Fly to travel or Move to drag an arrow.":
-            "Right drag orbits, middle drag pans. WASD flies, Q/E changes height. Shift-click snaps to the floor.";
-        $("hint").textContent=mode3d?controls:
-            type===7?"Select a floor block on the map.":
-            !options.length?(type===2?"Select an actor to see its route.":"No matches"):
-            `${options.length} shown. Drag the selected marker to move it.`;
+        $("list").disabled=true;
+        worker.postMessage({type:"editor",op:"filter",token:state.actions.token,source:$("search").value.trim(),
+            args:[+$("type").value,+mode3d,+matchMedia("(pointer:coarse)").matches,++query]});
+    }
+    function objects(data){
+        if(data.token!==state.actions.token || data.request!==query)return;
+        const list=$("list");
+        list.replaceChildren(...data.rows.map(([i,label])=>new Option(label,i)));
+        list.selectedIndex=data.index;list.disabled=false;
+        list.hidden=$("search").hidden=!!data.hidden;
+        $("hint").textContent=data.hint;
+        for(const item of state.items)item.shown=false;
+        for(const [i] of data.rows)state.items[i].shown=true;
         draw();
     }
     function select(item){send("select",[item.type,item.id,item.point]);}
@@ -353,7 +334,7 @@ function createTPMEditor(host,worker,display){
     }
     const sx=x=>w/2+(x-cx)*scale,sy=y=>h/2-(y-cy)*scale;
     function marker(item){
-        return item.located && item.z<=ceiling() && visible(item);
+        return item.located && item.z<=ceiling() && item.shown;
     }
     function draw(){
         if(!state)return;
@@ -475,6 +456,11 @@ function createTPMEditor(host,worker,display){
         if(data.type!=="editor")return false;
         if(data.event==="start")start(data);
         else if(root && data.event==="actions")actions.receive(data);
+        else if(root && data.event==="objects")objects(data);
+        else if(root && data.event==="copy" && data.token===state.actions.token){
+            $("paste").disabled=false;
+            status(`Copied block ${data.id}. Select a floor block to replace.`);
+        }
         else if(root && data.event==="overhead")changeView(false);
         else if(root && data.event==="image" && request?.id===data.id){
             const image=document.createElement("canvas");
@@ -492,7 +478,7 @@ function createTPMEditor(host,worker,display){
             state=data;lock(false);
             if(placing)setGun(false);
             if(data.opened){
-                bitmap=request=donor=undefined;
+                bitmap=request=undefined;
                 panel(false);
                 $("type").value="-1";$("search").value="";$("cut").checked=false;
                 scale=.22;focusNext=true;
