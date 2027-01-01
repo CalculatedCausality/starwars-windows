@@ -1,8 +1,7 @@
 // node web/check_bonus.mjs PAGES [exits|formations|standalone]
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
-import {crc32} from "node:zlib";
-import {loadGame} from "./headless.mjs";
+import {loadGame,withoutMember} from "./headless.mjs";
 import {fingerprint,levelBytes,levels,sha} from "./story_checks.mjs";
 
 const {play,world,manifest,asset}=loadGame(process.argv[2]);
@@ -19,16 +18,7 @@ function header([b,r],name,hash) {
     assert.equal(b.length,2416);
     assert(b.subarray(52,1612).equals(Buffer.alloc(1560)) && !r);
 }
-// Rename a single directory entry in a private TPRW copy. Its neighbours
-// remain sorted and the directory checksum must still pass the real reader.
-function without(file) {
-    const copy=Buffer.from(world),count=copy.readUInt32LE(12),end=24+64*count;
-    const offset=copy.indexOf(path(file)+"\0");
-    assert(offset>=24 && offset<end && (offset-24)%64===0);
-    copy[offset+path(file).length-1]++;
-    copy.writeUInt32LE(crc32(copy.subarray(24,end+12*copy.readUInt32LE(16))),20);
-    return {"refs/world.tpr":copy};
-}
+const without=file=>withoutMember(world,path(file));
 async function replay(save,files={},code=0,allowChildFailure=false) {
     const {log}=await play(["--test-load"],{files,save,code,allowChildFailure,readOnly:true});
     assert.doesNotMatch(log,/Custom offer:/);

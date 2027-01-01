@@ -4,7 +4,7 @@ import {loadavg} from "node:os";
 import {shareExport} from "./headless.mjs";
 const [,script,pages,mode]=process.argv;
 const groups=[["combat earlyOrders battle fighter shocks weapons guard","play","encounters dispenser items spiders"],
-    ["movers","bonus","encounters dialogue"]];
+    ["movers","bonus","encounters dialogue","flight"]];
 const parallel=mode==="--parallel"&&loadavg()[0]<24;
 const child=parallel?spawn(process.execPath,[...process.execArgv,script,pages,"--second"],{stdio:"inherit"}):null;
 const status=child&&new Promise(resolve=>child.once("exit",code=>resolve(code??1)));

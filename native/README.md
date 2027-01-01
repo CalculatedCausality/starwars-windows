@@ -654,6 +654,8 @@ input, playback through speakers and storage across tabs require a browser.
 | `check_dispenser.py` | `check_encounters.mjs dispenser` | Campaign opening avoids a blocked first waypoint. Check framing, switch 5 and healing through tick 1800. |
 | `check_items.py` | `check_encounters.mjs items` | Ticket, denied console, both keys, doors, lift and inventory replay. Inspect the inventory picture in browser. |
 | `check_spiders.py` | `check_encounters.mjs spiders` | Original map hashes, launches, both fights, breakup, activation and historical replays. Editor isolation uses an in-memory read; test IndexedDB persistence and clips in browser. |
+| `check_pod_play.py` | `check_flight.mjs pod` | Four missing assets, three laps, finish, title and both RACE to MAUL handoffs. Add seven distinct rendered views to `touch.test.mjs`. |
+| `check_space_play.py` | `check_flight.mjs space` | Six missing assets, both teams and modes through pause, results and title. Wasm excludes Windows test counters. Keep host flight, docking, hull, assault and deck tests. Extend `touch.test.mjs` for player sabotage, evacuation, scoreboard, sound and distinct views. |
 
 ## Campaign completion
 

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import {readFileSync, readdirSync, lstatSync} from "node:fs";
 import {resolve, join} from "node:path";
 import vm from "node:vm";
+import {crc32} from "node:zlib";
 import {pathToFileURL} from "node:url";
 import {sha,fingerprint,levels,levelBytes} from "./story_checks.mjs";
 
@@ -127,7 +128,7 @@ async function play(host,args, state={}, depth=0) {
         performance:{now:()=>now},
         setTimeout(fn,ms) {
             assert(!timer);
-            timer = () => { now+=Math.max(1,ms); fn(); };
+            timer = () => { now+=Math.max(1,state.frameMs?.(context,ms)??ms); fn(); };
         },
         importScripts:noop, addEventListener:noop,
         drawTPMText:({cell})=>({advance:Array(256).fill(10),pixels:new Uint8Array((cell||0)**2*1024)}),
@@ -140,7 +141,7 @@ async function play(host,args, state={}, depth=0) {
         postMessage(msg) {
             if (msg.type==="launch") child=msg.args;
             if (msg.type==="restored") ready=true;
-            if (msg.type==="movie") context.movieResult=1;
+            if (msg.type==="movie") context.movieResult=state.movie?.(msg)??1;
             if (msg.type==="audio" && msg.op==="write")
                 game.waveDevices.get(msg.id).finish(msg.ticket);
         },
@@ -212,6 +213,11 @@ async function play(host,args, state={}, depth=0) {
         timer=null;
         resume();
     }
+    // Ordinary menu launches can exit immediately without waiting for a child.
+    if(child && state.followTitle) {
+        assert.deepEqual([...child],["--original","--title"]);
+        await play(host,child,state,depth+1);
+    }
     unchanged();
     assert(!fs.analyzePath("/PhantomMenaceNative/game.sav").exists);
     state.inspect?.(fs);
@@ -245,6 +251,15 @@ export function carry([save,rating]) {
 }
 
 export const routeText=name=>readFileSync(new URL(`../native/routes/${name}.txt`,import.meta.url),"utf8");
+// Rename one member without changing directory order or invalidating its CRC.
+export function withoutMember(world,key) {
+    const copy=Buffer.from(world),end=24+64*copy.readUInt32LE(12);
+    const offset=copy.indexOf(key+"\0");
+    assert(offset>=24 && offset<end && (offset-24)%64===0);
+    copy[offset+key.length-1]++;
+    copy.writeUInt32LE(crc32(copy.subarray(24,end+12*copy.readUInt32LE(16))),20);
+    return {"refs/world.tpr":copy};
+}
 export const rows=(log,re)=>log.split("\n").filter(s=>re.test(s));
 export const column=(b,i)=>b.subarray(1612,-4).filter((_,j)=>j%8===i);
 export function editedSave([bytes,rating],edit,legacy=false) {
