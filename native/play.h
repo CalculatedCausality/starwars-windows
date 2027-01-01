@@ -342,7 +342,7 @@ static void runTick(int keys,int walk,int fight){
     if((scenario==DOOR || scenario==AUDIO) && ticks<18)actions|=ACTION_ATTACK;
     checkMoverInput(ticks);
     if(scenario==CRATE && ticks>=2 && ticks<16){stickY=4096;actions|=ACTION_USE;}
-    if(keys && !restoring && !route && !fieldAboard())gamepadInput(&stickX,&stickY,&actions,&buttons,&block);
+    if(keys && !restoring && !route && !fieldAboard())gamepadInput(&stickX,&stickY,&actions,&buttons,&block,p->state==STATE_HANG);
     if(battlefield==1 && !restoring)fieldInput(keys,&actions,&buttons);
 #ifdef __EMSCRIPTEN__
     if(keys)EM_ASM({self.touchTaps.clear();});

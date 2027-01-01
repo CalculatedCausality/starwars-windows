@@ -121,6 +121,29 @@ def carried_assault(route):
     return ('\n'.join(lines) + '\n').encode('ascii')
 
 
+def verify_vine(log):
+    """Follow the east edge of the SWAMP vine across the cell joins."""
+    frames = [tuple(map(int, line.split()[1:])) for line in log.splitlines() if line.startswith('Grip ')]
+    start = next((i for i, (_, x, y, _, _, hang, anim, _) in enumerate(frames)
+                  if hang and anim == 51 and x == -10783 and 8448 <= y < 8704), None)
+    if start is None:
+        raise ValueError('Missed the SWAMP vine')
+    previous, _, last_y, *_ = frames[start]
+    for tick, x, y, z, angle, hang, anim, stick in frames[start+1:]:
+        if tick != previous+1:
+            break
+        if not hang:
+            if anim == 53 and last_y == y == 9854:
+                print(f'   SWAMP vine: grabbed at {frames[start][0]}, climbed at {tick}', flush=True)
+                return
+            break
+        if ((x, z, angle, anim, stick) != (-10783, -26611, 1024, 52, -4096)
+                or not 0 <= y-last_y <= 5):
+            raise ValueError(f'Lost alignment on the vine at tick {tick}')
+        previous, last_y = tick, y
+    raise ValueError('Did not climb from the far end of the SWAMP vine')
+
+
 def play_route(root, level, carry, history, transition, entries):
     """Verify one Base campaign win and return its logs and timing."""
     index = CAMPAIGN.index(level)
@@ -140,7 +163,11 @@ def play_route(root, level, carry, history, transition, entries):
         cmd.append('--test-transition')
     path = f'modding/extracted/{level}.LVL'
     print(level, 'LVL', sha256(root / path), 'route', sha256(root / cmd[3]), flush=True)
-    result = subprocess.run(cmd, cwd=root, env=benchmark_env(), timeout=240,
+    env = benchmark_env()
+    if level == 'SWAMP':
+        env['TPM_MOVER_TRACE'] = '8000:9500'
+        env['WSLENV'] += ':TPM_MOVER_TRACE/w'
+    result = subprocess.run(cmd, cwd=root, env=env, timeout=240,
                             text=True, errors='replace', stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
     log = result.stdout
     if entries is not None:
@@ -156,6 +183,8 @@ def play_route(root, level, carry, history, transition, entries):
         raise RuntimeError(log[-2200:])
     if level in DEFEATS:
         verify_defeat(DEFEATS[level], log[:win.start()], int(win[1]))
+    if level == 'SWAMP':
+        verify_vine(log[:win.start()])
     return log[:win.start()], int(win[1]), log[win.end():]
 
 

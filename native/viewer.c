@@ -167,6 +167,7 @@ static void terrainPolygon(Vec *points,int *ids,unsigned kind,Contact contact,un
 static void polygon(Vec *points,int *ids,unsigned kind,Contact contact){
     terrainPolygon(points,ids,kind,contact,0,NULL);
 }
+#include "holds.h"
 static void block(int x,int y,int z,u32 b,unsigned a,unsigned blocks,int layer){
     if(!b) return;
     unsigned delta=(b>>9)&0xffffc;
@@ -199,6 +200,7 @@ static void block(int x,int y,int z,u32 b,unsigned a,unsigned blocks,int layer){
             Face *face=(Face*)(D_8009A994+8*kind);
             // Dressing is visual only, including for unfiltered sight rays.
             if(battlefield && face->flags==0x80000000u)face=NULL;
+            blockHold(x,y,z,b,face,points,ids);
             terrainPolygon(points,ids,kind,(Contact){face,0,-1,.tag=b&255},worldWinding(b),battlefield?NULL:colors);
             // Extra points inherit a corner's light, even on a sloping face.
             if(weaponLight.enabled)for(unsigned j=first;j<vertices;j++){
@@ -214,6 +216,7 @@ static void block(int x,int y,int z,u32 b,unsigned a,unsigned blocks,int layer){
     }while(head&32);
 }
 static void cells(void){
+    holds.count=0;
     terrainFadeClear();
     resetLightMap(!battlefield);
     cityRuns=0;
@@ -251,6 +254,8 @@ static void cells(void){
             p+=2;
         }
     }
+    holds.fixed=holds.count;
+    if(holds.fixed>1)qsort(holds.items,holds.fixed,sizeof(Hold),holdOrder);
     terrainDraw.fixed=terrainDraw.count;animFixed=animCount;
     terrainFadeRefresh();
     printf("%u polygons, %u triangles, %u distant quads, %u layered faces, %u animated\n",
@@ -1256,8 +1261,10 @@ int main(int argc,char **argv){
               D_8007A7A8->mode==PLAYER_PLAYS && D_8007774C!=INPUT_TALK && !D_800B84F4.on,
               drill?drill->shots:NULL,D_80086814,audible);
             EM_ASM({
-                Object.assign(self.gameFrame,{strikes:$0,bladeHits:$1,deflections:$2,blade:$3,heading:$4});
-            },saberStrikes,saberHits,saberDeflections,D_8007A7A8->bladeOut,D_8007A7A8->around);
+                Object.assign(self.gameFrame,{strikes:$0,bladeHits:$1,deflections:$2,blade:$3,heading:$4,
+                    hanging:$5,anim:$6});
+            },saberStrikes,saberHits,saberDeflections,D_8007A7A8->bladeOut,D_8007A7A8->around,
+              D_8007A7A8->state==STATE_HANG,D_8007A7A8->body?D_8007A7A8->body->anim:-1);
             if(drill)EM_ASM({
                 Object.assign(self.gameFrame,{shockHits:$0,shockKills:$1,npcShots:$2,npcHits:$3});
             },drill->shockHits,drill->shockKills,drill->npcShots,drill->npcHits);
@@ -1347,7 +1354,7 @@ done:
     free(animFaces);free(cityMesh);
     sceneryFree();
     free(cityRun);
-    free(waves);freeCrates();free(active);freeModels();free(mesh);free(contacts);freeSurfaces();free(file);
+    free(waves);freeCrates();free(active);freeModels();free(mesh);free(contacts);free(holds.items);freeSurfaces();free(file);
     drillModelsFree();
     drillForgetRoutes();
     free(drill);

@@ -273,7 +273,8 @@ def check(parent, base):
         reference = (block + reference).replace('SquadBlock', 'OldBlock')
     save = (ROOT / 'native/save.h').read_text()
     start = save.index('enum { KEEP_BURST=')
-    burst = save[start:save.index('\n}', start)+2]
+    replay = save.index('static int replayPad(')
+    burst = save[start:save.index(';', start)+1] + '\n' + save[replay:save.index('\n}', replay)+2]
     with TemporaryDirectory(dir=parent) as tmp:
         exe = Path(tmp).resolve() / 'squads'
         subprocess.run(['clang', '-O2', '-fwrapv', '-fno-strict-aliasing', '-Inative/include',

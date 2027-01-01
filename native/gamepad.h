@@ -6,7 +6,7 @@
 static DWORD (WINAPI *padGet)(DWORD,XINPUT_STATE *);
 static DWORD (WINAPI *padSet)(DWORD,XINPUT_VIBRATION *);
 static int padPort=-1,padPlaying,padHeld,padIgnore,padTaps;
-static int padX,padY,padFrames,padPriority=-1;
+static int padX,padHangX,padY,padFrames,padPriority=-1;
 static int padLookX,padLookY,padSpaceActive;
 
 #ifdef _WIN32
@@ -39,7 +39,7 @@ static void padQuiet(void){
 static void gamepadDeactivate(void){
     padQuiet();
     padPort=-1;
-    padPlaying=padHeld=padIgnore=padTaps=padX=padY=0;
+    padPlaying=padHeld=padIgnore=padTaps=padX=padHangX=padY=0;
     padLookX=padLookY=padSpaceActive=0;
 }
 
@@ -94,7 +94,7 @@ static int gamepadPoll(int enabled,int menu,DWORD now){
     }
     XINPUT_GAMEPAD g=state.Gamepad;
     int b=g.wButtons;
-    // pad.c centres 92..164. InputFrame stores only -1,0,+1 per axis.
+    // Keep the digital thresholds for menus and ordinary movement.
     if(!(b&(XINPUT_GAMEPAD_DPAD_LEFT|XINPUT_GAMEPAD_DPAD_RIGHT))){
         if(g.sThumbLX<-9216)b|=XINPUT_GAMEPAD_DPAD_LEFT;
         if(g.sThumbLX>9216)b|=XINPUT_GAMEPAD_DPAD_RIGHT;
@@ -132,17 +132,25 @@ static int gamepadPoll(int enabled,int menu,DWORD now){
                    XINPUT_GAMEPAD_RIGHT_THUMB|PAD_LT|PAD_RT);
     padX=!!(b&XINPUT_GAMEPAD_DPAD_LEFT)-!!(b&XINPUT_GAMEPAD_DPAD_RIGHT);
     if(b&PAD_SIDE)padX=g.sThumbRX<0?1:-1;
+    // pad.c: buttons drive the stick to 0 or 255. A masked direction stays neutral.
+    padHangX=0;
+    if(padX){
+        int x=(g.sThumbLX+32768)>>8;
+        if((b&PAD_SIDE) || (g.wButtons&(XINPUT_GAMEPAD_DPAD_LEFT|XINPUT_GAMEPAD_DPAD_RIGHT)))
+            x=padX>0?0:255;
+        if(x<92 || x>164)padHangX=(128-x)*32;
+    }
     padY=!!(b&XINPUT_GAMEPAD_DPAD_UP)-!!(b&XINPUT_GAMEPAD_DPAD_DOWN);
     return 0;
 }
 
-static void gamepadInput(int *x,int *y,int *actions,int *buttons,int *block){
+static void gamepadInput(int *x,int *y,int *actions,int *buttons,int *block,int hanging){
     if(!padPlaying)return;
     if(padFrames==1)padQuiet();
     else if(padFrames)padFrames--;
     int b=(padHeld&~padIgnore)|padTaps;
     padTaps=0;
-    if(!*x)*x=4096*padX;
+    if(!*x)*x=hanging?padHangX:4096*padX;
     if(!*y)*y=4096*padY;
     // Default layout at 0x6e9e4: L2/R2, L1/R1, triangle/circle/cross/square.
     if(b&PAD_LT)*actions|=ACTION_LAST_WEAPON;

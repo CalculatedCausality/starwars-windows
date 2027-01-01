@@ -5,6 +5,9 @@ _Static_assert(sizeof(InputFrame)==8,"Windows replay frame layout");
 // Older frames sent 1 to block. Keep their original close-range behaviour
 // when replaying, even after saving again with extra native guard inputs.
 enum { NATIVE_GUARD=2 };
+// Frame zero reserves pad for the campaign rating. On later frames the
+// flags keep older input streams intact when the player resumes and saves.
+enum { KEEP_BURST=1, BREAK_RIFLE=2, SWIM_WALLS=4, HOLD_PERIMETER=8, SHIMMY_AXIS=16 };
 // combo used to be a boolean. Keep bit zero for the attack. Mark each
 // affected frame, so resuming and resaving an old replay keeps its timing.
 enum { COMBO_ATTACK=1, COMBO_SPIDER=2, COMBO_SCATTER=4, COMBO_FADE=8, COMBO_TALK_INPUT=16, COMBO_DIALOG=32, COMBO_WIDE_DISTANCE=64, COMBO_SHOCK=128 };
@@ -43,7 +46,9 @@ static unsigned fingerprint(const u8 *p,unsigned size){
 static void recordInput(unsigned tick,int *actions,int *buttons,int *block,Player *p){
     if(restoring){
         InputFrame f=inputs[tick];
-        stickX=f.x*4096;stickY=f.y*4096;
+        // A partial shimmy and a fighter turn can have the same signed
+        // byte. Only marked frames use the original stick's 32-unit steps.
+        stickX=f.x*(tick && (f.pad&SHIMMY_AXIS)?32:4096);stickY=f.y*4096;
         *actions=f.actions;*buttons=f.buttons;*block=f.block;
         if(f.combo&COMBO_ATTACK)p->attackIdle=1;
     }else if(recording){
@@ -53,7 +58,9 @@ static void recordInput(unsigned tick,int *actions,int *buttons,int *block,Playe
             if(!more){recording=0;return;}
             inputs=more;inputCapacity=n;
         }
-        inputs[tick]=(InputFrame){stickX/4096,stickY/4096,*actions,*block?NATIVE_GUARD:0,*buttons,p->attackIdle==1,0};
+        int partial=tick && stickX%4096;
+        inputs[tick]=(InputFrame){stickX/(partial?32:4096),stickY/4096,*actions,
+            *block?NATIVE_GUARD:0,*buttons,p->attackIdle==1,partial?SHIMMY_AXIS:0};
     }
 }
 static int replayEffect(u8 bit){
@@ -61,9 +68,6 @@ static int replayEffect(u8 bit){
     if(recording)inputs[ticks].combo|=bit;
     return 1;
 }
-// Frame zero owns the rating tag and precedes any rifle turn or swim.
-// Preserve each decision when an older recording is resumed and resaved.
-enum { KEEP_BURST=1, BREAK_RIFLE=2, SWIM_WALLS=4 };
 static int replayPad(u8 bit){
     if(!ticks)return 0;
     if(restoring)return (inputs[ticks].pad&bit)!=0;
@@ -73,6 +77,9 @@ static int replayPad(u8 bit){
 static int swimWallSweep(const SVec *from,const SVec *to){
     Player *p=D_8007A7A8;
     return p && from==&p->at && to==&p->to && p->state==STATE_SWIM && replayPad(SWIM_WALLS);
+}
+static int useHoldPerimeters(void){
+    return replayPad(HOLD_PERIMETER);
 }
 // Keep the same handle across both renames. A second game must not truncate
 // our temporary files or choose a tag while the companion is still pending.

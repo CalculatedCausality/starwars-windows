@@ -40,9 +40,12 @@ s32 findNearestGrabbableEdge(SVec *at, SVec *to, SVec *edge, s32 radius,
                              s32 heightLimit, s32 heading, s32 tolerance) {
     s32 nearest = FAR_AWAY, angle = FAR_AWAY;
     SVec point = {0};
-    LedgeSurface *surface;
-    beginFaceSearch(at, radius, SEARCH_NEAR_SEGMENT, to, 4);
-    while ((surface = findNextMatchingFace(FACE_HOLD, 1, 0))) {
+    const LedgeSurface *surface;
+    HoldSearch search;
+    int perimeter = useHoldPerimeters();
+    if (perimeter) search = nearbyHolds(at, to, 4);
+    else beginFaceSearch(at, radius, SEARCH_NEAR_SEGMENT, to, 4);
+    while ((surface = perimeter ? nextHold(&search) : findNextMatchingFace(FACE_HOLD, 1, 0))) {
         const SVec *corners = surface->corners;
         if (ABS(corners[0].z - to->z) > heightLimit) continue;
         for (int i = 0; i < 4; i++) {

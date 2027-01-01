@@ -15,7 +15,7 @@ DEFINES = "\n".join(
 # Compile the real axis mixer without the Win32 window procedure.
 controls = (NATIVE / "space/controls.h").read_text()
 axes = controls[controls.index("static int spacePadPrompts("):
-                controls.index("static SpaceInput spaceControlsNow(")]
+                controls.index("static void flightMouse(")]
 
 TEST = r"""
 #include <assert.h>
@@ -56,8 +56,39 @@ static DWORD set(DWORD port,XINPUT_VIBRATION *v){
 }
 static void frame(int dx,int dy,int actions,int buttons,int block){
     int x=0,y=0,a=0,b=0,k=0;
-    gamepadInput(&x,&y,&a,&b,&k);
+    gamepadInput(&x,&y,&a,&b,&k,0);
     assert(x==dx*4096 && y==dy*4096 && a==actions && b==buttons && k==block);
+}
+static void hangFrame(int x,int expected,int actions){
+    int y=0,a=0,b=0,k=0;
+    gamepadInput(&x,&y,&a,&b,&k,1);
+    assert(x==expected && !y && a==actions && !b && !k);
+}
+static void hangPadTest(void){
+    static const int samples[][2]={
+        {-32768,4096},{-16384,2048},{-9217,37*32},{-9216,0},
+        {0,0},{9217,0},{9471,0},{9472,-37*32},{16384,-2048},{32767,-4064}
+    };
+    for(unsigned i=0;i<sizeof samples/sizeof *samples;i++){
+        g=(XINPUT_GAMEPAD){.sThumbLX=samples[i][0]};
+        gamepadPoll(1,0,520);
+        hangFrame(0,samples[i][1],0);
+        frame((g.sThumbLX<-9216)-(g.sThumbLX>9216),0,0,0,0);
+    }
+    gamepadPoll(1,1,521);
+    gamepadPoll(1,0,522);
+    hangFrame(0,0,0);
+    g.sThumbLX=-16384;
+    gamepadPoll(1,0,523);
+    hangFrame(-4096,-4096,0);
+    g.wButtons=XINPUT_GAMEPAD_DPAD_RIGHT;
+    gamepadPoll(1,0,524);
+    hangFrame(0,-4064,0);
+    g.sThumbRX=-32768;
+    gamepadPoll(1,0,525);
+    hangFrame(0,4096,ACTION_SIDESTEP);
+    gamepadPoll(0,0,526);
+    hangFrame(0,0,0);
 }
 #include "space/flight.h"
 enum { VK_LBUTTON=1,VK_RBUTTON=2,VK_CONTROL=17,VK_SPACE=32,VK_TAB=9 };
@@ -167,7 +198,7 @@ int main(void){
     gamepadPoll(1,0,501);
     frame(1,1,17,BUTTON_UP,1);
     int x=-4096,y=0,a=32,b=64,k=1;
-    gamepadInput(&x,&y,&a,&b,&k);
+    gamepadInput(&x,&y,&a,&b,&k,0);
     assert(x==-4096 && y==4096 && a==49 && b==(64|BUTTON_UP) && k);
     g=(XINPUT_GAMEPAD){.sThumbRX=32767,.wButtons=0xb002,.bLeftTrigger=31};
     gamepadPoll(1,0,502);
@@ -232,6 +263,7 @@ int main(void){
     gamepadPoll(1,0,515);
     requestControllerVibration(7);
     gamepadDeactivate();
+    hangPadTest();
     spacePadTest();
     sortie.held['A']=sortie.held['W']=0;
     assert(spaceShipsInit());

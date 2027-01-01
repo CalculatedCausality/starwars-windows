@@ -107,6 +107,9 @@ static void interactionTrace(unsigned frame,const Player *p){
                frame,id,state,pose,drawn,solid,ride,low,high);
     }
     if(encounterTrace.probes)traceSurfaces(frame);
+    if(p->state==STATE_HANG || p->state==STATE_FIXED_JUMP)
+        printf("Grip %u %d %d %d %d %d %d %d\n",frame,p->at.x,p->at.y,p->at.z,
+               p->around,p->state==STATE_HANG,p->body->anim,stickX);
     if(p->state==STATE_TRIPOD_GUN){
         printf("Mounted %u %d %d %d %d %d %d\n",frame,p->gunActor,
                p->gunAround,p->gunUp,p->gunWait,p->gunShotWait,shotCamera.number);

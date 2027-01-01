@@ -43,6 +43,13 @@ In menus, move with the D-pad, select with **A** and go back with **B**.
 Use the menu to change combat settings.
 Press **F** to toggle free flight (WASD, Q/E, arrows). The game keeps running.
 
+### Vines, ropes and ledges
+
+Jump towards the edge. Your character grabs it automatically when it comes
+within reach. Move left or right with **A/D**, the D-pad or the left stick.
+Tilt the stick slightly to move slowly. Release it to hang still.
+Press **Jump** to climb up where there’s room or **Use** to let go.
+
 ### Keycards and quest items
 
 Press **I** during play or choose **Inventory** from the pause menu. On
@@ -365,7 +372,7 @@ credited above and the port's existing behaviour. Edit these modules directly:
 | [script_effects.h](clones/script_effects.h) | Apply scripted wins, failures, halos, saber effects, enemy health, sounds and item messages | `play.h` |
 | [motion_math.h](clones/motion_math.h) | Measure the shortest turn and smooth movement in fixed point | `runtime.h`, `cameras.h`, `ledges.h` |
 | [ground.h](clones/ground.h) | Select a supporting face and trace sight lines | `world.h` |
-| [ledges.h](clones/ledges.h) | Find the nearest reachable edge and retain its camera face and terrain tag | `world.h`, `cameras.h` |
+| [ledges.h](clones/ledges.h) | Find the nearest reachable edge and retain its camera face and terrain tag | `holds.h`, `world.h`, `cameras.h` |
 | [movers.h](clones/movers.h) | Signal doors and platforms, exchange faces and sample movement keys | `moving.h`, `mission.h` |
 | [level_audio.h](clones/level_audio.h) | Schedule emitters, select tracks and handle animation sounds | `audio.h` |
 | [particles.h](clones/particles.h) | Emit, age and snapshot particles for redraws | `plumes.h` |
@@ -599,6 +606,12 @@ with the few input changes needed when Obi-Wan returns with low health.
 | BIGCITY | Rescue the Queen, cross the bridges and reach Palpatine. |
 | ASSAULT | Escort Panaka, open the gates and reach the generators. |
 | FINAL | Defeat Maul and reach the ending. |
+
+**Swamps of Naboo:** The vine crossing uses the original edges of each
+section. `check_contact_tags.py` checks both sides and the joins.
+`check_sidestep.py` checks analogue movement and fighter steering in saves.
+Older saves replay the recorded approach with the previous collision rules.
+To roll back, rebuild `e82e588` and use a save from before the update.
 
 **Otoh Gunga:** Step inside a transport bubble, face the button and press
 E. Stay on the deck while the panels close and the bubble moves. Wait for

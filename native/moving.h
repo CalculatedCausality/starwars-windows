@@ -78,6 +78,7 @@ static u8 *pieceMesh(u8 *head,Frame parent,Mover *m,int frame){
                 CHECK(ids[0]<n && ids[1]<n && ids[2]<n && ids[3]<n);
                 Face *face=(Face*)(D_8009A994+8*kind);
                 polygon(pts,ids,kind,(Contact){data>>31?NULL:face,(int)head,-1,f.pos});
+                moverHold(data,face,m->bounds,pts,ids);
             }
             q+=6+(w&1022);
         }while(!(w&1));
@@ -126,6 +127,7 @@ static void advanceMoving(void){
         cells();buildSurfaces(1);
     }
     vertices=fixedVertices;
+    holds.count=holds.fixed;
     terrainDraw.count=terrainDraw.fixed;
     animCount=animFixed;
     activeCount=count;

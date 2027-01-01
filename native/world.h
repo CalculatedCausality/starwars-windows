@@ -8,8 +8,6 @@ static Surface *surfaces;
 static SVec corner;
 static int deltaZ,lastCrate=-1;
 int getLastHitCrateIndex(void){return lastCrate;}
-typedef struct {u32 face;int thing;SVec corners[4];int crate;} LedgeSurface;
-static LedgeSurface ledge;
 enum { SEARCH_NEAR_SEGMENT = 2 };
 static Vec sub(Vec a,Vec b){return (Vec){a.x-b.x,a.y-b.y,a.z-b.z};}
 static Vec addScaled(Vec a,Vec b,float t){return (Vec){a.x+b.x*t,a.y+b.y*t,a.z+b.z*t};}
@@ -97,6 +95,9 @@ void *findNextMatchingFace(int mask,int b,int c){
         Surface *s=surfaces+bucket->items[cursor++];
         if(s->contact.crate>=0 && !crateVisible(s->contact.crate))continue;
         if(mask==FACE_HOLD){
+            // Older recorded inputs used each draw triangle separately.
+            // Reproduce their grip and heading only while replaying them.
+            static LedgeSurface ledge;
             if(!(s->contact.kind->flags&FACE_HOLD))continue;
             ledge.face=(u32)s->contact.kind;
             ledge.thing=s->contact.thing;
@@ -147,6 +148,7 @@ void copyFoundFaceToHit(void *face,FaceHit *hit){
     hit->corner.pad=s->contact.tag;
     hit->normal=narrow(addScaled((Vec){0},s->n,s->n.z<0?-4096:4096));
 }
+static int useHoldPerimeters(void);
 #include "clones/ledges.h"
 static unsigned playerGroupTag(const Player *p){
     if(!p->hero.under.face)return 0;
