@@ -70,7 +70,10 @@ try {
         return [name,[record.length,parts.digest("hex")]];
     }));
     const recordPath = join(root,"web/records.py");
+    const prior=Buffer.from("release three");
+    const previous=[prior.length,createHash("sha256").update(createHash("sha256").update(prior).digest()).digest("hex")];
     await writeFile(recordPath, await readFile(recordPath,"utf8")+
+        `\nRELEASE3_BROWSER=${JSON.stringify(previous)}\n`+
         `\nRECORDS=${JSON.stringify(hashes)}\nBROWSER_RECORDS=${JSON.stringify(checks)}\n`);
     run("program", html); // Works with no game data present.
     await writeFile(join(root,"disc/SLES_020.34"), "excluded");
@@ -178,7 +181,12 @@ try {
     } finally {
         await sparse.close();
     }
-    for (const file of [pack,movies,large]) {
+    const earlier=join(dir,"release-three.tpm");
+    const oldEntries=entries.slice(0,-2).map(([name,n])=>[name,name==="refs/world.tpr"?prior.length:n]);
+    const data=bytes.subarray(8+bytes.readUInt32LE(4),-2);
+    await reject(Buffer.concat([prefix(entries.slice(0,-2)),data]));
+    await writeFile(earlier,Buffer.concat([prefix(oldEntries),data.subarray(0,1),prior,data.subarray(2)]));
+    for (const file of [pack,movies,large,earlier]) {
         if (file !== pack) await page.reload();
         await picker.setInputFiles(file);
         const result = JSON.parse(await page.locator("body[data-result]").getAttribute("data-result"));

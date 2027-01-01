@@ -19,6 +19,8 @@ sys.path[:0] = [str(ROOT / "web"), str(ROOT / "modding/tools")]
 # tools, raw image, extracted maps or an installed Windows game.
 LEGACY_WORLD = "f020db894ab4ed2ef457112a43106236bd1d5f703cde56964cb031d30fbcdeb9"
 PICTURE_WORLD = "b004d8369d123a46d3f3a8737ef415d94c1db9ab237623c052128a8180dbbeea"
+RELEASE3_WORLD = "254e04c185529b9f58b1125663b0a69b4ce32b709d00c96baa014e20d19cb4ea"
+RELEASE3_BROWSER = (20473356, "fef84201a37694d84bb3b66f9bbc7602348fca03dbbbf365b0b57e66cbf456ad")
 RECORDS = {
     "game.tpr": "30e5f7ed90501a89d7994bbd03cd5264343dfddf5f50d476bfd32c080d6b1f8a",
     "world.tpr": "75a5e10a3918f1bed3b0261e6781d89009419e1a5dc98b53c1856827e7b043df",
@@ -107,7 +109,7 @@ def check(path, *, allow_legacy=False):
     if path.name in RECORDS and not path.is_symlink() and path.is_file():
         digest = checksum(path)
         if digest == RECORDS[path.name] or (allow_legacy and path.name == "world.tpr"
-                                            and digest in (LEGACY_WORLD, PICTURE_WORLD)):
+                                            and digest in (LEGACY_WORLD, PICTURE_WORLD, RELEASE3_WORLD)):
             return digest
     option = " --windows" if path.parent.name == "assets" else ""
     raise ValueError(f"Missing or incorrect {path.name}. Run python3 -IB web/records.py{option}")
@@ -133,7 +135,7 @@ def installed_level(archive, level, *, bonus=False):
         raise ValueError(f"Missing {archive}. Restore the converted game files.")
     with archive.open("rb") as f:
         raw = f.read(BROWSER_RECORDS["world.tpr"][0] + 1)
-    if sha256(raw).hexdigest() not in (RECORDS["world.tpr"], LEGACY_WORLD, PICTURE_WORLD):
+    if sha256(raw).hexdigest() not in (RECORDS["world.tpr"], LEGACY_WORLD, PICTURE_WORLD, RELEASE3_WORLD):
         raise ValueError(f"Incorrect {archive}. Restore the converted game files.")
     folder = "built" if bonus else "extracted"
     key = f"modding/{folder}/{level}.LVL".encode()

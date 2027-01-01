@@ -97,6 +97,21 @@ class Windows(unittest.TestCase):
                 self.export_windows()
             self.assertFalse(self.pack.exists())
 
+    def test_three_script_pack(self):
+        files = {k:v for k,v in self.files.items() if not k.endswith(("CHANNEL.MIS","RIVERBANK.MIS"))}
+        self.reject(archive(files))
+        old = b"release three"
+        with patch.object(records, "RELEASE3_WORLD", sha256(old).hexdigest(), create=True):
+            files["refs/world.tpr"] = old
+            self.reject(archive(files | {"modding/built/CHANNEL.MIS": b"partial"}))
+            self.reject(archive(files | {"refs/world.tpr": old+b"x"}))
+            self.pack.write_bytes(archive(files))
+            portable.windows(self.pack, self.target)
+            self.assertEqual((self.target/"refs/world.tpr").read_bytes(),old)
+            self.pack.unlink()
+            self.export_windows()
+            self.assertEqual(self.pack.read_bytes(),archive(files))
+
     def test_no_disc_or_movies(self):
         self.pack.write_bytes(archive(self.files))
         portable.windows(self.pack, self.target)

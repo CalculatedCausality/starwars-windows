@@ -19,7 +19,7 @@
         return;
     }
 
-    const {required, optional, checks} = __TPM_INVENTORY__;
+    const {required, optional, checks, fixed, release3} = __TPM_INVENTORY__;
     const allowed = new Set([...required, ...optional]);
 
     // Match records.check_browser_record. Keep just one input block and the
@@ -70,16 +70,21 @@
             manifest[path] = [[offset, file.slice(offset, offset + size)], size];
             offset += size;
         }
-        if (offset !== file.size || required.some(path => !manifest[path]))
+        const earlier = fixed.every(path=>!manifest[path]);
+        if (offset !== file.size || required.some(path => !manifest[path] && !(earlier && fixed.includes(path))))
             throw Error("Incomplete game data");
         for (const path of optional) {
             if (manifest[path]) await checkMovie(manifest[path][0][1]);
         }
         for (const [path, check] of Object.entries(checks)) {
             const blob = manifest[path][0][1];
-            if (await matches(blob, ...check)) continue;
+            if (await matches(blob, ...check)) {
+                if (earlier && path==="refs/world.tpr") throw Error("Missing Lost mission scripts");
+                continue;
+            }
             // Earlier packs retain the supplied levels, with or without loading pictures.
             if (path !== "refs/world.tpr") return null;
+            if (await matches(blob, ...release3)) continue;
             if (await matches(blob, 20420724,
                 "c578e6872b918854f2857d4e0e978e3ef9da885fb2b36d2e2864137f936c1caa")) continue;
             if (!await matches(blob, 16330044,

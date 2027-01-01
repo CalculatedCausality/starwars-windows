@@ -16,6 +16,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))  # Also support python 
 import records
 import serve
 
+FIXED_SCRIPTS = {f"modding/built/{name}.MIS" for name in serve.FIXED}
+
 
 def encode(data):
     return b64encode(data).decode("ascii")
@@ -42,6 +44,7 @@ def program():
         raise ValueError("Incomplete offline resource checks")
     loader = loader.replace("__TPM_INVENTORY__", json.dumps({
         "required": list(required), "optional": optional,
+        "fixed": sorted(FIXED_SCRIPTS), "release3": records.RELEASE3_BROWSER,
         "checks": {"refs/" + name: check for name, check in records.BROWSER_RECORDS.items()},
     }))
     bootstrap = f'"use strict";\nself.tpmWasm = "{wasm}";\n{loader}\n{worker}'
@@ -71,6 +74,9 @@ def windows_files(root, movies):
     required, optional = serve.inventory()
     files = {name: assets / path.name if name.startswith("refs/") else root / name
              for name, path in required.items()}
+    if all(not os.path.lexists(files[name]) for name in FIXED_SCRIPTS):
+        for name in FIXED_SCRIPTS:
+            del files[name]
     if movies:
         files.update((name, root / name) for name in optional if os.path.lexists(root / name))
     return files
@@ -121,7 +127,9 @@ def data(out, movies, source=None):
                     digest.update(block)
                 out.write(block)
                 left -= len(block)
-            if digest is not None and digest.hexdigest() != records.RECORDS[path.name]:
+            earlier = name == "refs/world.tpr" and FIXED_SCRIPTS.isdisjoint(files)
+            expected = records.RELEASE3_WORLD if earlier else records.RECORDS.get(path.name)
+            if digest is not None and digest.hexdigest() != expected:
                 raise ValueError(f"Incorrect game data: {name}")
             if src.read(1):
                 raise ValueError(f"{name} changed during export")
@@ -152,7 +160,8 @@ def windows_index(src):
                 or type(size) is not int or not 0 < size <= 0x7fffffff):
             raise ValueError("Invalid TPM1 name or size")
         sizes[name] = size
-    if required.keys() - sizes.keys() or 8 + length + sum(sizes.values()) != os.fstat(src.fileno()).st_size:
+    missing = required.keys() - sizes.keys()
+    if (missing and missing != FIXED_SCRIPTS) or 8 + length + sum(sizes.values()) != os.fstat(src.fileno()).st_size:
         raise ValueError("Incomplete TPM1 data or trailing bytes")
     return sizes
 
@@ -202,7 +211,9 @@ def windows(pack, target):
                     out.write(block)
                     left -= len(block)
             if name.startswith("refs/"):
-                records.check(path, allow_legacy=True)
+                digest = records.check(path, allow_legacy=True)
+                if name == "refs/world.tpr" and FIXED_SCRIPTS.isdisjoint(sizes) and digest == records.RECORDS[path.name]:
+                    raise ValueError("Missing Lost mission scripts")
         if src.read(1):
             raise ValueError("Trailing TPM1 data")
         # Reserve exclusively even if another export finished during validation.

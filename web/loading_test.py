@@ -100,6 +100,11 @@ def main(root, pack=None, check_installed=None):
         if check_installed:
             check_installed(Path(tmp) / "pictures", archive, records.PICTURE_WORLD)
 
+        world_data.convert(legacy, archive, campaign=True)
+        assert records.check(archive, allow_legacy=True) == records.RELEASE3_WORLD
+        assert records.installed_level(archive, "FEDSHIP") == first
+        with TestCase().assertRaises(ValueError):
+            records.check(archive)
         world_data.convert(dict(reversed(files.items())), archive, campaign=True)
         records.check(archive)
         records.check_browser_record(archive)
