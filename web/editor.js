@@ -181,8 +181,13 @@ function createTPMEditor(host,worker,display){
         window.addEventListener("blur",blur);
         root.onkeydown=root.onkeyup=e=>{
             e.stopPropagation();
+            if(e.type==="keyup"){
+                nav(9,[+(e.target===canvas),+(e.ctrlKey||e.metaKey),+e.shiftKey,0,performance.now()],e.code+"\n"+e.key);
+                return;
+            }
             if(e.defaultPrevented || e.isComposing || $("guide").open || e.altKey)return;
             const map=e.target===canvas,mod=e.ctrlKey || e.metaKey,input=e.target.matches("input,textarea,select,[contenteditable]");
+            if(input && /^F[15]$/.test(e.key))return;
             if(e.target.closest('[data-ed="actions"]'))return;
             if(e.type==="keydown" && !mod && !e.shiftKey && e.key==="Enter" && (e.target===$("z") || e.target===$("list"))){
                 e.preventDefault();
@@ -195,7 +200,7 @@ function createTPMEditor(host,worker,display){
             if(/^F[15]$/.test(e.key) || (mod && map && /^[szy]$/i.test(e.key)) ||
                (map && (/^(Arrow|[+=-])/.test(e.key) || (mode3d && /^(Key[WASDQE]|Shift)/.test(e.code)))))
                 e.preventDefault();
-            nav(e.type==="keydown"?8:9,[+map,+mod,+e.shiftKey,+input,performance.now()],e.code+"\n"+e.key);
+            nav(8,[+map,+mod,+e.shiftKey,+input,performance.now()],e.code+"\n"+e.key);
         };
         observer=new ResizeObserver(resize);
         observer.observe(canvas);

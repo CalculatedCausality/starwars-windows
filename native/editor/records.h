@@ -146,6 +146,9 @@ static int edItem(const EdDoc *d,EdRef ref,EdItem *r){
     }
     return 1;
 }
+static inline int edBelowCut(const EdItem *item,int ceiling){
+    return item->location && item->z<=ceiling;
+}
 static int edTranslate(uint8_t *p,int count,const int delta[3]){
     for(int j=0;j<count;j++,p+=8)for(int i=0;i<3;i++){
         int n=edShort(p+2*i)+delta[i];

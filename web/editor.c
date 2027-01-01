@@ -180,13 +180,18 @@ EM_JS(void, mapInit,(int index,int count),{
         if(!data || data.type!=="editor")return;
         if(data.op==="surface"){e.canvas=data.canvas;return;}
         if(!Array.isArray(data.args))data.args=null;
+        data.path=null;
         if(data.op==="view"){e.view=data;return;}
         const last=e.commands[e.commands.length-1],a=data.args;
         if(data.op==="nav" && last && last.op==="nav" && last.token===data.token &&
            a && last.args && ((a[0]===4 && a.length===16) || (a[0]===10 && a.length===10)) &&
            last.args.length===a.length && a.every((v,i)=>Number.isFinite(v) &&
              ((a[0]===4?(i===10 || i===11):i===9) || v===last.args[i]))){
-            // Absolute endpoints and clock readings supersede earlier samples.
+            // Keep excursions for C's gesture threshold, even on a return to origin.
+            if(a[0]===4){
+                data.path=last.path||[];
+                data.path.push(last.args);
+            }
             e.commands.pop();
         }
         e.commands.push(data);
@@ -203,6 +208,7 @@ EM_JS(int, mapCommand,(double *raw),{
                "clone","point","block","paste","clear","exit","actions","scene","gun","draft","dismiss","search","place",
                "filter","choose","copy","nav","eventDraft"];
     if(data.op==="eventDraft")e.eventFields=data.source;
+    e.path=data.path;
     if(data.op==="actions" || data.op==="search" || data.op==="filter" || data.op==="nav")e.action=data;
     const p=raw>>3, n=Array.isArray(data.args)?data.args.length:-1;
     HEAPF64[p]=typeof data.token==="number"?data.token:NaN;
@@ -398,6 +404,18 @@ int nativeEditor(HWND game,const char *base,int original,int test){
             goto receive;
         }
         if(op==NAVIGATE){
+            if(!*error && raw[2]==NAV_MOVE && session.input.active && !session.input.moved &&
+               session.input.start.id==raw[11] && session.camera.scene){
+                double point[2];
+                for(int i=0;EM_ASM_INT({
+                    const path=self.tpmMap.path;
+                    const v=path && path[$0];
+                    if(!v)return 0;
+                    HEAPF64[$1>>3]=v[10];HEAPF64[($1>>3)+1]=v[11];return 1;
+                },i,point);i++){
+                    if(editorCrossed(&session.input,point[0],point[1])){session.input.moved=1;break;}
+                }
+            }
             if(!*error)navigate(&m,&session,raw+2);
             goto receive;
         }

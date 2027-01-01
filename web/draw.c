@@ -598,6 +598,14 @@ static const uint8_t *element(const Array *a,unsigned i){return a->base+a->strid
 static float terrainCut=INFINITY;
 void webTerrainCut(float z){terrainCut=z;}
 #include "editor_clip.h"
+static void clippedTriangle(const WebDraw *d,const WebVertex tri[3]){
+    WebVertex poly[4];
+    int n=editorClip(tri,poly,terrainCut);
+    if(n<3)return;
+    WebVertex *v=reserve(d,n==4?6:3);
+    memcpy(v,poly,3*sizeof *v);
+    if(n==4){v[3]=poly[0];v[4]=poly[2];v[5]=poly[3];}
+}
 static void arrays(GLenum mode,unsigned first,int count,const GLuint *indices){
     if(mode!=GL_TRIANGLES)return fail(GL_INVALID_ENUM);
     if(count<3 || !client.position.enabled)return;
@@ -609,7 +617,7 @@ static void arrays(GLenum mode,unsigned first,int count,const GLuint *indices){
     count-=count%3;
     if((state.enabled&8192) && isfinite(terrainCut)){
         for(;count;count-=3){
-            WebVertex tri[3],poly[4];
+            WebVertex tri[3];
             for(int j=0;j<3;j++,first++){
                 unsigned i=indices?indices[first]:first;
                 memcpy(tri[j].position,element(&client.position,i),3*sizeof(float));
@@ -617,11 +625,7 @@ static void arrays(GLenum mode,unsigned first,int count,const GLuint *indices){
                 tri[j].uvq[2]=1;
                 memcpy(tri[j].color,element(&client.color,i),4);
             }
-            int n=editorClip(tri,poly,terrainCut);
-            if(n<3)continue;
-            WebVertex *v=reserve(&d,n==4?6:3);
-            memcpy(v,poly,3*sizeof *v);
-            if(n==4){v[3]=poly[0];v[4]=poly[2];v[5]=poly[3];}
+            clippedTriangle(&d,tri);
         }
         return;
     }
@@ -755,6 +759,10 @@ void glEnd(void){
     switch(mode){
     case GL_POINTS:case GL_TRIANGLES:{
         unsigned count=mode==GL_POINTS?used:used-used%3;
+        if(mode==GL_TRIANGLES && isfinite(terrainCut)){
+            for(unsigned i=0;i<count;i+=3)clippedTriangle(&d,input+i);
+            break;
+        }
         for(unsigned i=0;i<count;){
             unsigned n=count-i;
             if(n>COUNT(vertices))n=COUNT(vertices);

@@ -243,7 +243,7 @@ static void edGuides(const EdDoc *d,EdCamera c,int type,int ceiling,EdVec delta,
             if(selected && ref.type==k && ref.id==i)continue;
             EdRef other={k,i,0};
             EdItem r;
-            if(!edItem(d,other,&r) || !r.location || r.z>ceiling)continue;
+            if(!edItem(d,other,&r) || !edBelowCut(&r,ceiling))continue;
             if(type==-1 && !through && (k==ED_ACTOR || k==ED_PLAYER)){
                 float lo[3],hi[3];
                 int kind=edGuideKind(v,other);
@@ -257,7 +257,7 @@ static void edGuides(const EdDoc *d,EdCamera c,int type,int ceiling,EdVec delta,
         EdVec p=edAdd((EdVec){item.x,item.y,item.z},delta);
         glEnable(GL_DEPTH_TEST);
         if(ref.type==ED_ACTOR || ref.type==ED_WAY)edGuideRoute(v,delta,through,wholeRoute);
-        edGuideShape(d,&item,p,delta);
+        if(p.z<=ceiling)edGuideShape(d,&item,p,delta);
         if(p.z<=ceiling){
             if(through)glDisable(GL_DEPTH_TEST);
             edGuideMark(p,ref.type,1);

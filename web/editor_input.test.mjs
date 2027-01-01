@@ -18,6 +18,18 @@ test("movement and flight queues preserve boundaries and use the last position",
     assert.deepEqual(rows.map(a=>a[0]),[3,4,4,5,10]);
     assert.equal(rows[1][10],119);
     assert.equal(rows[4][9],1904);
+    send(3,100);send(4,120);send(4,101);send(5,101);
+    const move=self.tpmMap.commands.at(-2);
+    assert.deepEqual([...(move.path||[]),move.args].map(a=>a[10]),[120,101]);
+});
+test("editing protects F1/F5 and modified keyup still stops flight",()=>{
+    const js=read("editor.js"),root={},events=[];
+    Function("root","canvas","nav","$","mode3d",js.slice(js.indexOf("root.onkeydown"),js.indexOf("observer=new ResizeObserver")))(
+        root,{},(...a)=>events.push(a),()=>({}),true);
+    const target={matches:()=>true,closest:()=>null};
+    for(const key of ["F1","F5"])root.onkeydown({key,target,type:"keydown",stopPropagation(){},preventDefault(){events.push("blocked")}});
+    root.onkeyup({key:"w",code:"KeyW",target,type:"keyup",altKey:true,stopPropagation(){}});
+    assert.deepEqual(events.map(e=>e[0]),[9]);
 });
 test("lost capture forwards a cancellation with the original pointer ID",()=>{
     const js=read("editor.js"),events=[];

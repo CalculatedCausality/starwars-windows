@@ -136,7 +136,7 @@ static void edViewDraw(EdViewport *v,const EdDoc *d,EdMesh *mesh,int wholeRoute)
         if(ref.id==model.id && (ref.type==model.type || linked)){
             item.x+=(int)delta.x;item.y+=(int)delta.y;item.z+=(int)delta.z;
         }
-        editorModelDraw(kind,item.x,item.y,item.z,item.field[3].value);
+        if(edBelowCut(&item,v->ceiling))editorModelDraw(kind,item.x,item.y,item.z,item.field[3].value);
     }
     edMeshBlend(mesh);
     /* Keep a filtered-out selection in the document without showing its handles. */

@@ -367,6 +367,10 @@ int main(void){
     }
     map.now.selected=(EdRef){ED_EVENT,1,0};
     assert(editorEventForm(&map,&form)==15 && !strcmp(form.fields[12].type,"checkbox"));
+    strcpy(map.events[1].values[9],"01");
+    assert(editorEventForm(&map,&form)==15 && !strcmp(form.fields[12].type,"number") &&
+           !strcmp(form.original.values[12],"01"));
+    strcpy(map.events[1].values[9],"0");
     strcpy(form.original.values[5],"99999");
     assert(!editorEventApply(&map,&form.original,15,error) && !map.cursor);
     strcpy(form.original.values[5],"-950");

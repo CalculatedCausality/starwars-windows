@@ -140,6 +140,15 @@ try {
     await sceneReady();
     await checkRenderer(editor,"3D editor");
     await snapshot("3d");
+    // A plane below the whole map must hide models as well as terrain.
+    await ed("z").fill("-65536");
+    await ed("z").press("Enter");
+    await page.waitForFunction(()=>{
+        const ctx=document.createElement("canvas").getContext("2d");
+        ctx.drawImage(document.querySelector(".ed-scene"),0,0,300,150);
+        return new Set(new Uint32Array(ctx.getImageData(0,0,300,150).data.buffer)).size===1;
+    },null,{timeout:5000});
+    await ed("cut").uncheck();
     await ed("mode").click();
     const x=ed("fields").getByLabel("X",{exact:true});
     const original=Number(await x.inputValue()), edited=original+16;

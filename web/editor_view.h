@@ -33,12 +33,21 @@ static void editorDepthRange(float low,float high){
 #define glDepthRange editorDepthRange
 #define glPolygonMode(a,b) ((void)0)
 static float terrainZ;
+static void webModelDraw(int kind,int x,int y,int z,int facing){
+    int offset[3];
+    if(glIsEnabled(GL_CLIP_PLANE0) && editorModelOffset(kind,offset))
+        webTerrainCut(terrainZ-z-offset[2]);
+    editorModelDraw(kind,x,y,z,facing);
+    webTerrainCut(INFINITY);
+}
+#define editorModelDraw webModelDraw
 #define glClipPlane(a,b) (terrainZ=(b)[3])
 #define edMeshOpaque(m,c) do {webTerrainCut(terrainZ);edMeshOpaque(m,c);webTerrainCut(INFINITY);} while(0)
 #define edMeshBlend(m) do {webTerrainCut(terrainZ);edMeshBlend(m);webTerrainCut(INFINITY);} while(0)
 #include "../native/editor/guides.h"
 #include "../native/editor/viewport.h"
 #undef glClipPlane
+#undef editorModelDraw
 #undef edMeshOpaque
 #undef edMeshBlend
 #undef glPolygonMode

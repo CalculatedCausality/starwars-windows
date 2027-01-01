@@ -43,7 +43,7 @@ static EditorEffect editorKey(EditorInput *g,int scene,int op,const double *a,co
         if(button)return (EditorEffect){.kind=INPUT_BUTTON,.button=button};
         if(a[1])return (EditorEffect){INPUT_IDLE};
     }
-    if(scene && a[0])for(int i=0;i<12;i++){
+    if(op==NAV_RELEASE || (scene && a[0]))for(int i=0;i<12;i++){
         if(strlen(codes[i])!=n || memcmp(source,codes[i],n))continue;
         if(op==NAV_RELEASE)g->keys&=~(1<<i);
         else{
@@ -63,6 +63,9 @@ static EditorEffect editorKey(EditorInput *g,int scene,int op,const double *a,co
 }
 static int editorAxis(int keys,int positive,int negative){
     return !!(keys&(1<<positive))-!!(keys&(1<<negative));
+}
+static int editorCrossed(const EditorInput *g,double x,double y){
+    return hypot(x-g->start.x,y-g->start.y)>=4;
 }
 static EditorEffect editorInput(EditorInput *g,const EditorCamera *c,int placing,
                                 int op,const double *a,const char *source){
@@ -133,7 +136,7 @@ static EditorEffect editorInput(EditorInput *g,const EditorCamera *c,int placing
                              x,y,g->moved?p.x:x,g->moved?p.y:y}};
     }
     if(!c->scene)return (EditorEffect){INPUT_DRAG,{p.x-x,p.y-y}};
-    if(!g->moved && hypot(p.x-x,p.y-y)<4)return idle;
+    if(!g->moved && !editorCrossed(g,p.x,p.y))return idle;
     double dx=p.x-g->last.x,dy=p.y-g->last.y;
     g->moved=1;g->last=p;
     switch(g->tool){

@@ -37,7 +37,10 @@ static int editorEventForm(const EdDoc *d,EditorEventForm *f){
         *p=(EditorEventField){.type="number",.index=i,.low=-32768,.high=32767};
         snprintf(p->name,sizeof p->name,"%.*s",suffix?(int)(suffix-name):(int)strlen(name),name);
         strcpy(f->original.values[j],e->values[i]);
-        if(suffix){p->type="checkbox";p->low=0;p->high=1;}
+        if(suffix){
+            if(edLiteralFlag(e->values[i]))p->type="checkbox";
+            p->low=0;p->high=1;
+        }
         else if(!strcmp(name,"Item flag")){p->type="select";p->low=ITEM_FIRST_FLAG;p->high=ITEM_LAST_FLAG;}
         else if(!strcmp(name,"Delay (ticks)")){p->low=0;p->high=INT32_MAX;}
         else if(strstr(name,"(ticks)"))p->low=!strcmp(name,"Pause (ticks)") || !strcmp(name,"Fall delay (ticks)")?0:1;

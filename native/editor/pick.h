@@ -62,7 +62,7 @@ static int edPick(const EdDoc *d,EdCamera c,double sx,double sy,int ceiling,
         for(int i=0;i<counts[k];i++){
             EdRef ref=k==ED_WAY?(EdRef){k,actor,i}:(EdRef){k,i,0};
             EdItem item;
-            if(!edItem(d,ref,&item) || !item.location || item.z>ceiling)continue;
+            if(!edItem(d,ref,&item) || !edBelowCut(&item,ceiling))continue;
             EdVec pos={item.x,item.y,item.z};
             int kind=k==ED_PLAYER?editorPlayerKind(edCount(v,0x28)):
                      k==ED_ACTOR?edSpawn(v,i)[65]:-1;
