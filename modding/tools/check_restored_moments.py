@@ -22,7 +22,7 @@ from scripts import Level, OPS
 # Approved outputs from ad99e17: Falcon alone and the final reflection.
 APPROVED = {
     restore_bigcity: '0bda1ca11b53345ac8a9629fc568340fdec2dfb1b0e90f14c1404bbebf6bea8c',
-    restore_finale: 'ae9986f4f205d7d1cf4a2e7e3dd38fb75b93a78bfdd0a154764e881d7b54b8c2',
+    restore_finale: '64e6eebef994054d1e0c9c86a87875296863593a22edeee20afb280e7a4821b0',
 }
 CAPTIONS = {224: 'Qui-Gon is now one with the Force.',
             225: 'I must honor his memory by teaching Anakin.'}
@@ -198,7 +198,7 @@ def compare(stock, restored, scene, mode):
     assert restored['result'] == [(3, 2400)] and len(restored['win']) == 1
     assert restored['bound'] == stock['bound'] and len(restored['bound']) == 1
     assert restored['deathEnd'][:1] == stock['deathEnd'][:1]
-    assert all(cam == 15 for _, _, cam in restored['line'][3:])
+    assert all(cam == (14 if key in CAPTIONS else 15) for key, _, cam in restored['line'][3:])
     if mode == 'together':
         assert restored['boss'] == [(72, 3)] and restored['fallen'] == [(72,)]
     if mode == 'busy':

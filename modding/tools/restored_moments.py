@@ -133,6 +133,9 @@ def restore_finale(data):
     # The last reply set 759. Clip 40's end clears it, then use the same
     # five-tick beat as 88's replies. Check for contention on every tick
     # and abandon the addition after 20 ticks even if the signal is lost.
+    # Reuse script 127's fixed shot of the pair instead of following the
+    # kneeling player with slot 15. Enter story mode only if speech starts;
+    # the second line keeps the shot through the handoff to victory.
     _extend(level, 130, {79: 5}, """
         state fw
         STATE 9
@@ -158,7 +161,7 @@ def restore_finale(data):
         ASK 6 0 else second
         RUN_STATE
         :second
-        SAY 15 {promise}
+        SAY -1 {promise}
         ASK 6 0 else win
         SET 1 74
         STATE 7
@@ -200,8 +203,9 @@ def restore_finale(data):
         LESS1 1
         END
         :first
-        SAY 15 {force}
+        SAY 14 {force}
         ASK 6 0 else finish
+        SCENE 14 1
         SET 1 54
         STATE 6
         END
