@@ -11,6 +11,32 @@ import serve
 
 BLOCK = 1024 * 1024
 MAX_SITE = 1_000_000_000
+# Pin public builder output (gungans.orders and fronts) independently of
+# editable pack receipts. Review these when shipping new Bonus missions.
+PUBLIC_SCRIPTS = {
+    "modding/built/BATTLE.MIS": "9462b3a09654132eccc04ac698c368c426a8e35c09769694fe42f3b8d84a3a9e",
+    "modding/built/CANYON.MIS": "c67d3e8dac28105427cfcc53b05adbd0c475dc4fb326fb53d5affcdb97f82852",
+    "modding/built/RELAY.MIS": "c834e259bff28bf6c146f44f13e505d0bf8c6964c082e5fc939b7335d181e4a3",
+}
+
+
+def public_scripts(assets):
+    names = {name for name in assets if name.lower().endswith(".mis")}
+    if names != PUBLIC_SCRIPTS.keys():
+        raise ValueError("Unexpected Pages Bonus script inventory")
+    scripts = {}
+    for name, expected in PUBLIC_SCRIPTS.items():
+        path = assets[name]
+        if path.resolve() != path or not path.is_file():
+            raise ValueError(f"Invalid Bonus script: {name}")
+        # Each original fits in one chunk. Keep the checked bytes so a
+        # concurrent private edit cannot enter the export after validation.
+        with path.open("rb") as stream:
+            data = stream.read(BLOCK + 1)
+        if len(data) > BLOCK or sha256(data).hexdigest() != expected:
+            raise ValueError(f"Expected original Bonus script: {name}")
+        scripts[name] = data
+    return scripts
 
 
 def write_part(folder, data, suffix):
@@ -61,9 +87,16 @@ def build(target, movies=False):
             assets["modding/movies/" + name] = serve.BUILD / "movies" / name
     if sum(p.stat().st_size for p in (*files.values(), *assets.values())) > MAX_SITE:
         raise ValueError("GitHub Pages site exceeds 1 GB")
+    scripts = public_scripts(assets)
     folder = target / "data"
     folder.mkdir()
-    manifest = {name: parts(folder, name, path) for name, path in assets.items()}
+    manifest = {}
+    for name, path in assets.items():
+        if name in scripts:
+            data = scripts[name]
+            manifest[name] = [[write_part(folder, data, ".dat")], len(data)]
+        else:
+            manifest[name] = parts(folder, name, path)
     # Version the host, worker, Wasm and manifest together. A cached page
     # cannot start last release's worker against this release's data layout.
     html = files.pop("/").read_text(encoding="utf-8")
