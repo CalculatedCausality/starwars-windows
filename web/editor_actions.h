@@ -18,8 +18,8 @@ static int actionActor(const EdDoc *d){
 static void editorActionsState(EdDoc *d,unsigned generation){
     EM_ASM({
         const e=self.tpmMap;
-        e.actions=({token:$3,actor:$0,home:$1,movers:$2});
-    },actionActor(d),edScriptHome(&d->now,actionActor(d)),d->terrain.movers,generation);
+        e.actions=({token:$2,actor:$0,home:$1});
+    },actionActor(d),edScriptHome(&d->now,actionActor(d)),generation);
 }
 
 /* Latin-1 in both the line table and the mission source. TextDecoder's
@@ -164,20 +164,47 @@ static void actionSearch(const EdDoc *d,int script,int request){
     },request);
 }
 
-static int actionSwitches(EdDoc *d,char error[160]){
+static int actionSwitches(EdDoc *d,int filter,char error[160]){
+    EdMechWorld world;
+    if(!edMechWorld(d,&world))return edFail(error,"Check the terrain and signal tables.");
     EdMechanism *rows;
     int n=edMechanisms(d,&rows,error);
     if(n<0)return 0;
+    EM_ASM({self.tpmMap.panel.targets=[];});
+    for(int id=1;id<=d->terrain.movers;id++){
+        EdMover move;
+        if(!edMechTarget(d,&world,id,&move))continue;
+        char label[96];
+        if(move.id)snprintf(label,sizeof label,"Mover %d   %d frames   %s",move.id,move.frames,
+                             move.mutableDelay?"Timed return":"Linked motion");
+        else snprintf(label,sizeof label,"Signal %d",id);
+        EM_ASM({self.tpmMap.panel.targets.push([$0,UTF8ToString($1)]);},id,label);
+    }
+    int selected=-1,shown=0;
     for(int i=0;i<n;i++){
         EdMechanism *m=rows+i;
+        char why[160]={0};
+        int editable=m->count && edMechExclusive(d,&world,m,why);
         for(int j=0;j<m->count;j++){
+            if(!edMechMatch(m,j,filter,d->now.selected))continue;
+            if(selected<0 && edMechMatch(m,j,ED_MECH_SELECTED,d->now.selected))selected=shown;
+            EdRef block,mover={0};
+            edMechFollow(m,j,0,&block);
+            int located=edMechFollow(m,j,1,&mover);
+            char label[160],detail[288];
+            snprintf(label,sizeof label,"%s on block %d, material %d, output %d → %d",
+                     m->use?"Button":m->floor?"Floor plate":"Signal",m->slot,m->kind,j+1,m->target[j]);
+            snprintf(detail,sizeof detail,"Position: %d, %d, %d. Current target: %d. %s",
+                     m->x,m->y,m->z,m->target[j],m->shared?
+                     "Several blocks share this material. You can inspect this link only.":why);
             EM_ASM({
-                self.tpmMap.panel.switches.push({row:$0,index:$1,block:$2,kind:$3,
-                    use:$4,floor:$5,target:$6,mover:$7,shared:$8,selected:$9,xyz:[$10,$11,$12]});
-            },i,j,m->slot,m->kind,m->use,m->floor,m->target[j],m->mover[j].id,m->shared,
-              edMechMatch(m,j,ED_MECH_SELECTED,d->now.selected),m->x,m->y,m->z);
+                self.tpmMap.panel.switches.push({row:$0,index:$1,label:UTF8ToString($2),
+                    detail:UTF8ToString($3),target:$4,editable:$5,block:[$6,$7],mover:$8?[$9,$10]:null});
+            },i,j,label,detail,m->target[j],editable,block.type,block.id,located,mover.type,mover.id);
+            shown++;
         }
     }
+    EM_ASM({self.tpmMap.panel.selected=$0;},selected);
     free(rows);
     return 1;
 }
@@ -244,7 +271,7 @@ static int actionPanel(EdDoc *d,int panel,char error[160]){
     case PANEL_LINKS:return actionLinks(d,error);
     case PANEL_SCRIPT:return actionScripts(d,0,error);
     case PANEL_DIALOGUE:return actionScripts(d,1,error);
-    case PANEL_SWITCHES:return actionSwitches(d,error);
+    case PANEL_SWITCHES:return actionSwitches(d,ED_MECH_ALL,error);
     case PANEL_RULES:
         actionText(-1,0,v->mis,strlen(v->mis));
         if(v->selected.type==ED_EVENT && (unsigned)v->selected.id<(unsigned)d->eventCount)

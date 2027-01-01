@@ -38,6 +38,15 @@ static int edMechFollow(const EdMechanism *m,int index,int destination,EdRef *re
     return 1;
 }
 
+/* One-based switch destinations include signal-only states. An unreadable
+   mover must never be offered as if it were a signal. */
+static int edMechTarget(const EdDoc *d,const EdMechWorld *w,int id,EdMover *move){
+    *move=(EdMover){0};
+    if(id<1 || id>d->terrain.movers || id>255)return 0;
+    if(!(edWord(d->now.lvl+w->states+4*(id-1))>>15))return 1;
+    return edGetMover(d->now.lvl,d->now.size,id-1,d->city,move);
+}
+
 static int edMechWorld(const EdDoc *d,EdMechWorld *w){
     const EdVersion *v=&d->now;
     const EdTerrain *t=&d->terrain;
@@ -309,8 +318,7 @@ static int edRetargetMechanism(EdDoc *d,const EdMechanism *source,int index,int 
         return edFail(error,"Select an existing button reference in this revision.");
     if(m.target[index]==target)return 1;
     EdMover move;
-    if((edWord(d->now.lvl+w.states+4*(target-1))>>15) &&
-       !edGetMover(d->now.lvl,d->now.size,target-1,d->city,&move))
+    if(!edMechTarget(d,&w,target,&move))
         return edFail(error,"Mover %d has no verified geometry.",target);
     if(!edMechExclusive(d,&w,&m,error))return 0;
     EdVersion next;

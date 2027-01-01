@@ -153,14 +153,13 @@ static int edMechInit(HWND h,EdMechUI *u){
     }
     SendMessageA(filter,CB_SETCURSEL,start,0);
     HWND targets=GetDlgItem(h,EM_REPLACEMENT);
-    for(int i=0;i<u->doc->terrain.movers;i++){
-        EdMover move={0};
-        int signal=edLinkSignal(&u->doc->now,i);
-        if(!signal && !edGetMover(u->doc->now.lvl,u->doc->now.size,i,u->doc->city,&move))continue;
+    for(int id=1;id<=u->doc->terrain.movers;id++){
+        EdMover move;
+        if(!edMechTarget(u->doc,&u->world,id,&move))continue;
         char text[128];
-        edMechDescribe(text,i+1,&move,signal);
+        edMechDescribe(text,id,&move,!move.id);
         int row=(int)SendMessageA(targets,CB_ADDSTRING,0,(LPARAM)text);
-        if(row<0 || SendMessageA(targets,CB_SETITEMDATA,row,i+1)==CB_ERR)return 0;
+        if(row<0 || SendMessageA(targets,CB_SETITEMDATA,row,id)==CB_ERR)return 0;
     }
     SendMessageA(h,DM_SETDEFID,IDOK,0);
     return edMechFill(h,u);

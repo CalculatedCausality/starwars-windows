@@ -155,10 +155,6 @@ function createEditorActions(root,worker){
         get("map")?.click();
         worker.postMessage({type:"editor",op:"select",args:[type,id,point],token:state.actions.token});
     }
-    function movers(){
-        const byId=new Map(state.items.filter(i=>i.type===6).map(i=>[i.id,i.title]));
-        return Array.from({length:state.actions.movers},(_,i)=>[i,byId.get(i)||`Signal ${i+1}`]);
-    }
     function links(){
         const kind=list(panel.links.map((k,i)=>[i,k.name])),slot=list(),target=list();
         const current=note(""),goTo=button("Go to target",()=>{});
@@ -307,19 +303,17 @@ function createEditorActions(root,worker){
     function switches(){
         const rows=panel.switches;
         if(!rows.length){body.append(note("This level has no linked switches."));return;}
-        const source=list(rows.map((r,i)=>[i,`${r.use?"Button":r.floor?"Floor plate":"Signal"} on block ${r.block}, material ${r.kind}, output ${r.index+1} → ${r.target}`]),
-            rows.findIndex(r=>r.selected)),target=list(),details=note("");
+        const source=list(rows.map((r,i)=>[i,r.label]),panel.selected),target=list(),details=note("");
         const current=()=>rows[+source.value];
-        const block=button("Go to block",()=>go(7,current().block));
-        const mover=button("Go to current mover",()=>go(6,current().mover-1));
+        const block=button("Go to block",()=>go(...current().block));
+        const mover=button("Go to current mover",()=>go(...current().mover));
         const apply=button("Change link",()=>send("switch",[current().row,current().index,+target.value]));
         target.onchange=()=>{apply.disabled=target.disabled || +target.value===current().target;};
         source.onchange=()=>{
             const r=current();
-            details.textContent=`Position: ${r.xyz.join(", ")}. Current target: ${r.target}. `+
-                (r.shared?"Several blocks share this material. You can inspect this link only.":"");
-            fill(target,movers().map(([i,name])=>[i+1,name]),r.target);
-            if(r.shared)target.disabled=true;
+            details.textContent=r.detail;
+            fill(target,panel.targets,r.target);
+            if(!r.editable)target.disabled=true;
             mover.disabled=!r.mover;
             target.onchange();
         };

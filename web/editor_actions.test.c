@@ -251,6 +251,18 @@ int main(void){
     for(i=0;i<n && (rows[i].slot!=9545 || rows[i].kind!=975);i++);
     assert(i<n && rows[i].target[1]==41);
     int change[]={i,1,20};
+    EdMechWorld world;EdMover move;
+    assert(edMechWorld(&map,&world) && edMechTarget(&map,&world,20,&move));
+    assert(!edMechTarget(&map,&world,0,&move) && !edMechTarget(&map,&world,256,&move));
+    EdMechanism copy=rows[i];
+    assert(edMechMatch(&copy,1,ED_MECH_SELECTED,(EdRef){ED_BLOCK,9545}));
+    assert(!edMechMatch(&copy,4,ED_MECH_ALL,before));
+    copy.shared=1;
+    assert(!edMechExclusive(&map,&world,&copy,error));
+    copy.serial++;
+    assert(!edRetargetMechanism(&map,&copy,1,20,error));
+    assert(!actionRun(&session,4,change,2,error) && !map.cursor);
+    assert(!sessionRead(&session,&cmd,ACTIONS,1,NULL,0));
     assert(actionRun(&session,4,change,3,error) && map.now.lvl[rows[i].offset+1]==20);
     free(rows);
     undo();
