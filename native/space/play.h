@@ -168,6 +168,7 @@ static int spacePlay(HWND hwnd,HDC dc,int original,int test,int map,int team,int
             DWORD before=GetTickCount();
             unsigned pending=0;
             for(;;){
+                beginGameFrame();
                 MSG msg;
                 while(PeekMessageA(&msg,NULL,0,0,PM_REMOVE)){
                     if(msg.message==WM_QUIT)goto finished;
@@ -194,7 +195,7 @@ static int spacePlay(HWND hwnd,HDC dc,int original,int test,int map,int team,int
                     spaceDraw(box.right,box.bottom);
                     CHECK(SwapBuffers(dc));
                 }
-                MsgWaitForMultipleObjects(0,NULL,FALSE,10,QS_ALLINPUT);
+                waitForGameFrame(10,sortie.page!=SB_FLIGHT);
             }
         }
     }

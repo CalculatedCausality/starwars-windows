@@ -173,6 +173,9 @@ static void tdPad(HWND hwnd,DWORD now){
     int menu=td.paused || td.match.phase==TD_LOST;
     int key=gamepadPoll(GetForegroundWindow()==hwnd,menu,now);
     int pressed=(padHeld&~padIgnore)&~td.pad;
+#ifdef __EMSCRIPTEN__
+    pressed|=padPressed;
+#endif
     td.pad=padHeld;
     if(key){tdKey(key);return;}
     if(menu || !padPlaying)return;
@@ -297,6 +300,7 @@ static int tdPlay(HWND hwnd,HDC dc,int original,int mode,int test){
         DWORD before=GetTickCount();
         unsigned pending=0;
         for(;;){
+            beginGameFrame();
             MSG msg;
             while(PeekMessageA(&msg,NULL,0,0,PM_REMOVE)){
                 if(msg.message==WM_QUIT)goto finished;
@@ -319,7 +323,7 @@ static int tdPlay(HWND hwnd,HDC dc,int original,int mode,int test){
                 tdDraw(hwnd);
                 CHECK(SwapBuffers(dc));
             }
-            MsgWaitForMultipleObjects(0,NULL,FALSE,10,QS_ALLINPUT);
+            waitForGameFrame(10,td.paused || td.match.phase==TD_LOST);
         }
     }
 finished:

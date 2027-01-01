@@ -107,7 +107,7 @@ static PodInput podControlsNow(void){
     if(padFrames==1)padQuiet();
     else if(padFrames)padFrames--;
     int steer=(k['D'] || k[VK_RIGHT])-(k['A'] || k[VK_LEFT]);
-    if(!steer && padPlaying)steer=-padX;
+    if(!steer && padPlaying)steer=-padMoveX(pad);
     return (PodInput){steer,k['W'] || k[VK_UP] || (pad&(PAD_RT|XINPUT_GAMEPAD_DPAD_UP)),
                       k['S'] || k[VK_DOWN] || (pad&(PAD_LT|XINPUT_GAMEPAD_DPAD_DOWN)),
                       k[VK_SPACE] || (pad&XINPUT_GAMEPAD_A)};
@@ -227,6 +227,7 @@ static int podPlay(HWND hwnd,HDC dc,int original,int test){
         DWORD before=GetTickCount();
         unsigned pending=0;
         for(;;){
+            beginGameFrame();
             MSG msg;
             while(PeekMessageA(&msg,NULL,0,0,PM_REMOVE)){
                 if(msg.message==WM_QUIT)goto finish;
@@ -251,7 +252,7 @@ static int podPlay(HWND hwnd,HDC dc,int original,int test){
                 podDraw(box.right,box.bottom);
                 CHECK(SwapBuffers(dc));
             }
-            MsgWaitForMultipleObjects(0,NULL,FALSE,podMenuOpen()?25:10,QS_ALLINPUT);
+            waitForGameFrame(podMenuOpen()?25:10,podMenuOpen());
         }
     }
 finish:

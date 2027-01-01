@@ -102,7 +102,7 @@ static void riverTick(void){
     const u8 *k=river.held;
     int dx=(k['D'] || k[VK_RIGHT])-(k['A'] || k[VK_LEFT]);
     int dy=(k['W'] || k[VK_UP])-(k['S'] || k[VK_DOWN]);
-    if(padPlaying){if(!dx)dx=-padX;if(!dy)dy=padY;}
+    if(padPlaying){if(!dx)dx=-padMoveX(padTaps);if(!dy)dy=padMoveY(padTaps);}
     RiverRun *r=&river.run;
     int grounded=r->grounded,phase=r->phase;
     riverStep(r,dx,dy,river.jump || (padTaps&XINPUT_GAMEPAD_A));
@@ -164,6 +164,7 @@ static int riverPlay(HWND hwnd,HDC dc,int original,int test){
         DWORD before=GetTickCount();
         unsigned pending=0;
         for(;;){
+            beginGameFrame();
             MSG msg;
             while(PeekMessageA(&msg,NULL,0,0,PM_REMOVE)){
                 if(msg.message==WM_QUIT)goto finished;
@@ -187,7 +188,7 @@ static int riverPlay(HWND hwnd,HDC dc,int original,int test){
                 riverDraw(hwnd);
                 CHECK(SwapBuffers(dc));
             }
-            MsgWaitForMultipleObjects(0,NULL,FALSE,10,QS_ALLINPUT);
+            waitForGameFrame(10,riverMenu());
         }
     }
 finished:
