@@ -5,20 +5,7 @@ static SinCos modelAngles[1024];
 #include "clones/animation_tracks.h"
 #include "clones/animation_pose.h"
 
-typedef struct {
-    Vertex vertex;
-#ifdef __EMSCRIPTEN__
-    float q;
-#endif
-    u32 tint;
-} ModelVertex;
-static inline ModelVertex modelVertex(Vec p,float u,float v,u32 tint){
-    return (ModelVertex){{p,u,v},
-#ifdef __EMSCRIPTEN__
-        1.f,
-#endif
-        tint};
-}
+typedef struct {Vertex vertex;u32 tint;} ModelVertex;
 typedef struct {
     GLuint id;
     unsigned width,height,count,capacity;
@@ -265,7 +252,7 @@ static void shinyPart(ModelBank bank,ModelPart *part,Matrix *matrix,Vec *point,u
         static const int order[]={0,1,2,2,1,3};
         for(int k=0;k<(faces[i]>>31?6:3);k++){
             int a=order[k],j=(faces[i]>>(8*a))&(a==3?127:255);
-            m->triangles[m->count++]=modelVertex(point[j],(uv[j][0]+.5f)/m->width,(uv[j][1]+.5f)/m->height,tint);
+            m->triangles[m->count++]=(ModelVertex){{point[j],(uv[j][0]+.5f)/m->width,(uv[j][1]+.5f)/m->height},tint};
         }
     }
 }
@@ -379,7 +366,7 @@ static void emitBatch(const PartBatch *batch,const ModelPart *part,Matrix *matri
         ModelVertex *out=m->triangles+m->count;
         m->count+=run.count;
         for(unsigned k=0;k<run.count;k++,c++)
-            out[k]=modelVertex(point[c->point],c->u,c->v,tint);
+            out[k]=(ModelVertex){{point[c->point],c->u,c->v},tint};
     }
 }
 static void addPart(Model *model,int index,Matrix *matrix,u32 tint,int armour,PartBatch *batch){
@@ -446,8 +433,8 @@ static void addPart(Model *model,int index,Matrix *matrix,u32 tint,int armour,Pa
                 int v=order[k];
                 if(armour){
                     Vec p=local[ids[v]];
-                    hull.triangles[hull.count++]=modelVertex(point[ids[v]],
-                        (axis==0?p.y:p.x)/384.f,(axis==2?p.y:p.z)/384.f,0xffffffff);
+                    hull.triangles[hull.count++]=(ModelVertex){{point[ids[v]],
+                        (axis==0?p.y:p.x)/384.f,(axis==2?p.y:p.z)/384.f},0xffffffff};
                 }
                 const u8 *uv=(const u8*)face+(!quad && v==2?0:8+2*v);
                 float u=(uv[0]+.5f)/m->width,t=(uv[1]+.5f)/m->height;
@@ -456,7 +443,7 @@ static void addPart(Model *model,int index,Matrix *matrix,u32 tint,int armour,Pa
                     if(id>=(unsigned)n)batch->extent=0; // World origin, not bone-relative.
                     *corner++=(ModelCorner){id<(unsigned)n?id:256,u,t};
                 }
-                m->triangles[m->count++]=modelVertex(point[ids[v]],u,t,tint);
+                m->triangles[m->count++]=(ModelVertex){{point[ids[v]],u,t},tint};
             }
             face+=quad?4+((what>>29)&1):3;
         }
