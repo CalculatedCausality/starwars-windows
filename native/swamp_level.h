@@ -29,7 +29,17 @@ static void channelTick(Player *p){
     }
     for(int i=2;i<18;i++){
         Actor *a=getActorBySpawnIndex(i);
+        // The mounted silhouette includes the footboard and steering vanes.
+        // Use the original 1.14 m contact distance including the bolt.
+        if(channelScout(a) && a->body){
+            a->body->radius=146-shotKinds[TRIPOD_SHOT].radius;
+            a->body->height=2*195;
+        }
         if(a && a->health<=0 && !(channelFallen&(1u<<i))){
+            if(a->body){
+                a->body->radius=a->kind->radius;
+                a->body->height=a->kind->height;
+            }
             channelFallen|=1u<<i;
             m->kills++;
         }
@@ -49,29 +59,41 @@ static void channelTick(Player *p){
 static SVec channelPoint(SpaceVec p){
     return (SVec){lroundf(p.x*128),lroundf(p.y*128),mission.floor};
 }
+static float channelScore(Actor *a,SpaceVec from,SpaceVec dir,SpaceVec p,float range){
+    SpaceVec d=spaceSub(p,from);
+    if(d.y<0 || range>32*128 || fabsf(d.x)>6*128+.64f*d.y)return 0;
+    float len=range/128;
+    if(lostCoverRay(LM_SWAMP,spaceScale(from,1.f/128),sfUnit(d),len)<=len)return 0;
+    return 40-len-.35f*fabsf(d.x)/128;
+}
 static void channelGuns(LostMission *m,int attack){
     if(m->gun)m->gun--;
     if(!attack || m->gun)return;
-    // Converge on the nearest visible rider, keeping the bike free to steer.
-    SpaceVec aim=lostCastPoint(m->craft,m->heading,0,32,2);
-    float best=32;
-    for(ListNode *n=actors.first;n;n=n->next){
-        Actor *a=(Actor*)(n+1);
-        if(!a->spawn || a->spawn->what!=2 || !a->body || a->health<=0)continue;
-        SpaceVec at=scV(a->at.x/128.f,a->at.y/128.f,1.05f);
-        SpaceVec d=spaceSub(at,m->craft);
-        float range=hypotf(d.x,d.y);
-        if(d.y<2 || fabsf(d.x)>d.y*.55f+1 || range>=best)continue;
-        if(lostCoverRay(LM_SWAMP,m->craft,spaceForward(atan2f(d.x,d.y),0),range)<=range)continue;
-        best=range;aim=at;
-    }
+    SpaceVec sight=scV(m->craft.x*128,m->craft.y*128,mission.floor+1.6f*128);
+    int target,other;
+    float speed=lostSpeed[LM_BLUE]*128*30;
+    SpaceVec aim=vehicleAim(sight,spaceForward(m->heading,0),45*128,speed,
+                            0,channelScore,-1,&target);
+    // Two hits in the same tick only hurt a rider once. Cover a second
+    // rider with the other gun when both are in the forward arc.
+    SpaceVec second=vehicleAim(sight,spaceForward(m->heading,0),45*128,speed,
+                               0,channelScore,target,&other);
     for(int side=-1;side<=1;side+=2){
+        SpaceVec to=side>0 && other>=0?second:aim;
+        to.z-=mission.floor;
         SpaceVec from=lostSTAPMuzzle(m->craft,m->heading,m->lean,side,ticks);
         SVec muzzle=channelPoint(from);
         muzzle.z+=lroundf(128*from.z);
-        SpaceVec d=spaceSub(aim,from);
-        fireMountedBarrel(&muzzle,floatHeading((aim.z-from.z)*128,hypotf(d.x,d.y)*128),
-                          floatHeading(-d.x*128,d.y*128));
+        SpaceVec d=spaceSub(spaceScale(to,1.f/128),from);
+        Shot *bolt=fireMountedBarrel(&muzzle,floatHeading(d.z*128,hypotf(d.x,d.y)*128),
+                                     floatHeading(-d.x*128,d.y*128));
+        if(!bolt)continue;
+        // Keep the STAP's muzzle velocity. The ordinary tripod bolt is
+        // barely faster than a boosting rider, bunching hits into one tick.
+        float scale=speed/shotKinds[TRIPOD_SHOT].speed;
+        bolt->speed.x=lroundf(bolt->speed.x*scale);
+        bolt->speed.y=lroundf(bolt->speed.y*scale);
+        bolt->speed.z=lroundf(bolt->speed.z*scale);
         m->shots++;
     }
     m->gun=5;

@@ -119,7 +119,8 @@ void destroyShot(Shot* s);
 /* one is fired: its kind, from where, its angles, whose it is (1: the player's). 0: none, or an explosion (`up` is how
  * far it reaches) */
 Shot* fireShot(s32 kind, SVec* at, s32 up, s32 around, s32 side);
-void fireMountedBarrel(SVec *muzzle, s32 up, s32 around);
+enum { TRIPOD_SHOT = 22 };
+Shot *fireMountedBarrel(SVec *muzzle, s32 up, s32 around);
 #ifdef TPM_PORT
 void fireScatter(SVec* at, s32 up, s32 around);
 Shot* fireTankCannon(Actor* actor, SVec* origin, s32 pitch, s32 yaw, int legacy);

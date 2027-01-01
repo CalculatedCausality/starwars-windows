@@ -1451,9 +1451,10 @@ int main(int argc,char **argv){
             },drill->shockHits,drill->shockKills,drill->npcShots,drill->npcHits);
             if(battle==swampLevelId)EM_ASM({
                 Object.assign(self.gameFrame,{aboard:$0,vx:$1,vy:$2,collisions:$3,rounds:$4,
-                    kills:$5,reunion:$6,turn:$7});
+                    kills:$5,reunion:$6,turn:$7,gunHits:$8,scouts:$9});
             },channel.aboard,channel.velocity.x,channel.velocity.y,channel.collisions,
-              channel.shots,channel.kills,channel.ending,channel.heading);
+              channel.shots,channel.kills,channel.ending,channel.heading,combatStats.hits,
+              channel.kills-!!(channelFallen&65536)-!!(channelFallen&131072));
             if(field.ready)EM_ASM({
                 Object.assign(self.gameFrame,{fighter:$0,rounds:$1,gunHits:$2,gunKills:$3});
             },field.ship.mode,field.fired,field.hits,field.kills);

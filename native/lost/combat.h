@@ -59,12 +59,12 @@ static void lostStrike(LostMission *m,LostEnemy *e,int heavy){
         m->kills++;
     }
 }
+static const float lostSpeed[]={.72f,.62f,1.28f,1.43f,1.12f};
 static void lostFire(LostMission *m,int kind,int owner,SpaceVec from,SpaceVec at){
-    static const float speed[]={.72f,.62f,1.28f,1.43f,1.12f};
     static const int sound[]={SHOT_SMALL,SHOT_TANK,SHOT_SMALL_2,SHOT_TANK,SHOT_MISSILE};
     for(int i=0;i<LM_SHOTS;i++)if(!m->rounds[i].life){
         SpaceVec delta=spaceSub(at,from);
-        SpaceVec v=spaceScale(sfUnit(delta),speed[kind]);
+        SpaceVec v=spaceScale(sfUnit(delta),lostSpeed[kind]);
         m->rounds[i]=(LostRound){from,v,kind,70,owner,spaceLength(delta)};
         int shot=(kind==LM_BLUE || kind==LM_RED) && m->mode==LM_SWAMP?13:sound[kind];
         float pan=sfClamp((from.x-m->p.x)*.061f,.8f);

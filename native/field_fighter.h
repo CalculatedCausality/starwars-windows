@@ -213,24 +213,41 @@ static void fieldTransition(SpaceShip *s){
 /* Use Space Battle's small aiming allowance, then keep both bolts on
    their own courses. Collisions use the live actors, including the MTT's
    full hull instead of the small body at its origin. */
-static SpaceVec fieldAim(SpaceShip *s){
-    SpaceVec dir=sfHeading(s),at=spaceAdd(s->pos,spaceScale(dir,4000));
-    float best=.992f;
-    s->target=-1;
+// Both vehicles acquire live enemy hulls. Project twice at flight time
+// (as for the automatic tripods); a zero speed preserves direct fighter aim.
+typedef float (*VehicleScore)(Actor *,SpaceVec,SpaceVec,SpaceVec,float);
+static SpaceVec vehicleAim(SpaceVec from,SpaceVec dir,float reach,float speed,
+                           float best,VehicleScore score,int skip,int *target){
+    SpaceVec at=spaceAdd(from,spaceScale(dir,reach));
+    *target=-1;
     for(ListNode *n=actors.first;n;n=n->next){
         Actor *a=(Actor*)(n+1);
-        if(!slingEnemy(a))continue;
-        SpaceVec p=fieldVec(slingHull(a)),d=spaceSub(p,s->pos);
+        if(!slingEnemy(a) || a->number==skip)continue;
+        SpaceVec p=fieldVec(slingHull(a));
+        if(speed>0){
+            SpaceVec centre=scV(a->body->x,a->body->y,a->body->z+a->body->height*.5f);
+            SpaceVec velocity=scV(a->v.x,a->v.y,a->v.z);
+            p=centre;
+            for(int pass=0;pass<2;pass++)
+                p=spaceAdd(centre,spaceScale(velocity,spaceLength(spaceSub(p,from))/speed));
+        }
+        SpaceVec d=spaceSub(p,from);
         float range=spaceLength(d);
-        if(range>8000 || range<320)continue;
-        float alignment=spaceDot(dir,d)/range;
-        // When the sight is on the tank itself, a rifleman at its feet
-        // shouldn't pull the aim off the hull. Cover can still stop a bolt.
-        if(alignment>.992f && nativeTankControls(a) && sfContact(s->pos,dir,range,p,292)<=range)
-            alignment+=.008f;
-        if(alignment>best){best=alignment;at=p;s->target=a->number;}
+        float rank=score(a,from,dir,p,range);
+        if(rank>best){best=rank;at=p;*target=a->number;}
     }
     return at;
+}
+static float fieldScore(Actor *a,SpaceVec from,SpaceVec dir,SpaceVec p,float range){
+    if(range>8000 || range<320)return 0;
+    float alignment=spaceDot(dir,spaceSub(p,from))/range;
+    // Prefer armour under the sight over a rifleman at its feet.
+    if(alignment>.992f && nativeTankControls(a) && sfContact(from,dir,range,p,292)<=range)
+        alignment+=.008f;
+    return alignment;
+}
+static SpaceVec fieldAim(SpaceShip *s){
+    return vehicleAim(s->pos,sfHeading(s),4000,0,.992f,fieldScore,-1,&s->target);
 }
 static void fieldFire(SpaceShip *s){
     SpaceVec side=spaceAdd(spaceScale(spaceRight(s->yaw),cosf(s->bank)),

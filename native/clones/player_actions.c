@@ -763,9 +763,8 @@ void mountPlayerTripodGun(Body* gun) {
     playBodyAnimation(p->body, TAKE_GUN, BLEND);
 }
 
-void fireMountedBarrel(SVec *muzzle, s32 up, s32 around) {
-    enum { TRIPOD_SHOT = 22 };
-    fireShot(TRIPOD_SHOT, muzzle, up, around, BODY_PLAYER);
+Shot *fireMountedBarrel(SVec *muzzle, s32 up, s32 around) {
+    return fireShot(TRIPOD_SHOT, muzzle, up, around, BODY_PLAYER);
 }
 
 static void fireTripodBarrel(Player* p, s32 kind) {
