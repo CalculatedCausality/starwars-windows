@@ -1,5 +1,6 @@
 """python3 -IB web/portable_windows_test.py. All inputs are synthetic."""
 from hashlib import sha256
+from io import StringIO
 import json
 from pathlib import Path
 import struct
@@ -85,6 +86,131 @@ class Windows(unittest.TestCase):
         self.assertFalse((self.target / "disc").exists())
         self.assertFalse((self.target / "modding/movies").exists())
         self.assertEqual((self.target / "refs/game.tpr").read_bytes(), b"game.tpr")
+
+    def export_windows(self, *options, output=None):
+        args = ["portable.py", "data", str(output or self.pack), "--from-windows", str(self.target), *options]
+        with patch.object(sys, "argv", args):
+            portable.main()
+
+    def test_export_windows_game(self):
+        self.files["modding/built/CANYON.MIS"] = b"overlay\n# private local change\n"
+        self.pack.write_bytes(archive(self.files | {self.movie: self.clip}))
+        portable.windows(self.pack, self.target)
+        self.pack.unlink()
+        for name in ("saves/game.sav", "modding/built/FEDSHIP.MIS", "modding/edited/BATTLE.MIS",
+                     "modding/mission-overrides/BATTLE.json", "modding/movies/movie12.fmv"):
+            path = self.target / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(b"keep private")
+        # Neither a browser build nor any conversion inputs exist.
+        self.export_windows()
+        self.assertEqual(self.pack.read_bytes(), archive(self.files))
+        self.pack.unlink()
+        (self.target / "refs").rename(self.target / "native/build/assets")
+        (self.target / "refs").mkdir()
+        (self.target / "refs/FILE.001").write_bytes(b"unused")
+        self.export_windows("--movies")
+        self.assertEqual(self.pack.read_bytes(), archive(self.files | {self.movie: self.clip}))
+        with self.assertRaises(FileExistsError):
+            self.export_windows()
+        self.assertEqual(self.pack.read_bytes(), archive(self.files | {self.movie: self.clip}))
+        with patch("sys.stderr", new=StringIO()), self.assertRaises(SystemExit):
+            self.export_windows(output=self.target / "private.tpm")
+        self.assertFalse((self.target / "private.tpm").exists())
+
+    def test_private_and_public_sources_stay_separate(self):
+        for name, path in serve.inventory()[0].items():
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(self.files[name])
+        private = self.files | {"modding/built/BATTLE.MIS": b"my script"}
+        self.pack.write_bytes(archive(private))
+        portable.windows(self.pack, self.target)
+        self.pack.unlink()
+        with patch.object(serve, "ROOT", self.target):
+            self.export_windows()
+            self.assertEqual(self.pack.read_bytes(), archive(private))
+            self.assertEqual(serve.assets(), serve.inventory()[0])
+            self.pack.unlink()
+            with self.pack.open("xb") as out:
+                portable.data(out, False)
+            self.assertEqual(self.pack.read_bytes(), archive(self.files))
+            self.pack.unlink()
+            script = self.target / "modding/built/BATTLE.MIS"
+            script.unlink()
+            with self.assertRaises((ValueError, FileNotFoundError)):
+                self.export_windows()
+            self.assertFalse(self.pack.exists())
+            script.symlink_to(serve.BUILD / "pack/BATTLE.MIS")
+            with self.assertRaises(ValueError):
+                self.export_windows()
+            self.assertFalse(self.pack.exists())
+            script.unlink()
+            script.hardlink_to(serve.BUILD / "pack/BATTLE.MIS")
+            with self.assertRaises(ValueError):
+                self.export_windows()
+            self.assertFalse(self.pack.exists())
+
+    def test_select_one_windows_layout(self):
+        self.pack.write_bytes(archive(self.files))
+        portable.windows(self.pack, self.target)
+        self.pack.unlink()
+        installed = self.target / "native/build/assets"
+        installed.mkdir()
+        self.export_windows()
+        self.assertEqual(self.pack.read_bytes(), archive(self.files))
+        self.pack.unlink()
+        (installed / "game.tpr").write_bytes(b"game.tpr")
+        with self.assertRaises(FileNotFoundError):
+            self.export_windows()
+        self.assertFalse(self.pack.exists())
+        for name in records.RECORDS:
+            (installed / name).write_bytes(name.encode())
+        (self.target / "refs/game.tpr").write_bytes(b"old data")
+        self.export_windows()
+        self.assertEqual(self.pack.read_bytes(), archive(self.files))
+
+    def test_changed_script_during_movie_export(self):
+        self.pack.write_bytes(archive(self.files | {self.movie: self.clip}))
+        portable.windows(self.pack, self.target)
+        self.pack.unlink()
+        script = self.target / "modding/built/BATTLE.MIS"
+
+        def edit(header, size):
+            script.write_bytes(b"updated")
+
+        with patch.object(portable, "check_movie", edit), self.assertRaisesRegex(ValueError, "BATTLE.MIS changed"):
+            self.export_windows("--movies")
+        self.assertEqual(script.read_bytes(), b"updated")
+        self.assertFalse(self.pack.exists())
+
+    def test_reject_incomplete_windows_game(self):
+        self.pack.write_bytes(archive(self.files | {self.movie: self.clip}))
+        portable.windows(self.pack, self.target)
+        self.pack.unlink()
+        (self.target / self.movie).write_bytes(b"bad movie")
+        with self.assertRaises(ValueError):
+            self.export_windows("--movies")
+        self.assertFalse(self.pack.exists())
+        game = self.target / "refs/game.tpr"
+        game.write_bytes(b"wrong!!!")
+        with self.assertRaises(ValueError):
+            self.export_windows()
+        self.assertFalse(self.pack.exists())
+        game.unlink()
+        with self.assertRaises(FileNotFoundError):
+            self.export_windows()
+        self.assertFalse(self.pack.exists())
+
+    def test_failed_export_preserves_replacement(self):
+        def replace(out, movies, source):
+            self.pack.rename(self.base / "partial")
+            self.pack.write_bytes(b"keep")
+            raise OSError("write failed")
+
+        self.target.mkdir()
+        with patch.object(portable, "data", replace), self.assertRaises(OSError):
+            self.export_windows()
+        self.assertEqual(self.pack.read_bytes(), b"keep")
 
     def test_large_index(self):
         sizes = {name: len(data) for name, data in self.files.items()}

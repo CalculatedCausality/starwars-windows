@@ -1,11 +1,13 @@
 """Export a browser player or private game data, or prepare a Windows game folder."""
 import argparse
 from base64 import b64encode
+from hashlib import sha256
 import json
 import os
 from pathlib import Path
 import re
 import shutil
+import stat
 import struct
 import sys
 import tempfile
@@ -63,18 +65,67 @@ def program():
     return html.replace("<script ", init + "\n  <script ", 1).encode()
 
 
-def data(out, movies):
-    files = serve.assets(movies=movies)
-    sizes = {name: path.stat().st_size for name, path in files.items()}
+def windows_files(root, movies):
+    # Only an explicit private export may include the installed mission scripts.
+    # Follow viewer.c: an installation can also have an old refs/ directory.
+    # Select once by game.tpr. Never fill missing files from the other layout.
+    assets = root / "native/build/assets"
+    if not os.path.lexists(assets / "game.tpr"):
+        assets = root / "refs"
+    if not assets.is_dir() or assets.resolve() != assets:
+        raise ValueError("Choose a Windows game folder with converted files in native/build/assets/ or refs/.")
+    required, optional = serve.inventory()
+    files = {name: assets / path.name if name.startswith("refs/") else root / name
+             for name, path in required.items()}
+    if movies:
+        files.update((name, root / name) for name in optional if os.path.lexists(root / name))
+    return files
+
+
+def data(out, movies, source=None):
+    files = serve.assets(movies=movies) if source is None else windows_files(source, movies)
+
+    def snapshot(path):
+        info = path.stat()
+        if path.resolve() != path or not stat.S_ISREG(info.st_mode) or (source is not None and info.st_nlink != 1):
+            raise ValueError(f"Expected a regular game file: {path}")
+        if not 0 < info.st_size <= 0x7fffffff:
+            raise ValueError(f"Invalid game file size: {path}")
+        return info
+
+    snapshots = {name: snapshot(path) for name, path in files.items()}
+    sizes = {name: info.st_size for name, info in snapshots.items()}
     header = json.dumps(list(sizes.items())).encode()
     if len(header) > 1024 * 1024:
         raise ValueError("Game file index is too large")
     out.write(b"TPM1" + len(header).to_bytes(4, "little") + header)
     for name, path in files.items():
         with path.open("rb") as src:
-            shutil.copyfileobj(src, out, 1024 * 1024)
-            if src.tell() != sizes[name]:
+            before = snapshots[name]
+            if not os.path.samestat(before, os.fstat(src.fileno())):
+                raise ValueError(f"{name} changed before export")
+            digest = sha256() if name.startswith("refs/") else None
+            left = sizes[name]
+            while left:
+                block = src.read(min(left, 1024 * 1024))
+                if not block:
+                    raise ValueError(f"{name} ended during export")
+                if digest is not None:
+                    digest.update(block)
+                elif left == sizes[name] and name.endswith(".fmv"):
+                    check_movie(block[:20], left)
+                out.write(block)
+                left -= len(block)
+            if digest is not None and digest.hexdigest() != records.RECORDS[path.name]:
+                raise ValueError(f"Incorrect game data: {name}")
+            if src.read(1):
                 raise ValueError(f"{name} changed during export")
+    # A script may have been edited while the remaining movies were copying.
+    for name, path in files.items():
+        before, after = snapshots[name], snapshot(path)
+        if (not os.path.samestat(before, after) or before.st_mtime_ns != after.st_mtime_ns
+                or before.st_size != after.st_size):
+            raise ValueError(f"{name} changed during export")
 
 
 def windows_index(src):
@@ -165,25 +216,30 @@ def main():
     private = commands.add_parser("data")
     private.add_argument("output", type=Path, metavar="PRIVATE.tpm")
     private.add_argument("--movies", action="store_true", help="include optional converted movies")
+    private.add_argument("--from-windows", type=Path, metavar="GAME_FOLDER",
+                         help="use an existing Windows game's resources and three Bonus mission scripts")
     win = commands.add_parser("windows")
     win.add_argument("pack", type=Path, metavar="PRIVATE.tpm")
     win.add_argument("output", type=Path, metavar="NEW_FOLDER")
     args = parser.parse_args()
     if args.mode == "windows":
         return windows(args.pack, args.output)
-    if args.mode == "data" and serve.ROOT in args.output.resolve().parents:
-        parser.error("Choose a private location outside the repository for your game data.")
-    with open(args.output, "xb", opener=lambda p, flags: os.open(p, flags, 0o600)) as out:
-        try:
+    if args.mode == "data":
+        source = args.from_windows.resolve(strict=True) if args.from_windows is not None else None
+        if set(args.output.resolve().parents) & {serve.ROOT, source}:
+            parser.error("Choose a private location outside the repository and game folder for your game data.")
+    created = None
+    try:
+        with open(args.output, "xb", opener=lambda p, flags: os.open(p, flags, 0o600)) as out:
+            created = os.fstat(out.fileno())
             if args.mode == "program":
                 out.write(program())
             else:
-                data(out, args.movies)
-            out.flush()
-        except BaseException:
-            out.close()
+                data(out, args.movies, source)
+    except BaseException:
+        if created and os.path.lexists(args.output) and os.path.samestat(created, args.output.lstat()):
             args.output.unlink()
-            raise
+        raise
 
 
 if __name__ == "__main__":

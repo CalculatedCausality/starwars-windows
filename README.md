@@ -318,6 +318,8 @@ Neither build requires an emulator or BIOS.
 If you have a `private.tpm` export made with this version, skip to
 [Windows](#windows) or use `web/portable.py program` after building the
 WebAssembly player. Both build scripts work without any game data.
+If you already have a Windows game folder with the five converted files,
+you can [export its data](#reuse-a-windows-game-folder) without the disc.
 If you have an older export containing `EU.DAT`, keep it with its matching
 player and make a fresh export for this version. Your saves stay in place.
 To prepare the data for the first time, start with the European **SLES-02034** disc. Run the
@@ -390,8 +392,32 @@ python3 -IB modding/tools/dialogue.py \
 
 </details>
 
+### Reuse a Windows game folder
+
+To play offline in a browser or move your game data to another Windows PC,
+close the game and run this from the repository root:
+
+```bash
+python3 -IB web/portable.py data ../private.tpm --from-windows .
+```
+
+Replace `.` with the path to your game folder if it's elsewhere. Choose
+the folder containing `native/` and `modding/`. The exporter reads the
+[five resource files](native/README.md#game-files-and-saves) from
+`native/build/assets/` when it contains `game.tpr`. Otherwise it uses
+`refs/`, just like the Windows player. It also includes your current
+`BATTLE.MIS`, `CANYON.MIS` and `RELAY.MIS` from `modding/built/`. Keep the export private
+because those scripts can include your edits. Add `--movies` to include
+the native movies you have in that folder.
+
+Save the file outside the repository and the Windows game folder. Keep a separate
+[backup of saves and editor files](#saves-and-backups).
+For a browser, build the WebAssembly player with `bash web/build.sh`,
+run `python3 -IB web/portable.py program ../phantom.html`, open the HTML
+file and choose `private.tpm`. For Windows, follow the instructions below.
+
 <details>
-<summary>Export a static site or a private offline player</summary>
+<summary>Export a static site or a private offline player from the browser build</summary>
 
 After the WebAssembly build, choose a fresh output directory outside the
 repository. For a static site with the converted MP4 movies, run:
@@ -406,7 +432,8 @@ The site contains the versioned program, a manifest and the required game
 assets. It excludes the raw image, console executable, saves and editor
 overrides. Omit `--movies` to build without the clips.
 
-For offline play, export the player and its data separately:
+For offline play with the freshly converted browser data, export the
+player and its data separately:
 
 ```bash
 python3 -IB web/portable.py program \
@@ -446,10 +473,12 @@ copies. The player runs without the disc image or `SLES_020.34`. The
 command checks the file list, all five resource files and the player receipt.
 It refuses an existing destination.
 
-**Upgrading a Windows installation:** Close the game. If you already have
-the extracted levels and built bonus maps, keep your edits and run only
-`python3 -IB web/records.py --windows`. This reads the existing maps and
-leaves your mission scripts in place.
+**Upgrading a Windows installation:** If you already have the five current
+resource files, keep them when you update the player. For an older installation
+with extracted levels and built bonus maps, close the game, keep the
+[two original disc files](#prepare-the-game-files) in `disc/` and run
+`python3 -IB web/records.py --windows`. This reads the existing maps
+and leaves your mission scripts in place.
 
 **First build from the disc:** After [extracting the disc](#prepare-the-game-files),
 close the game and run:
