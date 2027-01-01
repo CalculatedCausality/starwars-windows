@@ -170,7 +170,11 @@ async function play(host,args, state={}, depth=0) {
     }
     loader.runInContext(context);
     worker.runInContext(context);
-    const print = line => state.lines.push(line);
+    const print = line => {
+        if(/holding player health|back to the checkpoint|Naboo fighter:|Mechanics test:|health override|fall(?:ing)? back|fallback/i.test(line))
+            assert.fail(`Unexpected gameplay diagnostic: ${line}`);
+        state.lines.push(line);
+    };
     const trace=state.trace ?? (state.name==="SWAMP" && !state.failure ? "TPM_MOVER_TRACE=8000:9500" : "");
     const game = await context.createTPM({
         noInitialRun:true, print, printErr:print,
@@ -219,7 +223,19 @@ async function play(host,args, state={}, depth=0) {
         await play(host,child,state,depth+1);
     }
     unchanged();
-    assert(!fs.analyzePath("/PhantomMenaceNative/game.sav").exists);
+    function checkSlots(dir) {
+        for(const file of fs.readdir(dir||"/")) {
+            if(file==="."||file==="..") continue;
+            const path=dir+"/"+file;
+            if(path==="/proc/self/fd") continue;
+            const mode=fs.lstat(path).mode;
+            if(fs.isDir(mode)) checkSlots(path);
+            else if(/\.sav(?:\.|$)/i.test(file)) assert(suffixes.some(s=>path===slot+s),`Unexpected save ${path}`);
+        }
+    }
+    checkSlots("");
+    const menu=args.includes("--test-menu"),resume=args.includes("--test-resume"),record=args.includes("--test-route-save");
+    if(!(menu||resume||record||args.includes("--test-transition"))) assert.deepEqual(readSave(),previous,"Unexpected save");
     state.inspect?.(fs);
     if (!depth) assert.equal(exit,state.code??0,`${args.slice(0,2)} exit ${exit}: ${state.lines.slice(-6).join("\n")}`);
     else if (exit && !state.allowChildFailure) assert.fail(`${args[0]} child exit ${exit}: ${state.lines.slice(-4)}`);
@@ -228,7 +244,10 @@ async function play(host,args, state={}, depth=0) {
         const log=state.lines.slice(first).join("\n");
         assert.doesNotMatch(log,/Failed line |Mechanics test:/);
         if(state.files?.["refs/speech.tpa"]!==null) assert.doesNotMatch(log,/audio disabled/);
-        const resume=args.includes("--test-resume"),menu=args.includes("--test-menu");
+        if(args.includes("--route-frame")) {
+            const tick=args[args.indexOf("--route-frame")+1];
+            assert(log.split("\n").some(s=>record?s===`Saved route at tick ${tick}`:s.startsWith(`Frame ${tick} `)),`Incomplete frame ${tick}`);
+        }
         const name=resume?custom[previous[0][12]]||levels[previous[0][4]]:args[0].split("/").at(-1);
         if(levels.includes(name)) {
             const loading=args.includes("--play-edited")?`Playing edited Base ${name}`:`Loading modding/extracted/${name}.LVL`;

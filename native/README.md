@@ -641,10 +641,10 @@ input, playback through speakers and storage across tabs require a browser.
 | `check_formations.py` | `check_bonus.mjs formations` | Four map hashes, old and current saves, missing files, shared script and restart. Host: compare generator output byte for byte. |
 | `check_standalone.py` | `check_bonus.mjs standalone` | Isolation, untouched v2 and legacy replay, retired flags, timed lift and script changes. Host: name lists, stale pack exclusions, overlay and material validation. |
 | `check_battle.py` | `check_combat.mjs battle` | Formation and four boundaries. Inspect framing in browser. |
-| `check_battle_orders.py` | `check_combat.mjs orders` | Four Windows victory streams, interruptions and saved flights. Reversed orders need 50 ticks guarding to clear the front line. To avoid repeating most of Maximum twice, the combined pass saves its north shot at 104; standalone `orders` saves its carrier shot at 852. Both check the 1,024 carrier shot. |
+| `check_battle_orders.py` | `check_combat.mjs orders` | Four Windows victory streams, interruptions and saved flights including Maximum carrier at 852. Reversed orders need 50 ticks guarding to clear the front line. |
 | `check_fighter.py` | `check_combat.mjs fighter` | Windows flight samples, siege, sling, replay. Verify touch, landing and exit in browser. |
 | `check_shocks.py` | `check_combat.mjs shocks` | Pulses, casualties, breakup and old recordings. Check visible effects and sound in browser. |
-| `check_weapons.py` | `check_combat.mjs weapons` | Weapon slots and scatter replay. Missile colours and held models need browser inspection. |
+| `check_weapons.py` | `check_combat.mjs weapons` | Weapon slots and scatter replay. All captures need browser inspection: held and firing for slots 2–11, powered missile for slot 4, including missile colours. |
 | `check_guard.py` | `check_combat.mjs guard` | Guard reach, mouse test and both save formats. Check physical input in browser. |
 | `check_bridge_collapse.py` | `check_movers.mjs bridge` | Both collapses, replay, editor copy and waterfall. Inspect the crossing from the side in browser. |
 | `check_gunga_play.py`, `check_gunga_later.py` | `check_movers.mjs gunga` | Six rides, linked controls, passages, omitted Use and two edited starts. Speech disabled for direct launch. Geometry sampled at key poses; check visible seams in browser. |

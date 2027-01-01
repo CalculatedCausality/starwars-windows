@@ -3,11 +3,14 @@ import {spawn} from "node:child_process";
 import {loadavg} from "node:os";
 import {shareExport} from "./headless.mjs";
 const [,script,pages,mode]=process.argv;
-const groups=[["combat earlyOrders battle fighter shocks weapons guard","play","encounters dispenser items spiders"],
-    ["movers","bonus","encounters dialogue","flight"]];
+const groups=[["combat","play","encounters dispenser items"],
+    ["movers","bonus","encounters dialogue spiders","flight"]];
 const parallel=mode==="--parallel"&&loadavg()[0]<24;
 const child=parallel?spawn(process.execPath,[...process.execArgv,script,pages,"--second"],{stdio:"inherit"}):null;
-const status=child&&new Promise(resolve=>child.once("exit",code=>resolve(code??1)));
+const status=child&&new Promise(resolve=>child.once("exit",(code,signal)=>{
+    if(code!==0) console.error(`Failed group ${groups[1].join(", ")}: ${signal??`exit ${code}`}`);
+    resolve(code??1);
+}));
 console.time("Gameplay");
 try {
     shareExport(pages);
@@ -15,7 +18,8 @@ try {
         for(const spec of group) {
             const [file,...cases]=spec.split(" ");
             process.argv.splice(3,Infinity,...cases);
-            await import(`./check_${file}.mjs?${cases.join(",")}`);
+            try {await import(`./check_${file}.mjs?${cases.join(",")}`);}
+            catch(error) {console.error(`Failed group: ${spec}`);throw error;}
         }
     }
 } finally {

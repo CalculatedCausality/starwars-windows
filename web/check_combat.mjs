@@ -7,7 +7,7 @@ const troop=["BATTLE","BATTLE512","BATTLE1024","BATTLE2048"];
 const targets=[[17,5,5],[259,15,3],[260,15,3]];
 const witness=items=>items.flatMap(a=>["--require-defeat",...a]);
 const breaks="TPM_BREAK_TRACE=1",fly="TPM_FIGHTER_TRACE=1",shock="TPM_SHOCK_TRACE=1";
-const events=/^(Break|Wreck|Plate|Signal|Salvo|Fighter|Defeated actor|Route won|Battle position|Restored|Resaved) /;
+const events=/^(Break|Wreck|Plate|Signal|Salvo|Fighter|Defeated actor|Route won|Battle position|Restored|Resaved|Mission \d+: Both tanks|Route exhausted) /;
 // First 128 bits of SHA-256 over ordered Windows de9ce4a event lines (LF).
 // Includes all sling impacts, wreck poses and ground checks, and every flight sample.
 function compare(log,expected) {
@@ -28,12 +28,9 @@ async function battle() {
 async function orders() {
     const input=routeText("BATTLE"),lines=input.trim().split("\n");
     const win=[...witness(targets),"--test-transition"];
-    // Both runs verify the entire Maximum victory. The combined pass saves
-    // during the first tank shot; standalone orders uses the carrier shot.
-    const maximum=process.argv[3]==="earlyOrders"?104:852;
-    for(const [index,frames,digest] of [[3,[maximum],"93dfb7130d4c435409bb3c42a1c91022"],
-        [2,[478],"e93003ad8e990c41abd26933c7511158"],[1,[392,794,839],"9bcb2fe6041645cf5a3d3253bb701431"],
-        [0,[51],"1957e6b815533c5d7bb6135fd7c59261"]]) {
+    for(const [index,frames,digest] of [[3,[852],"5c7f817c0324b6276d8687867cc01eb3"],
+        [2,[478],"9001884ab183b05aa48c48769f34cab8"],[1,[392,794,839],"624a109e79fc9bf48fc60de56edf1d82"],
+        [0,[51],"33ac3e8247092e7799456de7dee50caf"]]) {
         const name=troop[index],opts={input:index===3?routeText(name):input,trace:breaks};
         const {log}=await route(name,0,{...opts,args:win});
         compare(log,digest);
@@ -44,8 +41,7 @@ async function orders() {
             const live=await route(name,tick,{...opts,record:true});
             const prefix=history(log).filter(s=>+s.match(/\d+/)[0]<tick);
             if(index>=2) {
-                const target=tick===104?260:17;
-                assert(prefix.some(s=>s.endsWith(`aimed at ${target}`))&&!prefix.some(s=>s.includes(` hit ${target} `)));
+                assert(prefix.some(s=>s.endsWith("aimed at 17"))&&!prefix.some(s=>s.includes(" hit 17 ")));
             }
             assert.equal(live.save[0].readUInt32LE(12),[1,5,6,7][index]);
             assert.deepEqual(history(live.log),prefix);
@@ -62,28 +58,23 @@ async function orders() {
         ["BATTLE",["--battle","--route-frame",1,"--test-route-save"],"!name"],
         ["BATTLE",witness([targets[0],[17,5,4]]),"defeats[i].id!=d->id"],
         ["BATTLE",witness([...targets,[261,15,3]]),"defeatCount<maxDefeats"],
-        ["BATTLE",["--route-frame",279,...witness([[260,15,4]])],"No confirmed defeat for actor 260"]]) {
+        ["BATTLE",["--route-frame",279,...witness([[260,15,4]])],"No confirmed defeat for actor 260 script 15 label 4 by tick 279"]]) {
         const r=await route(name,0,{input,args,code:1});
         assert(!r.save && r.log.includes(marker),marker);
+        assert.doesNotMatch(r.log,/Defeated actor /);
     }
-    for(const trial of [["0 0 0 1200 -"],lines.slice(2,7),...[ "24 RW","18 J"].map(s=>[lines[0],"0 0 0 8 -","0 0 0 "+s])]) {
-        const {log}=await route("BATTLE",0,{input:trial.join("\n")+"\n",code:1});
-        assert.match(log,/without a win/);
-        if(trial.length===1) assert.doesNotMatch(log,/Plate |Signal |Salvo /);
-        else if(trial.length===5) {
-            assert.match(log,/Plate south completed[\s\S]*targeting southTank/);
-            assert.doesNotMatch(log,/Plate forward/);
-        } else {
-            assert.match(log,/Plate north started[\s\S]*Plate north released/);
-            assert.doesNotMatch(log,/completed at |Signal /);
-        }
+    // b0647d5: exact exhaustion waypoint, time, position and all order events.
+    const trials=[["0 0 0 1200 -"],lines.slice(2,7),...["24 RW","18 J"].map(s=>[lines[0],"0 0 0 8 -","0 0 0 "+s])];
+    for(const [i,trial] of trials.entries()) {
+        const {log}=await route("BATTLE",0,{input:trial.join("\n")+"\n",trace:breaks,code:1});
+        compare(log,["36d03f2d506123f92b63561e860ece63","f02b475e8cf5a510c05afcedf986d791",
+            "8cc4156e97ce835929da63c9ae3e7b96","3a98052b89c4b53cd6eb93105e279151"][i]);
     }
     // The front line blocks the straight approach after reversing the orders.
     const reversed=[...lines.slice(2,4),...lines.slice(0,2),"0 0 0 50 B",...lines.slice(4)];
     const {log}=await route("BATTLE",0,{input:reversed.join("\n")+"\n",trace:breaks,args:win});
-    assert.deepEqual(rows(log,/^Signal /).map(s=>s.split(" ").at(-1)),["southTank","northTank","carrier"]);
-    assert.equal(rows(log,/^Wreck /).length,3);
-    assert.match(log,/Route won BATTLE/);
+    // Checked with the Windows victory validator, including flight and grounding.
+    compare(log,"fd658725f1fb71ee5614d1cda06519bb");
 }
 async function resume(live,trace,pattern) {
     const both=await replay(live.save,trace,true);
@@ -104,7 +95,9 @@ async function fighter() {
     const sling=await route("BATTLE",118,{input:cradle,trace:fly});
     assert.deepEqual(rows(sling.log,/^Manual sling /),["Manual sling 0 at tick 102"]);
     compare(sling.log,"dda5f0e2d27d9692de95d5a605f9cbba");
-    compare((await route("BATTLE",0,{input:siege,trace:fly,args:witness(targets)})).log,"3dc5c6692a1a1fffc550b46a77d4c151");
+    const win=await route("BATTLE",0,{input:siege,trace:fly,args:witness(targets)});
+    assert.match(win.log,/shots 4 hits 0/);
+    compare(win.log,"dbdcc2bb7a755e8940a83ce972075902");
     const live=await route("BATTLE",129,{input,trace:fly,record:true});
     assert.deepEqual(indices(live.save[0],5,1),[7]);
     assert.equal(live.save[0].readUInt16LE(1612+113*8),0x649c);
@@ -121,6 +114,7 @@ async function shocks() {
     assert.match(controls.log,/visibility, pose, bounce, random stream and reassignment passed/);
     const fresh=await run(["BATTLE","--test-menu"],{trace:shock});
     for(const seed of [fresh,{save:editedSave(fresh.save,b=>{for(let i=6;i<b.length;i+=8)b[i]&=1;}),log:""}]) {
+        if(seed!==fresh) assert.equal(sha(seed.save[0]),"922f32bc0ed6a50575daaabc9bfbf5d2c771f9167a4de469b5088a7f3b597574");
         const [both]=await resume(seed,shock,/^Shock /);
         const starts=rows(both.log,/^Shock .* start /).map(s=>+s.split(" ")[1]);
         assert.deepEqual(new Set(indices(both.save[0],6,128)),new Set(starts));
@@ -129,20 +123,22 @@ async function shocks() {
         assert.equal(indices(both.save[0],6,32).some(t=>t<100),seed===fresh);
         assert(starts.some(t=>t>=100));
         if(seed===fresh) {
-            assert(new Set(starts.filter(t=>t<100)).size>16);
+            assert(Math.min(...starts)>0&&new Set(starts.filter(t=>t<100)).size>16);
+            assert(both.after.includes(`Shock ${starts[0]+60} slot 0 pulse `));
             for(let t=starts[0];t<=starts[0]+60;t+=15) assert(both.log.includes(`Shock ${t} slot 0 pulse `));
         } else assert(starts.every(t=>t>=100));
     }
     const rifles=await route("BATTLE",800,{input:"0 0 0 901 -\n",trace:breaks,record:true});
     const [both,restored]=await resume(rifles,breaks,/^Break /);
+    assert.equal(both.save[0][1619],0);
     compare(both.log,"93132ee5777c5e9fa215e3e865f03279");
     compare(restored.log,"9d331b9a0fdc8d73bee9a4e113f14f9b");
     assert.deepEqual(new Set(indices(both.save[0],7,2)),new Set(rows(both.log,/^Break .* actor \d+ baron(com)?\.baf /).map(s=>+s.split(" ")[1])));
     const final=await route("FINAL",3240,{trace:shock,record:true});
-    const samples=final.log.split("\nTrace ").slice(1);
+    const samples=Object.fromEntries(final.log.split("\nTrace ").slice(1).map(s=>[parseInt(s),s]));
     for(const [actor,ys] of [[152,[3670,3820,3970,4120]],[153,[3798,3948]]]) {
-        ys.forEach((y,i)=>assert.match(samples[i+1],new RegExp(`^Actor ${actor} \\d+ ${y} -23040 health 1 state 1 .* anim 2 `,"m")));
-        assert.doesNotMatch(samples[ys.length+1],new RegExp(`^Actor ${actor} `,"m"));
+        ys.forEach((y,i)=>assert.match(samples[30*(i+1)],new RegExp(`^Actor ${actor} \\d+ ${y} -23040 health 1 state 1 .* anim 2 `,"m")));
+        assert.doesNotMatch(samples[30*(ys.length+1)],new RegExp(`^Actor ${actor} `,"m"));
     }
     assert(indices(final.save[0],6,128).length);
     assert.match(final.log,/Shock .* pulse actor 28 hp [1-9]\d* state 15/);
@@ -192,6 +188,4 @@ async function guard() {
     await replay(save);
     for(const legacy of [true,false]) await replay(editedSave(save,b=>{for(let i=99;i<b.length;i+=8)b[i]=1;},legacy));
 }
-const checks={orders,battle,fighter,shocks,weapons,guard};
-if(process.argv[3]==="earlyOrders") checks.earlyOrders=orders;
-await cases(checks);
+await cases({orders,battle,fighter,shocks,weapons,guard});
