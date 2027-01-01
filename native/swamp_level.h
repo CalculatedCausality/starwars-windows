@@ -10,6 +10,33 @@ static void channelStart(void){
 static SVec channelPoint(SpaceVec p){
     return (SVec){lroundf(p.x*128),lroundf(p.y*128),mission.floor};
 }
+static void channelGuns(LostMission *m,int attack){
+    if(m->gun)m->gun--;
+    if(!attack || m->gun)return;
+    // Converge on the nearest visible rider, keeping the bike free to steer.
+    SpaceVec aim=lostCastPoint(m->craft,m->heading,0,32,2);
+    float best=32;
+    for(ListNode *n=actors.first;n;n=n->next){
+        Actor *a=(Actor*)(n+1);
+        if(!a->spawn || a->spawn->what!=2 || !a->body || a->health<=0)continue;
+        SpaceVec at=scV(a->at.x/128.f,a->at.y/128.f,1.05f);
+        SpaceVec d=spaceSub(at,m->craft);
+        float range=hypotf(d.x,d.y);
+        if(d.y<2 || fabsf(d.x)>d.y*.55f+1 || range>=best)continue;
+        if(lostCoverRay(LM_SWAMP,m->craft,spaceForward(atan2f(d.x,d.y),0),range)<=range)continue;
+        best=range;aim=at;
+    }
+    for(int side=-1;side<=1;side+=2){
+        SpaceVec from=lostSTAPMuzzle(m->craft,m->heading,m->lean,side,ticks);
+        SVec muzzle=channelPoint(from);
+        muzzle.z+=lroundf(128*from.z);
+        SpaceVec d=spaceSub(aim,from);
+        fireMountedBarrel(&muzzle,floatHeading((aim.z-from.z)*128,hypotf(d.x,d.y)*128),
+                          floatHeading(-d.x*128,d.y*128));
+        m->shots++;
+    }
+    m->gun=5;
+}
 static int channelPilot(Player *p,int use){
     LostMission *m=&channel;
     if(p->dead){
@@ -41,6 +68,7 @@ static int channelPilot(Player *p,int use){
                    .hold=!!(D_80086814&ACTION_JUMP),.attack=!!(D_80086814&ACTION_ATTACK)};
     lostMove(m,key);
     p->at=p->to=channelPoint(m->craft);
+    channelGuns(m,key.attack);
     p->hurt=max(0,p->hurt-D_800B7780);
     rideEngine(&channelEngine,&channelRate,59,48,.8+spaceLength(m->velocity));
     rideCamera(p,0,-.26f);
