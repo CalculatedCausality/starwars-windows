@@ -89,6 +89,8 @@
     margin-block: 4px;
 }
 .tpm-editor [data-ed=fields] input { font-variant-numeric: tabular-nums }
+.tpm-editor [data-ed=guide] { width: min(28em, 92vw); color: inherit; background: #162631; border: 1px solid #557688 }
+.tpm-editor [data-ed=guide]::backdrop { background: #0009 }
 .tpm-editor footer { justify-content: space-between; border-top: 1px solid #456070; overflow-wrap: anywhere }
 .tpm-editor [data-ed=dirty] { color: #ffe7a2 }
 @media (max-width: 710px), (max-height: 540px) {
