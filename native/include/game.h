@@ -15,8 +15,8 @@
 #define SIZE(TYPE, BYTES) extern int at_unused
 #endif
 
-/* An address in 24 bits (the top byte of the word has something else), and a word of the GPU's lists: a length, the
- * address of what is next. In the port the game's addresses are the host's, all in the same 16 MB. */
+/* Original GPU lists pack a length above a 24-bit link. The reference
+ * code below assumes a single 16 MB region; the players use host pointers. */
 #ifdef TPM_PORT
 extern u8 page_[] __asm__("g_rv_page") __attribute__((aligned(4096))); /* (gte.h has it with its type) */
 static inline void* ADDR24_(u32 at) { return at != 0 ? (void*)(at | ((u32)g_ram & 0xFF000000)) : NULL; }
