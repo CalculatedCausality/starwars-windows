@@ -76,6 +76,19 @@ def windows_files(root, movies):
     return files
 
 
+def read_block(src, name, left, size):
+    if name.endswith(".MIS"):
+        # native/mission.h counts the newline in its 511-byte line limit.
+        line = src.readline(min(left, 512))
+        if (left == size and line.startswith(b"PS-X EXE")) or b"\0" in line or len(line) > 511:
+            raise ValueError(f"Invalid mission text: {name}")
+        return line
+    block = src.read(min(left, 1024 * 1024))
+    if left == size and name.endswith(".fmv"):
+        check_movie(block[:20], size)
+    return block
+
+
 def data(out, movies, source=None):
     files = serve.assets(movies=movies) if source is None else windows_files(source, movies)
 
@@ -101,13 +114,11 @@ def data(out, movies, source=None):
             digest = sha256() if name.startswith("refs/") else None
             left = sizes[name]
             while left:
-                block = src.read(min(left, 1024 * 1024))
+                block = read_block(src, name, left, sizes[name])
                 if not block:
                     raise ValueError(f"{name} ended during export")
                 if digest is not None:
                     digest.update(block)
-                elif left == sizes[name] and name.endswith(".fmv"):
-                    check_movie(block[:20], left)
                 out.write(block)
                 left -= len(block)
             if digest is not None and digest.hexdigest() != records.RECORDS[path.name]:
@@ -185,11 +196,9 @@ def windows(pack, target):
             with path.open("xb") as out:
                 left = size
                 while left:
-                    block = src.read(min(left, 1024 * 1024))
+                    block = read_block(src, name, left, size)
                     if not block:
                         raise ValueError("Truncated TPM1 data")
-                    if left == size and name.endswith(".fmv"):
-                        check_movie(block[:20], size)
                     out.write(block)
                     left -= len(block)
             if name.startswith("refs/") and records.checksum(path) != records.RECORDS[path.name]:

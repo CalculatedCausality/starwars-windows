@@ -14,6 +14,8 @@ import portable
 import records
 import serve
 
+BAD_SCRIPTS = (b"PS-X EXE\n", b"overlay\n\x00", b"x" * 511 + b"\n", b"x" * 512)
+
 
 def archive(files, entries=None):
     if entries is None:
@@ -63,7 +65,9 @@ class Windows(unittest.TestCase):
             **{"modding/built/" + name: serve.BUILD / "pack" / name for name in
                ("BATTLE.MIS", "CANYON.MIS", "RELAY.MIS")},
         })
-        self.files["modding/built/RELAY.MIS"] = b"x" * (1024**2 + 7)
+        self.files["modding/built/BATTLE.MIS"] = b"floor 1\r"
+        self.files["modding/built/CANYON.MIS"] = b"\n\n\t\xff\x01\x7f\r\n" + b"x" * 511
+        self.files["modding/built/RELAY.MIS"] = (b"\t" * 510 + b"\n") * 2053
         for name, path in paths.items():
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_bytes(self.files[name])
@@ -200,6 +204,20 @@ class Windows(unittest.TestCase):
         with self.assertRaises(FileNotFoundError):
             self.export_windows()
         self.assertFalse(self.pack.exists())
+
+    def test_reject_script_unpack(self):
+        for script in BAD_SCRIPTS:
+            self.reject(archive(self.files | {"modding/built/CANYON.MIS": script}))
+
+    def test_reject_script_export(self):
+        self.pack.write_bytes(archive(self.files))
+        portable.windows(self.pack, self.target)
+        self.pack.unlink()
+        for script in BAD_SCRIPTS:
+            (self.target / "modding/built/RELAY.MIS").write_bytes(script)
+            with self.assertRaisesRegex(ValueError, "RELAY.MIS"):
+                self.export_windows()
+            self.assertFalse(self.pack.exists())
 
     def test_failed_export_preserves_replacement(self):
         def replace(out, movies, source):
