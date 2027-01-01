@@ -1,5 +1,6 @@
 // anim.c: launch each visible, posed part, then spin, fall and bounce at
 // 30 Hz. Retain the usual hidden body for contacts, scripts and expiry.
+#include "heading.h"
 static int breakTrace;
 
 // The tank skirt and carrier hull are much longer than they are tall.
@@ -56,7 +57,7 @@ static void dropArmour(FallingPart *p,const ModelPart *shape,const s16 *xy,int f
         // Rest the whole barrel on the grass, not just its muzzle. Preserve
         // its heading and the position of its centre as the other end drops.
         if(longBarrel(shape)){
-            SVec angles={0,lroundf(651.89865f*atan2f(-m->m[1][0],m->m[1][1])),0};
+            SVec angles={0,floatHeading(-m->m[1][0],m->m[1][1]),0};
             Vec at=transform(m,c.x,c.y,c.z);
             buildEulerRotationMatrix(m,&angles);
             scaleMatrixAxes(m,scale);

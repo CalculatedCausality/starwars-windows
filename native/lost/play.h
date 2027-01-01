@@ -1,6 +1,7 @@
 #ifndef NATIVE_LOST_PLAY_H
 #define NATIVE_LOST_PLAY_H
 
+#include "../tick_delta.h"
 #include "cast.h"
 #include "swamp.h"
 #include "theed.h"
@@ -179,7 +180,7 @@ static void lostTick(void){
     tickCastShocks(NULL);
     lostStep(m,lostInput());
     emitAndUpdateParticles();
-    D_800B7780=136+((ticks%15)*8%15>=7);
+    D_800B7780=tickDelta(ticks);
     D_8009A9A0->time+=D_800B7780;
     animateTerrain();
     lostSound(m);

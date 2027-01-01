@@ -29,9 +29,8 @@ static void copyPosition(SVec *dst, const SVec *src) {
     dst->z = src->z;
 }
 
-static s32 fixedProduct(s32 a, s32 b) {
-    return a * b >> 12;
-}
+s32 computeShortestAngleDelta(s32 from, s32 to);
+#include "shock_motion.h"
 
 enum { EQUAL, AT_LEAST, AT_MOST, UNEQUAL, GREATER, LESS };
 
@@ -213,7 +212,6 @@ s32 tryActorTouchAttack(Actor *actor, s32 selector, s32 reach, s32 height, s32 k
     return 1;
 }
 
-s32 computeShortestAngleDelta(s32 from, s32 to);
 s32 lookupHitDamageAndFlags(s32 kind, s32 scale, s32 *damage, s32 *, s32 *, s32 *force);
 s32 findBodyBoneByKind(Body *, s32 kind);
 s32 getBoneBoundingSphere(Body *, s32 bone, SVec *);
@@ -274,7 +272,6 @@ s32 prepareActorSaberBlock(Actor *actor, Body *target, s32 *bearing, s32 *offset
     return 0;
 }
 
-#include "shock_motion.h"
 void startActorShock(Actor *actor) {
     actor->state = ACTOR_SHOCKED;
     actor->flags |= ACTOR_SHOCK;

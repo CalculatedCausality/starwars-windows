@@ -34,7 +34,7 @@ static int visit(int x,int y,int gap,int dx,int dy){
 }
 #define blocksStep visit
 """
-    source += section("drill.h", "enum { DR_PREFIX", "enum { DR_FOLLOW_TICKS")
+    source += section("drill.h", "enum { DR_PREFIX", "static void drillShockStep(")
     source += r"""
 static void place(int i,int x,int y,int z){
     int *head=&grid.head[queryCell(y)][queryCell(x)];

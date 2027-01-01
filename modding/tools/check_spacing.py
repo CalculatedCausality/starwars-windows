@@ -27,6 +27,7 @@ ANGLE_LOOKUP
 // Compare the spacing decision with identical incoming velocities.
 static void tankMove(Actor *a){}
 static void squadMove(Actor *a){}
+static void drillShockStep(Actor *a){abort();}
 static void assaultMove(Actor *a){}
 #define infantry oldInfantry
 #define steerSquad reference
