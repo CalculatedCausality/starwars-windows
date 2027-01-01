@@ -141,6 +141,26 @@ async function play(host,args, state={}, depth=0) {
         MessageChannel:class {port1={close:noop}; port2={};}
     });
     context.self=context;
+    // One read-only IndexedDB row. Let the shipped editor validate it.
+    if(state.edit) {
+        const {key,data}=state.edit,Bytes=vm.runInContext("Uint8Array",context);
+        context.indexedDB={open(database) {
+            assert.equal(database,"tpm-map-editor");
+            const req={result:{close:noop,transaction(table,mode) {
+                assert.deepEqual([table,mode],["levels","readonly"]);
+                const tx={objectStore:()=>({get(id) {
+                    assert.equal(id,key);
+                    const read={result:{revision:1,lvl:new Bytes(data),mis:new Bytes(),
+                        lvlHash:fingerprint(data),misHash:2166136261}};
+                    queueMicrotask(()=>{read.onsuccess();tx.oncomplete();});
+                    return read;
+                }})};
+                return tx;
+            }}};
+            queueMicrotask(()=>req.onsuccess());
+            return req;
+        }};
+    }
     loader.runInContext(context);
     worker.runInContext(context);
     const print = line => state.lines.push(line);
@@ -199,7 +219,8 @@ async function play(host,args, state={}, depth=0) {
         const resume=args.includes("--test-resume"),menu=args.includes("--test-menu");
         const name=resume?custom[previous[0][12]]||levels[previous[0][4]]:args[0].split("/").at(-1);
         if(levels.includes(name)) {
-            assert(log.includes(`Loading modding/extracted/${name}.LVL`),name);
+            const loading=args.includes("--play-edited")?`Playing edited Base ${name}`:`Loading modding/extracted/${name}.LVL`;
+            assert(log.includes(loading),name);
             assert.doesNotMatch(log,/^Mission /m);
         }
         if(menu || resume || args.includes("--test-route-save")) {
@@ -228,6 +249,11 @@ export function editedSave([bytes,rating],edit,legacy=false) {
 }
 export function scenarios(pages) {
     const game=loadGame(pages);
+    function edited(name,edit) {
+        const b=levelBytes(game.world,name),key=`base/${name}/${fingerprint(b)}/2166136261`;
+        edit(b);
+        return {key,data:b};
+    }
     async function run(args,options={}) {
         const r=await game.play(args.map(String),options);
         return r;
@@ -243,7 +269,7 @@ export function scenarios(pages) {
         assert(after && (!resume||after.includes(`Resaved ${n+100} ticks`)),`Replay at ${n}`);
         return {...r,prefix,after};
     }
-    return {...game,run,route,replay};
+    return {...game,run,route,replay,edited};
 }
 export async function cases(checks) {
     for(const name of process.argv.length>3?process.argv.slice(3):Object.keys(checks)) {

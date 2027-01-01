@@ -640,6 +640,10 @@ input, playback through speakers and storage across tabs require a browser.
 | `check_shocks.py` | `check_combat.mjs shocks` | Pulses, casualties, breakup and old recordings. Check visible effects and sound in browser. |
 | `check_weapons.py` | `check_combat.mjs weapons` | Weapon slots and scatter replay. Missile colours and held models need browser inspection. |
 | `check_guard.py` | `check_combat.mjs guard` | Guard reach, mouse test and both save formats. Check physical input in browser. |
+| `check_bridge_collapse.py` | `check_movers.mjs bridge` | Both collapses, replay, editor copy and waterfall. Inspect the crossing from the side in browser. |
+| `check_gunga_play.py`, `check_gunga_later.py` | `check_movers.mjs gunga` | Six rides, linked controls, passages, omitted Use and two edited starts. Speech disabled for direct launch. Geometry sampled at key poses; check visible seams in browser. |
+| `check_ship_lifts.py` | `check_movers.mjs ship` | Four trips, riding height, omitted Use and campaign win. |
+| `check_vent_camera.py`, `check_vent_collapse.py` | `check_movers.mjs vent` | Duct clearance, chute samples, grate supports, replay, edited start and landing. Inspect the full projected roof edge in browser. |
 
 ## Campaign completion
 
