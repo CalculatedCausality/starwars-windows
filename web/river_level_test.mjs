@@ -29,12 +29,12 @@ for (const first of [false,true]) {
 `;
     const attack = `0 0 0 140 -
 ${pillar}0 2350 65 160 -
-${first ? -72 : 0} 2970 70 120 -
+${first ? -72 : -56} 2970 70 120 -
 ` + "0 0 0 15 A\n0 0 0 30 -\n".repeat(10) + "0 0 0 180 -\n";
     const route = (first ? captain + back : "") + troops + captain + attack;
     const lines = [];
     try {
-        await game.play(["RIVERBANK","--route","river.txt"], {lines,files,route,readOnly:true});
+        await game.play(["RIVERBANK","--route","river.txt"], {lines,files,route,readOnly:true,trace:"TPM_TANK_TRACE=1"});
     } finally {
         console.log(lines.filter(s=>/^(Route won|Speech |Waypoint |Route exhausted|Failed line)/.test(s)));
     }
@@ -43,6 +43,8 @@ ${first ? -72 : 0} 2970 70 120 -
         [1490,19,1532,1523,16,1491,17,1492,1531,21,1529,1497] :
         [1490,16,1491,18,1493,19,1528,20,1529,1497]);
     assert(lines.some(s=>s.startsWith("Route won RIVERBANK")));
+    const shots=lines.filter(s=>s.startsWith("tank 8 tick "));
+    assert(shots.length && shots.every(s=>s.includes(" hull 0,5888 ")), "No stationary far-bank cannon fire");
     if(!first){
         const briefing=lines.slice(0,lines.findIndex(s=>s.startsWith("Route 3 ")));
         const waiting=[[-976,2048],[-512,2560],[1280,2432],[640,2816],[0,5888]];

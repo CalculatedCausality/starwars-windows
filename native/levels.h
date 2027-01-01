@@ -23,6 +23,22 @@ static const char riverLevelName[]="RIVERBANK";
 enum { customSlots=sizeof customLevels/sizeof customLevels[0],customCount=customSlots-2,
        armyCount=sizeof battleIds/sizeof battleIds[0] };
 _Static_assert(riverLevelId==customSlots,"reserve the first private slot for Across the river");
+/* Simulation IDs, after resolving army-size aliases. A missing entry
+   leaves the actor's original script in charge of the tank. */
+typedef struct {int left,right,south,north,parked;} TankGround;
+static const TankGround tankGrounds[]={
+    [1]={-11264,5120,-16384,-4096,0},
+    [2]={-5120,5120,-3072,3072,0},
+    [riverLevelId]={-1792,1792,5248,7680,1}
+};
+static inline const TankGround *tankGround(int map){
+    if((unsigned)map>=sizeof tankGrounds/sizeof *tankGrounds)return NULL;
+    const TankGround *g=&tankGrounds[map];
+    return g->right>g->left?g:NULL;
+}
+static inline int tankInside(const TankGround *g,int x,int y,int r){
+    return g && x>=g->left+r && x<=g->right-r && y>=g->south+r && y<=g->north-r;
+}
 static int customIdAt(int index){
     for(int id=1;id<customSlots;id++)
         if(customLevels[id] && index--==0)return id;

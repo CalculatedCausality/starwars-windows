@@ -15,7 +15,7 @@ static int tankSlots;
 // Also called at the start of actor3's WHAT_TANK branch.
 int nativeTankControls(Actor *a){
     // actor2 maps spawn type 8 to actor side 2.
-    return (battlefield==1 || battlefield==2) && a->spawn && a->spawn->what==8 &&
+    return tankGround(battlefield) && a->spawn && a->spawn->what==8 &&
         a->body && a->body->skeleton && a->kind && !_stricmp(a->kind->name,"tank.baf");
 }
 static int tankWrap(int angle){return ((angle+2048)&4095)-2048;}
@@ -90,7 +90,7 @@ static void tankAcquire(Actor *a,TankPilot *t,SVec eye){
     t->scan=ticks+12;
 }
 static void tankThink(void){
-    if(battlefield!=1 && battlefield!=2)return;
+    if(!tankGround(battlefield))return;
     if(!tankPilots){
         tankSlots=D_8009A9A0->spawnCount;
         tankPilots=calloc(tankSlots,sizeof *tankPilots);
@@ -141,13 +141,13 @@ static void tankThink(void){
 
 static int tankClear(Actor *a,SVec to){
     int r=max(384,a->body->radius);
+    if(!tankInside(tankGround(battlefield),to.x,to.y,r))return 0;
     if(battlefield==1){
-        if(to.x<-11264+r || to.x>5120-r || to.y<-16384+r || to.y>-4096-r)return 0;
         for(int side=-1;side<=1;side+=2){
             SVec shield={-4660,-10240+side*1220,0};
             if(tankRange(to,shield)<1550+r && tankRange(to,shield)<=tankRange(a->at,shield))return 0;
         }
-    }else if(abs(to.x)>5120-r || abs(to.y)>3072-r)return 0;
+    }
     if(tankRange(to,D_8007A7A8->at)<r+125 &&
        tankRange(to,D_8007A7A8->at)<=tankRange(a->at,D_8007A7A8->at))return 0;
     for(ListNode *n=actors.first;n;n=n->next){
@@ -214,7 +214,11 @@ static void tankMove(Actor *a){
        (a->flags&(ACTOR_PUSHED|ACTOR_FALLING|ACTOR_JUMPING|ACTOR_FLIES)))return;
     TankPilot *t=tankPilots+a->number;
     if(!t->active || t->frame!=ticks)return;
-    tankDrive(a,t);
+    const TankGround *ground=tankGround(battlefield);
+    if(ground->parked){
+        CHECK(tankInside(ground,t->start.x,t->start.y,max(384,a->body->radius)));
+        a->v.x=a->v.y=0;
+    }else tankDrive(a,t);
     Body *enemy=tankEnemy(t->enemy);
     a->target=enemy;
     SVec *turns=a->body->skeleton->rotationOffsets;
