@@ -71,8 +71,7 @@ static int edCheckFindLink(EdDialogCheck *c){
     for(size_t k=0;k<sizeof kinds/sizeof *kinds;k++){
         int kind=kinds[k];
         for(int a=0;a<edCount(v,0x14c);a++){
-            edLinkDialog link={.doc=c->doc,.actor=a,.kind=kind};
-            int limit=edLinkLimit(&link);
+            int limit=edLinkLimit(c->doc,a,kind);
             for(int i=0;i<edLinkCount(kind);i++){
                 int old=edGetLink(edSpawn(v,a),kind,i);
                 if(old<0 || old>=limit || (!old && kind!=ED_DEATH))continue;

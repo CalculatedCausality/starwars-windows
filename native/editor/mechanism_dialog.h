@@ -3,7 +3,7 @@
 
 #include "mechanisms.h"
 
-/* Include after links.h for edListRow and edLinkSignal. */
+/* Include after links.h for edListRow. */
 enum { EM_FILTER_LINKS=4800,EM_LINK_ROWS,EM_SOURCE_3D,EM_MOVER_3D,EM_CURRENT_LINK,
        EM_REPLACEMENT,EM_LINK_HELP,EM_LINK_TOTAL,EM_LINK_READY=WM_APP+449 };
 typedef struct {

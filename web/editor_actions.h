@@ -120,6 +120,53 @@ static int actionSwitches(EdDoc *d,char error[160]){
     return 1;
 }
 
+static int actionLinkLabel(const EdDoc *d,int actor,int kind,int id,char label[192],EdRef *ref){
+    EdItem item;
+    int type=edLinkTarget(d,actor,kind,id,ref,&item);
+    if(type==ED_LINK_UNUSED)strcpy(label,"Unused");
+    else if(kind==ED_DEATH && id==-1)strcpy(label,"No link");
+    else if(kind==ED_PART_LINK && (unsigned)id<(unsigned)d->terrain.movers){
+        if(type==ED_LINK_OBJECT)snprintf(label,192,"State %d: %s",id,item.title);
+        else snprintf(label,192,"State %d: Signal %d",id,id+1);
+    }else if(type==ED_LINK_OBJECT)snprintf(label,192,"%s",item.title);
+    else snprintf(label,192,"Unknown target %d",id);
+    return type==ED_LINK_OBJECT && item.location;
+}
+
+static int actionLinks(EdDoc *d,char error[160]){
+    int actor=actionActor(d);
+    const uint8_t *s=edSpawn(&d->now,actor);
+    if(!s)return edFail(error,"Select an actor first.");
+    for(int k=0;k<ED_LINKS;k++){
+        EM_ASM({self.tpmMap.panel.links.push({name:UTF8ToString($0),slots:[],targets:[]});},edLinkNames[k]);
+        /* The web list shows all actors and states. edSetLink checks the
+           selected slot's compatibility and byte range before writing. */
+        int end=k==ED_PART_LINK?edLinkSize(d,actor,k):edLinkLimit(d,actor,k);
+        if(k==ED_SOUND_LINK && !end)end=1;
+        EdRef ref;
+        char label[192];
+        for(int id=-(k==ED_DEATH);id<end;id++){
+            if(!edLinkCandidate(actor,k,id))continue;
+            actionLinkLabel(d,actor,k,id,label,&ref);
+            EM_ASM({self.tpmMap.panel.links[$0].targets.push([$1,UTF8ToString($2)]);},k,id,label);
+        }
+        for(int j=0;j<edLinkCount(k);j++){
+            if(k==ED_DEATH && j>edShort(s+96))break;
+            int id=edGetLink(s,k,j),located=actionLinkLabel(d,actor,k,id,label,&ref);
+            char slot[40],current[256];
+            if(id==-1)snprintf(slot,sizeof slot,"%d: Free",j);
+            else snprintf(slot,sizeof slot,"%d: %d",j,id);
+            snprintf(current,sizeof current,"Current: %s%s",label,
+                     k==ED_OTHER?". Choose the same model and starting state.":"");
+            EM_ASM({
+                self.tpmMap.panel.links[$0].slots.push({id:$1,label:UTF8ToString($2),
+                    current:UTF8ToString($3),follow:$4?[$5,$6,$7]:null});
+            },k,id,slot,current,located,ref.type,ref.id,ref.point);
+        }
+    }
+    return 1;
+}
+
 enum { PANEL_LINKS,PANEL_SCRIPT,PANEL_DIALOGUE,PANEL_SWITCHES,PANEL_RULES,PANEL_ITEMS,PANEL_MOTION };
 static int actionPanel(EdDoc *d,int panel,char error[160]){
     EdVersion *v=&d->now;
@@ -132,18 +179,7 @@ static int actionPanel(EdDoc *d,int panel,char error[160]){
             EM_ASM({self.tpmMap.panel.items.push([$0,UTF8ToString($1),$2]);},i,itemName(i),edItemPlaced(d,i));
     }
     switch(panel){
-    case PANEL_LINKS:{
-        const uint8_t *s=edSpawn(v,actionActor(d));
-        if(!s)return edFail(error,"Select an actor first.");
-        for(int i=0;i<ED_LINKS;i++){
-            EM_ASM({self.tpmMap.panel.links.push({name:UTF8ToString($0),slots:[]});},edLinkNames[i]);
-            for(int j=0;j<edLinkCount(i);j++){
-                if(i==ED_DEATH && j>edShort(s+96))break;
-                EM_ASM({self.tpmMap.panel.links[$0].slots.push($1);},i,edGetLink(s,i,j));
-            }
-        }
-        break;
-    }
+    case PANEL_LINKS:return actionLinks(d,error);
     case PANEL_SCRIPT:
         for(int i=28;i<=182;i++)if(itemMessageName(i))
             EM_ASM({self.tpmMap.panel.messages.push([$0,UTF8ToString($1)]);},i,itemMessageName(i));

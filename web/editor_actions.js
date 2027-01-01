@@ -158,24 +158,16 @@ function createEditorActions(root,worker){
         const current=note(""),goTo=button("Go to target",()=>{});
         const apply=button("Change link",()=>send("link",[+kind.value,+slot.value,+target.value]));
         function show(){
-            const k=+kind.value,id=panel.links[k].slots[+slot.value],type=[1,2,3,5,1,6][k];
-            const objects=state.items.filter(i=>i.type===type && (k!==3 || i.id!==0));
-            const value=i=>k===1?i.point:k===2?i.id+1:i.id;
-            const rows=k===5?movers().map(([i,name])=>[i,`State ${i}: ${name}`]):
-                objects.filter(i=>k===4?i.id!==state.actions.actor:value(i)<=255).map(i=>[value(i),i.title]);
-            if(k===2 || k===3)rows.unshift([0,"Unused"]);
-            if(k===4)rows.unshift([-1,"No link"]);
-            fill(target,rows,id);
-            const match=objects.find(i=>value(i)===id || (k===1 && id===objects.length && i.point===0));
-            current.textContent=`Current: ${rows.find(r=>r[0]===id)?.[1]??match?.title??`Unknown target ${id}`}`;
-            if(k===0)current.textContent+=". Choose the same model and starting state.";
-            goTo.disabled=!match?.located;
-            goTo.onclick=()=>go(match.type,match.id,match.point);
-            target.onchange=()=>{apply.disabled=!rows.length || +target.value===id;};
+            const link=panel.links[+kind.value],selected=link.slots[+slot.value];
+            fill(target,link.targets,selected.id);
+            current.textContent=selected.current;
+            goTo.disabled=!selected.follow;
+            goTo.onclick=()=>go(...selected.follow);
+            target.onchange=()=>{apply.disabled=target.disabled || +target.value===selected.id;};
             target.onchange();
         }
         kind.onchange=()=>{
-            fill(slot,panel.links[+kind.value].slots.map((id,i)=>[i,`${i}: ${id===-1?"Free":id}`]));
+            fill(slot,panel.links[+kind.value].slots.map((s,i)=>[i,s.label]));
             show();
         };
         slot.onchange=show;

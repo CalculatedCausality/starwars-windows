@@ -230,28 +230,70 @@ static int edGetLink(const uint8_t *s,int kind,int slot){
     if(kind==ED_DEATH)return slot<edShort(s+96)?edShort(s+at):-1;
     return s[at];
 }
+static int edLinkSize(const EdDoc *d,int actor,int kind){
+    const EdVersion *v=&d->now;
+    switch(kind){
+    case ED_POINT_LINK:return edShort(edSpawn(v,actor)+98);
+    case ED_TRIGGER_LINK:return 1+edCount(v,0x158);
+    case ED_SOUND_LINK:return edCount(v,0x1b0);
+    case ED_PART_LINK:return d->terrain.movers;
+    default:return edCount(v,0x14c);
+    }
+}
+static int edLinkLimit(const EdDoc *d,int actor,int kind){
+    int n=edLinkSize(d,actor,kind);
+    return kind!=ED_DEATH && n>256?256:n;
+}
+static int edLinkCompatible(const EdVersion *v,int current,int id){
+    const uint8_t *old=edSpawn(v,current),*p=edSpawn(v,id);
+    return old && p && old[65]==p[65] && old[4]==p[4] && !((edWord(old)^edWord(p))&0x2000);
+}
+static int edLinkCandidate(int actor,int kind,int id){
+    return kind!=ED_DEATH || id!=actor;
+}
+/* Only a real state word with no header is a signal-only entry. */
+static int edLinkSignal(const EdVersion *v,int id){
+    size_t world=edWord(v->lvl+20);
+    if(world>v->size-28)return 0;
+    size_t at=world+28+edWord(v->lvl+world+24);
+    if(at<world+28 || at>v->size || (size_t)id>=(v->size-at)/4)return 0;
+    uint32_t word=edWord(v->lvl+at+4*id);
+    return word && !(word>>15);
+}
+enum { ED_LINK_MISSING,ED_LINK_UNUSED,ED_LINK_SIGNAL,ED_LINK_OBJECT };
+static int edLinkTarget(const EdDoc *d,int actor,int kind,int id,EdRef *ref,EdItem *item){
+    *ref=(EdRef){ED_ACTOR,id,0};
+    if(!id && (kind==ED_TRIGGER_LINK || kind==ED_SOUND_LINK))return ED_LINK_UNUSED;
+    if(kind==ED_POINT_LINK)*ref=(EdRef){ED_WAY,actor,id==edLinkSize(d,actor,kind)?0:id};
+    else if(kind==ED_TRIGGER_LINK)*ref=(EdRef){ED_TRIGGER,id-1,0};
+    else if(kind==ED_SOUND_LINK)*ref=(EdRef){ED_EMITTER,id,0};
+    else if(kind==ED_PART_LINK){
+        if((unsigned)id>=(unsigned)d->terrain.movers)return ED_LINK_MISSING;
+        *ref=(EdRef){ED_MOVER,id,0};
+        if(edLinkSignal(&d->now,id))return ED_LINK_SIGNAL;
+    }
+    return edItem(d,*ref,item)?ED_LINK_OBJECT:ED_LINK_MISSING;
+}
 static int edSetLink(EdDoc *d,int actor,int kind,int slot,int target,char error[160]){
     EdVersion *v=&d->now;
     uint8_t *s=edSpawn(v,actor);
     if(!s || kind<0 || kind>=ED_LINKS || slot<0 || slot>=edLinkCount(kind))
         return edFail(error,"Select an actor and link slot.");
     if(target==edGetLink(s,kind,slot))return 1;
-    int limit=edCount(v,0x14c)-1;
-    if(kind==ED_TRIGGER_LINK)limit=edCount(v,0x158);
-    if(kind==ED_SOUND_LINK)limit=edCount(v,0x1b0)-1;
-    if(kind==ED_PART_LINK)limit=d->terrain.movers-1;
-    if(kind==ED_POINT_LINK)limit=edShort(s+98)-1;
-    if(kind!=ED_DEATH && limit>255)limit=255;
+    int limit=edLinkLimit(d,actor,kind)-1;
     if(target<-(kind==ED_DEATH) || target>limit)return edFail(error,"Choose a valid %s reference (up to %d).",edLinkNames[kind],limit);
     int deaths=edShort(s+96);
-    if(kind==ED_DEATH && (slot>deaths || target==actor))
+    if(kind==ED_DEATH && (slot>deaths || !edLinkCandidate(actor,kind,target)))
         return edFail(error,"Use the next free slot and a different actor.");
+    if(kind==ED_PART_LINK){
+        EdRef ref;EdItem item;
+        if(edLinkTarget(d,actor,kind,target,&ref,&item)==ED_LINK_MISSING)
+            return edFail(error,"Mover %d has no verified geometry.",target+1);
+    }
     if(kind==ED_OTHER){
         /* MAKE can specify a different script. Retain the model and
            starting state it expects, including for actors made later. */
-        const uint8_t *old=edSpawn(v,s[36+slot]),*replacement=edSpawn(v,target);
-        if(!old || !replacement || old[65]!=replacement[65] || old[4]!=replacement[4] ||
-           ((edWord(old)^edWord(replacement))&0x2000))
+        if(!edLinkCompatible(v,edGetLink(s,kind,slot),target))
             return edFail(error,"Choose an actor with the same model and starting state. MAKE can override its script.");
     }
     EdVersion next;

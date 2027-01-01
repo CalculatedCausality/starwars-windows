@@ -79,9 +79,31 @@ static void checkSession(void){
     assert(!s.draft.count && !sessionRead(&s,&cmd,UNDO,1,NULL,0) && *s.error);
     assert(sessionRead(&s,&cmd,SAVE,2,NULL,0) && !*s.error && !map.cursor);
 }
+static void checkLinks(void){
+    EdRef ref;
+    char text[192];
+    assert(!actionLinkLabel(&map,0,ED_TRIGGER_LINK,0,text,&ref) && !strcmp(text,"Unused"));
+    assert(!actionLinkLabel(&map,0,ED_SOUND_LINK,0,text,&ref) && !strcmp(text,"Unused"));
+    assert(!actionLinkLabel(&map,0,ED_DEATH,-1,text,&ref) && !strcmp(text,"No link"));
+    assert(!edLinkCandidate(0,ED_DEATH,0) && edLinkCandidate(0,ED_OTHER,0));
+    int n=edShort(edSpawn(&map.now,0)+98);
+    assert(actionLinkLabel(&map,0,ED_POINT_LINK,n,text,&ref) && ref.type==ED_WAY && !ref.point);
+    assert(edLinkCompatible(&map.now,0,0) && !edLinkCompatible(&map.now,-1,0));
+    assert(edLinkLimit(&map,0,ED_DEATH)==edCount(&map.now,0x14c));
+    assert(edLinkLimit(&map,0,ED_OTHER)<=256);
+    if(edCount(&map.now,0x158)){
+        actionLinkLabel(&map,0,ED_TRIGGER_LINK,1,text,&ref);
+        assert(ref.type==ED_TRIGGER && !ref.id);
+    }
+    if(map.terrain.movers){
+        actionLinkLabel(&map,0,ED_PART_LINK,0,text,&ref);
+        assert(!strncmp(text,"State 0: ",9) && ref.type==ED_MOVER && !ref.id);
+    }
+}
 int main(void){
     load("ESPA","modding/extracted/ESPA.LVL",NULL);
     checkSession();
+    checkLinks();
     int a[16]={0};
     EdTalk *talks;
     int n=edTalks(&map.now,33,&talks,error),i=0;
@@ -157,6 +179,7 @@ int main(void){
     undo();
     edDocumentFree(&map);
     load("FEDSHIP","modding/extracted/FEDSHIP.LVL",NULL);
+    checkLinks();
     EdMechanism *rows;
     n=edMechanisms(&map,&rows,error);
     for(i=0;i<n && (rows[i].slot!=9545 || rows[i].kind!=975);i++);
