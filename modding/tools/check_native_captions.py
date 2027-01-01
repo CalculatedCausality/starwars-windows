@@ -25,7 +25,7 @@ typedef unsigned short u16;
 static u8 entries[4][65537];
 #define TALK_TEXT(i) entries[i]
 Talk D_800B84F4;
-static struct {int subtitles;} D_80077B34;
+static struct {int subtitles,speechOn;} D_80077B34;
 static u8 statusFile[4+400*8];
 static unsigned statusCount=400;
 #define FONT_SMALL 243
@@ -97,11 +97,33 @@ int main(void){
     assert(glyphs==2 && colors[20]==2 && baseline[0]==170 && baseline[1]==181);
     t->answersNow=1;draw(1920,1080);
     assert(boxes==2 && bounds[1][0]==185 && bounds[1][1]==209);
-    assert(glyphs==4 && colors[1]==1 && colors[19]==1 && baseline[2]==194 && baseline[3]==206);
+    assert(glyphs==4 && colors[20]==3 && colors[19]==1 && baseline[2]==194 && baseline[3]==206);
+    t->at=1;memcpy(entries[2],"\2@4\r5",6);draw(844,390);
+    assert(colors[20]==4 && colors[19]==1);
+    const int expected[][9]={{2,3,3,3,3,3,3,3,3},{1,1,2,2,3,3,3,3,3},{1,2,3,3,3,3,3,3,3}};
+    for(int mode=0;mode<3;mode++)for(int n=1;n<=ANSWERS;n++){
+        D_80077B34.speechOn=mode!=2;t->answerSpeech=mode?-1:0;
+        int ticks=mode==0?21:mode==1?7:14;
+        t->count=n;t->chosen=n-1;
+        for(int i=0;i<n;i++)t->answers[i].text=i==n-1?2:1;
+        int flashes=0,last=0;
+        int half=1;
+        while(half*136*n<=614)half++;
+        for(int tick=1;tick<=ticks;tick++){
+            t->time=tick*4096/30;draw(844,390);
+            int green=colors[5]!=0;
+            flashes+=green && !last;last=green;
+            int pulse=(tick-1)/(2*half);
+            assert(green==(pulse<expected[mode][n-1] && (tick-1)%(2*half)<half));
+            assert(colors[5]==2*green && colors[19]==n+1-2*green);
+        }
+        assert(!last && flashes==expected[mode][n-1]);
+    }
+    t->count=2;t->answers[1].text=2;entries[2][0]=1;
     D_80077B34.subtitles=0;t->chosen=0;t->time=2867;
     t->answers[0].color=ANSWER_2;entries[2][1]='4';entries[2][2]=0;
     draw(800,600);
-    assert(boxes==1 && glyphs==2 && colors[5]==1 && colors[17]==1);
+    assert(boxes==1 && glyphs==2 && colors[19]==1 && colors[17]==1);
     t->time++;draw(800,600);assert(!boxes && !glyphs);
     t->chosen=-1;t->wait=1;draw(800,600);assert(!boxes && !glyphs);
     *t=(Talk){.on=1,.chosen=-1};

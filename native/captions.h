@@ -29,7 +29,8 @@ static const u8 *captionGlyph(u8 c){
 
 static void captionLine(const u8 *entry,int lines,int how){
     const u8 *s=entry+1;
-    int color=how==ANSWER_1?1:how==ANSWER_2?5:how==ANSWER_NONE?20:*s=='@'?19:17;
+    // FRONT colours 1 and 17 are identical yellow. Use the prompt's white for focus.
+    int color=how==ANSWER_1 || how==ANSWER_NONE?20:how==ANSWER_2?5:*s=='@'?19:17;
     if(*s=='@')s++;
     int y=218-12*lines;
     while(*s){
@@ -55,6 +56,21 @@ static void captionLine(const u8 *entry,int lines,int how){
     }
 }
 
+static int replyInk(const Talk *t,int i){
+    if(t->chosen<0)return i==t->at?ANSWER_1:ANSWER_PLAIN;
+    if(i!=t->chosen)return ANSWER_PLAIN;
+    // hud.c advances blink once per answer, toggling above 614. At 30 Hz
+    // that's 5, 3, 2 or 1 ticks per half-cycle.
+    // Anchor the first green frame to confirmation, independent of idle blink.
+    int half=t->count==1?5:t->count==2?3:t->count<=4?2:1;
+    int tick=(t->time*30+2048)/4096;
+    int phase=(tick>0?tick-1:0)/half;
+    // Only start pulses that fit before the script can replace the reply:
+    // muted (2048), missing (1024), or the overlay cutoff (2868).
+    int available=!D_80077B34.speechOn?14:t->answerSpeech<0?7:21;
+    return phase<6 && !(phase&1) && (phase+1)*half<=available?ANSWER_2:ANSWER_PLAIN;
+}
+
 static void captionsDraw(int w,int h){
     const Talk *t=&D_800B84F4;
     if(!t->on || t->wait || (t->chosen>=0 && t->time>=2868) || w<=0 || h<=0)return;
@@ -75,7 +91,7 @@ static void captionsDraw(int w,int h){
     if(prompt)captionLine(prompt,lines,ANSWER_NONE);
     for(int i=0;i<count;i++){
         const u8 *reply=TALK_TEXT(t->answers[i].text);
-        captionLine(reply,rows,t->answers[i].color);
+        captionLine(reply,rows,replyInk(t,i));
         rows-=*reply;
     }
     glPopMatrix();
