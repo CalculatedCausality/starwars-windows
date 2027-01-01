@@ -202,8 +202,8 @@ EM_JS(int, mapCommand,(double *raw),{
     if(!data)return 0;
     if(data===e.view)e.view=null;
     const ops=["","view","open","select","apply","move","undo","redo","save","play",
-               "clone","point","block","paste","clear","exit","actions","scene","gun","draft","dismiss"];
-    if(data.op==="actions")e.action=data;
+               "clone","point","block","paste","clear","exit","actions","scene","gun","draft","dismiss","search"];
+    if(data.op==="actions" || data.op==="search")e.action=data;
     const p=raw>>3, n=Array.isArray(data.args)?data.args.length:-1;
     HEAPF64[p]=typeof data.token==="number"?data.token:NaN;
     HEAPF64[p+1]=n;
@@ -328,6 +328,10 @@ int nativeEditor(HWND game,const char *base,int original,int test){
     for(;;){
         int op=cmd.op;
         char *error=session.error;
+        if(op==SCRIPT_SEARCH){
+            if(!*error)actionSearch(&m.doc,a[0],a[1]);
+            goto receive;
+        }
         if(*error){
             if(op==ACTIONS)EM_ASM({self.tpmMap.send({event:"actions",command:self.tpmMap.action.command,
                 error:UTF8ToString($0)});},error);

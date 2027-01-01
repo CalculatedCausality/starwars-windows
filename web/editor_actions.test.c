@@ -28,6 +28,7 @@ static int actionMissionBytes(char *dest,int limit){
     return strlen(source);
 }
 static void actionText(int id,int speech,const char *src,int len){}
+static int actionQuery(char *out,int capacity){return 0;}
 static int actionRead(int *values,int *length){return -1;}
 
 static char error[160];
@@ -100,10 +101,48 @@ static void checkLinks(void){
         assert(!strncmp(text,"State 0: ",9) && ref.type==ED_MOVER && !ref.id);
     }
 }
+static void checkScripts(void){
+    const EdVersion *v=&map.now;
+    int home=edScriptHome(v,0);
+    EdScriptUsers users=edScriptUsers(v,home);
+    assert(home==33 && users.first==0 && users.count && !users.ids[0]);
+    assert(edScriptHome(v,-1)==-1);
+    EdStep step={.op=60,.args={51,1},.count=2,.name="DONE_SET",.target=-1,
+                 .fields={"Game flag","Enabled"}};
+    edStepRanges(&step);
+    assert(edScriptMask(&step,home,home)==3 && !edScriptMask(&step,home+1,home));
+    char row[ED_SCRIPT_TEXT];size_t detail;
+    edScriptDescribe(v,home,&step,4,1,row,sizeof row,&detail);
+    assert(!strcmp(row,"4: DONE_SET 51 1 Inventory Give: Naboo Fusion Coil"));
+    assert(detail==strlen("4: DONE_SET 51 1") && edScriptMatch(row,"INVENTORY give"));
+    assert(edScriptMatch("ÀÉ","àé") && !edScriptMatch(row,"Take"));
+    edScriptDescribe(v,home,&step,4,0,row,sizeof row,NULL);
+    assert(strstr(row,"Inventory: Give Naboo Fusion Coil") && strstr(row,"Game flag: 51"));
+    step.args[1]=0;
+    assert(!strcmp(edScriptItemVerb(&step,0),"Take"));
+    step.op=61;
+    assert(!strcmp(edScriptItemVerb(&step,0),"Check"));
+    step=(EdStep){.op=54,.args={18,28,0},.count=3,.name="SPECIAL",.target=-1,.question=1};
+    edStepRanges(&step);
+    assert(edScriptItemArg(&step)==1 && step.low[1]==28 && step.high[1]==35);
+    edScriptDescribe(v,home,&step,8,1,row,sizeof row,&detail);
+    assert(!strcmp(row,"8: SPECIAL 18 28 0 (else stop) Message only: White Key"));
+    step.args[1]=154;edStepRanges(&step);
+    assert(step.low[1]==150 && step.high[1]==182 && !strcmp(edScriptItemVerb(&step,1),"Pickup message"));
+    int invalid[]={home+1,1};
+    assert(!actionRun(&session,2,invalid,2,error) && !map.cursor);
+    assert(!actionRun(&session,2,invalid,1,error) && !map.cursor);
+    assert(!actionRun(&session,1,invalid,2,error) && !map.cursor);
+    double query[]={home,1};EditorCommand cmd;
+    assert(sessionRead(&session,&cmd,SCRIPT_SEARCH,0,query,2));
+    query[0]=-1;
+    assert(!sessionRead(&session,&cmd,SCRIPT_SEARCH,0,query,2));
+}
 int main(void){
     load("ESPA","modding/extracted/ESPA.LVL",NULL);
     checkSession();
     checkLinks();
+    checkScripts();
     int a[16]={0};
     EdTalk *talks;
     int n=edTalks(&map.now,33,&talks,error),i=0;

@@ -6,7 +6,7 @@
    and undo back to the same document serial. Keep it outside the loaded map. */
 typedef enum {
     NONE,VIEW,OPEN,SELECT,APPLY,MOVE,UNDO,REDO,SAVE,PLAY,CLONE,ADD_POINT,
-    BLOCK,PASTE,CLEAR,EXIT_EDITOR,ACTIONS,SCENE,GUN,PROPERTY_DRAFT,DISMISS_DIALOGUE
+    BLOCK,PASTE,CLEAR,EXIT_EDITOR,ACTIONS,SCENE,GUN,PROPERTY_DRAFT,DISMISS_DIALOGUE,SCRIPT_SEARCH
 } EditorOp;
 typedef struct {EditorOp op;int count,args[16];} EditorCommand;
 typedef struct {int active,dirty,script,step,values[10];} EditorTalkDraft;
@@ -31,10 +31,10 @@ static int propertyCount(EdDoc *d){
 
 static int sessionRead(EditorSession *s,EditorCommand *cmd,int op,double token,
                        const double *raw,int n){
-    static const int counts[]={-1,7,2,3,1,4,0,0,0,0,0,0,3,1,0,0,0,-1,3,-1,0};
+    static const int counts[]={-1,7,2,3,1,4,0,0,0,0,0,0,3,1,0,0,0,-1,3,-1,0,2};
     *cmd=(EditorCommand){.op=op,.count=n};
     s->error[0]=0;
-    if(op<=NONE || op>DISMISS_DIALOGUE || n<0 || n>16)goto bad;
+    if(op<=NONE || op>SCRIPT_SEARCH || n<0 || n>16)goto bad;
     if(token!=s->generation){
         if(op==OPEN)return edFail(s->error,"Choose a Base or Bonus map.");
         goto bad;
@@ -55,7 +55,8 @@ static int sessionRead(EditorSession *s,EditorCommand *cmd,int op,double token,
         if(n && n!=propertyCount(s->doc))goto bad;
         s->draft=*cmd;
     }else if(counts[op]!=n)goto bad;
-    if((op==APPLY && ((unsigned)a[0]>1 || !s->draft.count)) ||
+    if((op==SCRIPT_SEARCH && (!s->doc->name || a[0]<0 || a[0]>=edCount(&s->doc->now,32) || a[1]<1)) ||
+       (op==APPLY && ((unsigned)a[0]>1 || !s->draft.count)) ||
        (op==MOVE && (unsigned)a[3]>1) || (op==PASTE && a[0]<0) ||
        (op==SELECT && ((unsigned)a[0]>=ED_TYPES || a[1]<0 || a[2]<0 ||
                        (a[0]!=ED_WAY && a[2]))))goto bad;

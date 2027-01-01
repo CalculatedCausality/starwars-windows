@@ -4,6 +4,7 @@ function createEditorActions(root,worker){
     const tools=get("actions");
     const titles=["Links","Script","Dialogue","Switches","Mission rules","Items","Platforms"];
     let state,panel,tool,pending,reply,dirty=false,playing=false,focusTarget,placement,showDraft;
+    let request=0,showMatches;
     const el=(tag,text="")=>Object.assign(document.createElement(tag),{textContent:text});
     const note=text=>el("p",text);
     const button=(label,onclick)=>Object.assign(el("button",label),{type:"button",onclick});
@@ -68,6 +69,7 @@ function createEditorActions(root,worker){
             showDraft=null;
         }
         if(playing)send("stop");
+        showMatches=null;
         dialog.close();
         dirty=false;
     }
@@ -96,6 +98,10 @@ function createEditorActions(root,worker){
         send("inspect",[i]);
     }
     function receive(data){
+        if(data.command==="search"){
+            if(data.request===request && data.token===state.actions.token)showMatches?.(data.matches);
+            return;
+        }
         if(!pending || data.command!==pending)return;
         if(data.error){
             pending=null;
@@ -140,7 +146,7 @@ function createEditorActions(root,worker){
             dialog.scrollTop=0;
             if(!body.contains(document.activeElement))body.querySelector("input,select,textarea")?.focus();
         }else if(command!=="play" && command!=="stop"){
-            showDraft=null;dirty=false;dialog.close();
+            showMatches=showDraft=null;dirty=false;dialog.close();
         }
     }
     function go(type,id,point=0){
@@ -175,30 +181,9 @@ function createEditorActions(root,worker){
             current,field("New target",target),group(apply,goTo));
         kind.onchange();
     }
-    function scope(id){
-        const actors=panel.actors.flatMap((script,i)=>script===id?[i]:[]);
-        const names=actors.length?`Starting actors: ${actors.slice(0,12).join(", ")}${actors.length>12?"…":""}.`:
-            "No starting actors.";
-        return `${names} Changes affect every actor using script ${id}.`;
-    }
     function line(id){return `#${id} ${panel.lines[id]?.text||""}`;}
-    function describe(s,i){
-        const args=s.fields.map(f=>f.value);
-        const branch=s.question?` (else ${s.target<0?"stop":`step ${s.target}`})`:
-            s.target>=0?` → ${s.target}`:"";
-        const index={56:2,57:0,59:1}[s.op];
-        return `${i}: ${s.name} ${args.join(" ")}${branch}${index==null?"":` ${line(args[index])}`}`;
-    }
-    function inventory(s){
-        if(s.op===54 && s.fields[0].value===18 && s.fields[1].edit)return 1;
-        return [60,61,72,73].includes(s.op) && s.fields[0].edit?0:-1;
-    }
-    function itemRows(source,low=0,high=65535){
-        return source.filter(([id])=>id>=low && id<=high).map(([id,name])=>[id,`${name} (${id})`]);
-    }
     function script(){
-        const home=state.actions.home;
-        const scripts=list(panel.scripts.map((s,i)=>[i,`Script ${i}${i===home?" (selected actor)":""}`]),home);
+        const scripts=list(panel.scripts.map((s,i)=>[i,s.label]),state.actions.home);
         const find=search(),steps=list([],null,9),details=el("div"),users=note("");
         function show(){
             details.replaceChildren();
@@ -206,18 +191,15 @@ function createEditorActions(root,worker){
             steps.disabled=!steps.options.length;
             find.disabled=scripts.disabled=false;
             if(!steps.value){details.append(note("No matching steps."));return;}
-            const id=+scripts.value,i=+steps.value,s=panel.scripts[id][i],arg=inventory(s);
-            details.append(note(describe(s,i)));
-            const fields=s.fields.map((f,j)=>{
-                const control=arg===j?list(itemRows(arg?panel.messages:panel.items,f.low,f.high),f.value):
-                    s.op===60 && j===1 && arg===0?list([[0,"Take"],[1,"Give"]],f.value):
-                    number(f.value,f.low,f.high);
-                control.disabled=!f.edit || id!==home;
-                details.append(field(j===arg?(arg?"Message only":"Inventory item"):f.name,control));
+            const id=+scripts.value,i=+steps.value,s=panel.scripts[id].steps[i];
+            details.append(note(s.detail));
+            const fields=s.fields.map(f=>{
+                const control=f.options.length?list(f.options,f.value):number(f.value,f.low,f.high);
+                control.disabled=!f.edit;
+                details.append(field(f.name,control));
                 return control;
             });
-            if(!s.fields.some(f=>f.edit) || id!==home)
-                details.append(note(id!==home?"Select an actor using this script to edit it.":"This step is read-only."));
+            if(s.reason)details.append(note(s.reason));
             else details.append(button("Apply step",()=>{
                 if(confirm(`Change step ${i} in script ${id}?\n${users.textContent}`))
                     send("step",[id,i,...fields.map(f=>+f.value)]);
@@ -233,19 +215,15 @@ function createEditorActions(root,worker){
             }
         };
         function filter(){
-            const id=+scripts.value;
-            users.textContent=scope(id);
-            const rows=panel.scripts[id].map((s,i)=>{
-                let text=describe(s,i);
-                const j=inventory(s);
-                if(j>=0){
-                    const name=(j?panel.messages:panel.items).find(([v])=>v===s.fields[j].value)?.[1];
-                    const action=j?"Message only":s.op===61?"Check":s.op===72 || (s.op===60 && s.fields[1].value)?"Give":"Take";
-                    text+=` ${j?"":"Inventory "}${action}: ${name}`;
-                }
-                return [i,text];
-            }).filter(([,text])=>text.toLowerCase().includes(find.value.trim().toLowerCase()));
-            fill(steps,rows,rows[0]?.[0]);show();
+            const id=+scripts.value,script=panel.scripts[id],source=find.value.trim();
+            users.textContent=script.scope;
+            request++;
+            showMatches=indices=>{
+                fill(steps,indices.map(i=>[i,script.steps[i].text]),indices[0]);show();
+            };
+            if(!source)return showMatches(script.steps.map((_,i)=>i));
+            steps.disabled=true;details.replaceChildren();
+            worker.postMessage({type:"editor",op:"search",token:state.actions.token,args:[id,request],source});
         }
         steps.onchange=show;scripts.onchange=find.oninput=filter;
         body.append(columns(field("Script",scripts),field("Find a step or item",find)),users,
@@ -281,10 +259,10 @@ function createEditorActions(root,worker){
             fill(library,rows,rows.some(([id])=>id===current)?current:rows[0]?.[0]);choose();
         }
         function describeSlot(){
-            const slot=+slots.value,id=ids[slot],steps=panel.scripts[talk.script];
+            const slot=+slots.value,id=ids[slot],steps=panel.scripts[talk.script].steps;
             const {dest,end}=talk.paths[slot];
             const path=[];
-            for(let i=dest;i<end;i++)path.push(describe(steps[i],i));
+            for(let i=dest;i<end;i++)path.push(steps[i].detail);
             next=talk.paths[slot].next;
             jump.disabled=dirty || next<0;
             detail.textContent=`Recording ${lines[id].speech}: ${line(id)}\n`+
@@ -305,7 +283,7 @@ function createEditorActions(root,worker){
             draft.hidden=!prompts.value;
             if(draft.hidden){users.textContent="No matching conversations.";return;}
             talk=talks[+prompts.value];
-            users.textContent=scope(talk.script)+" Each reply keeps its script steps.";
+            users.textContent=panel.scripts[talk.script].scope+" Each reply keeps its script steps.";
             showDraft(talk);
         }
         function filter(wanted){
@@ -384,7 +362,7 @@ function createEditorActions(root,worker){
         if(get("cancel"))get("cancel").hidden=true;
     }
     function items(){
-        const flag=list(itemRows(panel.items)),lock=list([[-1,"No lock"],...panel.buttons]);
+        const flag=list(panel.items.map(([id,name])=>[id,`${name} (${id})`])),lock=list([[-1,"No lock"],...panel.buttons]);
         const s=state.selected,x=number(s.x),y=number(s.y),z=number(s.located?Math.min(32767,s.z+128):32767);
         const values=()=>[+flag.value,+lock.value];
         const only=button("Lock only",()=>send("item",[...values(),0,0,0,0]));

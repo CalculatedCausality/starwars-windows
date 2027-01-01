@@ -2,6 +2,7 @@
 #define WEB_EDITOR_ACTIONS_H
 
 #include "../native/editor/dialogue.h"
+#include "../native/editor/script_rows.h"
 #include "../native/editor/mechanisms.h"
 #include "../native/editor/item_rules.h"
 #include "../native/editor/motion_rules.h"
@@ -15,11 +16,10 @@ static int actionActor(const EdDoc *d){
 }
 
 static void editorActionsState(EdDoc *d,unsigned generation){
-    const uint8_t *actor=edSpawn(&d->now,actionActor(d));
     EM_ASM({
         const e=self.tpmMap;
         e.actions=({token:$3,actor:$0,home:$1,movers:$2});
-    },actionActor(d),actor?actor[64]:-1,d->terrain.movers,generation);
+    },actionActor(d),edScriptHome(&d->now,actionActor(d)),d->terrain.movers,generation);
 }
 
 /* Latin-1 in both the line table and the mission source. TextDecoder's
@@ -47,10 +47,59 @@ static void actionDraftRows(const EdTalk *t,const int *values){
     }
 }
 
+static void actionScriptScope(const EdVersion *v,int script,int home){
+    EdScriptUsers users=edScriptUsers(v,script);
+    char scope[256],label[64];
+    strcpy(scope,users.count?"Starting actors: ":"No starting actors");
+    for(int i=0;i<users.count && i<12;i++){
+        size_t n=strlen(scope);
+        snprintf(scope+n,sizeof scope-n,"%s%d",i?", ":"",users.ids[i]);
+    }
+    size_t n=strlen(scope);
+    snprintf(scope+n,sizeof scope-n,"%s. Changes affect every actor using script %d.",users.count>12?"…":"",script);
+    snprintf(label,sizeof label,"Script %d%s",script,script==home?" (selected actor)":"");
+    EM_ASM({
+        self.tpmMap.panel.scripts[$0]=({scope:UTF8ToString($1),label:UTF8ToString($2),steps:[]});
+    },script,scope,label);
+}
+
+static void actionScriptRow(const EdVersion *v,int script,int home,const EdStep *s,int i,int dialogue){
+    char text[ED_SCRIPT_TEXT];
+    size_t detail;
+    edScriptDescribe(v,script,s,i,1,text,sizeof text,&detail);
+    unsigned mask=edScriptMask(s,script,home);
+    const char *reason=script!=home?"Select an actor using this script to edit it.":
+                       mask?"":"This step is read-only.";
+    EM_ASM({
+        self.tpmMap.panel.scripts[$0].steps.push({text:UTF8ToString($1),
+            detail:UTF8ToString($1,$2),reason:UTF8ToString($3),fields:[]});
+    },script,text,detail,reason);
+    if(dialogue)return;
+    int arg=edScriptItemArg(s);
+    for(int j=0;j<s->count;j++){
+        const char *name=j==arg?(arg?"Message only":"Inventory item"):s->fields[j];
+        EM_ASM({
+            self.tpmMap.panel.scripts[$0].steps[$1].fields.push({
+                name:UTF8ToString($2),value:$3,edit:$4,low:$5,high:$6,options:[]});
+        },script,i,name,s->args[j],mask&(1u<<j),s->low[j],s->high[j]);
+        if(j!=arg && !(arg==0 && s->op==60 && j==1))continue;
+        for(int k=s->low[j];k<=s->high[j];k++){
+            char label[128];
+            const char *option=j==arg?edScriptOption(arg,k):k?"Give":"Take";
+            if(!option)continue;
+            if(j==arg)snprintf(label,sizeof label,"%s (%d)",option,k);
+            EM_ASM({
+                self.tpmMap.panel.scripts[$0].steps[$1].fields[$2].options.push([$3,UTF8ToString($4)]);
+            },script,i,j,k,j==arg?label:option);
+        }
+    }
+}
+
 static int actionScripts(EdDoc *d,int dialogue,char error[160]){
     EdVersion *v=&d->now;
     int first=0;
-    for(int i=0;i<edCount(v,8);i++){
+    int home=edScriptHome(v,actionActor(d));
+    if(dialogue)for(int i=0;i<edCount(v,8);i++){
         char line[1024];
         int speech;
         if(edLine(v,i,&speech,line,sizeof line))actionText(i,speech,line,strlen(line));
@@ -63,20 +112,8 @@ static int actionScripts(EdDoc *d,int dialogue,char error[160]){
         EdStep *steps;
         int n=edStepsRead(v->lvl,v->size,script,&steps);
         if(!n){free(talks);return edFail(error,"Cannot read script %d.",script);}
-        EM_ASM({self.tpmMap.panel.scripts[$0]=[];},script);
-        for(int i=0;i<n;i++){
-            EdStep *s=steps+i;
-            EM_ASM({
-                self.tpmMap.panel.scripts[$0].push({op:$1,name:UTF8ToString($2),target:$3,
-                    question:$4,fields:[]});
-            },script,s->op,s->name,s->target,s->question);
-            for(int j=0;j<s->count;j++){
-                EM_ASM({
-                    self.tpmMap.panel.scripts[$0][$1].fields.push({
-                        name:UTF8ToString($2),value:$3,edit:$4,low:$5,high:$6});
-                },script,i,s->fields[j],s->args[j],s->editable&(1u<<j),s->low[j],s->high[j]);
-            }
-        }
+        actionScriptScope(v,script,home);
+        for(int i=0;i<n;i++)actionScriptRow(v,script,home,steps+i,i,dialogue);
         for(int i=0;i<count;i++){
             EdTalk *t=talks+i;
             int values[10];
@@ -97,9 +134,34 @@ static int actionScripts(EdDoc *d,int dialogue,char error[160]){
         first+=count;
         free(talks);free(steps);
     }
-    for(int i=0;i<edCount(v,0x14c);i++)
-        EM_ASM({self.tpmMap.panel.actors.push($0);},edSpawn(v,i)[64]);
     return 1;
+}
+
+/* Search is read-only. Keep the generation and the browser's input focus
+   intact as the user types. A query longer than a row cannot match. */
+EM_JS(int,actionQuery,(char *out,int capacity),{
+    const s=self.tpmMap.action.source;
+    if(typeof s!=="string" || s.includes(String.fromCharCode(0)) || lengthBytesUTF8(s)>=capacity)return 0;
+    stringToUTF8(s,out,capacity);
+    return 1;
+});
+static void actionSearch(const EdDoc *d,int script,int request){
+    const EdVersion *v=&d->now;
+    EdStep *steps=NULL;
+    char query[ED_SCRIPT_TEXT],text[ED_SCRIPT_TEXT];
+    int n=edStepsRead(v->lvl,v->size,script,&steps);
+    EM_ASM({self.tpmMap.matches=[];});
+    if(actionQuery(query,sizeof query))for(int i=0;i<n;i++){
+        size_t detail;
+        edScriptDescribe(v,script,steps+i,i,1,text,sizeof text,&detail);
+        if(edScriptMatch(text,query))EM_ASM({self.tpmMap.matches.push($0);},i);
+    }
+    free(steps);
+    EM_ASM({
+        const e=self.tpmMap;
+        e.send({event:"actions",command:"search",request:$0,token:e.action.token,matches:e.matches});
+        e.matches=null;
+    },request);
 }
 
 static int actionSwitches(EdDoc *d,char error[160]){
@@ -171,19 +233,16 @@ enum { PANEL_LINKS,PANEL_SCRIPT,PANEL_DIALOGUE,PANEL_SWITCHES,PANEL_RULES,PANEL_
 static int actionPanel(EdDoc *d,int panel,char error[160]){
     EdVersion *v=&d->now;
     EM_ASM({
-        self.tpmMap.panel=({links:[],scripts:[],actors:[],lines:[],talks:[],switches:[],
-            items:[],messages:[],buttons:[],platforms:[]});
+        self.tpmMap.panel=({links:[],scripts:[],lines:[],talks:[],switches:[],
+            items:[],buttons:[],platforms:[]});
     });
-    if(panel==PANEL_ITEMS || panel==PANEL_SCRIPT){
+    if(panel==PANEL_ITEMS){
         for(int i=ITEM_FIRST_FLAG;i<=ITEM_LAST_FLAG;i++)
             EM_ASM({self.tpmMap.panel.items.push([$0,UTF8ToString($1),$2]);},i,itemName(i),edItemPlaced(d,i));
     }
     switch(panel){
     case PANEL_LINKS:return actionLinks(d,error);
-    case PANEL_SCRIPT:
-        for(int i=28;i<=182;i++)if(itemMessageName(i))
-            EM_ASM({self.tpmMap.panel.messages.push([$0,UTF8ToString($1)]);},i,itemMessageName(i));
-        return actionScripts(d,0,error);
+    case PANEL_SCRIPT:return actionScripts(d,0,error);
     case PANEL_DIALOGUE:return actionScripts(d,1,error);
     case PANEL_SWITCHES:return actionSwitches(d,error);
     case PANEL_RULES:
@@ -252,9 +311,9 @@ done:
 }
 
 static int actionStep(EdDoc *d,const int *a,int len,char error[160]){
-    const uint8_t *s=edSpawn(&d->now,actionActor(d));
+    int home=edScriptHome(&d->now,actionActor(d));
     EdStep step;
-    if(!s || s[64]!=a[0] || !edStepRead(d->now.lvl,d->now.size,a[0],a[1],&step) ||
+    if(home<0 || home!=a[0] || !edStepRead(d->now.lvl,d->now.size,a[0],a[1],&step) ||
        len!=2+step.count)return edFail(error,"Select an actor using this script first.");
     EdVersion next;
     if(!edDraft(d,&next,error))return 0;
