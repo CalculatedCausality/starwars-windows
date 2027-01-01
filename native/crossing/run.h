@@ -27,7 +27,7 @@ enum { RIVER_PLAY,RIVER_SPLASH,RIVER_LOST,RIVER_WON };
 typedef struct {
     SpaceVec feet,velocity;
     float bearing;
-    int phase,bank,grounded,grace,buffer,air,started,running,splash;
+    int phase,bank,grounded,grace,buffer,air,started,running,splash,onDeck;
     unsigned tick,time,falls,fired[RIVER_SPANS];
 } RiverRun;
 static void riverStart(RiverRun *r,int retry){
@@ -142,6 +142,7 @@ static void riverStep(RiverRun *r,int dx,int dy,int jump){
     }
     if(floor>RIVER_WATER && v->z<=0 && floor>=p->z+v->z-reach && floor<=p->z+reach){
         p->z=floor;v->z=0;r->air=0;r->grounded=1;r->grace=3;
+        r->onDeck=bank<0;
         if(riverTerrace(bank))r->bank=max(bank,r->bank);
         if(bank==RIVER_BANKS-1 && p->y>=RIVER_GATE && fabsf(p->x)<=3.6f)r->phase=RIVER_WON;
     }else{

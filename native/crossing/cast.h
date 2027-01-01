@@ -132,8 +132,9 @@ static void riverCastBegin(SpaceVec at,float bearing,float scale){
     glScalef(scale,scale,scale);
 }
 
+static unsigned riverRunFrame(unsigned tick){return tick%RIVER_RUN;}
 static void riverHero(SpaceVec feet,float bearing,int running,int airborne,int airTick,unsigned tick){
-    int frame=running?RIVER_IDLE+tick%RIVER_RUN:tick%RIVER_IDLE;
+    int frame=running?RIVER_IDLE+riverRunFrame(tick):tick%RIVER_IDLE;
     if(airborne>0)frame=RIVER_IDLE+RIVER_RUN+min(airTick,RIVER_RISE-1);
     if(airborne<0)frame=RIVER_HULL-RIVER_FALL+airTick%RIVER_FALL;
     const EdPreview *idle=riverMesh,*p=riverMesh+frame;

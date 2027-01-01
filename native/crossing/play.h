@@ -7,6 +7,7 @@
 
 static struct {
     RiverRun run;
+    u32 footSeed;
     int ready,paused,row,jump;
     BonusInput input;
 } river;
@@ -24,6 +25,8 @@ static void riverPause(int pause){
 }
 static void riverNew(int retry){
     riverStart(&river.run,retry);
+    river.footSeed=1;
+    D_800BBCE0=0;
     memset(stepRings,0,sizeof stepRings);
     memset(stepDrops,0,sizeof stepDrops);
     riverPause(0);
@@ -92,6 +95,25 @@ static void riverSplash(SpaceVec p){
     D_800B8964=NULL;
     spaceCue(0x8000+221,.35f,0,.78f);
 }
+static void riverFootstep(const RiverRun *r,int landed){
+    if(!r->grounded)return;
+    if(!landed){
+        if(!r->running)return;
+        // The baked poses sample every second animation frame, like level.c.
+        D_800BBCD4=riverRunFrame(r->tick-1);
+        D_800B8968=riverRunFrame(r->tick);
+        if(!movementRunStep(OBI_WAN))return;
+    }
+    // Generated quays have no contact faces. Their former landing (91)
+    // and run (99..102) cues used material 1 with a different boot bank.
+    int ground=r->onDeck?FACE_GROUND(RIVER_DECK_FLAGS):1;
+    u32 splashSeed=stepSeed;
+    stepSeed=river.footSeed;
+    int tone=movementTone(landed?MOVE_LAND:MOVE_RUN,ground,D_8007A788[OBI_WAN],0);
+    river.footSeed=stepSeed;
+    stepSeed=splashSeed;
+    if(tone>=0)spaceCue(tone,landed?.13f:.075f,0,1);
+}
 static void riverTick(void){
     if(riverMenu())return;
     const u8 *k=river.input.held;
@@ -113,9 +135,7 @@ static void riverTick(void){
         if(!age)spaceCue(0x8116,.26f,pan*.35f,1);
         if(age==16 || age==62)spaceCue(D_8009A9A0->sounds[age==16?28:29].id,.13f,pan*.25f,1);
     }
-    if(r->grounded && !grounded)spaceCue(0x8000+91,.13f,0,1);
-    else if(r->grounded && r->running && r->tick%8==4)
-        spaceCue(0x8000+99+(r->tick/8)%4,.075f,0,1);
+    riverFootstep(r,!grounded);
     if(phase==RIVER_PLAY && r->phase==RIVER_SPLASH)riverSplash(r->feet);
     if(r->phase==RIVER_SPLASH)stepsTick();
     if(riverMenu())riverRelease();
