@@ -33,8 +33,23 @@ EM_JS(void,actionText,(int id,int speech,const char *src,int len),{
     else p.lines[id]={speech,text};
 });
 
+/* Only IDs already in the draft need special handling. All other library
+   lines are ordinary replacements. Recheck the choice when it arrives. */
+static void actionDraftRows(const EdTalk *t,const int *values){
+    EM_ASM({self.tpmMap.rows=({ids:[],choices:[],changed:[]});});
+    for(int i=0;i<=t->count;i++){
+        EM_ASM({
+            const r=self.tpmMap.rows;
+            r.ids.push($0);r.changed.push($1);r.choices.push({});
+        },values[i],values[i]!=edTalkValue(t,i));
+        for(int j=0;j<=t->count;j++)
+            EM_ASM({self.tpmMap.rows.choices[$0][$1]=$2;},i,values[j],edTalkChoice(t,values,i,values[j]));
+    }
+}
+
 static int actionScripts(EdDoc *d,int dialogue,char error[160]){
     EdVersion *v=&d->now;
+    int first=0;
     for(int i=0;i<edCount(v,8);i++){
         char line[1024];
         int speech;
@@ -64,17 +79,22 @@ static int actionScripts(EdDoc *d,int dialogue,char error[160]){
         }
         for(int i=0;i<count;i++){
             EdTalk *t=talks+i;
+            int values[10];
+            for(int j=0;j<=t->count;j++)values[j]=edTalkValue(t,j);
+            actionDraftRows(t,values);
             EM_ASM({
-                self.tpmMap.panel.talks.push({script:$0,step:$1,ids:[$2],dest:[$3]});
-            },script,t->step,t->text,t->fallback);
-            for(int j=0;j<t->count;j++){
+                self.tpmMap.panel.talks.push({script:$0,step:$1,...self.tpmMap.rows,paths:[]});
+            },script,t->step);
+            for(int j=0;j<=t->count;j++){
+                int dest=j?t->replies[j-1].then:t->fallback;
+                int next=j?edTalkNext(steps,n,talks,count,t,dest):-1;
                 EM_ASM({
                     const list=self.tpmMap.panel.talks;
-                    const t=list[list.length-1];
-                    t.ids.push($0);t.dest.push($1);
-                },t->replies[j].text,t->replies[j].then);
+                    list[list.length-1].paths.push({dest:$0,end:$1,next:$2});
+                },dest,edTalkPathEnd(steps,n,dest),next<0?-1:first+next);
             }
         }
+        first+=count;
         free(talks);free(steps);
     }
     for(int i=0;i<edCount(v,0x14c);i++)
@@ -155,14 +175,42 @@ static int actionPanel(EdDoc *d,int panel,char error[160]){
     return 1;
 }
 
-static int actionTalk(EdDoc *d,const int *a,int len,char error[160]){
+enum { TALK_APPLY=3,TALK_ASSIGN=10,TALK_RESET=11 };
+static int actionTalk(EditorSession *session,int command,const int *a,char error[160]){
+    EdDoc *d=session->doc;
+    EditorTalkDraft *draft=&session->talk;
+    if(!draft->active)return edFail(error,"Select this conversation again.");
     EdTalk *list;
     int count=edTalks(&d->now,a[0],&list,error);
     if(count<0)return 0;
     int i=0;
     while(i<count && list[i].step!=a[1])i++;
-    int ok=i<count && len==3+list[i].count?edTalkSet(d,list+i,a[2],a+3,error):
-        edFail(error,"Select this conversation again.");
+    int ok=0;
+    if(i==count || (draft->dirty && (draft->script!=a[0] || draft->step!=a[1])))goto done;
+    EdTalk *t=list+i;
+    if(command==TALK_APPLY){
+        if(draft->dirty && edTalkSet(d,t,draft->values[0],draft->values+1,error)){
+            *draft=(EditorTalkDraft){0};
+            ok=1;
+        }
+        goto done;
+    }
+    if(!draft->dirty || command==TALK_RESET){
+        draft->script=t->script;draft->step=t->step;
+        for(int j=0;j<=t->count;j++)draft->values[j]=edTalkValue(t,j);
+    }
+    if(command==TALK_ASSIGN){
+        char text[2];
+        if(!edLine(&d->now,a[3],NULL,text,sizeof text) || !*text ||
+           !edTalkAssign(t,draft->values,a[2],a[3]))goto done;
+    }
+    draft->dirty=edTalkChanged(t,draft->values);
+    actionDraftRows(t,draft->values);
+    EM_ASM({self.tpmMap.panel=({...self.tpmMap.rows,dirty:$0,slot:$1});},
+           draft->dirty,command==TALK_RESET?0:a[2]);
+    ok=1;
+done:
+    if(!ok && !*error)edFail(error,"Select this conversation again.");
     free(list);
     return ok;
 }
@@ -250,19 +298,28 @@ EM_JS(int,actionRead,(int *values,int *length),{
         HEAP32[(values>>2)+i]=a[i];
     }
     HEAP32[length>>2]=a.length;
-    return ["inspect","link","step","talk","switch","rules","item","motion","play","stop"].indexOf(c.command);
+    return ["inspect","link","step","talk","switch","rules","item","motion","play","stop","assign","reset"].indexOf(c.command);
 });
 
-static int actionRun(EdDoc *d,int command,const int *a,int n,char error[160]){
-    static const int arity[]={1,3,-1,-1,3,0,6,13,1,0};
-    if((unsigned)command>=sizeof arity/sizeof *arity || (arity[command]>=0 && n!=arity[command]))
+static int actionRun(EditorSession *session,int command,const int *a,int n,char error[160]){
+    EdDoc *d=session->doc;
+    static const int arity[]={1,3,-1,2,3,0,6,13,1,0,4,2};
+    if((unsigned)command>=sizeof arity/sizeof *arity || n<0 || n>16 ||
+       (arity[command]>=0?n!=arity[command]:n<2))
         return edFail(error,"Check the values or reopen the tool for the current selection.");
-    if(command!=8)editorRecordingStop();
+    if(command!=8 && command!=TALK_ASSIGN && command!=TALK_RESET)editorRecordingStop();
+    if(command==0){
+        session->talk=(EditorTalkDraft){0};
+        int ok=actionPanel(d,a[0],error);
+        session->talk.active=ok && a[0]==PANEL_DIALOGUE;
+        return ok;
+    }
+    if(command!=8 && command!=9 && command!=TALK_APPLY && command!=TALK_ASSIGN && command!=TALK_RESET)
+        session->talk=(EditorTalkDraft){0};
     switch(command){
-    case 0:return actionPanel(d,a[0],error);
     case 1:return edSetLink(d,actionActor(d),a[0],a[1],a[2],error);
     case 2:return actionStep(d,a,n,error);
-    case 3:return actionTalk(d,a,n,error);
+    case TALK_APPLY:case TALK_ASSIGN:case TALK_RESET:return actionTalk(session,command,a,error);
     case 4:{
         EdMechanism *rows;
         int count=edMechanisms(d,&rows,error);
@@ -293,16 +350,16 @@ static int actionRun(EdDoc *d,int command,const int *a,int n,char error[160]){
     }
 }
 
-static int editorActionsChange(EdDoc *d,char error[160]){
+static int editorActionsChange(EditorSession *session,char error[160]){
     int a[16]={0},n=0;
     int command=actionRead(a,&n);
-    int ok=actionRun(d,command,a,n,error);
+    int ok=actionRun(session,command,a,n,error);
     EM_ASM({
         const e=self.tpmMap;
         e.send({event:"actions",command:e.action && e.action.command,error:UTF8ToString($0),
-                panel:$1 && !$2?e.panel:null});
+                panel:$1?e.panel:null});
         e.panel=null;
-    },error,ok,command);
+    },error,ok);
     return ok;
 }
 #endif

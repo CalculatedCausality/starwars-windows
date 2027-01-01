@@ -6,13 +6,15 @@
    and undo back to the same document serial. Keep it outside the loaded map. */
 typedef enum {
     NONE,VIEW,OPEN,SELECT,APPLY,MOVE,UNDO,REDO,SAVE,PLAY,CLONE,ADD_POINT,
-    BLOCK,PASTE,CLEAR,EXIT_EDITOR,ACTIONS,SCENE,GUN,PROPERTY_DRAFT
+    BLOCK,PASTE,CLEAR,EXIT_EDITOR,ACTIONS,SCENE,GUN,PROPERTY_DRAFT,DISMISS_DIALOGUE
 } EditorOp;
 typedef struct {EditorOp op;int count,args[16];} EditorCommand;
+typedef struct {int active,dirty,script,step,values[10];} EditorTalkDraft;
 typedef struct {
     EdDoc *doc; /* owns selection, history and saved serial */
     unsigned generation;
     EditorCommand draft;
+    EditorTalkDraft talk;
     char error[160];
 } EditorSession;
 
@@ -29,10 +31,10 @@ static int propertyCount(EdDoc *d){
 
 static int sessionRead(EditorSession *s,EditorCommand *cmd,int op,double token,
                        const double *raw,int n){
-    static const int counts[]={-1,7,2,3,1,4,0,0,0,0,0,0,3,1,0,0,0,-1,3,-1};
+    static const int counts[]={-1,7,2,3,1,4,0,0,0,0,0,0,3,1,0,0,0,-1,3,-1,0};
     *cmd=(EditorCommand){.op=op,.count=n};
     s->error[0]=0;
-    if(op<=NONE || op>PROPERTY_DRAFT || n<0 || n>16)goto bad;
+    if(op<=NONE || op>DISMISS_DIALOGUE || n<0 || n>16)goto bad;
     if(token!=s->generation){
         if(op==OPEN)return edFail(s->error,"Choose a Base or Bonus map.");
         goto bad;

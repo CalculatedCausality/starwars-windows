@@ -32,6 +32,7 @@ static int actionRead(int *values,int *length){return -1;}
 
 static char error[160];
 static EdDoc map;
+static EditorSession session={.doc=&map};
 static void *readBytes(const char *path,size_t *len){
     FILE *f=fopen(path,"rb");
     assert(f && !fseek(f,0,SEEK_END));
@@ -90,15 +91,39 @@ int main(void){
     free(talks);
     a[0]=33;a[1]=t.step;a[2]=227;
     for(int j=0;j<t.count;j++)a[3+j]=t.replies[j].text;
-    a[3]=a[4];
-    assert(!actionRun(&map,3,a,t.count+3,error) && !map.cursor);
-    a[4]=t.replies[0].text;
-    assert(actionRun(&map,3,a,t.count+3,error));
+    assert(!actionRun(&session,TALK_APPLY,a,t.count+3,error) && !map.cursor);
+    int changeLine[]={33,t.step,1,t.replies[1].text};
+    assert(!actionRun(&session,TALK_ASSIGN,changeLine,4,error));
+    int panel=PANEL_DIALOGUE;
+    assert(actionRun(&session,0,&panel,1,error));
+    assert(actionRun(&session,TALK_ASSIGN,changeLine,4,error));
+    assert(session.talk.dirty && session.talk.values[2]==t.replies[0].text && !map.cursor);
+    changeLine[3]=227;
+    assert(!actionRun(&session,TALK_ASSIGN,changeLine,4,error));
+    changeLine[2]=0;changeLine[3]=t.replies[0].text;
+    assert(!actionRun(&session,TALK_ASSIGN,changeLine,4,error));
+    changeLine[2]=10;
+    assert(!actionRun(&session,TALK_ASSIGN,changeLine,4,error));
+    assert(actionRun(&session,TALK_RESET,a,2,error) && !session.talk.dirty && !map.cursor);
+    changeLine[2]=1;changeLine[3]=t.replies[1].text;
+    assert(actionRun(&session,TALK_ASSIGN,changeLine,4,error));
+    assert(actionRun(&session,8,a+2,1,error) && preview>=0 && session.talk.dirty && !map.cursor);
+    assert(actionRun(&session,TALK_APPLY,a,2,error));
+    assert(!actionRun(&session,TALK_APPLY,a,2,error));
     assert(edTalkLinesIntact(&map.history[0],&map.now));
     undo();
-    assert(actionRun(&map,8,a+2,1,error) && preview>=0 && !map.cursor);
+    assert(actionRun(&session,8,a+2,1,error) && preview>=0 && !map.cursor);
     EdStep *steps;
     n=edStepsRead(map.now.lvl,map.now.size,33,&steps);
+    int count=edTalks(&map.now,33,&talks,error),followed=0;
+    for(int j=0;j<count;j++)for(int k=0;k<talks[j].count;k++){
+        int dest=talks[j].replies[k].then;
+        int next=edTalkNext(steps,n,talks,count,talks+j,dest);
+        assert(next<count);
+        if(next>=0)followed++;
+    }
+    assert(followed && edTalkNext(steps,n,talks,count,&t,-1)==-1);
+    free(talks);
     for(i=1;i<n && !steps[i].editable;i++);
     assert(i<n);
     a[1]=i;
@@ -106,29 +131,29 @@ int main(void){
         a[j+2]=steps[i].args[j];
         if(steps[i].editable&(1u<<j))a[j+2]+=a[j+2]<steps[i].high[j]?1:-1;
     }
-    assert(actionRun(&map,2,a,steps[i].count+2,error));
+    assert(actionRun(&session,2,a,steps[i].count+2,error));
     free(steps);
     undo();
     int link[]={ED_DEATH,0,1};
-    assert(actionRun(&map,1,link,3,error));
+    assert(actionRun(&session,1,link,3,error));
     undo();
     edDocumentFree(&map);
     load("CANYON","modding/built/CANYON.LVL","modding/built/CANYON.MIS");
     source="not a mission";
-    assert(!actionRun(&map,5,a,0,error) && !map.cursor);
+    assert(!actionRun(&session,5,a,0,error) && !map.cursor);
     char *mis=malloc(strlen(map.now.mis)+2);
     sprintf(mis,"%s\n",map.now.mis);source=mis;
-    assert(actionRun(&map,5,a,0,error));
+    assert(actionRun(&session,5,a,0,error));
     free(mis);
     undo();
     for(i=0;i<map.eventCount && strcmp(map.events[i].values[0],"exit");i++);
     assert(i<map.eventCount);
     int motion[]={ED_MOTION_STAND,i,-1,0,0,0,0,0,0,0,0,19,0};
-    assert(actionRun(&map,7,motion,13,error) && strstr(map.now.mis,"do 0 fall exit 19"));
+    assert(actionRun(&session,7,motion,13,error) && strstr(map.now.mis,"do 0 fall exit 19"));
     undo();
     int item[]={79,-1,1,3584,0,-24564};
-    assert(actionRun(&map,6,item,6,error) && edItemPlaced(&map,79));
-    assert(!actionRun(&map,6,item,6,error));
+    assert(actionRun(&session,6,item,6,error) && edItemPlaced(&map,79));
+    assert(!actionRun(&session,6,item,6,error));
     undo();
     edDocumentFree(&map);
     load("FEDSHIP","modding/extracted/FEDSHIP.LVL",NULL);
@@ -137,7 +162,7 @@ int main(void){
     for(i=0;i<n && (rows[i].slot!=9545 || rows[i].kind!=975);i++);
     assert(i<n && rows[i].target[1]==41);
     int change[]={i,1,20};
-    assert(actionRun(&map,4,change,3,error) && map.now.lvl[rows[i].offset+1]==20);
+    assert(actionRun(&session,4,change,3,error) && map.now.lvl[rows[i].offset+1]==20);
     free(rows);
     undo();
     edDocumentFree(&map);

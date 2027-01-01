@@ -1,10 +1,9 @@
-/* The modal owns drafts only. Native readers populate each tool on demand.
-   Only the worker applies edits, using the document's regular undo history. */
+/* The worker owns dialogue drafts and applies edits to the document history. */
 function createEditorActions(root,worker){
     const get=name=>root.querySelector(`[data-ed="${name}"]`);
     const tools=get("actions");
     const titles=["Links","Script","Dialogue","Switches","Mission rules","Items","Platforms"];
-    let state,panel,tool,pending,reply,dirty=false,playing=false,focusTarget,placement;
+    let state,panel,tool,pending,reply,dirty=false,playing=false,focusTarget,placement,showDraft;
     const el=(tag,text="")=>Object.assign(document.createElement(tag),{textContent:text});
     const note=text=>el("p",text);
     const button=(label,onclick)=>Object.assign(el("button",label),{type:"button",onclick});
@@ -64,6 +63,10 @@ function createEditorActions(root,worker){
     }
     function dismiss(){
         if(pending || (dirty && !confirm("Discard the changes you haven’t applied?")))return;
+        if(tool===2){
+            worker.postMessage({type:"editor",op:"dismiss",args:[],token:state.actions.token});
+            showDraft=null;
+        }
         if(playing)send("stop");
         dialog.close();
         dirty=false;
@@ -125,6 +128,10 @@ function createEditorActions(root,worker){
         const {command,panel:data}=reply;
         pending=reply=null;
         body.disabled=cancel.disabled=false;
+        if(command==="assign" || command==="reset"){
+            report("");showDraft(data);
+            return;
+        }
         playing=command==="play";
         report("");
         if(command==="inspect"){
@@ -133,7 +140,7 @@ function createEditorActions(root,worker){
             dialog.scrollTop=0;
             if(!body.contains(document.activeElement))body.querySelector("input,select,textarea")?.focus();
         }else if(command!=="play" && command!=="stop"){
-            dirty=false;dialog.close();
+            showDraft=null;dirty=false;dialog.close();
         }
     }
     function go(type,id,point=0){
@@ -253,23 +260,6 @@ function createEditorActions(root,worker){
             field("Steps",steps),details);
         filter();
     }
-    // Follow only a SET/END returning to the same CHOOSE, as in conversations.h.
-    function follow(t,dest){
-        const steps=panel.scripts[t.script];
-        if(steps[dest]?.op!==12 || steps[dest+1]?.op!==10)return -1;
-        const [variable,value]=steps[dest].fields.map(f=>f.value);
-        if(variable<0 || variable>=5)return -1;
-        for(let i=t.step-2;i>0 && steps[i].op!==1;i--){
-            if(steps[i].op!==16 || steps[i].fields[0].value!==variable)continue;
-            let hit=false,match=-1;
-            for(let j=i+1;steps[j]?.op===17;j=steps[j].target){
-                if(j+1===t.step)hit=true;
-                if(match<0 && steps[j].fields[0].value===value)match=j+1;
-            }
-            if(hit)return panel.talks.findIndex(x=>x.script===t.script && x.step===match);
-        }
-        return -1;
-    }
     function dialogue(){
         const {talks,lines}=panel;
         if(!talks.length){body.append(note("This level has no scripted conversations."));return;}
@@ -279,21 +269,16 @@ function createEditorActions(root,worker){
         const hear=button("Play line",()=>send("play",[+library.value]));
         play.dataset.preview="p";hear.dataset.preview="l";
         const jump=button("Follow reply",()=>{find.value="";filter(next);});
-        const apply=button("Apply dialogue",()=>send("talk",[talk.script,talk.step,...ids]));
-        const reset=button("Reset",load);
-        const assign=button("Use as prompt",()=>{
-            const slot=+slots.value,id=+library.value,other=ids.indexOf(id);
-            if(other>0)ids[other]=ids[slot];
-            ids[slot]=id;
-            show(slot);
-        });
-        let talk,ids,next;
+        const apply=button("Apply dialogue",()=>send("talk",[talk.script,talk.step]));
+        const reset=button("Reset",()=>send("reset",[talk.script,talk.step]));
+        const assign=button("Use as prompt",()=>send("assign",[talk.script,talk.step,+slots.value,+library.value]));
+        let talk,ids,choices,next;
         function choose(){
-            const slot=+slots.value,id=+library.value,other=ids.indexOf(id);
+            const slot=+slots.value,id=+library.value,choice=choices[slot][id]??0;
             preview.textContent=library.value?`Recording ${lines[id].speech}: ${line(id)}`:"No matching lines.";
             hear.disabled=!library.value;
-            assign.disabled=!library.value || other===slot || other===0 || (!slot && other>0);
-            assign.textContent=!slot?"Use as prompt":other>0 && other!==slot?"Swap replies":"Use as reply";
+            assign.disabled=!library.value || choice<0;
+            assign.textContent=!slot?"Use as prompt":choice>0?"Swap replies":"Use as reply";
         }
         function searchLines(){
             const rows=[];
@@ -304,14 +289,11 @@ function createEditorActions(root,worker){
             fill(library,rows,rows.some(([id])=>id===current)?current:rows[0]?.[0]);choose();
         }
         function describeSlot(){
-            const slot=+slots.value,id=ids[slot],dest=talk.dest[slot],steps=panel.scripts[talk.script];
+            const slot=+slots.value,id=ids[slot],steps=panel.scripts[talk.script];
+            const {dest,end}=talk.paths[slot];
             const path=[];
-            for(let i=dest;steps[i] && i<dest+8;i++){
-                const step=steps[i];
-                path.push(describe(step,i));
-                if(step.question || step.op===9 || step.op===10)break;
-            }
-            next=slot?follow(talk,dest):-1;
+            for(let i=dest;i<end;i++)path.push(describe(steps[i],i));
+            next=talk.paths[slot].next;
             jump.disabled=dirty || next<0;
             detail.textContent=`Recording ${lines[id].speech}: ${line(id)}\n`+
                 (slot?"On choosing this reply: ":"If the conversation cannot start: ")+
@@ -320,19 +302,19 @@ function createEditorActions(root,worker){
             play.textContent=slot?"Play reply":"Play prompt";
             searchLines();
         }
-        function show(slot){
-            dirty=ids.some((id,i)=>id!==talk.ids[i]);
+        showDraft=data=>{
+            ids=data.ids;choices=data.choices;dirty=!!data.dirty;
             find.disabled=prompts.disabled=dirty;
             reset.disabled=apply.disabled=!dirty;
-            fill(slots,ids.map((id,i)=>[i,`${id!==talk.ids[i]?"* ":""}${i?`Reply ${i}`:"Prompt"}: ${line(id)}`]),slot);
+            fill(slots,ids.map((id,i)=>[i,`${data.changed[i]?"* ":""}${i?`Reply ${i}`:"Prompt"}: ${line(id)}`]),data.slot??0);
             describeSlot();
-        }
+        };
         function load(){
             draft.hidden=!prompts.value;
             if(draft.hidden){users.textContent="No matching conversations.";return;}
-            talk=talks[+prompts.value];ids=talk.ids.slice();
+            talk=talks[+prompts.value];
             users.textContent=scope(talk.script)+" Each reply keeps its script steps.";
-            show(0);
+            showDraft(talk);
         }
         function filter(wanted){
             const query=find.value.trim().toLowerCase();

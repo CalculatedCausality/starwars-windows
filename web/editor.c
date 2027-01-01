@@ -202,7 +202,7 @@ EM_JS(int, mapCommand,(double *raw),{
     if(!data)return 0;
     if(data===e.view)e.view=null;
     const ops=["","view","open","select","apply","move","undo","redo","save","play",
-               "clone","point","block","paste","clear","exit","actions","scene","gun","draft"];
+               "clone","point","block","paste","clear","exit","actions","scene","gun","draft","dismiss"];
     if(data.op==="actions")e.action=data;
     const p=raw>>3, n=Array.isArray(data.args)?data.args.length:-1;
     HEAPF64[p]=typeof data.token==="number"?data.token:NaN;
@@ -273,7 +273,7 @@ static int changeMap(WebMap *m,EditorSession *session,int op,int a[],char error[
     EdDoc *d=&m->doc;
     EdRef s=d->now.selected;
     switch(op){
-    case ACTIONS:return editorActionsChange(d,error);
+    case ACTIONS:return editorActionsChange(session,error);
     case GUN:{
         EdRay ray={{a[0],a[1],100000},{0,0,-1}};
         EdVec p;
@@ -335,6 +335,8 @@ int nativeEditor(HWND game,const char *base,int original,int test){
             goto report;
         }
         if(op==PROPERTY_DRAFT)goto receive;
+        if(op!=ACTIONS && op!=SCENE && op!=VIEW)session.talk=(EditorTalkDraft){0};
+        if(op==DISMISS_DIALOGUE)goto receive;
         if(op==EXIT_EDITOR)break;
         if(op==OPEN){
             WebMap next={0};
