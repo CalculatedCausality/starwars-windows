@@ -336,6 +336,9 @@ static void follow(void){
     }
 }
 static int fieldAboard(void);
+static int channelAboard(void);
+static int channelPilot(Player *p,int use);
+static void rideInput(int keys,int *actions);
 static void fieldInput(int keys,int *actions,int *buttons);
 static int fieldPilot(Player *p,int use,int buttons);
 static void fieldCombat(void);
@@ -373,7 +376,7 @@ static LRESULT CALLBACK proc(HWND hwnd,UINT msg,WPARAM w,LPARAM l){
             if(w==VK_CONTROL)mouse.fire=1;
         }
     }
-    if(battlefield==1 && msg==WM_KEYDOWN && w=='E' && !(l&(1L<<30)))mouse.use=1;
+    if((battlefield==1 || battlefield==swampLevelId) && msg==WM_KEYDOWN && w=='E' && !(l&(1L<<30)))mouse.use=1;
     switch(msg){
     case WM_MOUSEACTIVATE:
         if(LOWORD(l)==HTCLIENT)return MA_ACTIVATE; // deliver the activating click
@@ -499,6 +502,7 @@ EM_ASYNC_JS(void,webFrameWait,(double started,DWORD original,int idle),{
 static void drawFrame(int w,int h,int battle,int shieldTest,const CameraView *inspect){
     CameraView view=cameraBegin();
     if(fieldAboard())fieldView();
+    if(battle==swampLevelId)channelView();
     missionView();
     if(inspect)cameraEnd(*inspect);
     if(shieldTest && battle){
@@ -542,6 +546,7 @@ static void drawFrame(int w,int h,int battle,int shieldTest,const CameraView *in
     // Models and shields use the same world projection until the HUD.
     ModelView world=modelView();
     drawModels(world);
+    if(battle==swampLevelId)channelDraw();
     if(field.ready)fieldDraw();
     drawScatter();
     worldTransparent(&terrainDraw,mesh,!battle);
@@ -1039,6 +1044,7 @@ int main(int argc,char **argv){
     textures(mapName);
     if(!pictureStep(hwnd,dc,0))goto done;
     loadModels(mapName,editedTextures);cells();
+    if(battle==swampLevelId)channelStart();
     if(!pictureStep(hwnd,dc,0))goto done;
     spiderInstall(D_8009A9A0,original);
     initCrates(D_8009A9A0);
@@ -1442,6 +1448,9 @@ int main(int argc,char **argv){
             if(drill)EM_ASM({
                 Object.assign(self.gameFrame,{shockHits:$0,shockKills:$1,npcShots:$2,npcHits:$3});
             },drill->shockHits,drill->shockKills,drill->npcShots,drill->npcHits);
+            if(battle==swampLevelId)EM_ASM({
+                Object.assign(self.gameFrame,{aboard:$0,vx:$1,vy:$2,collisions:$3});
+            },channel.aboard,channel.velocity.x,channel.velocity.y,channel.collisions);
             if(field.ready)EM_ASM({
                 Object.assign(self.gameFrame,{fighter:$0,rounds:$1,gunHits:$2,gunKills:$3});
             },field.ship.mode,field.fired,field.hits,field.kills);
@@ -1514,6 +1523,7 @@ int main(int argc,char **argv){
         }
     }
 done:
+    if(channel.mode)lostCastFree();
     free(loading.pixels);
     if(field.ready){
         resetMouse();

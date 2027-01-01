@@ -49,10 +49,13 @@ static void fieldStart(HWND window){
 
 /* In the cockpit the two signed replay bytes carry the flight stick
    (-100..100), while the two arrow bits carry the throttle. */
-static void fieldInput(int keys,int *actions,int *buttons){
-    if(!field.ready)return;
+static void rideInput(int keys,int *actions){
     if(keys && mouse.use)*actions|=ACTION_USE;
     mouse.use=0;
+}
+static void fieldInput(int keys,int *actions,int *buttons){
+    if(!field.ready)return;
+    rideInput(keys,actions);
     if(!fieldAboard())return;
     int turn=-stickX/4096,throttle=stickY/4096;
     int climb=!!(*buttons&BUTTON_UP)-!!(*buttons&BUTTON_DOWN);
@@ -89,9 +92,7 @@ static int fieldFloor(int x,int y){
     findGroundFaceAtPoint(&p,&h);
     return h.face?p.z+h.distance:0;
 }
-static int fieldClear(SVec p,int radius){
-    for(int i=0;i<4;i++)
-        if(hypotf(p.x-slings[i].base.x,p.y-slings[i].base.y)<radius+180)return 0;
+static int rideClear(SVec p,int radius){
     for(ListNode *n=actors.first;n;n=n->next){
         Actor *a=(Actor*)(n+1);
         if(!a->body || !(a->body->flags&BODY_THERE) || a->health<=0)continue;
@@ -101,6 +102,11 @@ static int fieldClear(SVec p,int radius){
                 hypotf(a->at.x-p.x,a->at.y-p.y)<radius+(nativeTankControls(a)?480:a->body->radius))return 0;
     }
     return 1;
+}
+static int fieldClear(SVec p,int radius){
+    for(int i=0;i<4;i++)
+        if(hypotf(p.x-slings[i].base.x,p.y-slings[i].base.y)<radius+180)return 0;
+    return rideClear(p,radius);
 }
 static int fieldPad(int x,int y,SpaceVec *pad){
     if(x<FIELD_LEFT || x>FIELD_RIGHT || y<FIELD_SOUTH || y>FIELD_NORTH)return 0;
@@ -286,14 +292,43 @@ static void fieldCombat(void){
         if(mission.group[i].ids[0]==17)mission.group[i].order=ORDER_MARKED;
 }
 
+static int rideReady(Player *p,SpaceVec seat){
+    return p->state==STATE_STAND && !p->dead && p->mode==PLAYER_PLAYS &&
+           !D_800B84F4.on && !p->action && p->who==OBI_WAN && fabsf(p->at.z-seat.z)<=230;
+}
+static void rideBoard(Player *p,int hideBody){
+    if(hideBody){p->body->what=0;p->body->flags&=~BODY_THERE;}
+    p->speed=p->turns=p->moves=p->up=p->fallen=0;
+    p->pushed=p->carried=p->step=p->body->push=(SVec){0};
+    p->hero.under=(FaceHit){0};
+    memset(&saber,0,sizeof saber);
+    resetMouse();
+}
+static void rideExit(Player *p,SVec exit){
+    p->at=p->to=exit;
+    findGroundFaceAtPoint(&p->at,&p->hero.under);
+    p->body->flags|=BODY_THERE;p->body->what=BODY_PLAYER;
+    resetMouse();
+}
+static void rideCamera(Player *p,float bearing,float tilt){
+    p->angles.y=p->around=lroundf(-bearing*651.89865f)&4095;
+    commitPlayerBodyTransform();
+    setCameraTarget(&p->hero.under,&p->at,p->around,0);
+    yaw=bearing;pitch=tilt;
+    D_80086814&=ACTION_USE;
+    D_80086374=stickX=stickY=0;
+}
+static void rideEngine(s16 *channel,double *rate,int tone,int volume,double speed){
+    if(*channel<0 && effectVoice((SoundDef){.id=tone,.volume=volume,.flags=1|SND_LOOPS},channel,NULL)>=0)
+        *rate=voices[*channel].step;
+    if(*channel>=0)voices[*channel].step=*rate*speed;
+}
 static int fieldPilot(Player *p,int use,int buttons){
     if(!field.ready)return 0;
     SpaceShip *s=&field.ship;
     int before=s->mode;
     if(before==SPACE_FOOT){
-        if(!use || (restoring && !(buttons&BUTTON_SELECT)) || p->state!=STATE_STAND || p->dead ||
-           p->mode!=PLAYER_PLAYS || D_800B84F4.on || p->action || p->who!=OBI_WAN ||
-           fabsf(p->at.z-s->pos.z)>230)return 0;
+        if(!use || (restoring && !(buttons&BUTTON_SELECT)) || !rideReady(p,s->pos))return 0;
         float distance=hypotf(p->at.x-s->pos.x,p->at.y-s->pos.y);
         if(distance>520)return 0;
         if(!restoring)for(int i=0;i<4;i++)
@@ -302,20 +337,12 @@ static int fieldPilot(Player *p,int use,int buttons){
         // boarding in a new recording sets this previously unused bit.
         if(recording && !restoring)inputs[ticks].buttons|=BUTTON_SELECT;
         s->mode=SPACE_PARKED;
-        p->body->what=0;p->body->flags&=~BODY_THERE;
-        p->speed=p->turns=p->moves=p->up=p->fallen=0;
-        p->pushed=p->carried=p->step=p->body->push=(SVec){0};
-        p->hero.under=(FaceHit){0};
-        memset(&saber,0,sizeof saber);
-        resetMouse();
+        rideBoard(p,1);
     }else if(before==SPACE_PARKED){
         SVec exit;
         if(use && fieldExit(s,&exit)){
             s->mode=SPACE_FOOT;
-            p->at=p->to=exit;
-            findGroundFaceAtPoint(&p->at,&p->hero.under);
-            p->body->flags|=BODY_THERE;p->body->what=BODY_PLAYER;
-            resetMouse();
+            rideExit(p,exit);
         }else if(buttons&BUTTON_UP)fieldLift(s);
     }else if(before==SPACE_FLYING){
         SpaceInput in={stickX/4096,stickY/4096,buttons&BUTTON_UP?100:buttons&BUTTON_DOWN?-100:0,
@@ -335,17 +362,10 @@ static int fieldPilot(Player *p,int use,int buttons){
     else{
         /* GARDEN tones 308 and 242 contain the same samples as the
            FEDSHIP engine (117) and starfighter cannons (218). */
-        if(field.engine<0 && effectVoice((SoundDef){.id=308,.volume=55,.flags=1|SND_LOOPS},&field.engine,NULL)>=0)
-            field.rate=voices[field.engine].step;
-        if(field.engine>=0)voices[field.engine].step=field.rate*(.72+.085*s->speed);
+        rideEngine(&field.engine,&field.rate,308,55,.72+.085*s->speed);
     }
     if(fieldAboard())p->at=p->to=narrow(fieldPoint(s->pos));
-    p->angles.y=p->around=lroundf(-s->yaw*651.89865f)&4095;
-    commitPlayerBodyTransform();
-    setCameraTarget(&p->hero.under,&p->at,p->around,0);
-    yaw=s->yaw;pitch=-.29f;
-    D_80086814&=ACTION_USE;
-    D_80086374=stickX=stickY=0;
+    rideCamera(p,s->yaw,-.29f);
     if(field.trace && (s->mode!=before || !(ticks%15)))
         printf("Fighter %u mode %d pos %d %d %d yaw %.3f pitch %.3f speed %.2f shots %u hits %u kills %u\n",
                ticks+1,s->mode,p->at.x,p->at.y,p->at.z,s->yaw,s->pitch,s->speed,field.fired,field.hits,field.kills);

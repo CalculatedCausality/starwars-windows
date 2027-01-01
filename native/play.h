@@ -330,7 +330,7 @@ static void runTick(int keys,int walk,int fight){
         if(mouse.release)mouse.release=0;
         else if(mouse.clicks){
             actions|=ACTION_ATTACK;
-            if(p->weapon || !IS_JEDI(p) || p->state==STATE_TRIPOD_GUN || fieldAboard()){
+            if(p->weapon || !IS_JEDI(p) || p->state==STATE_TRIPOD_GUN || fieldAboard() || channelAboard()){
                 mouse.clicks--;
                 mouse.release=!mouse.left || mouse.clicks;
             }
@@ -347,6 +347,14 @@ static void runTick(int keys,int walk,int fight){
     if(scenario==CRATE && ticks>=2 && ticks<16){stickY=4096;actions|=ACTION_USE;}
     if(keys && !restoring && !route && !fieldAboard())gamepadInput(&stickX,&stickY,&actions,&buttons,&block,p->state==STATE_HANG);
     if(battlefield==1 && !restoring)fieldInput(keys,&actions,&buttons);
+    if(battlefield==swampLevelId){
+        rideInput(keys,&actions);
+        if(keys && !route){
+            if(!stickX)stickX=4096*(down(VK_LEFT)-down(VK_RIGHT));
+            if(!stickY)stickY=4096*(down(VK_UP)-down(VK_DOWN));
+            if(channelAboard() && padPlaying && (padHeld&~padIgnore&PAD_RT))actions|=ACTION_ATTACK;
+        }
+    }
 #ifdef __EMSCRIPTEN__
     if(keys)EM_ASM({self.touchTaps.clear();});
 #endif
@@ -402,6 +410,7 @@ static void advanceLevel(int actions,int buttons,int block,int fight){
     int beforeZ=p->at.z,falling=p->state==STATE_FALL;
     int fading=p->mode==PLAYER_FADES;
     int piloting=battlefield==1 && fieldPilot(p,use,buttons);
+    if(battlefield==swampLevelId)piloting=channelPilot(p,use);
     if(piloting)use=0;
     else{
         saberInput(p,block);
@@ -453,6 +462,7 @@ static void advanceLevel(int actions,int buttons,int block,int fight){
     dispatchShotFrameEvents();
     tickShocks(D_800B7780);
     statusTick(D_800B7780);
+    if(channelAboard())campaignHud.health.light=BRIGHT;
     tickHalos();
     missionTick(p);
     if(battlefield==riverLevelId)riverLevelTick(p,use);
