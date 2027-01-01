@@ -1,13 +1,15 @@
 #ifndef WEB_EDITOR_SESSION_H
 #define WEB_EDITOR_SESSION_H
 #include "../native/editor/records.h"
+#include "../native/editor/item_rules.h"
 
 /* One generation per published state, including selection changes, reloads
    and undo back to the same document serial. Keep it outside the loaded map. */
 typedef enum {
     NONE,VIEW,OPEN,SELECT,APPLY,MOVE,UNDO,REDO,SAVE,PLAY,CLONE,ADD_POINT,
-    BLOCK,PASTE,CLEAR,EXIT_EDITOR,ACTIONS,SCENE,GUN,PROPERTY_DRAFT,DISMISS_DIALOGUE,SCRIPT_SEARCH
+    BLOCK,PASTE,CLEAR,EXIT_EDITOR,ACTIONS,SCENE,GUN,PROPERTY_DRAFT,DISMISS_DIALOGUE,SCRIPT_SEARCH,PLACEMENT
 } EditorOp;
+enum { PLACE_NONE,PLACE_GUN,PLACE_ITEM };
 typedef struct {EditorOp op;int count,args[16];} EditorCommand;
 typedef struct {int active,dirty,script,step,values[10];} EditorTalkDraft;
 typedef struct {
@@ -15,11 +17,14 @@ typedef struct {
     unsigned generation;
     EditorCommand draft;
     EditorTalkDraft talk;
+    int placing;
+    EdItemChoice item;
     char error[160];
 } EditorSession;
 
 static void sessionPublish(EditorSession *s){
     s->generation++;
+    s->placing=PLACE_NONE;
     s->draft=(EditorCommand){0};
 }
 
@@ -31,10 +36,10 @@ static int propertyCount(EdDoc *d){
 
 static int sessionRead(EditorSession *s,EditorCommand *cmd,int op,double token,
                        const double *raw,int n){
-    static const int counts[]={-1,7,2,3,1,4,0,0,0,0,0,0,3,1,0,0,0,-1,3,-1,0,2};
+    static const int counts[]={-1,7,2,3,1,4,0,0,0,0,0,0,3,1,0,0,0,-1,3,-1,0,2,3};
     *cmd=(EditorCommand){.op=op,.count=n};
     s->error[0]=0;
-    if(op<=NONE || op>SCRIPT_SEARCH)goto bad;
+    if(op<=NONE || op>PLACEMENT)goto bad;
     if(token!=s->generation){
         if(op==OPEN)return edFail(s->error,"Choose a Base or Bonus map.");
         goto bad;
@@ -63,6 +68,16 @@ static int sessionRead(EditorSession *s,EditorCommand *cmd,int op,double token,
         if(n && n!=propertyCount(s->doc))goto bad;
         s->draft=*cmd;
     }else if(counts[op]!=n)goto bad;
+    if(op==PLACEMENT){
+        if((unsigned)a[0]>PLACE_ITEM || (a[0] && (!s->doc->now.mis || !*s->doc->now.mis)))goto bad;
+        EdItemChoice choice={s->doc->now.serial,a[1],a[2]};
+        if(a[0]==PLACE_ITEM && !edItemCheck(s->doc,choice,1,s->error))return 0;
+        s->placing=a[0];s->item=choice;
+    }
+    if(op==GUN && (s->placing!=PLACE_GUN || !edEventPosition(a[0],a[1],0) ||
+       (a[2]!=100000 && (a[2]<-65536 || a[2]>65536))))goto bad;
+    if(op==SCENE && a[0]==9 && (s->placing!=PLACE_GUN || a[7]<0 || a[8]<0 ||
+       a[7]>=a[1] || a[8]>=a[2] || a[7]>=1440 || a[8]>=1024))goto bad;
     if((op==SCRIPT_SEARCH && (!s->doc->name || a[0]<0 || a[0]>=edCount(&s->doc->now,32) || a[1]<1)) ||
        (op==APPLY && ((unsigned)a[0]>1 || !s->draft.count)) ||
        (op==MOVE && (unsigned)a[3]>1) || (op==PASTE && a[0]<0) ||

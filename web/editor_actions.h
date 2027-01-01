@@ -19,8 +19,8 @@ static int actionActor(const EdDoc *d){
 static void editorActionsState(EdDoc *d,unsigned generation){
     EM_ASM({
         const e=self.tpmMap;
-        e.actions=({token:$2,actor:$0,home:$1});
-    },actionActor(d),edScriptHome(&d->now,actionActor(d)),generation);
+        e.actions=({token:$2,actor:$0,home:$1,gun:$3});
+    },actionActor(d),edScriptHome(&d->now,actionActor(d)),generation,!!*d->now.mis);
 }
 
 /* Latin-1 in both the line table and the mission source. TextDecoder's
@@ -272,15 +272,27 @@ static ActionSelection actionSelection(const char *src,int line){
     return s;
 }
 enum { PANEL_LINKS,PANEL_SCRIPT,PANEL_DIALOGUE,PANEL_SWITCHES,PANEL_RULES,PANEL_ITEMS,PANEL_MOTION };
+static EdMotion actionDefaults(const EdDoc *d,int items){
+    EdRef ref=d->now.selected;
+    EdItem s={0};
+    edItem(d,ref,&s);
+    int z=items?(!s.location || s.z>32767-128?32767:s.z+128):s.z;
+    return (EdMotion){d->now.serial,ED_MOTION_SHUTTLE,ref.type==ED_EVENT?ref.id:-1,
+                      -1,s.x,s.y,z,0,0,256,90,0,15,64};
+}
 static int actionPanel(EdDoc *d,int panel,char error[160]){
     EdVersion *v=&d->now;
     EM_ASM({
         self.tpmMap.panel=({links:[],scripts:[],lines:[],talks:[],switches:[],
             items:[],buttons:[],platforms:[]});
     });
-    if(panel==PANEL_ITEMS){
-        for(int i=ITEM_FIRST_FLAG;i<=ITEM_LAST_FLAG;i++)
-            EM_ASM({self.tpmMap.panel.items.push([$0,UTF8ToString($1),$2]);},i,itemName(i),edItemPlaced(d,i));
+    if(panel==PANEL_ITEMS || panel==PANEL_MOTION){
+        EdMotion m=actionDefaults(d,panel==PANEL_ITEMS);
+        EM_ASM({
+            const p=self.tpmMap.panel;
+            p.coords=([$0,$1,$2]);p.platform=$3;p.travel=([$4,$5,$6]);
+            p.times=([$7,$8,$9,$10]);p.kinds=[];
+        },m.x,m.y,m.z,m.platform,m.dx,m.dy,m.dz,m.period,m.pause,m.delay,m.margin);
     }
     switch(panel){
     case PANEL_LINKS:return actionLinks(d,error);
@@ -295,10 +307,23 @@ static int actionPanel(EdDoc *d,int panel,char error[160]){
         break;
     }
     case PANEL_ITEMS:
+        for(int i=ITEM_FIRST_FLAG;i<=ITEM_LAST_FLAG;i++){
+            char label[128];
+            int placed=edItemPlaced(d,i);
+            snprintf(label,sizeof label,"%s (%d)",itemName(i),i);
+            const char *hint=placed?"Already placed. Move the item from the object list.":
+                "Place at the highest floor below the maximum Z, or lock a button without placing another item.";
+            EM_ASM({self.tpmMap.panel.items.push([$0,UTF8ToString($1),$2,UTF8ToString($3)]);},i,label,placed,hint);
+        }
+        EM_ASM({self.tpmMap.panel.buttons.push([-1,"No lock",0]);});
         for(int i=0;i<d->eventCount;i++)if(edItemUnlocked(d,i))
-            EM_ASM({self.tpmMap.panel.buttons.push([$0,UTF8ToString($1)]);},i,d->events[i].values[0]);
+            EM_ASM({self.tpmMap.panel.buttons.push([$0,UTF8ToString($1),1]);},i,d->events[i].values[0]);
         break;
-    case PANEL_MOTION:
+    case PANEL_MOTION:{
+        static const char *names[]={"Shuttle","Move once","Fall on approach","Fall when stepped on"};
+        for(int k=0;k<=ED_MOTION_STAND;k++)
+            EM_ASM({self.tpmMap.panel.kinds.push([$0,UTF8ToString($1),$2,$3]);},
+                   k,names[k],edMotionTravel(k),edMotionApproach(k));
         for(int button=0;button<=1;button++){
             int ids[192],n=edMotionChoices(d,button,ids);
             for(int i=0;i<n;i++){
@@ -308,7 +333,9 @@ static int actionPanel(EdDoc *d,int panel,char error[160]){
                 },button,ids[i],d->events[ids[i]].values[0]);
             }
         }
+        EM_ASM({self.tpmMap.panel.buttons.push([-1,"New button",1]);});
         break;
+    }
     default:return edFail(error,"Choose an editor tool.");
     }
     return 1;
@@ -382,17 +409,23 @@ static int actionFloorPiece(void *ctx,const EdTriangle *tri,int event){
     return 1;
 }
 
-static int actionItem(EdDoc *d,const int *a,char error[160]){
+static int actionItem(EditorSession *session,const int *a,char error[160]){
+    EdDoc *d=session->doc;
     EdItemChoice item={d->now.serial,a[0],a[1]};
+    if((unsigned)a[2]>2 || (a[2]==1 && !edEventPosition(a[3],a[4],a[5])))
+        return edFail(error,"Keep the item inside the map.");
     if(!a[2])return edItemApply(d,item,0,0,0,0,error);
     if(a[2]==2){
+        if(session->placing!=PLACE_ITEM || session->item.serial!=item.serial ||
+           session->item.flag!=item.flag || session->item.button!=item.button ||
+           (unsigned)a[3]>65535 || (unsigned)a[4]>65535 || a[5])
+            return edFail(error,"Choose the item again in the current Bonus map.");
         /* Use the same camera, distance limit and piece mesh as gun placement. */
         _Static_assert(offsetof(WebMap,doc)==0,"Map document must be first");
         WebScene *scene=&((WebMap *)d)->scene;
         EdViewport *v=&scene->view;
         EdVec p;
         if(!scene->mesh.draw.texture || scene->serial!=d->now.serial ||
-           a[3]<0 || a[4]<0 ||
            edViewFloor(v,d,&scene->mesh,a[3]*v->camera.w/65536,a[4]*v->camera.h/65536,&p)!=ED_SNAPPED)
             return edFail(error,"No floor here. Choose another surface.");
         return edItemApply(d,item,1,round(p.x),round(p.y),round(p.z),error);
@@ -459,7 +492,7 @@ EM_JS(int,actionRead,(int *values,int *length),{
 static int actionRun(EditorSession *session,int command,const int *a,int n,char error[160]){
     EdDoc *d=session->doc;
     static const int arity[]={1,3,-1,2,3,0,6,13,1,0,4,2};
-    if((unsigned)command>=sizeof arity/sizeof *arity || n<0 || n>16 ||
+    if((unsigned)command>=sizeof arity/sizeof *arity || n<0 || n>16 || (n && !a) ||
        (arity[command]>=0?n!=arity[command]:n<2))
         return edFail(error,"Check the values or reopen the tool for the current selection.");
     if(session->talk.dirty && command!=8 && command!=9 && command!=TALK_APPLY &&
@@ -486,7 +519,7 @@ static int actionRun(EditorSession *session,int command,const int *a,int n,char 
         return ok;
     }
     case 5:return actionRules(d,error);
-    case 6:return actionItem(d,a,error);
+    case 6:return actionItem(session,a,error);
     case 7:{
         EdMotion motion={d->now.serial,a[0],a[1],a[2],a[3],a[4],a[5],a[6],a[7],a[8],
                          a[9],a[10],a[11],a[12]};

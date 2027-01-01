@@ -114,8 +114,7 @@ static int edAddTripod(EdDoc *d,int x,int y,int z,int facing,const uint8_t *patc
                        size_t donorSize,char error[160]){
     if(!d || !d->name || !edMisCustom(d->name) || !d->now.mis || !*d->now.mis)
         return edFail(error,"Choose a custom map to add a mounted gun.");
-    if(x<INT16_MIN || x>INT16_MAX || y<INT16_MIN || y>INT16_MAX ||
-       z<INT16_MIN || z>INT16_MAX || facing< -4096 || facing>4096)
+    if(!edEventPosition(x,y,z) || facing< -4096 || facing>4096)
         return edFail(error,"Check the mounted gun's position and facing.");
     /* SLES-02034 ASSAULT.LVL. Verify before following either disc offset. */
     if(!donor || donorSize!=884116 || edCheck(donor,donorSize)!=0x267710e2u ||

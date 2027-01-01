@@ -202,7 +202,7 @@ EM_JS(int, mapCommand,(double *raw),{
     if(!data)return 0;
     if(data===e.view)e.view=null;
     const ops=["","view","open","select","apply","move","undo","redo","save","play",
-               "clone","point","block","paste","clear","exit","actions","scene","gun","draft","dismiss","search"];
+               "clone","point","block","paste","clear","exit","actions","scene","gun","draft","dismiss","search","place"];
     if(data.op==="actions" || data.op==="search")e.action=data;
     const p=raw>>3, n=Array.isArray(data.args)?data.args.length:-1;
     HEAPF64[p]=typeof data.token==="number"?data.token:NaN;
@@ -338,7 +338,7 @@ int nativeEditor(HWND game,const char *base,int original,int test){
             if(op==VIEW || op==PROPERTY_DRAFT)goto receive;
             goto report;
         }
-        if(op==PROPERTY_DRAFT)goto receive;
+        if(op==PROPERTY_DRAFT || op==PLACEMENT)goto receive;
         if(op==DISMISS_DIALOGUE){
             session.talk=(EditorTalkDraft){0};
             goto receive;

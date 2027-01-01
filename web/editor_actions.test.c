@@ -242,6 +242,12 @@ int main(void){
     assert(i<map.eventCount);
     EdRef before=map.now.selected;
     map.now.selected=(EdRef){ED_EVENT,i,0};
+    EdMotion defaults=actionDefaults(&map,0);
+    assert(defaults.platform==i && defaults.dz==256 && defaults.period==90 &&
+           !defaults.pause && defaults.delay==15 && defaults.margin==64);
+    assert(actionDefaults(&map,1).z==(defaults.z>32639?32767:defaults.z+128));
+    assert(edMotionTravel(ED_MOTION_MOVE) && !edMotionTravel(ED_MOTION_STAND) &&
+           edMotionApproach(ED_MOTION_ENTER) && !edMotionApproach(ED_MOTION_STAND));
     EditorCommand cmd;
     double position[]={INT32_MAX,0,0,0};
     assert(!sessionRead(&session,&cmd,PROPERTY_DRAFT,0,position,3));
@@ -251,9 +257,31 @@ int main(void){
     assert(!edMove(&map,map.now.selected,INT32_MAX,INT32_MIN,INT32_MAX,0,error) && !map.cursor);
     map.now.selected=before;
     int motion[]={ED_MOTION_STAND,i,-1,0,0,0,0,0,0,0,0,19,0};
+    assert(!actionRun(&session,7,motion,12,error));
+    motion[11]=32768;
+    assert(!actionRun(&session,7,motion,13,error) && !map.cursor);
+    motion[11]=19;
     assert(actionRun(&session,7,motion,13,error) && strstr(map.now.mis,"do 0 fall exit 19"));
     undo();
     int item[]={79,-1,1,3584,0,-24564};
+    double place[]={PLACE_ITEM,79,-1},gun[]={PLACE_GUN,0,0},hit[]={10,20,100000};
+    assert(!sessionRead(&session,&cmd,GUN,0,hit,3));
+    assert(sessionRead(&session,&cmd,PLACEMENT,0,gun,3));
+    assert(sessionRead(&session,&cmd,GUN,0,hit,3));
+    hit[0]=32768;
+    assert(!sessionRead(&session,&cmd,GUN,0,hit,3) && session.placing==PLACE_GUN);
+    assert(sessionRead(&session,&cmd,PLACEMENT,0,place,3));
+    assert(!sessionRead(&session,&cmd,PLACEMENT,1,gun,3));
+    assert(!sessionRead(&session,&cmd,PLACEMENT,0,gun,2));
+    int badPick[]={79,-1,2,65536,1,0};
+    assert(!actionRun(&session,6,badPick,6,error));
+    assert(session.placing==PLACE_ITEM && session.item.flag==79 && !map.cursor);
+    sessionPublish(&session);
+    assert(!session.placing && !sessionRead(&session,&cmd,ACTIONS,0,NULL,0));
+    assert(!actionRun(&session,6,item,5,error));
+    item[2]=3;
+    assert(!actionRun(&session,6,item,6,error));
+    item[2]=1;
     assert(actionRun(&session,6,item,6,error) && edItemPlaced(&map,79));
     assert(!actionRun(&session,6,item,6,error));
     undo();
@@ -276,7 +304,7 @@ int main(void){
     copy.serial++;
     assert(!edRetargetMechanism(&map,&copy,1,20,error));
     assert(!actionRun(&session,4,change,2,error) && !map.cursor);
-    assert(!sessionRead(&session,&cmd,ACTIONS,1,NULL,0));
+    assert(!sessionRead(&session,&cmd,ACTIONS,0,NULL,0));
     assert(actionRun(&session,4,change,3,error) && map.now.lvl[rows[i].offset+1]==20);
     free(rows);
     undo();

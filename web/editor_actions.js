@@ -1,5 +1,5 @@
 /* The worker owns dialogue drafts and applies edits to the document history. */
-function createEditorActions(root,worker){
+function createEditorActions(root,worker,post){
     const get=name=>root.querySelector(`[data-ed="${name}"]`);
     const tools=get("actions");
     const titles=["Links","Script","Dialogue","Switches","Mission rules","Items","Platforms"];
@@ -51,7 +51,7 @@ function createEditorActions(root,worker){
     }
     function send(command,values=[],source){
         if(pending)return;
-        if(!["inspect","play","stop"].includes(command)){
+        if(!["inspect","play","stop"].includes(command) && !(command==="item" && values[2]!==1)){
             for(const input of body.querySelectorAll("input:enabled")){
                 if(!input.closest("[hidden]") && !input.reportValidity())return;
             }
@@ -68,6 +68,7 @@ function createEditorActions(root,worker){
             worker.postMessage({type:"editor",op:"dismiss",args:[],token:state.actions.token});
             showDraft=null;
         }
+        if(tool===5)post("place",[0,0,0]);
         if(playing)send("stop");
         showMatches=null;
         dialog.close();
@@ -333,14 +334,27 @@ function createEditorActions(root,worker){
         body.append(field("Bonus mission",text),group(position,apply));
         selectLine(text,panel.selection);text.oninput();
     }
-    function endPlacement(){
-        placement?.abort();placement=null;
+    function endPlacement(cancelled=false){
+        if(!placement)return false;
+        placement=null;
+        if(cancelled)post("place",[0,0,0]);
         root.querySelector(".ed-view canvas")?.classList.remove("ed-place");
         if(get("cancel"))get("cancel").hidden=true;
+        if(cancelled)get("status").textContent="Item placement cancelled.";
+        return true;
+    }
+    function pickFloor(e){
+        if(!placement)return false;
+        if(get("gesture").hidden)return endPlacement(true);
+        e.preventDefault();e.stopImmediatePropagation();
+        const unit=(p,size)=>Math.max(0,Math.min(65535,Math.floor(p*65536/size)));
+        dialog.showModal();
+        send("item",[...placement,2,unit(e.offsetX,e.currentTarget.clientWidth),unit(e.offsetY,e.currentTarget.clientHeight),0]);
+        return endPlacement();
     }
     function items(){
-        const flag=list(panel.items.map(([id,name])=>[id,`${name} (${id})`])),lock=list([[-1,"No lock"],...panel.buttons]);
-        const s=state.selected,x=number(s.x),y=number(s.y),z=number(s.located?Math.min(32767,s.z+128):32767);
+        const flag=list(panel.items),lock=list(panel.buttons);
+        const [x,y,z]=panel.coords.map(v=>number(v));
         const values=()=>[+flag.value,+lock.value];
         const only=button("Lock only",()=>send("item",[...values(),0,0,0,0]));
         const apply=button("Place on floor",()=>send("item",[...values(),1,+x.value,+y.value,+z.value]));
@@ -349,41 +363,20 @@ function createEditorActions(root,worker){
             dialog.close();
             get("map")?.click();
             if(get("gesture").hidden)get("mode").click();
-            placement=new AbortController();
-            const options={capture:true,signal:placement.signal};
+            placement=values();
+            post("place",[2,...placement]);
             get("status").textContent="Click a floor to place the item. Esc cancels.";
             get("cancel").hidden=false;
             canvas.classList.add("ed-place");
             canvas.focus();
-            root.addEventListener("click",e=>{
-                if(e.target.closest('[data-ed="cancel"],[data-ed="mode"],[data-ed="panel"],[data-ed="gun"]')){
-                    endPlacement();
-                    get("status").textContent="Item placement cancelled.";
-                }
-            },options);
-            root.addEventListener("keydown",e=>{
-                if(e.key==="Escape"){
-                    e.preventDefault();e.stopPropagation();endPlacement();
-                    get("status").textContent="Item placement cancelled.";
-                }
-            },options);
-            canvas.addEventListener("pointerdown",e=>{
-                if(e.button!==0)return;
-                if(get("gesture").hidden){endPlacement();return;}
-                e.preventDefault();e.stopImmediatePropagation();endPlacement();
-                const unit=(p,size)=>Math.max(0,Math.min(65535,Math.floor(p*65536/size)));
-                dialog.showModal();
-                send("item",[...values(),2,unit(e.offsetX,canvas.clientWidth),unit(e.offsetY,canvas.clientHeight),0]);
-            },options);
         });
         pick.hidden=!canvas;
         const hint=note("");
         flag.onchange=lock.onchange=()=>{
-            const placed=panel.items[flag.selectedIndex][2];
-            only.disabled=+lock.value<0;
+            const [,,placed,message]=panel.items[flag.selectedIndex];
+            only.disabled=!panel.buttons[lock.selectedIndex][2];
             pick.disabled=apply.disabled=!!placed;
-            hint.textContent=placed?"Already placed. Move the item from the object list.":
-                "Place at the highest floor below the maximum Z, or lock a button without placing another item.";
+            hint.textContent=message;
         };
         body.append(field("Item and flag",flag),field("Mission button",lock),hint,
             columns(field("X",x),field("Y",y),field("Maximum Z",z)),group(pick,apply,only));
@@ -391,27 +384,24 @@ function createEditorActions(root,worker){
     }
     function motion(){
         if(!panel.platforms.length){body.append(note("This mission has no visible stationary platforms."));return;}
-        const s=state.selected;
-        const platform=list(panel.platforms,s.type===8?s.id:null);
-        const kind=list([[0,"Shuttle"],[1,"Move once"],[2,"Fall on approach"],[3,"Fall when stepped on"]]);
-        const trigger=list([...panel.buttons,[-1,"New button"]]);
-        const coords=[number(s.x),number(s.y),number(s.z)];
-        const travel=[number(0),number(0),number(256)],period=number(90,1),pause=number(0,0);
-        const delay=number(15,0),margin=number(64,0);
+        const platform=list(panel.platforms,panel.platform),kind=list(panel.kinds),trigger=list(panel.buttons);
+        const coords=panel.coords.map(v=>number(v)),travel=panel.travel.map(v=>number(v));
+        const [period,pause,delay,margin]=panel.times.map((v,i)=>number(v,i?0:1));
         const axes=(fields,prefix)=>columns(...fields.map((n,i)=>field(prefix+"XYZ"[i],n)));
         const location=axes(coords,"Button "),move=el("div"),fall=el("div"),approach=field("Approach margin",margin);
         move.append(field("Mission button",trigger),location,axes(travel,"Travel "),
             columns(field("Travel time",period),field("Pause",pause)));
         fall.append(field("Fall delay",delay),approach);
         kind.onchange=trigger.onchange=()=>{
-            move.hidden=+kind.value>=2;fall.hidden=!move.hidden;
-            location.hidden=+trigger.value!==-1;approach.hidden=+kind.value!==2;
+            const [,,moves,enter]=panel.kinds[kind.selectedIndex];
+            move.hidden=!moves;fall.hidden=!!moves;
+            location.hidden=!panel.buttons[trigger.selectedIndex][2];approach.hidden=!enter;
         };
         body.append(columns(field("Stationary piece",platform),field("Motion",kind)),
             note("Enter times in ticks. 30 ticks make one second."),move,fall,
-            button("Apply motion",()=>send("motion",[kind,platform,trigger,...coords,...travel,period,pause,delay,margin].map(f=>+f.value))));
+            button("Apply motion",()=>send("motion",[kind,platform,trigger,...coords,...travel,period,pause,delay,margin].map(f=>f.closest("[hidden]")?0:+f.value))));
         kind.onchange();
     }
     function close(){endPlacement();dialog.remove();}
-    return {update,receive,close};
+    return {update,receive,close,cancel:()=>endPlacement(true),pick:pickFloor};
 }

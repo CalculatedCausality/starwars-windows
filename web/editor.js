@@ -86,18 +86,19 @@ function createTPMEditor(host,worker,display){
           </fieldset>
           <footer><span data-ed="status" role="status">Opening map…</span><span data-ed="dirty"></span></footer>`;
         host.append(root);
-        actions=createEditorActions(root,worker);
+        actions=createEditorActions(root,worker,post);
         canvas=root.querySelector("canvas");
         ctx=canvas.getContext("2d");
-        $("mode").onclick=()=>changeView(!mode3d);
-        $("panel").onclick=()=>panel(true);
+        $("mode").onclick=()=>{actions.cancel();changeView(!mode3d);};
+        $("panel").onclick=()=>{actions.cancel();panel(true);};
         $("map").onclick=()=>panel(false);
-        $("cancel").onclick=()=>{if(placing)setGun(false);};
+        $("cancel").onclick=()=>placing?setGun(false):actions.cancel();
         $("through").onchange=refresh;
         $("whole").onchange=()=>{if(mode3d)refresh();};
         $("gesture").value=matchMedia("(pointer:coarse)").matches?"orbit":"edit";
         for(const n of [1,8,16,32,64,128,256])$("grid").add(new Option(n,n));
         $("gun").onclick=()=>{
+            actions.cancel();
             if(!placing && !discard())return;
             setGun(!placing);
             if(placing)panel(false);
@@ -190,6 +191,7 @@ function createTPMEditor(host,worker,display){
             e.stopPropagation();
             if(e.target.closest('[data-ed="actions"]'))return;
             if(e.key==="Escape"){
+                if(actions.cancel()){e.preventDefault();return;}
                 if(placing)setGun(false);
                 drag=null;panel(false);refresh();
             }
@@ -209,6 +211,7 @@ function createTPMEditor(host,worker,display){
         (open?$("type"):canvas).focus({preventScroll:true});
     }
     function setGun(on){
+        post("place",[+on,0,0]);
         placing=on;
         $("gun").textContent=on?"Cancel placement":"Place mounted gun";
         $("cancel").hidden=!on;
@@ -280,7 +283,7 @@ function createTPMEditor(host,worker,display){
         $("clone").hidden=$("point").hidden=!actor;
         $("copy").hidden=$("paste").hidden=$("clear").hidden=!block;
         $("paste").disabled=donor===undefined;
-        $("gun").hidden=state.index<count || !!state.original;
+        $("gun").hidden=!state.actions.gun;
         $("focus").disabled=!s.located;
         $("undo").disabled=!state.undo;$("redo").disabled=!state.redo;
         $("play").disabled=$("save").disabled=false;
@@ -390,6 +393,7 @@ function createTPMEditor(host,worker,display){
     }
     function down(e){
         if(!state || busy || e.button>(mode3d?2:1))return;
+        if(!e.button && actions.pick(e))return;
         if(e.pointerType==="touch"){
             canvas.setPointerCapture(e.pointerId);
             touches.set(e.pointerId,[e.offsetX,e.offsetY]);
