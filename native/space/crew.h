@@ -5,8 +5,32 @@
    Each row starts with a stationary pose, then one complete stride. */
 enum { SPACE_CREW_STEPS=23 };
 static EdPreview spaceCrew[2][2][1+SPACE_CREW_STEPS];
+static TdDroid spacePieces[2];
+static Matrix spaceBones[2][32];
+/* Sample the disc's held death tracks at the same two keys per tick as
+   the stride. The animation data is released with the level scratch bank. */
+typedef struct { int count; EdPreview frame[128]; } DeathClip;
+static DeathClip crewDeath[2];
+static void freeDeath(DeathClip *d){
+    for(int i=0;i<d->count;i++)if(d->frame[i].list)glDeleteLists(d->frame[i].list,1);
+    d->count=0;
+}
+static int bakeDeath(DeathClip *d,BodyKind *kind,int clip,int keys){
+    ModelBone pose[32];
+    if(d->count || keys<1 || keys>255)return 0;
+    for(int i=0;i<keys;i+=2){
+        if(!edSamplePose(kind,clip,i,pose) ||
+           !edBakePreview(&d->frame[d->count++],kind,pose))return 0;
+    }
+    return 1;
+}
+static const EdPreview *deathFrame(const DeathClip *d,int age){
+    return d->frame+min(age,d->count-1);
+}
 
 static void spaceCrewClear(int team){
+    tdFreePieces(spacePieces+team);
+    freeDeath(crewDeath+team);
     for(int aim=0;aim<2;aim++)for(int i=0;i<=SPACE_CREW_STEPS;i++){
         EdPreview *p=&spaceCrew[team][aim][i];
         if(p->list)glDeleteLists(p->list,1);
@@ -44,6 +68,15 @@ static int spaceCrewBake(int team){
         if(i)memcpy(poseBones+2,aim+2,(legs-2)*sizeof *aim);
         if(!edBakePreview(&spaceCrew[team][1][i],&kind,i?poseBones:aim))return 0;
     }
+    if(!bakeDeath(crewDeath+team,&kind,team?5:10,team?66:144))return 0;
+    index=spaceFighters[team];
+    if(index>=edPreviewCount)return 0;
+    at=word(file+table+4*index);
+    if(!edModelSpan(at,sizeof kind))return 0;
+    memcpy(&kind,file+at,sizeof kind);
+    remaining=2048;
+    if(!edPreparePreview(&kind,&remaining) || !tdBakePieces(spacePieces+team,&kind,0))return 0;
+    edPoseBones(&kind,edSamplePose(&kind,0,0,poseBones)?poseBones:NULL,spaceBones[team]);
     return 1;
 }
 
@@ -88,12 +121,13 @@ fail:
     return 0;
 }
 
-static void spaceCrewDraw(int team,int phase,int walking,int firing){
+static void spaceCrewDraw(int team,int phase,int walking,int firing,int deathAge){
     if((unsigned)team>=2)return;
     int step=phase%SPACE_CREW_STEPS;
     if(step<0)step+=SPACE_CREW_STEPS;
     const EdPreview *idle=&spaceCrew[team][0][0];
     const EdPreview *p=&spaceCrew[team][!!firing][walking?1+step:0];
+    if(deathAge>=0)p=deathFrame(crewDeath+team,deathAge);
     float height=idle->high[2]-idle->low[2];
     if(!p->list || !(height>0))return;
     float scale=1.85f/height;

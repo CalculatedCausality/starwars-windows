@@ -128,6 +128,11 @@ static void combat(void) {
         } else {
             CHECK(boss->attack && m.post[at].jam == (type == TD_KNIGHT ? 12 : 44));
         }
+        /* Both death poses must survive the hit flash ring being reused. */
+        tdDamage(&m, boss, 200, TD_KNIGHT);
+        tdDamage(&m, roller, 200, TD_KNIGHT);
+        CHECK(!boss->hp && !roller->hp && !m.alive && m.kills == 2);
+        CHECK(m.destroyedCount == 2 && m.destroyed[0] == 1 && m.destroyed[1] == 0);
     }
     TdMatch m;
     tdReset(&m, TD_HANGAR);

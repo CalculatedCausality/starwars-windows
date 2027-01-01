@@ -406,11 +406,7 @@ static void wreckFire(Vec at,float size,int age,int wind){
         fxGlow(p,size*(1-t)*.49f,0x6ce0ff,heat);
     }
 }
-static void drawWreck(const Breakup *d,int ground){
-    int age=ticks-d->born;
-    if(!d->count || d->part[0].bone!=1)return;
-    const Matrix *m=&d->part[0].pose;
-    int carrier=d->wreck==WRECK_CARRIER;
+static void drawHullFire(const Matrix *m,int age,int ground,int carrier){
     // A scorched footprint on the flat battlefield stays after the fire dies.
     glBlendFunc(GL_SRC_ALPHA,GL_ONE_MINUS_SRC_ALPHA);
     glBegin(GL_TRIANGLE_FAN);
@@ -433,6 +429,10 @@ static void drawWreck(const Breakup *d,int ground){
         wreckFire(transform(m,0,-193,252),185,age,2);
         wreckFire(transform(m,36,203,197),130,age-6,1);
     }
+}
+static void drawWreck(const Breakup *d,int ground){
+    if(d->count && d->part[0].bone==1)
+        drawHullFire(&d->part[0].pose,ticks-d->born,ground,d->wreck==WRECK_CARRIER);
 }
 static void drawEffects(const ModelView *view){
     if(!fxPictures[0])fxLoadArt();

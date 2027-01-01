@@ -240,8 +240,15 @@ static void tdTick(int fire){
     for(int i=0;i<m->destroyedCount;i++){
         int index=m->destroyed[i];
         tdBreakDroid(m,index);
-        spaceCue(84,.12f,m->enemy[index].x/width,1);
+        if(m->enemy[index].kind==TD_ROLLER)spaceBankCue(&castBank,99,.14f,m->enemy[index].x/width,1);
+        if(m->enemy[index].kind!=TD_MAUL)spaceCue(84,.12f,m->enemy[index].x/width,1);
     }
+    for(int i=0;i<TD_WRECKS;i++){
+        TdWreck *w=tdWreck+i;
+        if(w->count && w->kind==TD_MAUL && ticks-w->born==24)
+            spaceBankCue(&castBank,63,.14f,w->x/width,1);
+    }
+    emitAndUpdateParticles();
     for(int i=0;i<TD_CELLS;i++){
         TdPost *p=m->post+i;
         if(p->attack==12)spaceCue(tdJedi(p->type)?224:218,.082f,tdX(i)/width,tdJedi(p->type)?1.5f:1.14f);
@@ -252,7 +259,7 @@ static void tdTick(int fire){
     }
     for(unsigned j=0;j<m->sparkIndex-previous && j<32;j++){
         TdSpark *s=m->spark+(previous+j)%32;
-        spaceCue(s->kill?84:223,s->kill?.12f:.056f,s->x/width,s->parry?1.55f:1);
+        spaceCue(223,.056f,s->x/width,s->parry?1.55f:1);
     }
     if(core>m->core)spaceCue(103,.2f,0,.83f);
     if(phase!=m->phase && (m->phase==TD_LOST || m->mode!=TD_GUNS)){
@@ -268,6 +275,8 @@ static void tdTick(int fire){
 static int tdPlay(HWND hwnd,HDC dc,int original,int mode,int test){
     char error[160]={0};
     loadTables();
+    fxSourcesLoad();
+    if(!fxPictures[0])fxLoadArt();
     tdTripod.speed=shotKinds[TD_SHOT].speed;
     tdTripod.life=shotKinds[TD_SHOT].lives;
     tdTripod.radius=shotKinds[TD_SHOT].radius;

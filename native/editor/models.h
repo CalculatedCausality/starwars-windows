@@ -252,19 +252,23 @@ static int edBakeMesh(EdPreview *p){
 
 /* Return the exact transforms used to draw the mesh for callers that
    attach a blade, launch a shot or detach individual parts. */
-static int edBakePose(EdPreview *p,BodyKind *kind,ModelBone *posed,Matrix bones[32]){
+static void edPoseBones(BodyKind *kind,ModelBone *posed,Matrix bones[32]){
     Model *m=&kind->model;
     Matrix root;
     SVec turns[32]={0};
     AnimState idle={0};
     Model preview=*m;
     if(posed)preview.bones=posed;
-    for(unsigned i=0;i<materialCount;i++)materials[i].count=0;
     Skeleton s={.model=(uintptr_t)&preview,.anim=&idle,.bones=bones,.rotationOffsets=turns};
     s16 scale[]={kind->scale,kind->scale,kind->scale};
     buildEulerRotationMatrix(&root,turns);
     scaleMatrixAxes(&root,scale);
     updateSkeletonPose(&s,&root);
+}
+static int edBakePose(EdPreview *p,BodyKind *kind,ModelBone *posed,Matrix bones[32]){
+    Model *m=&kind->model;
+    for(unsigned i=0;i<materialCount;i++)materials[i].count=0;
+    edPoseBones(kind,posed,bones);
     for(int j=0;j<m->boneCount;j++){
         int part=m->bones[j].part;
         if(part>=0)addPart(m,part,bones+j,0xffffffff,0,NULL);

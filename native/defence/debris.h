@@ -3,11 +3,14 @@
 
 /* The two cameras share one simulation. Copy the last live pose before
    the enemy slot can be reused and draw both views from that snapshot. */
-enum { TD_WRECKS=32, TD_WRECK_TICKS=120 };
+/* die(BREAK) sets time to 0xa0000; ACTOR_DEAD expires past 0xb4000.
+   A held corpse starts at zero. Recycle the oldest snapshot first. */
+enum { TD_WRECKS=32, TD_WRECK_TICKS=20*30, TD_BODY_TICKS=180*30 };
 typedef struct {
     int kind,count,moving;
     unsigned born;
-    float x,y,yaw;
+    float x,y,z,yaw,scale;
+    TdDroid *model;
     FallingPart part[TD_BONES];
 } TdWreck;
 static TdWreck tdWreck[TD_WRECKS];
@@ -18,70 +21,70 @@ static void tdClearDebris(void){
     memset(tdWreck,0,sizeof tdWreck);
     memset(fxSparks,0,sizeof fxSparks);
     memset(fxFlashes,0,sizeof fxFlashes);
+    fxResetParticles();
 }
 static void tdDropPieces(void){
     for(int i=0;i<TD_WRECKS;i++){
         TdWreck *w=tdWreck+i;
         if(!w->count)continue;
-        if(ticks-w->born>=TD_WRECK_TICKS){w->count=0;continue;}
+        if(ticks-w->born>(w->model?TD_WRECK_TICKS:TD_BODY_TICKS)){w->count=0;continue;}
         if(!w->moving)continue;
-        TdDroid *d=tdDroid+(w->kind==TD_ROLLER);
-        w->moving=0;
-        for(int j=0;j<w->count;j++)w->moving|=fallPiece(w->part+j,d->scale);
+        TdDroid *d=w->model;
+        w->moving=settlePieces(w->part,w->count,castRig(d),0,d->scale,NULL);
     }
+}
+static TdWreck *tdSnapshot(TdDroid *d,int kind,SpaceVec base,float yaw,float scale){
+    TdWreck *w=tdWreck+tdNextWreck++%TD_WRECKS;
+    *w=(TdWreck){.kind=kind,.model=d,.born=ticks,.x=base.x,.y=base.y,.z=base.z,
+                 .yaw=yaw,.scale=scale,.moving=d!=NULL,.count=!d};
+    return w;
+}
+static void tdLaunch(TdWreck *w,const Matrix *bones,SpaceVec offset,SVec at,int flash,unsigned mask){
+    TdDroid *d=w->model;
+    u32 seed=ticks*731u+(u16)at.x+((u32)(u16)at.y<<16);
+    if(flash)breakFlash(&at,&seed);
+    SVec shift={lroundf(offset.x),lroundf(offset.y),lroundf(offset.z)};
+    w->count=breakModel(w->part,castRig(d),bones,mask&d->visible,-1,shift,(Vec){0},d->scale[2],seed,-1);
 }
 static int tdEnemyAttack(const TdEnemy *e){return e->attack>54?e->attack-54:e->guard;}
 static void tdBreakDroid(const TdMatch *m,int index){
     const TdEnemy *e=m->enemy+index;
     int id=tdModelId(e->kind),frame=tdFrame(!e->stun,tdEnemyAttack(e),m->tick-1+3*index);
-    const TdDroid *d=tdDroid+(id==TD_ROLLER);
+    TdDroid *d=id==TD_MAUL?NULL:tdDroid+(id==TD_ROLLER);
+    TdWreck *w=tdSnapshot(d,e->kind,scV(e->x,e->y,.024f),e->yaw,tdModelScale(e->kind));
+    if(!d)return;
+    const Matrix *bones=tdBones[id==TD_ROLLER][frame];
     const EdPreview *mesh=&tdPoses[id][frame].mesh;
-    TdWreck *w=tdWreck+tdNextWreck++%TD_WRECKS;
-    *w=(TdWreck){.kind=e->kind,.born=ticks,.x=e->x,.y=e->y,.yaw=e->yaw,.moving=1};
     int ground=mesh->dz-lroundf(mesh->low[2]);
-    float lift=(d->pose[frame][0].t[2]+ground+80)*tdModelScale(e->kind);
+    float lift=(bones[0].t[2]+ground+80)*w->scale;
     SVec at={lroundf(e->x*TD_UNITS),lroundf(e->y*TD_UNITS),
              lroundf((tdZ(m,e->y)+lift)*TD_UNITS)};
-    u32 seed=ticks*731u+(u16)at.x+((u32)(u16)at.y<<16);
-    breakFlash(&at,&seed);
-    for(int j=1;j<tdActors[id].bones;j++){
-        if(!d->list[j])continue;
-        FallingPart *p=w->part+w->count++;
-        p->bone=j;
-        p->pose=d->pose[frame][j];
-        p->pose.t[0]+=mesh->dx;
-        p->pose.t[1]+=mesh->dy;
-        p->pose.t[2]+=ground;
-        breakImpulse(p,&seed);
-        launchPiece(p,d->shape+j,0,d->scale[2]);
-    }
+    if(id==TD_ROLLER)spawnTriggeredEffect(&at,22);
+    tdLaunch(w,bones,scV(mesh->dx,mesh->dy,ground),at,1,~0u);
 }
 static void tdDrawDebris(const TdMatch *m,int close){
     for(int i=0;i<TD_WRECKS;i++){
         const TdWreck *w=tdWreck+i;
         if(!w->count)continue;
-        const TdDroid *d=tdDroid+(w->kind==TD_ROLLER);
-        float scale=tdModelScale(w->kind)*(close?1:1.21f);
+        const TdDroid *d=w->model;
+        if(d && d->terrain)continue; /* Drawn with the level's terrain atlas. */
+        float scale=w->scale*(close?1:1.21f);
         tdCastState(w->kind);
         glPushMatrix();
-        glTranslatef(w->x,w->y,.024f);
+        glTranslatef(w->x,w->y,w->z);
         glRotatef(-57.29578f*w->yaw,0,0,1);
         glScalef(scale,scale,scale);
-        for(int j=0;j<w->count;j++){
+        if(!d){
+            const EdPreview *p=deathFrame(&tdDeath,(int)(ticks-w->born));
+            glTranslatef(p->dx,p->dy,p->dz-p->low[2]+tdZ(m,w->y)/scale);
+            glCallList(p->list);
+        }
+        for(int j=0;d && j<w->count;j++){
             const FallingPart *p=w->part+j;
             const Matrix *a=&p->pose;
             float y=w->y;
             if(p->flat)y+=scale*(cosf(w->yaw)*a->t[1]-sinf(w->yaw)*a->t[0]);
-            GLfloat mat[16]={0};
-            for(int k=0;k<3;k++){
-                for(int n=0;n<3;n++)mat[4*k+n]=a->m[k][n]/4096.f;
-                mat[12+k]=a->t[k];
-            }
-            mat[14]+=tdZ(m,y)/scale;mat[15]=1;
-            glPushMatrix();
-            glMultMatrixf(mat);
-            glCallList(d->list[p->bone]);
-            glPopMatrix();
+            drawCastPiece(d,p,m?tdZ(m,y)/scale:0);
         }
         glPopMatrix();
         glPopAttrib();

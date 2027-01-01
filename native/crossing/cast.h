@@ -44,7 +44,8 @@ static int riverBakeRunner(void){
     return 1;
 }
 
-static int riverBakeTank(int separateTurret){
+static int riverBakeTank(TdDroid *pieces,Matrix *rest){
+    int separateTurret=pieces!=NULL;
     /* Bake the barrel separately. Bone 9 is its socket on the turret,
        10 the tube and 11 the zero-area muzzle marker. */
     BodyKind kind;
@@ -54,9 +55,11 @@ static int riverBakeTank(int separateTurret){
     if(!riverKind(&kind,1,"tank.baf",12) || kind.model.bones[11].kind!=28 ||
        !edSamplePose(&kind,0,0,pose))return 0;
     ModelBone *rig=kind.model.bones;
+    if(pieces && !tdBakePieces(pieces,&kind,1))return 0;
     for(int j=separateTurret?7:9;j<12;j++)rig[j].part=-1;
     if(!edBakePose(h,&kind,pose,bones) || !(h->high[0]>h->low[0]))return 0;
     if(separateTurret){
+        memcpy(rest,bones,12*sizeof *bones);
         /* The captured tank can traverse the main gun while its skirt
            keeps moving. The crossing batteries still turn as one piece. */
         aatRing=scV(bones[7].t[0],bones[7].t[1],bones[7].t[2]);
@@ -79,7 +82,7 @@ static int riverBakeTank(int separateTurret){
     return riverReach>0 && bones[11].t[0]==riverPivot.x && bones[11].t[2]==riverPivot.z;
 }
 
-static int riverBakeCast(void){return riverBakeRunner() && riverBakeTank(0);}
+static int riverBakeCast(void){return riverBakeRunner() && riverBakeTank(NULL,NULL);}
 
 /* Use one copy of the Garden texture atlas for the whole cast, including
    any additional actors baked by the lost missions. */

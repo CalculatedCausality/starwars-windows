@@ -35,7 +35,7 @@ typedef struct {
     float x,y,yaw,tx,ty;
 } TdEnemy;
 typedef struct {
-    int life,kill,parry;
+    int life,parry;
     float x,y;
 } TdSpark;
 /* The loader caps shot life at 18 mounted pairs spaced four ticks apart.
@@ -241,11 +241,11 @@ static void tdSpawn(TdMatch *m){
 static void tdImpact(TdMatch *m,TdEnemy *e,int kill,int parry){
     /* No slot is reused until next tick's tdSpawn. Keep deaths separate
        from the short, overwritable ring of shield and other hit flashes. */
-    if(kill && e->kind!=TD_MAUL){
+    if(kill){
         m->destroyed[m->destroyedCount++]=(int)(e-m->enemy);
         return;
     }
-    m->spark[m->sparkIndex++%32]=(TdSpark){kill?13:6,kill,parry,e->x,e->y};
+    m->spark[m->sparkIndex++%32]=(TdSpark){6,parry,e->x,e->y};
 }
 static void tdReward(TdMatch *m,int amount){
     if(m->mode!=TD_GUNS && m->credits<1000000)m->credits+=amount;

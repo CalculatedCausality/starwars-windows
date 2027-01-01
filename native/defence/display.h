@@ -157,13 +157,16 @@ static SpaceVec tdMainEye(const TdMatch *m){
 static Vec tdEffectEye(SpaceVec p){
     return (Vec){p.x*TD_UNITS,p.y*TD_UNITS,p.z*TD_UNITS};
 }
-static void tdRounds(const TdMatch *m,SpaceView v){
+static void tdBeginEffects(SpaceView v){
     eye=tdEffectEye(v.eye);
     fxRight=(Vec){v.right.x,v.right.y,v.right.z};
     fxUp=(Vec){v.up.x,v.up.y,v.up.z};
     fxForward=(Vec){v.forward.x,v.forward.y,v.forward.z};
     glPushMatrix();
     glScalef(1.f/TD_UNITS,1.f/TD_UNITS,1.f/TD_UNITS);
+}
+static void tdRounds(const TdMatch *m,SpaceView v){
+    tdBeginEffects(v);
     for(int i=0;i<TD_ROUNDS;i++){
         const TdRound *r=m->round+i;
         if(!r->power || !r->age)continue;
@@ -180,6 +183,7 @@ static void tdRounds(const TdMatch *m,SpaceView v){
         shot.matrix.m[1][2]=lroundf(r->dir.z*4096);
         fxShot(&shot);
     }
+    drawSmoke();
     fxParticles();
     glPopMatrix();
 }
@@ -213,13 +217,13 @@ static void tdEffects(const TdMatch *m,SpaceView v){
         const TdSpark *s=m->spark+i;
         if(!s->life)continue;
         SpaceVec a=tdAbove(s->x,s->y,1.2f),colour=s->parry?spacePlumes[1]:spaceFirelight;
-        float f=s->life/(s->kill?13.f:6.f);
-        spaceGlow(a,v.right,v.up,(s->kill?2.5f:1.2f)*f,colour,1);
+        float f=s->life/6.f;
+        spaceGlow(a,v.right,v.up,1.2f*f,colour,1);
         spaceGlow(a,v.right,v.up,.88f*f,spaceWhite,1);
         for(int k=0;k<7;k++){
             float t=2.4f*k+i;
             SpaceVec r=spaceAdd(spaceScale(v.right,cosf(t)),spaceScale(v.up,sinf(t)));
-            SpaceVec b=spaceAdd(a,spaceScale(r,(1.25f-f)*(s->kill?2.2f:1.3f)));
+            SpaceVec b=spaceAdd(a,spaceScale(r,(1.25f-f)*1.3f));
             spaceBeam(b,a,spaceScale(k&1?v.up:v.right,.09f),colour,f);
         }
     }

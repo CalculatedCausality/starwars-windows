@@ -13,13 +13,17 @@ static struct {
     float gain[2],left[VOICE_COUNT],right[VOICE_COUNT];
 } spaceAudio;
 
-static void spaceCue(int tone,float volume,float pan,float pitch){
+static void spaceBankCue(const EffectBank *bank,int tone,float volume,float pan,float pitch){
     if(volume<.008f)return;
-    int i=effectVoice((SoundDef){.id=tone,.volume=128,.flags=1},NULL,NULL);
+    if(liveLoss)return;
+    int i=startEffect((SoundDef){.id=tone,.volume=128,.flags=1},NULL,NULL,bank);
     if(i<0)return;
     voices[i].step*=pitch;
     spaceAudio.left[i]=volume*(1.f-fmaxf(0,pan));
     spaceAudio.right[i]=volume*(1.f+fminf(0,pan));
+}
+static void spaceCue(int tone,float volume,float pan,float pitch){
+    spaceBankCue(NULL,tone,volume,pan,pitch);
 }
 
 static void spaceSoundReset(void){
@@ -46,6 +50,18 @@ static void spaceAt(const SpaceShip *p,SpaceVec at,int tone,float gain,float ran
     float d=spaceLength(delta);
     spaceCue(tone,gain/(1+d*d/(range*range)),
              .92f*spaceDot(delta,spaceRight(p->yaw))/(d+3),pitch);
+}
+/* FEDSHIP baronsec clip 5, keys 4 and 46. QUEEN nrguard clip 10
+   uses the same body impact as ASSAULT's dying track, at key 66. */
+static void spaceDeathSounds(const SpaceShip *p,SpaceVec at,int team,int age,int elapsed){
+    if(team){
+        if(age>=2 && age-2<elapsed)spaceAt(p,at,79,.16f,35,1);
+        if(age>=23 && age-23<elapsed)spaceAt(p,at,134,.1f,35,1);
+    }else if(age>=33 && age-33<elapsed){
+        SpaceVec delta=spaceSub(at,p->pos);
+        float d=spaceLength(delta);
+        spaceBankCue(&castBank,63,.14f/(1+d*d/1225),.92f*spaceDot(delta,spaceRight(p->yaw))/(d+3),1);
+    }
 }
 
 static void spaceDeckEvents(const SpaceMatch *m,int seat,int elapsed){
@@ -79,6 +95,10 @@ static void spaceDeckEvents(const SpaceMatch *m,int seat,int elapsed){
         }
         for(int j=0;j<SPACE_GUARDS;j++){
             const SpaceGuard *g=&m->guard[team][j];
+            if(known && aboard && !g->hp){
+                int age=SPACE_GUARD_WAIT-g->respawn;
+                spaceDeathSounds(p,spaceWorld(team,spaceWatch(j,m->tick-age)),team,age,elapsed);
+            }
             if(known && aboard && g->hp && g->cooldown>0 &&
                g->cooldown>spaceAudio.guard[team][j]-elapsed){
                 spaceAt(p,spaceWorld(team,spaceWatch(j,m->tick)),team?235:218,.12f,48,1.19f);
@@ -119,7 +139,11 @@ static void spaceEvents(const SpaceMatch *m,int seat){
             else spaceCue(d<480?84:85,i==seat?.30f:exterior*.18f/(1+d*d/360000.f),
                      pan,d<480?1.f:.74f);
         }
-        if(!s->hp)continue;
+        if(!s->hp){
+            if(m->assault && s->mode==SPACE_FOOT && spaceAboard(p) && p->base==s->base)
+                spaceDeathSounds(p,s->pos,i&1,SPACE_RESPAWN-s->respawn,elapsed);
+            continue;
+        }
         if(m->assault){
             if(spaceAudio.tick<0)continue;
             if(s->mode!=old->mode){

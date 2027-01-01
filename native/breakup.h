@@ -5,8 +5,7 @@ static int breakTrace;
 // The tank skirt and carrier hull are much longer than they are tall.
 // Keep the live pose, roll it slightly and drop it onto its lowest vertex.
 // A quarter turn onto local Y would leave both vehicles balancing on end.
-static int wreckFloor(const Model *model,const ModelPart *shape,const Matrix *m,int floor){
-    const s16 *xy=modelCoordinates(modelBank(model),shape);
+static int wreckFloor(const s16 *xy,const ModelPart *shape,const Matrix *m,int floor){
     int n=shape->pointCount;
     int low=INT_MAX;
     for(int i=0;i<n;i++){
@@ -18,18 +17,18 @@ static int wreckFloor(const Model *model,const ModelPart *shape,const Matrix *m,
 static int longBarrel(const ModelPart *shape){
     return shape->unk10[1]>3*max(shape->unk10[0],shape->unk10[2]);
 }
-static void launchArmour(FallingPart *p,const ModelPart *shape,Body *b){
+static void launchArmour(FallingPart *p,const ModelPart *shape,int x,int y){
     int hull=p->bone==1,heavy=shape->radius>=460;
     Vec c=transform(&p->pose,shape->center.x,shape->center.y,shape->center.z);
     // The hull loses its hover. Loose guns fly away from the centre;
     // broad side panels fall closer to the hull.
     if(hull){
         p->speed=(SVec){0,0,-24};
-        p->spin=(SVec){b->y<-10240?-8:8,0,4};
+        p->spin=(SVec){y<-10240?-8:8,0,4};
     }else{
         int speed=heavy?192:392;
-        p->speed.x+=c.x<b->x?-speed:speed;
-        p->speed.y+=c.y<b->y?-speed:speed;
+        p->speed.x+=c.x<x?-speed:speed;
+        p->speed.y+=c.y<y?-speed:speed;
         if(heavy)p->speed.z/=3;
         int drag=heavy?24:5;
         p->spin.x/=drag;p->spin.y/=drag;p->spin.z/=drag;
@@ -37,9 +36,7 @@ static void launchArmour(FallingPart *p,const ModelPart *shape,Body *b){
         if(longBarrel(shape)){p->spin.x/=8;p->spin.z/=8;}
     }
 }
-static void dropArmour(FallingPart *p,Body *b){
-    Model *model=&b->kind->model;
-    ModelPart *shape=model->parts+model->bones[p->bone].part;
+static void dropArmour(FallingPart *p,const ModelPart *shape,const s16 *xy,int floor,s16 scale[3]){
     Matrix *m=&p->pose,turn;
     if(p->flat)return;
     // Rotate about the panel's centre. The rack and door pivots can be
@@ -54,7 +51,7 @@ static void dropArmour(FallingPart *p,Body *b){
     p->speed.z-=40;
     m->t[2]+=lroundf(before.z-after.z)+(p->speed.z>>4);
     if(p->speed.z>0)return;
-    p->floor=wreckFloor(model,shape,m,b->z);
+    p->floor=wreckFloor(xy,shape,m,floor);
     if(m->t[2]<=p->floor){
         // Rest the whole barrel on the grass, not just its muzzle. Preserve
         // its heading and the position of its centre as the other end drops.
@@ -62,11 +59,11 @@ static void dropArmour(FallingPart *p,Body *b){
             SVec angles={0,lroundf(651.89865f*atan2f(-m->m[1][0],m->m[1][1])),0};
             Vec at=transform(m,c.x,c.y,c.z);
             buildEulerRotationMatrix(m,&angles);
-            scaleMatrixAxes(m,b->skeleton->pieces->scale);
+            scaleMatrixAxes(m,scale);
             Vec local=transform(m,c.x,c.y,c.z);
             m->t[0]=lroundf(at.x-local.x);
             m->t[1]=lroundf(at.y-local.y);
-            p->floor=wreckFloor(model,shape,m,b->z);
+            p->floor=wreckFloor(xy,shape,m,floor);
         }
         m->t[2]=p->floor;
         p->flat=1;
@@ -99,6 +96,46 @@ static void launchPiece(FallingPart *p,const ModelPart *shape,int ground,int sca
     // the part on the launch floor, not its pivot halfway below it.
     p->floor=ground+((shape->unk10[1]-shape->center.y)*scale>>12);
 }
+/* Live models use an indexed part table. Cast snapshots flatten it by
+   bone while the level is still resident. Both use the same impulses. */
+typedef struct {
+    const Model *model;
+    const ModelPart *shape;
+    s16 *const *points;
+    int bones,armour;
+} BreakRig;
+static int breakModel(FallingPart *out,BreakRig rig,const Matrix *pose,u32 mask,int blade,
+                      SVec offset,Vec base,int scale,u32 seed,int flightAge){
+    int count=0;
+    for(int i=1;i<rig.bones;i++){
+        if(i==blade || (i<32 && !(mask&(1u<<i))))continue;
+        int part=rig.model?rig.model->bones[i].part:i;
+        if(part<0 || (rig.model && part>=rig.model->unk0))continue;
+        FallingPart *p=out+count++;
+        p->bone=i;
+        p->pose=pose[i];
+        p->pose.t[0]+=offset.x;p->pose.t[1]+=offset.y;p->pose.t[2]+=offset.z;
+        breakImpulse(p,&seed);
+        const ModelPart *shape=rig.shape+part;
+        if(flightAge>=0){
+            /* No floor in flight. Centre the upward impulse on zero and
+               evaluate spin at snapshot age, including skipped frames. */
+            float drift=scale*flightAge/(14*128.f);
+            SVec spin={p->spin.x*flightAge,p->spin.y*flightAge,p->spin.z*flightAge};
+            Matrix turn;
+            buildEulerRotationMatrix(&turn,&spin);
+            composeBoneTransforms(&p->pose,&p->pose,&turn);
+            p->pose.t[0]+=lroundf(drift*p->speed.x);
+            p->pose.t[1]+=lroundf(drift*p->speed.y);
+            p->pose.t[2]+=lroundf(drift*(p->speed.z-416)*4);
+        }else if(rig.armour)launchArmour(p,shape,base.x,base.y);
+        else launchPiece(p,shape,base.z,scale);
+    }
+    return count;
+}
+static BreakRig bodyRig(const Model *m,int armour){
+    return (BreakRig){m,m->parts,NULL,m->boneCount,armour};
+}
 void toggleSkeletonBreakup(Skeleton *s){
     Body *b=s->body;
     clearBodyShocks(b);
@@ -114,7 +151,7 @@ void toggleSkeletonBreakup(Skeleton *s){
     d->born=ticks;
     d->hidden=hidden;
     d->moving=1;
-    if(battlefield==1){
+    if(battlefield==1 || battlefield==2){
         if(!_stricmp(b->kind->name,"tank.baf"))d->wreck=WRECK_TANK;
         if(!_stricmp(b->kind->name,"mtt.baf"))d->wreck=WRECK_CARRIER;
         // The floor calculation expects plain, non-continuation meshes.
@@ -136,21 +173,9 @@ void toggleSkeletonBreakup(Skeleton *s){
         // local to this sound so later script calls retain their settings.
         sound=effectVoice((SoundDef){0x8116,0,255,0x822,0x1400},NULL,&at.x);
     }
-    for(int i=1;i<model->boneCount;i++){
-        int part=model->bones[i].part;
-        if(part<0 || part>=model->unk0 || (i<32 && !(s->drawn&(1u<<i))))continue;
-        if(b==D_8007A7A8->body && IS_JEDI(D_8007A7A8) && i==D_8007A7A8->bladeBone)continue;
-        FallingPart *p=d->part+d->count++;
-        p->bone=i;
-        p->pose=s->bones[i];
-        breakImpulse(p,&seed);
-        ModelPart *shape=model->parts+part;
-        if(d->wreck){
-            launchArmour(p,shape,b);
-            continue;
-        }
-        launchPiece(p,shape,b->z+b->offsetZ,b->scaleZ);
-    }
+    int blade=b==D_8007A7A8->body && IS_JEDI(D_8007A7A8)?D_8007A7A8->bladeBone:-1;
+    d->count=breakModel(d->part,bodyRig(model,d->wreck),s->bones,s->drawn,blade,
+        (SVec){0},(Vec){b->x,b->y,b->z+b->offsetZ},b->scaleZ,seed,-1);
     if(breakTrace)printf("Break %u actor %d %.36s parts %d sound %04x pose %08x\n",ticks,
         b->process==&enemies && b->actor?b->actor->number:-1,b->kind->name,d->count,
         sound>=0?0x8116:0,fingerprint((u8*)d->part,d->count*sizeof *d->part));
@@ -193,22 +218,27 @@ static int fallPiece(FallingPart *p,s16 scale[3]){
     // At the top of a bounce vertical speed can be zero for a tick.
     return !p->flat || z!=p->floor || v->x || v->y || v->z || p->spin.y;
 }
+static int settlePieces(FallingPart *parts,int count,BreakRig rig,int floor,s16 scale[3],int *flat){
+    int moving=0;
+    for(int i=0;i<count;i++){
+        FallingPart *p=parts+i;
+        if(rig.armour){
+            int bone=p->bone;
+            const ModelPart *shape=rig.shape+(rig.model?rig.model->bones[bone].part:bone);
+            const s16 *xy=rig.model?modelCoordinates(modelBank(rig.model),shape):rig.points[bone];
+            dropArmour(p,shape,xy,floor,scale);
+            moving|=!p->flat;
+        }else moving|=fallPiece(p,scale);
+        if(flat && p->flat)(*flat)++;
+    }
+    return moving;
+}
 static void advanceBreakup(Skeleton *s){
     Breakup *d=s->pieces;
     if(!d->moving || d->born==ticks)return;
-    d->moving=0;
     int flat=0;
-    for(int i=0;i<d->count;i++){
-        FallingPart *p=d->part+i;
-        if(d->wreck){
-            dropArmour(p,s->body);
-            if(p->flat)flat++;
-            else d->moving=1;
-            continue;
-        }
-        if(fallPiece(p,d->scale))d->moving=1;
-        if(p->flat)flat++;
-    }
+    d->moving=settlePieces(d->part,d->count,bodyRig(&s->body->kind->model,d->wreck),
+                           s->body->z,d->scale,&flat);
     if(breakTrace && (ticks-d->born==8 || ticks-d->born==30 || !d->moving))
         printf("Break %u from %u flat %d/%d moving %d pose %08x\n",ticks,d->born,flat,d->count,
                d->moving,fingerprint((u8*)d->part,d->count*sizeof *d->part));
