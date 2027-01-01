@@ -155,7 +155,8 @@ static int edCheckConversation(HWND h,EdDialogCheck *c){
        SendDlgItemMessageA(h,ET_QUESTIONS,LB_GETCOUNT,0,0)!=1)return 0;
     SetDlgItemTextA(h,ET_FIND,"");
     if(!editorRecordingDone() || !editorRecordingPlay(-1,1) || !editorRecordingPlay(2624,1))return 0;
-    if(GetFileAttributesA(audioSourcePath())!=INVALID_FILE_ATTRIBUTES){
+    int hasAudio=GetFileAttributesA(audioSourcePath())!=INVALID_FILE_ATTRIBUTES;
+    if(hasAudio){
         if(!edCheckChoose(h,ET_REPLIES,0) || !edCheckPreview(u,ET_DRAFT_PLAY,72) ||
            !edCheckChoose(h,ET_REPLIES,1) || !editorRecordingDone() ||
            !edCheckPreview(u,ET_DRAFT_PLAY,0) || !edCheckChoose(h,ET_LINES,1) ||
@@ -178,9 +179,9 @@ static int edCheckConversation(HWND h,EdDialogCheck *c){
         if(!edTalkDirty(u) || u->values[1]!=1 || u->values[2]!=0 ||
            u->values[3]!=2 || IsWindowEnabled(GetDlgItem(h,ET_QUESTIONS)) ||
            edTalkSelected(h,ET_QUESTIONS)!=-1)return 0;
-        if(disc && (!edCheckPreview(u,ET_DRAFT_PLAY,1) || u->follow<0 ||
-                    u->talks[u->follow].text!=68))return 0;
-        if(disc && pass && c->apply)SendDlgItemMessageA(h,ET_DRAFT_PLAY,BM_CLICK,0,0);
+        if(hasAudio && (!edCheckPreview(u,ET_DRAFT_PLAY,1) || u->follow<0 ||
+                        u->talks[u->follow].text!=68))return 0;
+        if(hasAudio && pass && c->apply)SendDlgItemMessageA(h,ET_DRAFT_PLAY,BM_CLICK,0,0);
         if(!pass){
             SendDlgItemMessageA(h,ET_RESET,BM_CLICK,0,0);
             if(edTalkDirty(u) || u->values[1]!=0 || u->values[2]!=1 ||
