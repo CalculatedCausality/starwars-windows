@@ -84,6 +84,19 @@ class Windows(unittest.TestCase):
         self.assertEqual({p.relative_to(self.target).as_posix(): p.read_bytes()
                           for p in self.target.rglob("*") if p.is_file()}, expected)
 
+    def test_legacy_world_unpack_only(self):
+        old = b"previous world"
+        with patch.object(records, "LEGACY_WORLD", sha256(old).hexdigest()):
+            self.reject(archive(self.files | {"refs/game.tpr": old}))
+            self.reject(archive(self.files | {"refs/world.tpr": old + b"x"}))
+            self.pack.write_bytes(archive(self.files | {"refs/world.tpr": old}))
+            portable.windows(self.pack, self.target)
+            self.assertEqual((self.target / "refs/world.tpr").read_bytes(), old)
+            self.pack.unlink()
+            with self.assertRaises(ValueError):
+                self.export_windows()
+            self.assertFalse(self.pack.exists())
+
     def test_no_disc_or_movies(self):
         self.pack.write_bytes(archive(self.files))
         portable.windows(self.pack, self.target)

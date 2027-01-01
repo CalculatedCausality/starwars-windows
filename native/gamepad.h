@@ -8,7 +8,7 @@ static DWORD (WINAPI *padSet)(DWORD,XINPUT_VIBRATION *);
 static int padPort=-1,padPlaying,padHeld,padIgnore,padTaps;
 static int padX,padHangX,padY,padFrames,padPriority=-1;
 static int padLookX,padLookY,padSpaceActive;
-static int padRefocus,padPrompt;
+static int padRefocus,padPrompt,padMenuEdge;
 
 #ifdef _WIN32
 static void padLoad(void){
@@ -74,6 +74,7 @@ static int padLookAxis(int value){
 static int gamepadPoll(int enabled,int menu,DWORD now){
     static DWORD lastScan;
     static int missed;
+    padMenuEdge=0;
     if(!enabled){gamepadDeactivate();return 0;}
 #ifdef _WIN32
     padLoad();
@@ -115,6 +116,7 @@ static int gamepadPoll(int enabled,int menu,DWORD now){
     int edge=b&~padHeld;
     // A missing sample (including a browser still reconnecting) is not a release.
     if(menu && padRefocus)edge=0;
+    if(menu)padMenuEdge=edge;
     padRefocus=0;
     if(edge){
         padPrompt=1;

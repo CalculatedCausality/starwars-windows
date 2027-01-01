@@ -316,7 +316,8 @@ function launch(args) {
         catch (error) { finish(level, 1, error.message); }
     };
     try {
-        const message = {type:"start", args, manifest};
+        const message = {type:"start", args, manifest,
+            loadingPictures:!navigator.webdriver || new URLSearchParams(location.search).has("loadingPictures")};
         if (editor) {
             level.editor = createTPMEditor(level.view, level.worker, level.display);
             level.worker.postMessage(message);

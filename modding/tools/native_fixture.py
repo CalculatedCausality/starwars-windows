@@ -39,11 +39,12 @@ def _stage(root, names):
         source = PROJECT / ASSETS / name
         target = folder / name
         _identity(source)
-        records.check(source)
+        digest = records.check(source, allow_legacy=True)
         with source.open('rb') as src, target.open('xb') as dest:
             copyfileobj(src, dest)
         _identity(target)
-        records.check(target)
+        if records.check(target, allow_legacy=True) != digest:
+            raise ValueError(f'Changed resource during staging: {source}')
     return folder
 
 

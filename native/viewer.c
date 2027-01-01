@@ -481,6 +481,7 @@ static DWORD battleFrameWait(int64_t elapsed,int64_t frequency){
 }
 #include "weapon_checks.h"
 #include "drill_checks.h"
+#include "loading.h"
 #ifdef __EMSCRIPTEN__
 #include "../web/touch.h"
 #endif
@@ -905,7 +906,13 @@ int main(int argc,char **argv){
         externalArt=mapName;
     }
 #endif
+    int pictures=!battle && !proof && !playEdited && !saveTest && !cinemaTest;
+#ifdef __EMSCRIPTEN__
+    pictures=pictures && EM_ASM_INT({return !!self.loadingPictures;});
+#endif
+    if(pictures && !title && !beginPicture(hwnd,dc,base,!load))goto done;
     relocate(name);
+    if(!pictureStep(hwnd,dc,0))goto done;
     cameraReset();
     progressionStart(base);
     if(history && !endCredits){
@@ -932,7 +939,10 @@ int main(int argc,char **argv){
     CHECK(!(benchmark || renderFrames) || campaignMap || battle);
     if(battle)D_800B6AD4=3; // Garden's player, audio and lighting tables; no campaign progression
     terrainGroupStart(campaignMap && !battle);
-    textures(mapName);loadModels(mapName,editedTextures);cells();
+    textures(mapName);
+    if(!pictureStep(hwnd,dc,0))goto done;
+    loadModels(mapName,editedTextures);cells();
+    if(!pictureStep(hwnd,dc,0))goto done;
     spiderInstall(D_8009A9A0,original);
     initCrates(D_8009A9A0);
     initMoving();
@@ -979,8 +989,9 @@ int main(int argc,char **argv){
         int result=playMovie(hwnd,dc,2);
         if(result<0 || (result!=2 && playMovie(hwnd,dc,0)<0))goto done;
     }
-    int intro=!playEdited && !proof && !saveTest && !load && campaignMap && !battle
+    int intro=!loading.pixels && !playEdited && !proof && !saveTest && !load && campaignMap && !battle
               ? (title?3:levelMovie(D_800B6AD4)) : -1;
+    if(!load && !pictureStep(hwnd,dc,1))goto done;
     menuInit(title,original,deployment,!proof);
     if(endCredits)openCredits(1);
     if(cinemaTest){
@@ -1082,7 +1093,9 @@ int main(int argc,char **argv){
     }
     if(load){
         for(unsigned i=0;i<saved.count;i++){
-            if(!(i%120)){
+            if(!(i%120) && loading.pixels){
+                if(!pictureStep(hwnd,dc,0))goto done;
+            }else if(!(i%120)){
 #ifdef __EMSCRIPTEN__
                 emscripten_sleep(0);
 #endif
@@ -1103,6 +1116,7 @@ int main(int argc,char **argv){
             if(!saveTest)MessageBoxA(hwnd,message,"Load game",MB_ICONERROR);
             return 1;
         }
+        if(!pictureStep(hwnd,dc,1))goto done;
         yaw=saved.viewYaw;pitch=saved.viewPitch;restoring=0;menuShow(PLAYING);
         if(campaignMap){
             if(rating.loads<UINT_MAX)rating.loads++;
@@ -1210,7 +1224,7 @@ int main(int argc,char **argv){
                 now=GetTickCount();
             }
             if(menuPage==CREDITS)advanceCredits(now);
-            if(titleScreen)pumpAudio();
+            if(titleScreen && !loadWait[0])pumpAudio();
             if(liveLoss && !loadWait[0]){
                 pending+=lossFirst?1.f/30:fminf(.1f,(now-prev)*.001f);
                 lossFirst=0;
@@ -1257,6 +1271,7 @@ int main(int argc,char **argv){
         if(intro>=0){
             gamepadDeactivate();
             if(playMovie(hwnd,dc,intro)<0)goto done;
+            if(title && pictures && (!beginPicture(hwnd,dc,base,0) || !pictureStep(hwnd,dc,1)))goto done;
             intro=-1;
             resetMouse();
             now=prev=GetTickCount();
@@ -1399,6 +1414,7 @@ int main(int argc,char **argv){
         }
     }
 done:
+    free(loading.pixels);
     if(field.ready){
         resetMouse();
         if(field.hills)glDeleteLists(field.hills,1);

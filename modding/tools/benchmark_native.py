@@ -96,7 +96,7 @@ def main():
     from native_fixture import records
     # Measure the same verified sound banks and maps as the installed player.
     assets = EXE.parent / "assets"
-    hashes = {str((assets / name).relative_to(ROOT)): records.check(assets / name)
+    hashes = {str((assets / name).relative_to(ROOT)): records.check(assets / name, allow_legacy=True)
               for name in records.RECORDS}
     hashes.update(script_hashes(args.levels))
     report = {

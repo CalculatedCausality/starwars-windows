@@ -3,6 +3,7 @@
 importScripts("gpu.js", "gl.js", "renderer.js", "game.js");
 
 self.active = true;
+self.hiddenMs = 0;
 self.keys = new Set();
 self.touchHeld = new Set();
 self.touchTaps = new Set();
@@ -186,9 +187,12 @@ self.onmessage = ({data}) => {
     case "start":
         if (started) return;
         started = true;
+        self.loadingPictures = data.loadingPictures;
         start(data).catch(e => finish(1,e));
         break;
     case "focus":
+        if (self.active && !data.active) self.inactiveSince = performance.now();
+        if (!self.active && data.active) self.hiddenMs += performance.now() - self.inactiveSince;
         self.active = data.active;
         if (!data.active) {
             clearKeys();

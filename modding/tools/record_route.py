@@ -101,7 +101,7 @@ def record(level, route, first, last, output, *, entry_save=None, podrace=False,
     for name in records.RECORDS:
         if name == 'world.tpr' and entry_save is not None:
             continue
-        records.check(assets / name)
+        records.check(assets / name, allow_legacy=True)
     command = [exe, *source, '--tour-clip', str(first), str(last)]
     if carry is not None:
         command.append('--carry=' + carry.hex())

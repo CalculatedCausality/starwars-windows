@@ -25,10 +25,10 @@ def inventory():
     return result, [f"modding/movies/movie{i:02}.fmv" for i in range(12)]
 
 
-def assets(movies=False):
+def assets(movies=False, *, allow_legacy=False):
     result, optional = inventory()
     for name in records.RECORDS:
-        records.check(result["refs/" + name])
+        records.check(result["refs/" + name], allow_legacy=allow_legacy)
     if movies:
         for name in optional:
             if (ROOT / name).is_file():
@@ -117,7 +117,7 @@ class Game(BaseHTTPRequestHandler):
 
 def open_server(port):
     files = program()
-    resources = assets(movies=True)
+    resources = assets(movies=True, allow_legacy=True)
     manifest = {}
     for i, (name, path) in enumerate(resources.items()):
         url = f"data/{i}"

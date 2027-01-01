@@ -76,7 +76,11 @@
             if (manifest[path]) await checkMovie(manifest[path][0][1]);
         }
         for (const [path, check] of Object.entries(checks)) {
-            if (!await matches(manifest[path][0][1], ...check)) return null;
+            const blob = manifest[path][0][1];
+            if (await matches(blob, ...check)) continue;
+            // The previous five-file pack has no campaign loading pictures.
+            if (path !== "refs/world.tpr" || !await matches(blob, 16330044,
+                "acc7fa5843a43e082b832796e359bbaf1a5560fbab468c604627236e1b828cf1")) return null;
         }
         return manifest;
     }

@@ -8,6 +8,7 @@ static const char *const campaignLevels[]={
     "RACE","MAUL","BIGCITY","ASSAULT","FINAL"
 };
 enum { campaignCount=sizeof campaignLevels/sizeof campaignLevels[0] };
+static const unsigned char pictureCounts[]={2,2,4,1,1,4,5,2,3,3,3};
 
 /* SaveHeader.battle uses these stable indices; zero is the campaign and
    slot 4 is retired. Never renumber an existing replay.

@@ -201,8 +201,8 @@ def windows(pack, target):
                         raise ValueError("Truncated TPM1 data")
                     out.write(block)
                     left -= len(block)
-            if name.startswith("refs/") and records.checksum(path) != records.RECORDS[path.name]:
-                raise ValueError(f"Incorrect TPM1 data: {name}")
+            if name.startswith("refs/"):
+                records.check(path, allow_legacy=True)
         if src.read(1):
             raise ValueError("Trailing TPM1 data")
         # Reserve exclusively even if another export finished during validation.

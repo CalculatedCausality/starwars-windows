@@ -61,6 +61,12 @@ def _level(data):
 def _sections(name, data):
     if name.endswith(".LVL"):
         yield from _level(data)
+    elif name.endswith(".RGB"):
+        # Identical margins, logo and loading frame are stored just once.
+        if len(data) != 320*256*3:
+            raise ValueError("Invalid loading picture")
+        for start, end in ((0, 23), (23, 161), (161, 256)):
+            yield b"RGB3", data[start*960:end*960]
     elif name.endswith(".TPD"):
         if len(data) != 2880 or data[:4] != b"TPD1":
             raise ValueError("Invalid tripod patch")
@@ -109,7 +115,7 @@ def convert(files: dict[str, Path], target: Path):
         if logical.endswith(".MIS"):
             continue
         if len(logical) >= 48 or not re.fullmatch(
-                r"modding/(built|extracted)/[A-Z0-9_]+(?:\.TRIPOD)?\.(LVL|VRM|VRJ|TPD|BTP)", logical):
+                r"modding/(built|extracted)/[A-Z0-9_]+(?:\.TRIPOD)?\.(LVL|VRM|VRJ|TPD|BTP|RGB)", logical):
             raise ValueError(f"Invalid world resource: {logical}")
         data = path.read_bytes()
         if not 0 < len(data) <= 16 << 20:

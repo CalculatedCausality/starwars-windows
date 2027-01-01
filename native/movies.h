@@ -3,22 +3,51 @@
 #ifndef NATIVE_MOVIES_H
 #define NATIVE_MOVIES_H
 
-enum { MOVIE_COUNT=12 };
+enum { MOVIE_COUNT=12, MOVIE_CLIP=1, MOVIE_PICTURE=2 };
 static int moviePlaying,movieSkipped;
 static const char *cinemaCapture;
 // Space and Enter are also polled during play. A skip must never jump or
 // choose a reply on the first tick after the movie.
 static unsigned char movieHeld[256];
 static int movieInput(UINT msg,WPARAM key,LPARAM l){
+#ifndef __EMSCRIPTEN__
+    if(msg==WM_SYSKEYUP && key==VK_MENU)movieHeld[key]=0;
+    if(moviePlaying==MOVIE_PICTURE){
+        if(msg==WM_SYSKEYDOWN && key==VK_MENU)msg=WM_KEYDOWN;
+        if(msg==WM_MBUTTONDOWN || msg==WM_XBUTTONDOWN)msg=WM_LBUTTONDOWN;
+    }
+#endif
     int press=msg==WM_KEYDOWN && !(l&(1L<<30));
     if((msg==WM_KEYUP || press) && key<256)movieHeld[key]=0;
     if(!moviePlaying)return 0;
-    if(press && (key==VK_ESCAPE || key==VK_SPACE || key==VK_RETURN)){
+    if(press && key<256 && (moviePlaying==MOVIE_PICTURE || key==VK_ESCAPE || key==VK_SPACE || key==VK_RETURN)){
         movieHeld[key]=1;
         movieSkipped=1;
     }
     if(msg==WM_LBUTTONDOWN || msg==WM_RBUTTONDOWN)movieSkipped=1;
     return msg==WM_KEYDOWN || msg==WM_MOUSEMOVE || msg==WM_LBUTTONDOWN || msg==WM_RBUTTONDOWN;
+}
+
+static void movieBegin(HWND hwnd,int kind){
+    resetMouse();
+    if(GetCapture()==hwnd)ReleaseCapture();
+    moviePlaying=kind;
+    movieSkipped=0;
+    // The menu poll already masks held buttons until release.
+    gamepadPoll(GetForegroundWindow()==hwnd,1,GetTickCount());
+}
+static int moviePoll(HWND hwnd){
+    MSG msg;
+    while(PeekMessageA(&msg,NULL,0,0,PM_REMOVE)){
+        if(msg.message==WM_QUIT){PostQuitMessage((int)msg.wParam);return -1;}
+        DispatchMessageA(&msg);
+    }
+    gamepadPoll(GetForegroundWindow()==hwnd,1,GetTickCount());
+    if(padMenuEdge&(0xffff|PAD_LT|PAD_RT))movieSkipped=1;
+    return movieSkipped?2:0;
+}
+static void movieEnd(void){
+    moviePlaying=0;
 }
 
 // menu1.c: playLevelIntroMovie uses one signed byte per level (-1 = none).
@@ -47,29 +76,22 @@ static void movieDraw(HWND hwnd,HDC dc,const unsigned char *pixels,int w,int h){
 // Keep the normal input loop, including skip-key suppression, in C.
 void webControls(void);
 static int streamMovie(HWND hwnd,int id){
-    resetMouse();
-    if(GetCapture()==hwnd)ReleaseCapture();
-    moviePlaying=1;
-    movieSkipped=0;
+    movieBegin(hwnd,MOVIE_CLIP);
     webControls();
     EM_ASM({
         self.movieResult=-1;
         self.movieSerial=(self.movieSerial||0)+1;
         self.postMessage({type:"movie",url:self.movies[$0],serial:self.movieSerial});
     },id);
-    int result=-1;
-    while((result=EM_ASM_INT({return self.movieResult;}))<0){
-        MSG msg;
-        while(PeekMessageA(&msg,NULL,0,0,PM_REMOVE)){
-            if(msg.message==WM_QUIT){PostQuitMessage((int)msg.wParam);goto done;}
-            DispatchMessageA(&msg);
-        }
-        if(movieSkipped){result=2;break;}
+    int result;
+    // The final video event and a skip can arrive in the same worker turn.
+    while(!(result=moviePoll(hwnd))){
+        result=EM_ASM_INT({return self.movieResult;});
+        if(result>=0)break;
         MsgWaitForMultipleObjects(0,NULL,FALSE,16,QS_ALLINPUT);
     }
-done:
     EM_ASM({self.postMessage({type:"movieStop"});});
-    moviePlaying=0;
+    movieEnd();
     return result;
 }
 #endif
@@ -108,10 +130,7 @@ static int playMovie(HWND hwnd,HDC dc,int id){
     if(!pixels || !audio.lpData || fread(audio.lpData,1,bytes,fp)!=bytes ||
        fseek(fp,sizeof header,SEEK_SET) || fread(pixels,1,stride,fp)!=stride)goto done;
 
-    resetMouse();
-    if(GetCapture()==hwnd)ReleaseCapture();
-    moviePlaying=1;
-    movieSkipped=0;
+    movieBegin(hwnd,MOVIE_CLIP);
     glPushAttrib(GL_ALL_ATTRIB_BITS);
     glMatrixMode(GL_PROJECTION);glPushMatrix();glLoadIdentity();
     glMatrixMode(GL_MODELVIEW);glPushMatrix();glLoadIdentity();
@@ -129,16 +148,8 @@ static int playMovie(HWND hwnd,HDC dc,int id){
     // Some STRs end with a short tail of stereo audio after the last frame.
     result=1;
     for(;;){
-        MSG msg;
-        while(PeekMessageA(&msg,NULL,0,0,PM_REMOVE)){
-            if(msg.message==WM_QUIT){
-                PostQuitMessage((int)msg.wParam);
-                result=-1;
-                goto finish;
-            }
-            DispatchMessageA(&msg);
-        }
-        if(movieSkipped){result=2;break;}
+        int action=moviePoll(hwnd);
+        if(action){result=action;break;}
         DWORD elapsed=GetTickCount()-start;
         if(elapsed>=duration && (!playingAudio || (audio.dwFlags&WHDR_DONE) ||
                                 elapsed>=audioMs+250))break;
@@ -155,7 +166,6 @@ static int playMovie(HWND hwnd,HDC dc,int id){
         }
         MsgWaitForMultipleObjects(0,NULL,FALSE,5,QS_ALLINPUT);
     }
-finish:
     printf("Movie %d: %u/%u frames, last %u, visible %d, audio %s, result %d\n",
            id,draws,frames,shown+1,!!IsWindowVisible(hwnd),
            !playingAudio?"silent":(audio.dwFlags&WHDR_DONE)?"finished":"playing",result);
@@ -167,7 +177,7 @@ finish:
     glMatrixMode(GL_MODELVIEW);glPopMatrix();
     glMatrixMode(GL_PROJECTION);glPopMatrix();
     glPopAttrib();
-    moviePlaying=0;
+    movieEnd();
 done:
     if(!result)fprintf(stderr,"Cannot read %s\n",path);
     free(audio.lpData);
