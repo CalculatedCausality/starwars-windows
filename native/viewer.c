@@ -240,6 +240,7 @@ static void block(int x,int y,int z,u32 b,unsigned a,unsigned blocks,int layer){
         }
     }while(head&32);
 }
+static void channelBuild(void);
 static void cells(void){
     holds.count=0;
     terrainFadeClear();
@@ -279,6 +280,7 @@ static void cells(void){
             p+=2;
         }
     }
+    if(battlefield==swampLevelId)channelBuild();
     holds.fixed=holds.count;
     if(holds.fixed>1)qsort(holds.items,holds.fixed,sizeof(Hold),holdOrder);
     terrainDraw.fixed=terrainDraw.count;animFixed=animCount;
@@ -491,6 +493,7 @@ EM_ASYNC_JS(void,webFrameWait,(double started,DWORD original,int idle),{
 #include "crossing/play.h"
 #include "lost/play.h"
 #include "river_level.h"
+#include "swamp_level.h"
 #include "scatter.h"
 
 static void drawFrame(int w,int h,int battle,int shieldTest,const CameraView *inspect){
@@ -507,13 +510,18 @@ static void drawFrame(int w,int h,int battle,int shieldTest,const CameraView *in
     GLfloat sky[]={(haze.color&255)/255.f,((haze.color>>8)&255)/255.f,
                    ((haze.color>>16)&255)/255.f,1};
     if(!battle)glClearColor(sky[0],sky[1],sky[2],1);
-    WorldFrame frame=worldProjection(w,h,cinematicBars,battle==riverLevelId);
+    if(battle==swampLevelId)glClearColor(.54f,.67f,.58f,1);
+    WorldFrame frame=worldProjection(w,h,cinematicBars,battle==riverLevelId || battle==swampLevelId);
     glRotatef(-90-pitch*57.29578f,1,0,0);glRotatef(yaw*57.29578f,0,0,1);
     glTranslatef(-eye.x,-eye.y,-eye.z);
     glBindTexture(GL_TEXTURE_2D,terrainDraw.texture);
     drawCity(haze,sky);
     ripple();
-    if(battle){
+    if(battle==swampLevelId){
+        glFogfv(GL_FOG_COLOR,(GLfloat[]){.54f,.67f,.58f,1});
+        glFogi(GL_FOG_MODE,GL_LINEAR);glFogf(GL_FOG_START,13*128);glFogf(GL_FOG_END,46*128);
+        glEnable(GL_FOG);
+    }else if(battle){
         int skyId=battle==riverLevelId?1:battle; // share Naboo's skyline
         CHECK((unsigned)(skyId-1)<sizeof horizonPaint/sizeof *horizonPaint);
         drawHorizon(skyId,ticks);
@@ -523,19 +531,21 @@ static void drawFrame(int w,int h,int battle,int shieldTest,const CameraView *in
     applyWeaponLights(terrainDraw.color);
     worldBegin(&terrainDraw,mesh,eye,yaw,pitch,!battle);
     if(!battle)cityDrawRuns(fixedVertices,haze.bottom/256-128);
+    else if(battle==swampLevelId)channelOpaque();
     else worldOpaque(&terrainDraw,mesh,0,fixedVertices);
     glDisable(GL_CULL_FACE);
     worldOpaque(&terrainDraw,mesh,fixedVertices,movingVertices-fixedVertices);
     worldEnd();
     sceneryDraw(0);
-    if(battle)glDisable(GL_FOG);
-    if(battle==riverLevelId)riverLevelShadows();
+    if(battle && battle!=swampLevelId)glDisable(GL_FOG);
+    if(battle==riverLevelId || battle==swampLevelId)riverLevelShadows();
     // Models and shields use the same world projection until the HUD.
     ModelView world=modelView();
     drawModels(world);
     if(field.ready)fieldDraw();
     drawScatter();
     worldTransparent(&terrainDraw,mesh,!battle);
+    if(battle==swampLevelId)glDisable(GL_FOG);
     restoreWeaponLights(terrainDraw.color);
     sceneryDraw(1);
     overlay(frame.w,frame.h,&world);
@@ -1024,7 +1034,7 @@ int main(int argc,char **argv){
     yaw=atan2f(b.x-a.x,b.y-a.y);
     pitch=atan2f(b.z-a.z,hypotf(b.x-a.x,b.y-a.y));
     CHECK(!(benchmark || renderFrames) || campaignMap || battle);
-    if(battle)D_800B6AD4=3; // Garden's player, audio and lighting tables; no campaign progression
+    if(battle)D_800B6AD4=battle==swampLevelId?1:3;
     terrainGroupStart(campaignMap && !battle);
     textures(mapName);
     if(!pictureStep(hwnd,dc,0))goto done;
@@ -1038,9 +1048,9 @@ int main(int argc,char **argv){
     if(battle>=2)cameraDistance=680;
     if(battle==riverLevelId)cameraDistance=128*5.7f/cosf(.32f);
     if(scenario==DOOR)cameraDistance=380;
-    initAudio(battle?"GARDEN":base,(!proof && !saveTest && !cinemaTest) || scenario==AUDIO);
+    initAudio(battle==swampLevelId?"SWAMP":battle?"GARDEN":base,(!proof && !saveTest && !cinemaTest) || scenario==AUDIO);
     CHECK(!tourLast || (speechFile && !device));
-    recording=deployment!=riverLevelId && !playEdited && (campaignMap || battle) && (!proof || saveTest==3) && (name==path || base==name);
+    recording=deployment<customSlots && !playEdited && (campaignMap || battle) && (!proof || saveTest==3) && (name==path || base==name);
     srand(1);
     breakTrace=getenv("TPM_BREAK_TRACE")!=NULL;
     if(shieldTest)CHECK((battle==1 || !_stricmp(base,"FEDSHIP")) && !scenario && !fight);
@@ -1088,7 +1098,7 @@ int main(int argc,char **argv){
         else checkCinema(hwnd,dc,endCredits);
         goto done;
     }
-    if(battle)setFallbackMusicTrack(battle==riverLevelId?99:110);
+    if(battle)setFallbackMusicTrack(battle==swampLevelId?105:battle==riverLevelId?99:110);
     if(drillTest){
         if(drillTest==2)checkReinforcements(hwnd,dc);
         else checkDrill(hwnd,dc,drillTest);

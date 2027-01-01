@@ -13,7 +13,9 @@ static const char missingPack[]="Files missing. Rebuild the level pack.";
 static HANDLE loadWait[2]; // replay confirmed, child exited
 static GLuint menuTexture;
 static const char riverTitle[]="Across the river";
+static const char swampTitle[]="Swamp STAP";
 static const char *currentLevelName(void){
+    if(menuBattle==swampLevelId)return swampTitle;
     if(menuBattle==riverLevelId)return riverTitle;
     if(!menuBattle)return campaignMap?levelNames[D_800B6AD4]:NULL;
     for(int i=0;i<armyCount;i++)if(battleIds[i]==menuBattle){
@@ -38,7 +40,7 @@ static int loadRow(void){return titleScreen?titleLoadRow:pauseLoadRow;}
 static int listPage(void){return menuPage==LEVELS || menuPage==BONUS_GAMES || menuPage==MOVIES;}
 static int bonusSubmenu(void){return menuPage==ARMIES || menuPage==DEFENCE_MAPS || menuPage==LOST_MISSIONS;}
 static const struct {const char *name,*option;} lostRows[]={
-    {"Swamp STAP"," --stap"},{riverTitle," --antitank"},{"Obi-Wan's AAT"," --aat"},{"Back",NULL}
+    {swampTitle," --stap"},{riverTitle," --antitank"},{"Obi-Wan's AAT"," --aat"},{"Back",NULL}
 };
 static const char *playtestOptions[]={"Resume","Inventory","End playtest"};
 static const char *lossOptions[]={"Load game","Restart level","Main menu"};

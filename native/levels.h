@@ -18,7 +18,8 @@ static const char *const customLevels[]={
 };
 static const int battleIds[]={1,5,6,7};
 /* Private deployment outside the public editor, menu and replay tables. */
-enum { riverLevelId=8 };
+enum { riverLevelId=8, swampLevelId=9 };
+static const char swampLevelName[]="CHANNEL";
 static const char riverLevelName[]="RIVERBANK";
 enum { customSlots=sizeof customLevels/sizeof customLevels[0],customCount=customSlots-2,
        armyCount=sizeof battleIds/sizeof battleIds[0] };
@@ -50,12 +51,14 @@ static int customMapId(int id){
     return id;
 }
 static int customLevelId(const char *base){
+    if(!_stricmp(base,swampLevelName))return swampLevelId;
     if(!_stricmp(base,riverLevelName))return riverLevelId;
     for(int id=1;id<customSlots;id++)
         if(customLevels[id] && !_stricmp(base,customLevels[id]))return id;
     return 0;
 }
 static const char *customLevelName(int id){
+    if(id==swampLevelId)return swampLevelName;
     if(id==riverLevelId)return riverLevelName;
     return (unsigned)id<customSlots?customLevels[id]:NULL;
 }
