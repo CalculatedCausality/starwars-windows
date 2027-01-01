@@ -396,6 +396,41 @@ try {
     await audio();
     console.log("Passed: ship dialogue and return to play",scene.speech,"speech starts");
     await shot("ship");
+
+    // The west end of the starting street contains QUEEN spawn 250.
+    // Steer with normal inputs, using the live heading after the scene.
+    await title();
+    await tap("Campaign Levels");
+    await start("Escape from Theed");
+    await page.setViewportSize(landscape);
+    const end=Date.now()+150000;
+    let queen=await frame(),held="";
+    while (!queen?.outcome && Date.now()<end) {
+        let key="";
+        if (queen?.control) {
+            const goal=Math.atan2(queen.x+11635,19571-queen.y)*4096/(2*Math.PI);
+            const turn=(goal-queen.heading+6144)%4096-2048;
+            key=Math.abs(turn)<340?"w":turn>0?"a":"d";
+        } else if (queen?.speech && await button("Use").isVisible()) await tap("Use");
+        if (held!==key) {
+            if (held) await page.keyboard.up(held);
+            if (key) await page.keyboard.down(key);
+            held=key;
+        }
+        queen=await frame();
+    }
+    if (held) await page.keyboard.up(held);
+    assert.equal(queen.outcome,9);
+    await mode("choices");
+    await tap("Next");
+    await shot("queen-loss");
+    const behind=await frame();
+    assert.ok(behind.tick>queen.tick && behind.outcome===9 && !behind.control && !behind.actions);
+    await page.setViewportSize(portrait);
+    for (const label of ["Load Game","Restart Level","Quit"]) await button(label).waitFor();
+    await tap("Quit");
+    await button("New Game").waitFor();
+    console.log("Passed: Queen escort loss, live level, neutral input, portrait choices and title");
     assert.deepEqual(errors,[]);
 } finally {
     await browser.close();

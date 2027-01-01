@@ -90,15 +90,18 @@ static void tintStatusArt(struct StatusSprite *sprite,const u8 *g,const u8 *colo
     free(pixels);
 }
 
-static void statusQuad(s32 x,s32 y,s32 wider,const u8 *g){
-    float u=(float)g[7]/statusExtent(g[7]),v=(float)g[6]/statusExtent(g[6]);
-    s32 right=x+g[7]+wider,bottom=y+g[6];
+static void statusRegion(s32 x,s32 y,s32 wider,s32 higher,const u8 *g,int partX,int partY){
+    float u=(float)(partX?partX:g[7])/statusExtent(g[7]),v=(float)(partY?partY:g[6])/statusExtent(g[6]);
+    s32 right=x+g[7]+wider,bottom=y+g[6]+higher;
     glBegin(GL_QUADS);
     glTexCoord2f(0,0);glVertex2i(x,y);
     glTexCoord2f(u,0);glVertex2i(right,y);
     glTexCoord2f(u,v);glVertex2i(right,bottom);
     glTexCoord2f(0,v);glVertex2i(x,bottom);
     glEnd();
+}
+static void statusQuad(s32 x,s32 y,s32 wider,const u8 *g){
+    statusRegion(x,y,wider,0,g,0,0);
 }
 
 static const u8 *bindStatusArt(unsigned index,const u8 *color){
@@ -118,7 +121,7 @@ static const u8 *bindStatusArt(unsigned index,const u8 *color){
     return g;
 }
 
-void drawOverlaySprite(s32 x,s32 y,s32 wider,s32 piece,u8 *color){
+static void overlayRegion(s32 x,s32 y,s32 wider,s32 higher,s32 piece,const u8 *color,int partX,int partY){
     glPushAttrib(GL_ENABLE_BIT|GL_COLOR_BUFFER_BIT|GL_TEXTURE_BIT|GL_CURRENT_BIT);
     glDisable(GL_DEPTH_TEST);glDisable(GL_CULL_FACE);glDisable(GL_FOG);
     glEnable(GL_TEXTURE_2D);glEnable(GL_ALPHA_TEST);
@@ -131,14 +134,17 @@ void drawOverlaySprite(s32 x,s32 y,s32 wider,s32 piece,u8 *color){
     if(solid || sprite->opaque){
         glDisable(GL_BLEND);
         glAlphaFunc(GL_GREATER,solid?0.f:0.75f);
-        statusQuad(x,y,wider,g);
+        statusRegion(x,y,wider,higher,g,partX,partY);
     }
     if(!solid && sprite->blend){
         glEnable(GL_BLEND);
         glAlphaFunc(GL_EQUAL,128.f/255.f);
         if(half) glBlendFunc(GL_SRC_ALPHA,GL_ONE_MINUS_SRC_ALPHA);
         else glBlendFunc(GL_ONE,GL_ONE);
-        statusQuad(x,y,wider,g);
+        statusRegion(x,y,wider,higher,g,partX,partY);
     }
     glPopAttrib();
+}
+void drawOverlaySprite(s32 x,s32 y,s32 wider,s32 piece,u8 *color){
+    overlayRegion(x,y,wider,0,piece,color,0,0);
 }

@@ -44,6 +44,9 @@ static const struct {const char *name,*option;} lostRows[]={
 static const char *playtestOptions[]={"Resume","Inventory","End playtest"};
 static const char *lossOptions[]={"Load game","Restart level","Main menu"};
 static WCHAR failureReason[64];
+static char lossLabels[4][64];
+static int lossLeaving,lossFirst;
+enum { LOSS_TOP=84, LOSS_STEP=18, LOSS_X=160, LOSS_HALF=60 };
 // The original title menu plays the behind-the-scenes reel. Also let the
 // player revisit individual campaign clips in story order.
 static const struct {int id,level;const char *name;} movieRows[]={
@@ -66,6 +69,7 @@ static int menuRows(void){
     return titleScreen?sizeof titleOptions/sizeof *titleOptions:sizeof pauseOptions/sizeof *pauseOptions;
 }
 static int rowTop(void){
+    if(liveLoss)return LOSS_TOP*3;
     if(menuPage==DRILL_MENU)return 263;
     if(listPage())return 182;
     if(menuPage==LOSS_MENU || playEdited)return 320;
@@ -73,6 +77,7 @@ static int rowTop(void){
     return titleScreen?252:242;
 }
 static int rowStep(void){
+    if(liveLoss)return LOSS_STEP*3;
     if(menuPage==DRILL_MENU)return 43;
     if(listPage())return 468/menuRows();
     if(menuPage==ROOT_MENU && !playEdited)return titleScreen?52:45;
@@ -94,7 +99,7 @@ static float slideOffset(DWORD now){
 static const char *menuText(int i){
     if(menuPage==DRILL_MENU)return drillOption(i);
     if(playEdited)return playtestOptions[i];
-    if(menuPage==LOSS_MENU)return lossOptions[i];
+    if(menuPage==LOSS_MENU)return liveLoss?lossLabels[i]:lossOptions[i];
     if(menuPage==MOVIES)return movieRows[i].name?movieRows[i].name:levelNames[movieRows[i].level];
     if(menuPage==LEVELS)return i==campaignCount?"Back":levelNames[i];
     if(menuPage==BONUS_GAMES)return levelNames[campaignCount+i];
@@ -117,14 +122,41 @@ static void menuShow(int page){
     resetMouse();
     if(page==ROOT_MENU && !playEdited)hasSave=readSave(0);
 }
+static int lossReason(int why){
+    return why>=6 && why<=13?TEXT_KILLED+why-6:0;
+}
 static void openFailure(HWND hwnd){
-    if(device)waveOutPause(device);
+    liveLoss=campaignMap && !menuBattle;
+    if(liveLoss){
+        static const unsigned labels[]={TEXT_LOAD_GAME,TEXT_RESTART,TEXT_QUIT,TEXT_SELECT};
+        for(int i=0;i<4;i++)CHECK(noticeLabel(labels[i],lossLabels[i]));
+        CHECK(!restoring);
+        recording=0;
+        lossFirst=1;
+        memset(&saber,0,sizeof saber);
+        setCinematicLetterbox(0);
+        endDialog(0);
+        D_80086814=D_80086374=stickX=stickY=0;
+    }else if(device)waveOutPause(device);
     if(GetCapture()==hwnd)ReleaseCapture();
     menuShow(LOSS_MENU);
     failureReason[0]=0;
-    if(D_800B6AD8>=6)discLabel(TEXT_KILLED+D_800B6AD8-6,failureReason);
+    if(lossReason(D_800B6AD8))discLabel(lossReason(D_800B6AD8),failureReason);
     hasSave=readSave(0) && !missingSaveFiles;
     if(!hasSave)menuRow=campaignMap || menuBattle?1:2;
+}
+static void lossTick(void){
+    // Keep the entrance carry and the real death count for restart. A
+    // script can still write another result while its actors wind down.
+    int why=D_800B6AD8,deaths=combatStats.deaths;
+    D_8007774C=2; // INPUT_MENU
+    stickX=stickY=D_80086814=D_80086374=0;
+    advanceMoving();
+    noticeTick();
+    advanceLevel(0,0,0,0);
+    audioTick();
+    D_800B6AD8=why;
+    combatStats.deaths=deaths;
 }
 #include "credits.h"
 #include "rating_screen.h"
@@ -240,11 +272,24 @@ static void menuChoose(HWND hwnd){
         if(!menuRow)resumeGame();
         else PostQuitMessage(0);
     }else if(menuPage==LOSS_MENU){
+        if(liveLoss && !lossLeaving){
+            lossTone(0);
+            if(menuRow){
+                // main.c: Restart and Quit darken after confirmation.
+                menuNotice=NULL;lossLeaving=1;
+                D_8008897C=-1;D_80088A10=0;D_80088A0C=32;
+                return;
+            }
+        }
         if(menuRow==0)chooseLoad();
         else if(menuRow==1)chooseRestart();
         else if(launchGame("",1,transitionTest?" --title --test-cinema":" --title")){
             menuNotice="Windows could not open the main menu.";menuDirty=1;
         }else PostQuitMessage(0);
+        if(lossLeaving && menuNotice){
+            lossLeaving=0;
+            D_8008897C=1;D_80088A10=0;
+        }
     }else if((listPage() || bonusSubmenu()) && menuRow==menuRows()-1){
         menuBack();
     }else if(menuPage==MOVIES){
@@ -316,6 +361,11 @@ static void menuChoose(HWND hwnd){
 }
 static RECT menuBounds(HWND hwnd){
     RECT r;GetClientRect(hwnd,&r);
+    if(liveLoss){
+        int w=min(r.right,r.bottom*4/3),h=w*3/4;
+        int x=(r.right-w)/2,y=(r.bottom-h)/2;
+        return (RECT){x,y,x+w,y+h};
+    }
     int w=min(r.right,r.bottom*MENU_W/MENU_HEIGHT),h=w*MENU_HEIGHT/MENU_W;
     int x=(r.right-w)/2,y=(r.bottom-h)/2;
     return (RECT){x,y,x+w,y+h};
@@ -330,7 +380,7 @@ static int menuPoint(HWND hwnd,LPARAM l,int *x,int *y){
 #include "ship_log.h"
 static int menuInput(HWND hwnd,UINT msg,WPARAM key,LPARAM l){
     if(!menuEnabled)return 0;
-    if(loadWait[0] || openMovie>=0 || openEditor)return msg==WM_KEYDOWN || msg==WM_LBUTTONDOWN || msg==WM_RBUTTONDOWN;
+    if(lossLeaving || loadWait[0] || openMovie>=0 || openEditor)return msg==WM_KEYDOWN || msg==WM_LBUTTONDOWN || msg==WM_RBUTTONDOWN;
     if(menuPage==CREDITS)return creditsInput(msg,key,l);
     if(menuPage==RATING)return ratingInput(msg,key,l);
     if(menuPage==SHIP_LOG)return shipLogInput(hwnd,msg,key,l);
@@ -371,6 +421,8 @@ static int menuInput(HWND hwnd,UINT msg,WPARAM key,LPARAM l){
     if(menuPage==LOADING)return msg==WM_KEYDOWN || msg==WM_LBUTTONDOWN || msg==WM_RBUTTONDOWN;
     if(msg==WM_KEYDOWN){
         int n=menuRows();
+        if(liveLoss && (l&(1L<<30)))return 1;
+        if(liveLoss && (key==VK_UP || key==VK_DOWN || key=='W' || key=='S'))lossTone(1);
         if(menuPage==DRILL_MENU && menuRow<=DR_WHERE && (key==VK_LEFT || key==VK_RIGHT))
             drillChoose(key==VK_RIGHT?1:-1);
         else if(key==VK_UP || key=='W')selectRow((menuRow+n-1)%n,1);
@@ -384,7 +436,8 @@ static int menuInput(HWND hwnd,UINT msg,WPARAM key,LPARAM l){
         int x,y;
         if(!menuPoint(hwnd,l,&x,&y))return 1;
         y-=rowTop();
-        if(x>=MENU_MID-MENU_HALF && x<MENU_MID+MENU_HALF && y>=0 && y<rowStep()*menuRows()){
+        int half=liveLoss?LOSS_HALF*4:MENU_HALF;
+        if(x>=MENU_MID-half && x<MENU_MID+half && y>=0 && y<rowStep()*menuRows()){
             int row=y/rowStep();
             if(row!=menuRow)selectRow(row,0);
             if(msg==WM_LBUTTONDOWN)menuChoose(hwnd);
@@ -449,9 +502,9 @@ static void menuImage(void){
     DeleteObject(image);DeleteDC(dc);
 #endif
 }
-static void drawMenu(HWND hwnd,HDC dc){
-    RECT r=menuBounds(hwnd),client;
-    GetClientRect(hwnd,&client);
+#include "failure_overlay.h"
+static void drawFrame(int w,int h,int battle,int shieldTest,const CameraView *inspect);
+static void drawMenuPage(RECT r,RECT client){
     hudBegin(MENU_W);
     glViewport(r.left,client.bottom-r.bottom,r.right-r.left,r.bottom-r.top);
     glClearColor(0,0,0,1);glClear(GL_COLOR_BUFFER_BIT);
@@ -469,6 +522,22 @@ static void drawMenu(HWND hwnd,HDC dc){
         if(menuPage!=CREDITS && menuPage!=RATING)drawOptions();
     }
     hudEnd();
+}
+static void drawMenu(HWND hwnd,HDC dc){
+    RECT r=menuBounds(hwnd),client;
+    GetClientRect(hwnd,&client);
+    if(!liveLoss)drawMenuPage(r,client);
+    else{
+        if(!client.right || !client.bottom)return;
+        if(following)follow();
+        drawFrame(client.right,client.bottom,0,0,NULL);
+        if(!lossLeaving){
+            hudBegin(320);
+            glViewport(r.left,client.bottom-r.bottom,r.right-r.left,r.bottom-r.top);
+            drawLoss();
+            hudEnd();
+        }
+    }
     if(cinemaCapture){
         captureTo(cinemaCapture,client.right,client.bottom);cinemaCapture=NULL;
     }else if(saveTest==1){

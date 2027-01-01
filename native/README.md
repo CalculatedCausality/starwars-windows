@@ -464,11 +464,13 @@ ticket, denied console, white key, red lift key and replay in a private
 copy. Add `--pictures DIR` for the inventory at the white key save.
 `TPM_ITEM_TRACE=1` prints the active character and item flags on changes.
 
-After death or a failed objective, choose **Load game**, **Restart level**
-or **Main menu**. Restart keeps the inventory you brought into the level
+After death or a failed objective, the campaign keeps moving behind
+**Load Game**, **Restart Level** and **Quit**. Quit returns to the title.
+Bonus maps offer **Main Menu** instead of Quit. Restart keeps the inventory you brought into the level
 or the army size you selected. If a save cannot be replayed, the same
 choices stay available. `nice -n 10 python3 -IB modding/tools/check_failure.py`
-checks these paths, including the eight failure messages from the EU disc.
+checks these paths. `python3 -IB modding/tools/check_failure_data.py` checks
+every scripted failure against the EU disc messages on the host.
 
 To undo the failure menu and guard changes, keep your current save, rebuild
 `3048097` with `bash native/build.sh` and use a save made before the change.

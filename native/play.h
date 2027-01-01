@@ -296,6 +296,7 @@ static void cameraEffectTriggers(void){
     D_8007A08C=listener;
 }
 
+static void advanceLevel(int actions,int buttons,int block,int fight);
 static void runTick(int keys,int walk,int fight){
     Player *p=D_8007A7A8;
     if(ticks)noticeTick();
@@ -348,6 +349,11 @@ static void runTick(int keys,int walk,int fight){
     recordInput(ticks,&actions,&buttons,&block,p);
     if(!ticks)startScatterAmmo();
     actions|=scatterAction(buttons);
+    advanceLevel(actions,buttons,block,fight);
+}
+// Also used behind the failure menu, bypassing all input and recording.
+static void advanceLevel(int actions,int buttons,int block,int fight){
+    Player *p=D_8007A7A8;
     int use=(actions&~D_80086814&ACTION_USE)!=0;
     D_80086374=D_80086814&~actions;D_80086814=actions;
     D_800B7780=shotTick=136+((ticks%15)*8%15>=7);
@@ -551,7 +557,7 @@ static void overlay(int w,int h,const ModelView *view){
     worldOverlayProjection(w,h,0);
     glColor3f(1,1,1);
     noticeDraw(w,h);
-    if(D_8007A7A8->dead)text(w/2-75,h/2,"Mission failed");
+    if(!campaignMap && D_8007A7A8->dead)text(w/2-75,h/2,"Mission failed");
     if(mission.on && mission.objective[0] && !fieldAboard())objectiveLine(w,34,mission.objective);
     if(mission.countdown || mission.retry){
         char line[64]="Time's up. Try the first switch again.";

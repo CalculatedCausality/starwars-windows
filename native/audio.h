@@ -160,9 +160,12 @@ static int positionSound(Voice *v){
     v->left=gain*(1-max(0.f,pan));v->right=gain*(1+min(0.f,pan));
     return 1;
 }
-static int effectVoice(SoundDef def,s16 *owner,const s16 *at){
+// menu3.c disables new level effects and emitter updates, but existing
+// voices and streams keep playing. Menu tones come from the static bank.
+static int liveLoss;
+static int startEffect(SoundDef def,s16 *owner,const s16 *at,int menu){
     int bytes,rate;
-    const u8 *data=bankSample(def.id,&bytes,&rate);
+    const u8 *data=menu?bankTone(&staticBank,def.id,&bytes,&rate):bankSample(def.id,&bytes,&rate);
     if(!data || rate<=0)return -1;
     int i=-1;
     for(int j=FX_BUS;j<VOICE_COUNT;j++){
@@ -185,6 +188,12 @@ static int effectVoice(SoundDef def,s16 *owner,const s16 *at){
     if(owner)*owner=i;
     startsAudio[FX_BUS]++;
     return i;
+}
+static int effectVoice(SoundDef def,s16 *owner,const s16 *at){
+    return liveLoss?-1:startEffect(def,owner,at,0);
+}
+static void lossTone(int id){
+    startEffect((SoundDef){id,0,255,SND_FIXED,0},NULL,NULL,1);
 }
 void stopSoundChannel(int i){if(i>=FX_BUS && i<VOICE_COUNT)stopVoice(i);}
 void setCustomSoundParameter(int what,int value){
@@ -289,9 +298,11 @@ static void audioTick(void){
     if(barkCooldown)barkCooldown--;
     SVec p=D_8007A7A8->at;
     audioListener.x=p.x;audioListener.y=p.y;audioListener.z=p.z;
-    updateLevelSoundEmitters();
-    for(int i=FX_BUS;i<VOICE_COUNT;i++)
-        if(voices[i].clip.data && !positionSound(voices+i))stopVoice(i);
+    if(!liveLoss){
+        updateLevelSoundEmitters();
+        for(int i=FX_BUS;i<VOICE_COUNT;i++)
+            if(voices[i].clip.data && !positionSound(voices+i))stopVoice(i);
+    }
     // Exactly 1/30 second per simulation tick, also during save restoration.
     for(int i=0;i<2;i++){
         WAVEHDR *h=buffers+nextBuffer;

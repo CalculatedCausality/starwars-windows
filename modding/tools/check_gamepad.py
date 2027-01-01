@@ -223,6 +223,12 @@ int main(void){
     assert(gamepadPoll(1,1,507)==VK_RIGHT);
     g.wButtons=4096;
     assert(gamepadPoll(1,1,508)==VK_RETURN);
+    assert(!gamepadPoll(0,1,508));
+    assert(!gamepadPoll(1,1,508) && !gamepadPoll(1,1,508));
+    g.wButtons=0;
+    assert(!gamepadPoll(1,1,508));
+    g.wButtons=XINPUT_GAMEPAD_A;
+    assert(gamepadPoll(1,1,508)==VK_RETURN && padPrompt);
     gamepadPoll(1,0,509);
     frame(0,0,0,0,0);
     g.wButtons=16384;

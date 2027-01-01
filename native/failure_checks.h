@@ -26,18 +26,40 @@ static void stageFailure(int why){
     else{
         Actor a={.body=D_8007A7A8->body};
         applyLevelScriptEffect(&a,14,why-5,0);
+        CHECK(D_800B6AD8==why && !D_8007A7A8->dead);
     }
 }
 static void checkFailureMenu(HWND hwnd,int why){
     CHECK(!IsWindowVisible(hwnd) && menuEnabled && !titleScreen && !device);
     CHECK(menuPage==LOSS_MENU && D_800B6AD8==why && menuRows()==3 && !cinemaCapture);
     CHECK(menuRow==!hasSave && !saveGame(ticks,menuOriginal,menuBattle));
+    unsigned trigger=ticks-liveLoss;
     if(why==5){
-        CHECK(ticks>31 && D_8007A7A8->dead && !failureReason[0]);
+        CHECK(trigger>31 && D_8007A7A8->dead && !failureReason[0]);
         printf("Restart point: %s\n",currentLevelName());
     }
-    else CHECK(ticks==31 && !D_8007A7A8->dead && failureReason[0]);
-    printf("Failure menu: outcome %d tick %u reason",why,ticks);
+    else CHECK(trigger==31 && failureReason[0]);
+    if(liveLoss){
+        CHECK(!recording && !restoring && !lossFirst && !lossLeaving);
+        CHECK(!strcmp(menuText(0),"Load Game") && !strcmp(menuText(1),"Restart Level") &&
+              !strcmp(menuText(2),"Quit"));
+        CampaignRating before=resultRating(0);
+        CampaignCarry entry=initialCarry;
+        int sawFailure=0;
+        SendMessageA(hwnd,WM_KILLFOCUS,0,0);
+        cinemaKey(hwnd,'E');
+        for(int i=0;i<8;i++){
+            if(D_8007A7A8->body && D_8007A7A8->body->anim==42 && foregroundMusic==131)sawFailure=1;
+            lossTick();
+            CHECK(!D_80086814 && !stickX && !stickY && D_800B6AD8==why && !D_800B7818);
+        }
+        CampaignRating after=resultRating(0);
+        CHECK(why==5 || sawFailure);
+        CHECK(ticks==trigger+9 && !memcmp(&before,&after,sizeof before) &&
+              !memcmp(&entry,&initialCarry,sizeof entry) && !saveGame(ticks,menuOriginal,menuBattle));
+        puts("Live failure: neutral frames, rating and entrance preserved");
+    }
+    printf("Failure menu: outcome %d tick %u reason",why,trigger);
     for(int i=0;failureReason[i];i++)printf(" %04x",(unsigned)failureReason[i]);
     puts("");
     cinemaKey(hwnd,VK_ESCAPE);

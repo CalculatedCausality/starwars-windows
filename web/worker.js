@@ -198,6 +198,8 @@ self.onmessage = ({data}) => {
         break;
     case "input": {
         const [msg,key] = data.event;
+        if (msg===256 || msg===513 || msg===516 || msg===522 || (msg===512 && (data.dx || data.dy)))
+            self.lastTouch=!!data.touch;
         const held = data.touch ? self.touchHeld : self.keys;
         if (msg === 256) {
             held.add(key);

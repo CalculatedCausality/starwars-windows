@@ -18,7 +18,7 @@ from check_population import EXE, snapshot
 
 def check(root, pictures):
     snapshot(root)
-    for name in ('FEDSHIP', 'SWAMP', 'BATTLE1024', 'BATTLE2048'):
+    for name in ('FEDSHIP', 'SWAMP', 'GARDEN', 'BATTLE1024', 'BATTLE2048'):
         for path in pack_files(name):
             dest = root / path.relative_to(Path.cwd())
             dest.parent.mkdir(parents=True, exist_ok=True)
@@ -34,6 +34,8 @@ def check(root, pictures):
         log = run(root, level, '--test-failure', str(why), *extra)
         result = re.search(rf'^Failure menu: outcome {why} tick (\d+) reason(.*)$', log, re.M)
         assert result and 'Failed line ' not in log, log[-1500:]
+        if level in ('FEDSHIP', 'SWAMP', 'GARDEN'):
+            assert 'Live failure: neutral frames, rating and entrance preserved' in log
         if why == 5:
             assert int(result[1]) > 31 and not result[2].strip()
         else:
@@ -56,6 +58,7 @@ def check(root, pictures):
     for why in range(6, 14):
         assert 'Fresh FEDSHIP title and first tick passed' in lose('FEDSHIP', why)
     assert not save.exists()
+    assert 'Campaign child passed: GARDEN --capture' in lose('GARDEN', 5)
 
     # The failure menu must send back the level entrance, even if it probes
     # the save before restarting. The child compares all 1,560 bytes.

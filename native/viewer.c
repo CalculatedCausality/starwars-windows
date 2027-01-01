@@ -335,6 +335,9 @@ static void resetMouse(void){
 #include "movies.h"
 static int menuInput(HWND,UINT,WPARAM,LPARAM);
 static LRESULT CALLBACK proc(HWND hwnd,UINT msg,WPARAM w,LPARAM l){
+    if(msg==WM_KEYDOWN || msg==WM_LBUTTONDOWN || msg==WM_RBUTTONDOWN || msg==WM_MOUSEWHEEL ||
+       (msg==WM_MOUSEMOVE && !mouse.aiming))
+        padPrompt=0;
     if(msg==WM_KILLFOCUS || msg==WM_CANCELMODE || (msg==WM_ACTIVATEAPP && !w))gamepadDeactivate();
     if(movieInput(msg,w,l))return 0;
     if(menuInput(hwnd,msg,w,l))return 0;
@@ -1208,9 +1211,24 @@ int main(int argc,char **argv){
             }
             if(menuPage==CREDITS)advanceCredits(now);
             if(titleScreen)pumpAudio();
-            if(failureTest && !loadWait[0])cinemaCapture="native/build/failure.bmp";
+            if(liveLoss && !loadWait[0]){
+                pending+=lossFirst?1.f/30:fminf(.1f,(now-prev)*.001f);
+                lossFirst=0;
+                while(pending>=1.f/30){
+                    lossTick();
+                    pending-=1.f/30;
+                }
+#ifdef __EMSCRIPTEN__
+                EM_ASM({
+                    self.gameFrame=({tick:$0,outcome:$1,actions:$2,control:0,anim:$3,level:$4,hp:$5});
+                },ticks,D_800B6AD8,D_80086814,D_8007A7A8->body->anim,D_800B6AD4,D_800B2F10->health);
+#endif
+            }
+            if(failureTest && !loadWait[0] && !lossLeaving)cinemaCapture="native/build/failure.bmp";
             drawMenu(hwnd,dc);
-            if(failureTest && !loadWait[0])checkFailureMenu(hwnd,failureTest);
+            if(lossLeaving){
+                if(!D_8008897C)menuChoose(hwnd);
+            }else if(failureTest && !loadWait[0])checkFailureMenu(hwnd,failureTest);
             if(saveTest==1){
                 if(!ticks){
                     checkTitleInput(hwnd,dc);

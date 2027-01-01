@@ -192,7 +192,7 @@ function createTouchControls(host, root, activeWorker) {
             };
         }
         for (const spec of layout.top || []) button(top,spec);
-        if (mode==="menu" && portrait.matches) {
+        if ((mode==="menu" || (mode==="choices" && screen.rows.length)) && portrait.matches) {
             tray=element(root,"nav","rows");
             tray.setAttribute("aria-label","Game menu");
             menuRows();

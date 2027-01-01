@@ -21,6 +21,7 @@ static const char *webControlMode(void){
     if(menuPage==CREDITS || menuPage==RATING)return "continue";
     if(menuPage==INVENTORY_MENU)return "inventory";
     if(menuPage==SHIP_LOG)return "log";
+    if(liveLoss)return "choices";
     if(menuPage)return "menu";
     if(D_800B84F4.asks)return "reply";
     if(D_8007774C==INPUT_TALK || (D_8007A7A8 && D_8007A7A8->mode!=PLAYER_PLAYS))return "scene";
@@ -29,7 +30,7 @@ static const char *webControlMode(void){
 }
 void webControls(void){
     const char *mode=webControlMode();
-    int rows=!strcmp(mode,"menu")?menuRows():0;
+    int rows=liveLoss || !strcmp(mode,"menu")?menuRows():0;
     static const char *last;
     static int page,selected,originalTitle,canLoad,started,size,ahead;
     static char message[160];
