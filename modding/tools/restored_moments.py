@@ -135,8 +135,8 @@ def restore_finale(data):
     # five-tick beat as 88's replies. Check for contention on every tick
     # and abandon the addition after 20 ticks even if the signal is lost.
     # Reuse script 127's fixed shot of the pair instead of following the
-    # kneeling player with slot 15. Enter story mode only if speech starts;
-    # the second line keeps the shot through the handoff to victory.
+    # kneeling player with slot 15. Like FEDSHIP 32, hide the HUD with
+    # SCENE -1 1. Set the shot separately so Use can skip either line.
     _extend(level, 130, {79: 5}, """
         state fw
         STATE 9
@@ -206,7 +206,8 @@ def restore_finale(data):
         :first
         SAY 14 {force}
         ASK 6 0 else finish
-        SCENE 14 1
+        SCENE -1 1
+        CAMERA 14
         SET 1 54
         STATE 6
         END

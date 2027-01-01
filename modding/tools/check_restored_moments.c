@@ -364,7 +364,7 @@ static void finale(void){
         if(scenario("reverse"))run(132);
         if(D_800B84F4.on && D_800B84F4.with==player.body && isDialogLineActive()){
             int id=TALK_TEXTS[D_800B84F4.text].speech;
-            if(id==224 || id==225)assert(camera==14 && story && hasDialogInputPriority(5));
+            if(id==224 || id==225)assert(camera==14 && story && !hasDialogInputPriority(5));
         }
     }
     if(denied)assert(D_800B84F4.asks && D_800B84F4.with==&viewer);

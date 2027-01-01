@@ -170,7 +170,7 @@ static int restartChangedSave(HWND hwnd){
     static const unsigned hashes[campaignCount][2]={
         [6]={0xce0e7332u,0xf2f14dd0u}, // Mos Espa Arena
         [8]={0xf61722ebu,0x3463835eu}, // Coruscant
-        [10]={0x93186f02u,0x40d85b51u} // The Final Battle
+        [10]={0x93186f02u,0xc00fe171u} // The Final Battle
     };
     const unsigned *pair=hashes[saved.level];
     if(!saved.original || saved.battle || !pair[0] ||

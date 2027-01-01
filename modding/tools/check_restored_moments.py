@@ -22,7 +22,7 @@ from scripts import Level, OPS
 # Deterministic outputs for the near crossing and story shot.
 APPROVED = {
     restore_bigcity: '5670edb7f2ebdd61972e5069da1268a30c9125d4d74cc7c1a8b8a05a2033d60b',
-    restore_finale: '64e6eebef994054d1e0c9c86a87875296863593a22edeee20afb280e7a4821b0',
+    restore_finale: '93880255757471e7db56410230658e24194792f6df76c8bcbc4cbad20bc5ae07',
 }
 CAPTIONS = {224: 'Qui-Gon is now one with the Force.',
             225: 'I must honor his memory by teaching Anakin.'}
