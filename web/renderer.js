@@ -56,7 +56,7 @@ function createTPMDisplay(worker) {
         }
         worker.postMessage(message);
     }
-    async function receive({op, port, packets, text}) {
+    async function receive({op, port, packets, text, lossPort}) {
         try {
             if (op === "text") {
                 const result = rasterTPMText(document.createElement("canvas"), text);
@@ -64,6 +64,10 @@ function createTPMDisplay(worker) {
             } else if (op === "open") {
                 device = await openTPMRenderer(transferred ? replace() : canvas, replace);
                 if (closed) return device.dispose?.();
+                if (lossPort) device.lost.then(()=>{
+                    if (!closed) lossPort.postMessage(null);
+                    lossPort.close();
+                });
                 port.postMessage({info:device.info});
             } else {
                 for (const [method, ...args] of packets) device[method](...args);
@@ -94,12 +98,17 @@ function requestTPMDisplay(message, buffers = []) {
     });
 }
 
-async function createTPMRenderer(canvas) {
+async function createTPMRenderer(canvas, watchLoss=false) {
     if (canvas) {
         try { return await openTPMRenderer(canvas); }
         catch (error) { console.warn("Trying the page canvas", error); }
     }
-    const {info} = await requestTPMDisplay({op:"open"});
+    const channel = watchLoss ? new MessageChannel() : null;
+    const lost = channel && new Promise(resolve=>{
+        channel.port1.onmessage=()=>{channel.port1.close();resolve();};
+    });
+    const {info} = await requestTPMDisplay({op:"open",lossPort:channel?.port2},
+        channel ? [channel.port2] : []);
     // Copy only the ranges consumed by this call, before C reuses them.
     // Flush long texture loads in batches and wait at each frame boundary.
     let packets = [], buffers = [], bytes = 0;
@@ -115,7 +124,7 @@ async function createTPMRenderer(canvas) {
         }
     }
     return {
-        info, remote:true,
+        info, remote:true, lost,
         upload(heap, id, level, w, h, ptr) {
             // Both renderers reserve offset zero for an empty allocation.
             const data = new Uint8Array(ptr ? 4 + w*h*4 : 0);

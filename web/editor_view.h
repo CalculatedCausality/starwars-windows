@@ -73,7 +73,7 @@ EM_ASYNC_JS(int, editorDevice,(void),{
     try {
         if(!self.tpmGPU){
             const e=self.tpmMap;
-            self.tpmGPU=await self.createTPMRenderer(e.canvas);
+            self.tpmGPU=await self.createTPMRenderer(e.canvas,true);
             if(self.tpmGPU.lost)self.tpmGPU.lost.then(e.stop3D);
         }
         return 1;
