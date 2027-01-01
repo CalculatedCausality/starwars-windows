@@ -170,11 +170,7 @@ async function play(host,args, state={}, depth=0) {
     }
     loader.runInContext(context);
     worker.runInContext(context);
-    const print = line => {
-        if(/holding player health|back to the checkpoint|Naboo fighter:|Mechanics test:|health override|fall(?:ing)? back|fallback/i.test(line))
-            assert.fail(`Unexpected gameplay diagnostic: ${line}`);
-        state.lines.push(line);
-    };
+    const print = line => state.lines.push(line);
     const trace=state.trace ?? (state.name==="SWAMP" && !state.failure ? "TPM_MOVER_TRACE=8000:9500" : "");
     const game = await context.createTPM({
         noInitialRun:true, print, printErr:print,
@@ -234,6 +230,12 @@ async function play(host,args, state={}, depth=0) {
         }
     }
     checkSlots("");
+    // Exceptions thrown inside print can be swallowed by the Wasm stdio layer.
+    for(const line of state.lines.slice(first)) {
+        if(/^Mission \d+: Catapults firing\. Fall back under the shields$/.test(line)) continue;
+        if(/holding player health|back to the checkpoint|Naboo fighter:|Mechanics test:|health override|fall(?:ing)? back|fallback/i.test(line))
+            assert.fail(`Unexpected gameplay diagnostic: ${line}`);
+    }
     const menu=args.includes("--test-menu"),resume=args.includes("--test-resume"),record=args.includes("--test-route-save");
     if(!(menu||resume||record||args.includes("--test-transition"))) assert.deepEqual(readSave(),previous,"Unexpected save");
     state.inspect?.(fs);
