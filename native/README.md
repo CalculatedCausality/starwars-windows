@@ -613,7 +613,8 @@ or mismatched records, old saves, restarts and returning to a fresh title.
 
 ## Browser build gameplay checks
 
-Run `node web/check_play.mjs PAGES` with Node 22.15+ and a local export
+Run `node web/check_play.mjs PAGES` or `node web/check_bonus.mjs PAGES`
+with Node 22.15+ and a local export
 beside its JSON receipt. Append a case name to run it alone. The worker
 uses private memory for saves. Keep Windows release checks until migration
 is complete. Run `python3 -IB modding/tools/check_native_run.py` for the
@@ -626,6 +627,9 @@ Windows staging probes alongside the host loading test.
 | `check_rating.py` | `check_play.mjs rating` | History, penalties, interruptions and credits. Check screen pixels in browser. |
 | `check_scene_input.py` | `check_play.mjs scene` | Opening camera, dialogue, input release and both replays. Check pictures in browser. |
 | `check_gate_fade.py` | `check_play.mjs gate` | Fade, handoff, silent routes and old saves. Check rendered brightness in browser. |
+| `check_custom_exits.py` | `check_bonus.mjs exits` | Edited plate, offers, destinations, saves and invalid scripts. The web test supplies the resulting MIS in memory. Windows still checks loose maps and the saved edit rebuild. |
+| `check_formations.py` | `check_bonus.mjs formations` | Four populations, old and current saves, missing files, shared script and restart. Use names or canonical archive paths in the browser. Windows also tests path normalization and the formation generator. |
+| `check_standalone.py` | `check_bonus.mjs standalone` | Campaign isolation, both save versions, retired flags, lift timing, replay and changed scripts. Keep host editor validation. |
 
 ## Campaign completion
 
