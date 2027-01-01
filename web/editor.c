@@ -176,12 +176,17 @@ static int saveMap(WebMap *m,char error[160]){
 
 EM_JS(void, mapInit,(int index,int count),{
     const e=self.tpmMap={commands:[],levels:[],send:msg=>self.postMessage({type:"editor",...msg})};
+    e.commands.push=function(data){
+        const n=Array.prototype.push.call(this,data);
+        if(e.wake)e.wake();
+        return n;
+    };
     self.addEventListener("message",({data})=>{
         if(!data || data.type!=="editor")return;
         if(data.op==="surface"){e.canvas=data.canvas;return;}
         if(!Array.isArray(data.args))data.args=null;
         data.path=null;
-        if(data.op==="view"){e.view=data;return;}
+        if(data.op==="view"){e.view=data;if(e.wake)e.wake();return;}
         const last=e.commands[e.commands.length-1],a=data.args;
         if(data.op==="nav" && last && last.op==="nav" && last.token===data.token &&
            a && last.args && ((a[0]===4 && a.length===16) || (a[0]===10 && a.length===10)) &&
@@ -197,6 +202,18 @@ EM_JS(void, mapInit,(int index,int count),{
         e.commands.push(data);
     });
     e.start=()=>e.send({event:"start",index,count,levels:e.levels});
+});
+
+EM_ASYNC_JS(void,editorWait,(int rendered),{
+    const e=self.tpmMap;
+    if(rendered){
+        // Limit work in flight even when software rendering spans many refreshes.
+        const gpu=self.tpmGPU;
+        await Promise.all([new Promise(resolve=>requestAnimationFrame(resolve)),
+                           gpu.submitted?gpu.submitted():null]);
+    }
+    if(!e.commands.length && !e.view)await new Promise(resolve=>{e.wake=resolve;});
+    e.wake=null;
 });
 
 EM_JS(int, mapCommand,(double *raw),{
@@ -474,7 +491,15 @@ report:
             sendState(&m,&session,op);
         }
 receive:
-        while(!(op=mapCommand(raw)))emscripten_sleep(16);
+        while(!(op=mapCommand(raw))){
+            int draw=m.scene.redraw;
+            if(draw){
+                m.scene.redraw=0;
+                edViewDraw(&m.scene.view,&m.doc,&m.scene.mesh,m.scene.whole);
+                webPresent();
+            }
+            editorWait(draw);
+        }
         sessionRead(&session,&cmd,op,raw[0],raw+2,(int)raw[1]);
     }
     free(session.list.rows);

@@ -65,6 +65,7 @@ typedef struct {
     EdViewport view;
     unsigned serial;
     int kinds;
+    int redraw,whole;
 } WebScene;
 
 EM_ASYNC_JS(int, editorDevice,(void),{
@@ -146,8 +147,8 @@ static int editorView(WebScene *s,EdDoc *d,const EdFiles *files,int a[],int cut,
     }
     default:v->dragging=0;break;
     }
-    edViewDraw(v,d,&s->mesh,whole);
-    webPresent();
+    s->redraw=1;
+    s->whole=whole;
     return 0;
 }
 #endif

@@ -338,5 +338,6 @@ async function createTPMGPU(canvas) {
     // Retain the owning instance and adapter as well as the device while
     // the worker waits behind the editor or another level.
     return {gpu: navigator.gpu, adapter, info, upload, remove, submit, present,
+        submitted:()=>queue.onSubmittedWorkDone(),
         dispose() { context.unconfigure(); device.destroy(); }};
 }

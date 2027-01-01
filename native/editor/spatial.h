@@ -68,6 +68,18 @@ static inline int edProject(EdCamera c,EdVec p,double *sx,double *sy,double *dep
     return 1;
 }
 
+/* Conservative sphere around a rotating preview. Test against the planes
+   of edRay's frustum, with a world-unit guard for float matrix rounding. */
+static inline int edSphereVisible(EdCamera c,EdVec centre,double radius){
+    EdVec right,up,forward;
+    if(!edBasis(c,&right,&up,&forward))return 1;
+    EdVec delta=edSub(centre,c.eye);
+    double z=edDot(delta,forward),r=radius+1;
+    if(z+r<4 || z-r>60000)return 0;
+    double y=.5/.8,x=y*c.w/c.h;
+    return fabs(edDot(delta,right))<=x*z+r*sqrt(1+x*x) &&
+           fabs(edDot(delta,up))<=y*z+r*sqrt(1+y*y);
+}
 static inline int edPlaneHit(EdRay ray,EdVec point,EdVec normal,EdVec *hit){
     if(!edValidRay(ray) || !edFinite(point) || !edFinite(normal))return 0;
     double den=edDot(ray.dir,normal);

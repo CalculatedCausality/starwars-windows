@@ -138,6 +138,11 @@ static void checkGestures(void){
 #include "gpu.h"
 #include "editor_clip.h"
 static void checkCamera(void){
+    EdCamera camera={.w=800,.h=600};
+    assert(edSphereVisible(camera,(EdVec){0,10,0},1));
+    assert(edSphereVisible(camera,(EdVec){84,100,0},2));
+    assert(!edSphereVisible(camera,(EdVec){100,100,0},2));
+    assert(!edSphereVisible(camera,(EdVec){0,-10,0},2));
     WebVertex tri[3]={{{0,0,2},{1,1,1},{200}},{{2,0,0}},{{0,2,0}}},poly[4];
     assert(editorClip(tri,poly,-1)==0 && editorClip(tri,poly,2)==3);
     assert(editorClip(tri,poly,1)==4 && poly[0].position[2]==1 &&
