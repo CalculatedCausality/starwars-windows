@@ -13,7 +13,7 @@ static void frameSkill(unsigned tick,int write){
 }
 
 // The combo byte is full and pad is the rating tag on tick zero.
-enum { ORIGINAL_DESTROYER=4 };
+enum { ORIGINAL_DESTROYER=4, ORIGINAL_TANK=8 };
 static int replayRule(u8 bit){
     if(restoring)return (inputs[ticks].block&bit)!=0;
     if(recording)inputs[ticks].block|=bit;

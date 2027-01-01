@@ -23,9 +23,18 @@ const code=String.raw`
 typedef int8_t s8;
 typedef uint8_t u8;
 typedef uint16_t u16;
-typedef struct { int what,partWhat,halo,height; } Body;
+#include <math.h>
+#define max(x,y) ((x)>(y)?(x):(y))
+typedef int32_t s32;
+typedef int16_t s16;
+typedef uint32_t u32;
+typedef struct {int x,y,z;} SVec;
+typedef struct {SVec rotationOffsets[12];} Skeleton;
+typedef struct Body { int what,partWhat,halo,height,unk80; struct Body *target; Skeleton *skeleton; } Body;
+typedef struct {Body *body; int kind; struct {int t[3];} matrix;} Shot;
 typedef struct { char *name; } Kind;
-typedef struct { int what; Body *body; Kind *kind; struct {int x,y,z;} at; } Actor;
+typedef struct { int what; Body *body; Kind *kind; SVec at; Body *target; Shot *shot;
+                 int number,time,state,health,flags,angleTo; } Actor;
 typedef struct { int attackIdle; Body *body; } Player;
 enum {campaignCount=11};
 static unsigned ticks,inputCapacity;
@@ -64,6 +73,68 @@ static void shield(void){
     assert(saberHits==100);
     roller.halo=-1;ticks=0;
     assert(saberDamage(&actor,&bolt,15)==15);
+}
+static int draw,rolls[2],pitch,yaw;
+static Body shell,target;
+static Shot shot={.body=&shell};
+static int nextRoll(void){assert(draw<2);return rolls[draw++];}
+static void setBodyTarget(Body *b,Body *t){b->target=t;}
+enum {SHOT_TANK=9,SHOT_UP=0x8000000,ACTOR_ACTS=1,ACTOR_PUSHED=2,ACTOR_FALLING=4,
+      ACTOR_JUMPING=8,ACTOR_FLIES=16};
+static struct {int flags;} shotKinds[41];
+static Shot *fireShot(int kind,SVec *at,int up,int around,int side){
+    assert(kind==SHOT_TANK && side==2);
+    shot.kind=kind;
+    shot.matrix.t[0]=at->x;shot.matrix.t[1]=at->y;shot.matrix.t[2]=at->z;
+    pitch=up;yaw=around;
+    return &shot;
+}
+#define rand nextRoll
+${section("clones/actor_movement.c","static s32 spread(","static void twinGuns(")}
+${section("clones/actor_movement.c","Shot* fireTankCannon(","static void tankCannon(")}
+#undef rand
+${section("tanks.h","enum { TANK_NONE","// Also called")}
+${section("tanks.h","static int tankAngle(","static SVec tankJoint(")}
+static int nativeTankControls(Actor *a){return 1;}
+static void tankDrive(Actor *a,TankPilot *t){}
+static Body *tankEnemy(int id){return &target;}
+static SVec tankAimPoint(Body *b){return (SVec){21,2200,150};}
+static SVec tankJoint(Actor *a,int bone){return (SVec){21,bone==11?200:100,150};}
+static int tankSight(SVec p,SVec q){return 1;}
+${section("tanks.h","static void tankMove(","static void verifyTanks(")}
+static void cannon(void){
+    Skeleton rig={0};
+    Body b={.skeleton=&rig};
+    Actor a={.number=1,.what=2,.state=ACTOR_ACTS,.body=&b,.health=250};
+    TankPilot pilots[2]={0};
+    tankPilots=pilots;tankSlots=2;pilots[1].active=1;
+    ticks=0;restoring=1;
+    tankMove(&a);
+    assert(!draw && !pitch && !yaw && pilots[1].shots==1);
+    pilots[1].legacyReload=0;
+    ticks=pilots[1].frame=1;restoring=0;
+    a.time=12287;tankMove(&a);
+    assert(!draw && pilots[1].shots==1);
+    a.time=12288;tankMove(&a);
+    assert(draw==2 && pitch==56 && yaw==22 && !a.time && pilots[1].shots==2);
+    assert(a.shot==&shot && shell.target==&target && shell.unk80==1);
+    assert(shot.matrix.t[0]==21 && shot.matrix.t[1]==200 && shot.matrix.t[2]==150);
+    assert((inputs[1].block&ORIGINAL_TANK) && !(inputs[0].block&ORIGINAL_TANK));
+    draw=0;rolls[0]=rolls[1]=4095;restoring=1;a.time=12288;tankMove(&a);
+    assert(draw==2 && pitch==-56 && yaw==-22 && !a.time);
+    // Weight every pair of 12-bit RNG draws. Stationary circular target
+    // centred on the aim line, radius 80 plus 20 for the shell. No splash.
+    unsigned counts[113]={0},sides[45]={0},hits[3]={0};
+    for(int i=0;i<4096;i++){counts[i*113>>12]++;sides[i*45>>12]++;}
+    for(int i=0;i<113;i++)for(int j=0;j<45;j++){
+        rolls[0]=(i*4096+112)/113;rolls[1]=(j*4096+44)/45;draw=0;
+        a.time=12288;tankMove(&a);
+        assert(pitch==56-i && yaw==22-j);
+        double angle=M_PI/2048,dx=tan(yaw*angle),dz=tan(pitch*angle)/cos(yaw*angle);
+        for(int k=0;k<3;k++)if(hypot(dx,dz)*(1000<<k)<=100)hits[k]+=counts[i]*sides[j];
+    }
+    for(int k=0;k<3;k++)printf("%d: 100%% -> %.2f%%\n",1000<<k,hits[k]*100./16777216);
+    assert(hits[0]==16777216 && hits[1]<hits[0] && hits[2]<hits[1]);
 }
 static void step(unsigned tick,int guard,int expect){
     int actions=0,buttons=0;
@@ -183,12 +254,13 @@ int main(void){
     restoring=0;rating.skill=0;step(2,1,0);
     restoring=1;step(2,0,0);
     shield();
+    cannon();
     free(inputs);
 }
 `;
 const dir=mkdtempSync(tmpdir()+"/original-rules-"),exe=dir+"/check";
 try {
-    execFileSync("cc",["-std=gnu11","-Iinclude","-I.","-x","c","-","-o",exe],{input:code,cwd,stdio:["pipe","inherit","inherit"]});
+    execFileSync("cc",["-std=gnu11","-Iinclude","-I.","-x","c","-","-o",exe,"-lm"],{input:code,cwd,stdio:["pipe","inherit","inherit"]});
     execFileSync(exe,[],{cwd,stdio:"inherit"});
 } finally {
     try {unlinkSync(exe);} catch(e){if(e.code!=="ENOENT")throw e;}
