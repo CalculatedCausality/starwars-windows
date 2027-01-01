@@ -20,6 +20,7 @@ typedef struct {
     EdDoc *doc; /* owns selection, history and saved serial */
     unsigned generation;
     EditorCommand draft;
+    int pending;
     EditorTalkDraft talk;
     int placing;
     EdItemChoice item;
@@ -35,6 +36,21 @@ static void sessionPublish(EditorSession *s){
     s->input=(EditorInput){0};
     s->camera.moving=0;
     s->draft=(EditorCommand){0};
+    s->pending=0;
+}
+
+/* Publish both transitions so a click in the same turn as input/reset
+   sees the right confirmation even before the worker receives the draft. */
+typedef struct {const char *status,*discard,*leave,*blocked,*dismiss;} EditorForm;
+static EditorForm editorForm(const EdDoc *d,int revision,int pending){
+    int dirty=d->saved!=d->now.serial;
+    return (EditorForm){
+        pending?"Unapplied values":dirty?"Unsaved changes":revision?"Saved in this browser":"Original map",
+        pending?"Discard the values you haven't applied?":"",
+        pending || dirty?"Leave this map and discard unsaved changes?":"",
+        pending?"Apply or reset the property changes first.":"",
+        pending?"Discard the changes you haven’t applied?":""
+    };
 }
 
 static int propertyCount(EdDoc *d){
@@ -55,7 +71,7 @@ static int sessionRead(EditorSession *s,EditorCommand *cmd,int op,double token,
     }
     /* Even a malformed current replacement supersedes the previous values.
        A delayed input from a different selection must never clear them. */
-    if(op==PROPERTY_DRAFT)s->draft=(EditorCommand){0};
+    if(op==PROPERTY_DRAFT){s->draft=(EditorCommand){0};s->pending=n!=0;}
     if(n<0 || n>16 || (n && !raw))goto bad;
     if(op==NAVIGATE){
         if(!s->doc->name || !cameraSetup(&s->camera,raw,n))goto bad;
@@ -81,6 +97,8 @@ static int sessionRead(EditorSession *s,EditorCommand *cmd,int op,double token,
         if(n && n!=propertyCount(s->doc))goto bad;
         s->draft=*cmd;
     }else if(counts[op]!=n)goto bad;
+    if(s->pending && (op==SAVE || op==PLAY || op==ACTIONS))
+        return edFail(s->error,"%s",editorForm(s->doc,0,1).blocked);
     if(op==FILTER_OBJECTS && (a[0]<-1 || a[0]>=ED_TYPES || (unsigned)a[1]>1 ||
        (unsigned)a[2]>1 || a[3]<=s->list.request))goto bad;
     if(op==CHOOSE_OBJECT){

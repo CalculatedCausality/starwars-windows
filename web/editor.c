@@ -266,9 +266,16 @@ static void sendState(WebMap *m,EditorSession *session,int op){
     sendInspector(d,s,session->list.donor);
     sessionPublish(session);
     editorActionsState(d,session->generation);
+    EM_ASM({self.tpmMap.forms=[];});
+    for(int i=0;i<2;i++){
+        EditorForm f=editorForm(d,m->revision,i);
+        EM_ASM({self.tpmMap.forms.push({status:UTF8ToString($0),discard:UTF8ToString($1),
+            leave:UTF8ToString($2),blocked:UTF8ToString($3),dismiss:UTF8ToString($4)});},
+            f.status,f.discard,f.leave,f.blocked,f.dismiss);
+    }
     EM_ASM({
         const e=self.tpmMap;
-        e.send({event:"state",fields:e.fields,selected:e.selected,inspector:e.inspector,index:$0,original:$1,
+        e.send({event:"state",forms:e.forms,fields:e.fields,selected:e.selected,inspector:e.inspector,index:$0,original:$1,
                 actions:e.actions,undo:$2,redo:$3,dirty:$4,revision:$5,opened:$6,saved:$7});
     },m->index,m->original,d->cursor,d->total-d->cursor,d->saved!=v->serial,m->revision,
       op==OPEN,op==SAVE);

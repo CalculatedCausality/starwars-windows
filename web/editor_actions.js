@@ -1,5 +1,5 @@
 /* The worker owns dialogue drafts and applies edits to the document history. */
-function createEditorActions(root,worker,post){
+function createEditorActions(root,worker,post,blocked){
     const get=name=>root.querySelector(`[data-ed="${name}"]`);
     const tools=get("actions");
     const titles=["Links","Script","Dialogue","Switches","Mission rules","Items","Platforms"];
@@ -63,7 +63,9 @@ function createEditorActions(root,worker,post){
             command,values,source});
     }
     function dismiss(){
-        if(pending || (dirty && !confirm("Discard the changes you haven’t applied?")))return;
+        if(pending)return;
+        const prompt=state.forms[+dirty].dismiss;
+        if(prompt && !confirm(prompt))return;
         if(tool===2){
             worker.postMessage({type:"editor",op:"dismiss",args:[],token:state.actions.token});
             showDraft=null;
@@ -87,9 +89,8 @@ function createEditorActions(root,worker,post){
     function open(i){
         if(pending || dialog.open)return;
         if(placement)endPlacement();
-        const fields=get("fields");
-        if(fields && Array.from(fields.querySelectorAll("input")).some(x=>x.value!==x.defaultValue)){
-            get("status").textContent="Apply or reset the property changes first.";
+        if(blocked()){
+            get("status").textContent=blocked();
             return;
         }
         tool=i;dirty=false;
@@ -121,7 +122,7 @@ function createEditorActions(root,worker,post){
             titles.forEach((name,i)=>tools.append(button(name,()=>open(i))));
         }
         Array.from(tools.children).forEach((control,i)=>{
-            control.hidden=(i<2 && next.actions.actor<0) || (i>=4 && !!next.original);
+            control.hidden=!next.actions.tools[i];
         });
         if(focusTarget){
             if(next.selected.type===focusTarget.type && next.selected.id===focusTarget.id)
@@ -195,7 +196,7 @@ function createEditorActions(root,worker,post){
             });
             if(s.reason)details.append(note(s.reason));
             else details.append(button("Apply step",()=>{
-                if(confirm(`Change step ${i} in script ${id}?\n${users.textContent}`))
+                if(confirm(s.confirmation))
                     send("step",[id,i,...fields.map(f=>+f.value)]);
             }));
         }

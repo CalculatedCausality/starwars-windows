@@ -19,8 +19,8 @@ static int actionActor(const EdDoc *d){
 static void editorActionsState(EdDoc *d,unsigned generation){
     EM_ASM({
         const e=self.tpmMap;
-        e.actions=({token:$2,actor:$0,home:$1,gun:$3});
-    },actionActor(d),edScriptHome(&d->now,actionActor(d)),generation,!!*d->now.mis);
+        e.actions=({token:$2,actor:$0,home:$1,gun:$3,tools:[$4,$4,1,1,$3,$3,$3]});
+    },actionActor(d),edScriptHome(&d->now,actionActor(d)),generation,!!*d->now.mis,actionActor(d)>=0);
 }
 
 /* Latin-1 in both the line table and the mission source. TextDecoder's
@@ -71,10 +71,13 @@ static void actionScriptRow(const EdVersion *v,int script,int home,const EdStep 
     unsigned mask=edScriptMask(s,script,home);
     const char *reason=script!=home?"Select an actor using this script to edit it.":
                        mask?"":"This step is read-only.";
+    char question[80];
+    snprintf(question,sizeof question,"Change step %d in script %d?\n",i,script);
     EM_ASM({
         self.tpmMap.panel.scripts[$0].steps.push({text:UTF8ToString($1),
-            detail:UTF8ToString($1,$2),reason:UTF8ToString($3),fields:[]});
-    },script,text,detail,reason);
+            detail:UTF8ToString($1,$2),reason:UTF8ToString($3),fields:[],
+            confirmation:$4?UTF8ToString($5)+self.tpmMap.panel.scripts[$0].scope:""});
+    },script,text,detail,reason,mask,question);
     if(dialogue)return;
     int arg=edScriptItemArg(s);
     for(int j=0;j<s->count;j++){

@@ -179,6 +179,11 @@ static void checkSession(void){
     assert(sessionRead(&s,&cmd,APPLY,1,&whole,1) && s.draft.args[2]==3);
     assert(!sessionRead(&s,&cmd,PROPERTY_DRAFT,0,values,17) && s.draft.count==n);
     assert(!sessionRead(&s,&cmd,PROPERTY_DRAFT,1,values,17));
+    assert(s.pending && !sessionRead(&s,&cmd,SAVE,1,NULL,0));
+    assert(!sessionRead(&s,&cmd,PLAY,1,NULL,0));
+    assert(!sessionRead(&s,&cmd,ACTIONS,1,NULL,0));
+    assert(*editorForm(&map,0,1).leave && !*editorForm(&map,0,0).leave);
+    assert(sessionRead(&s,&cmd,PROPERTY_DRAFT,1,NULL,0) && !s.pending);
     assert(!sessionRead(&s,&cmd,APPLY,1,&whole,1));
     assert(sessionRead(&s,&cmd,PROPERTY_DRAFT,1,values,n));
     values[1]=0.5;

@@ -2,7 +2,7 @@
 function createTPMEditor(host,worker,display){
     let root,ctx,canvas,observer,levels,count,state,timer,bitmap,request;
     let actions,gpu,mode3d=false,placing=false,frame,flight;
-    let seq=0,w,h,busy=true,pending=false,query=0,focusNext;
+    let seq=0,w,h,busy=true,form,query=0,focusNext;
     const nodes=new Map();
     function $(id){
         if(!nodes.has(id))nodes.set(id,root.querySelector(`[data-ed="${id}"]`));
@@ -13,7 +13,7 @@ function createTPMEditor(host,worker,display){
     const colours=["#fff39b","#91e6ff","#fff4c9","#ff997a","#cbbafa","#84ffc6","#ffbd65","","#f9a2de"];
     const post=(op,args=[],source)=>worker.postMessage({type:"editor",op,args,source,token:state?.actions.token??0});
     const status=text=>$("status").textContent=text;
-    const discard=()=>!pending || confirm("Discard the values you haven't applied?");
+    const discard=()=>!form.discard || confirm(form.discard);
     function lock(value){
         busy=value;
         $("tools").disabled=value;
@@ -30,7 +30,7 @@ function createTPMEditor(host,worker,display){
     }
     function leave(op,args){
         if(busy)return;
-        if((pending || state?.dirty) && !confirm("Leave this map and discard unsaved changes?"))return;
+        if(form?.leave && !confirm(form.leave))return;
         status(op==="open"?"Opening map…":"Closing editor…");
         send(op,args);
     }
@@ -84,7 +84,7 @@ function createTPMEditor(host,worker,display){
           </fieldset>
           <footer><span data-ed="status" role="status">Opening map…</span><span data-ed="dirty"></span></footer>`;
         host.append(root);
-        actions=createEditorActions(root,worker,post);
+        actions=createEditorActions(root,worker,post,()=>form.blocked);
         canvas=root.querySelector("canvas");
         ctx=canvas.getContext("2d");
         $("mode").onclick=()=>{actions.cancel();changeView(!mode3d);};
@@ -123,10 +123,7 @@ function createTPMEditor(host,worker,display){
         $("exit").onclick=()=>leave("exit");
         for(const op of ["undo","redo","clone","point","save","play","paste","clear"]){
             $(op).onclick=()=>{
-                if(pending && (op==="save" || op==="play")){
-                    status("Apply or reset the property changes first.");
-                    return;
-                }
+                if(form.blocked && (op==="save" || op==="play"))return status(form.blocked);
                 if(discard())send(op);
             };
         }
@@ -140,8 +137,8 @@ function createTPMEditor(host,worker,display){
             else filter();
         };
         const draft=()=>post("draft",Array.from($("fields").querySelectorAll("input"),el=>el.valueAsNumber));
-        $("fields").oninput=()=>{pending=true;dirty();draft();};
-        $("form").onreset=()=>{pending=false;dirty();post("draft");};
+        $("fields").oninput=()=>{dirty(1);draft();};
+        $("form").onreset=()=>{dirty(0);post("draft");};
         $("form").onsubmit=e=>{
             e.preventDefault();
             draft();
@@ -229,9 +226,9 @@ function createTPMEditor(host,worker,display){
         nav(10,[now]);
         flight=requestAnimationFrame(fly);
     }
-    function dirty(){
-        $("dirty").textContent=pending?"Unapplied values":state?.dirty?"Unsaved changes":
-            state?.revision?"Saved in this browser":"Original map";
+    function dirty(index){
+        form=state.forms[index];
+        $("dirty").textContent=form.status;
     }
     function inspect(){
         const info=state.inspector;
@@ -253,7 +250,7 @@ function createTPMEditor(host,worker,display){
         $("focus").disabled=!info.focus;
         $("undo").disabled=!state.undo;$("redo").disabled=!state.redo;
         $("play").disabled=$("save").disabled=false;
-        pending=false;dirty();
+        dirty(0);
     }
     function filter(){
         $("list").disabled=true;
