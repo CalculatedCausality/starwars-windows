@@ -6,12 +6,15 @@ import routes from "./lost_inputs.json" with {type:"json"};
 // horizontal + 1, forward (3), then six times the four-button mask.
 const alphabet="ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 const {run}=scenarios(process.argv[2]);
-for(const [index,name] of ["stap","antitank","aat"].entries()) {
+await import("./river_level_test.mjs");
+await import("./swamp_level_test.mjs");
+{
+    const name="aat";
     const path=routes[name];
     let won=false,previous=[];
     await run(["--"+name],{readOnly:true,frameMs:(c,ms)=>ms===10?33+Number(c.gameFrame.tick%3===0):ms,
         input(c,f) {
-            assert.equal(f.mode,index+1);
+            assert.equal(f.mode,3);
             if(f.phase||f.tick>=path.length) {
                 assert.equal(f.phase,1,`${name}: expected win at ${f.tick}, hp ${f.hp}`);
                 won=true;

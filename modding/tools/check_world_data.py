@@ -1,4 +1,4 @@
-"""Host differential check. Optional argument: custom pack directory."""
+"""Host differential check. Optional arguments: pack directory, extracted directory."""
 import ctypes as ct
 from pathlib import Path
 import struct
@@ -9,20 +9,12 @@ from zlib import crc32
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(ROOT / "web"), str(ROOT / "modding/tools")]
-from level_names import BATTLE_VARIANTS, CAMPAIGN, CUSTOM
-from records import installed_level
-from world_data import ENTRY, HEADER, REF, convert
+from records import installed_level, world_inputs
+from world_data import ENTRY, HEADER, REF, convert, campaign_level
 
 
-def resources(pack):
-    names = [f"{name}.{ext}" for name in CAMPAIGN for ext in ("LVL", "VRM", "VRJ")]
-    names += ["FRONT.VRM", "ETITLE.VRM", "TPAGE1.BTP"]
-    files = {f"modding/extracted/{name}": ROOT / "modding/extracted" / name for name in names}
-    custom = [f"{name}.{ext}" for name in CUSTOM
-              for ext in ("LVL", "VRM", "VRJ", "TPD", "TRIPOD.VRM")]
-    custom += [f"{name}.LVL" for name in BATTLE_VARIANTS]
-    files.update({f"modding/built/{name}": pack / name for name in custom})
-    return files
+def resources(pack, extracted=ROOT/"modding/extracted"):
+    return world_inputs(extracted, pack)
 
 
 def reader(tmp):
@@ -57,10 +49,10 @@ def check(tmp, files):
         size.value = 123
         assert not dll.load(archive, key, limit, ct.byref(size)) and not size.value
 
-    assert len(files) == 54
-    convert({**files, "modding/built/BATTLE.MIS": tmp/"absent"}, target)
+    assert len(files) == 90
+    convert({**files, "modding/built/BATTLE.MIS": tmp/"absent"}, target, campaign=True)
     raw = target.read_bytes()
-    convert(dict(reversed(files.items())), target)
+    convert(dict(reversed(files.items())), target, campaign=True)
     assert raw == target.read_bytes()
     magic, version, length, count, refs, checksum = HEADER.unpack_from(raw)
     assert (magic, version, length, count) == (b"TPRW", 1, len(raw), len(files))
@@ -79,6 +71,7 @@ def check(tmp, files):
         key = name.encode()
         expected = files[name].read_bytes()
         if name.startswith("modding/extracted/") and name.endswith(".LVL"):
+            expected = campaign_level(Path(name).stem, expected)
             assert installed_level(target, Path(name).stem) == expected, name
         if name.startswith("modding/built/") and name.endswith(".LVL"):
             assert installed_level(target, Path(name).stem, bonus=True) == expected, name
@@ -125,4 +118,5 @@ def check(tmp, files):
 if __name__ == "__main__":
     pack = Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT/"modding/built"
     with TemporaryDirectory() as folder:
-        check(Path(folder), resources(pack))
+        extracted = Path(sys.argv[2]) if len(sys.argv)>2 else ROOT/"modding/extracted"
+        check(Path(folder), resources(pack, extracted))

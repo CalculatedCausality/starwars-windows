@@ -14,6 +14,7 @@ def _levels(table, pattern=r'"([A-Z0-9_]+)"'):
 
 CAMPAIGN = _levels('campaignLevels')
 PICTURE_COUNTS = [int(n) for n in _levels('pictureCounts', r'\d+')]
+FIXED = _levels('fixedLevels')
 _custom = _levels('customLevels')
 # Army sizes share BATTLE's artwork and mission editor.
 BATTLE_VARIANTS = [name for name in _custom if re.fullmatch(r'BATTLE\d+', name)]

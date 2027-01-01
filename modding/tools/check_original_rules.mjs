@@ -30,10 +30,10 @@ typedef int16_t s16;
 typedef uint32_t u32;
 typedef struct {int x,y,z;} SVec;
 typedef struct {SVec rotationOffsets[12];} Skeleton;
-typedef struct Body { int what,partWhat,halo,height,unk80; struct Body *target; Skeleton *skeleton; } Body;
+typedef struct Body { int what,partWhat,halo,height,unk80,radius; struct Body *target; Skeleton *skeleton; } Body;
 typedef struct {Body *body; int kind; struct {int t[3];} matrix;} Shot;
 typedef struct { char *name; } Kind;
-typedef struct { int what; Body *body; Kind *kind; SVec at; Body *target; Shot *shot;
+typedef struct { int what; Body *body; Kind *kind; SVec at,v; Body *target; Shot *shot;
                  int number,time,state,health,flags,angleTo; } Actor;
 typedef struct { int attackIdle; Body *body; } Player;
 enum {campaignCount=11};
@@ -97,6 +97,9 @@ ${section("clones/actor_movement.c","Shot* fireTankCannon(","static void tankCan
 #undef rand
 ${section("tanks.h","enum { TANK_NONE","// Also called")}
 #include "heading.h"
+${section("levels.h","enum { riverLevelId","static int fixedLevel")}
+${section("levels.h","typedef struct {int left,right,south,north,parked;}","static int customIdAt")}
+static int battlefield=1;
 ${section("tanks.h","static int tankWrap(","static SVec tankJoint(")}
 static int nativeTankControls(Actor *a){return 1;}
 static void tankDrive(Actor *a,TankPilot *t){}

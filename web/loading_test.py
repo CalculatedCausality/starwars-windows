@@ -44,8 +44,9 @@ def restart_slots(tmp, supplied):
 
 
 def main(root, pack=None, check_installed=None):
-    from level_names import CAMPAIGN
+    from level_names import CAMPAIGN, FIXED
     files = records.world_inputs(root / "modding/extracted", pack or root / "modding/built")
+    legacy = {k:v for k,v in files.items() if Path(k).stem not in FIXED}
     pictures = {key: path for key, path in files.items() if key.endswith(".RGB")}
     assert len(pictures) == 30
     with TemporaryDirectory() as tmp:
@@ -75,7 +76,7 @@ def main(root, pack=None, check_installed=None):
                 print(text[text.index(start):text.index(end)], file=out)
         subprocess.run(["cc", "-std=c11", "-Inative", "-I", tmp, "web/loading.test.c", "-lm", "-o", exe],
                        cwd=records.ROOT, check=True)
-        world_data.convert({k: v for k, v in files.items() if k not in pictures}, archive)
+        world_data.convert({k: v for k, v in legacy.items() if k not in pictures}, archive)
         assert records.check(archive, allow_legacy=True) == records.LEGACY_WORLD
         try:
             records.check(archive)
@@ -89,7 +90,7 @@ def main(root, pack=None, check_installed=None):
         if check_installed:
             check_installed(Path(tmp) / "original", archive, records.LEGACY_WORLD)
 
-        world_data.convert(files, archive)
+        world_data.convert(legacy, archive)
         assert records.check(archive, allow_legacy=True) == records.PICTURE_WORLD
         with TestCase().assertRaises(ValueError):
             records.check(archive)

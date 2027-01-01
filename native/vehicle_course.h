@@ -3,13 +3,13 @@
 
 /* The surviving takes describe the encounters. The routes, triggers and
    vehicle handling are new. All distances are metres, +Y down the course. */
-enum { LM_SWAMP=1, LM_RIVER, LM_TANK };
+enum { LM_SWAMP=1, LM_TANK=3 };
 enum { LM_PLAY, LM_WON, LM_FAILED };
-enum { LM_RIFLE, LM_SCOUT, LM_ARMOUR, LM_BARRIER };
-enum { LM_RED, LM_SHELL, LM_BLUE, LM_CANNON, LM_ROCKET };
+enum { LM_RIFLE, LM_ARMOUR, LM_BARRIER };
+enum { LM_RED, LM_SHELL, LM_BLUE, LM_CANNON };
 enum { LM_FOES=48, LM_SHOTS=96, LM_SPARKS=32 };
 typedef struct {
-    SpaceVec p,home;
+    SpaceVec p;
     float bearing,elevation;
     int kind,hp,wait,flash,hit,walking;
 } LostEnemy;
@@ -20,8 +20,7 @@ typedef struct {
 } LostRound;
 typedef struct {SpaceVec p;int age,size;} LostSpark;
 typedef struct {
-    int mode,phase,ending,aboard,rocket,briefed,met,cued;
-    int dialogue[5],line;
+    int mode,phase,ending,aboard;
     int health,hull,shown,hit,guard,swing,gun,cannon,boost,walking;
     int foes,shots,kills,parries,breaks,collisions;
     unsigned tick;
@@ -33,15 +32,9 @@ typedef struct {
     unsigned spark;
 } LostMission;
 typedef struct {int dx,dy,use,jump,hold,attack,block;} LostInput;
-static const SpaceVec lostTroops[]={{-1.7f,4,0},{2,5,0}};
-static const SpaceVec lostCaptain={-10,19,0},lostRally={0,182,0};
-static const SpaceVec lostPickup={-8.85f,19.2f,0};
 static const int lostGateY[]={54,110};
 
 static float lostDistance(SpaceVec a,SpaceVec b){return hypotf(a.x-b.x,a.y-b.y);}
-static int lostByTroops(SpaceVec p){
-    return lostDistance(p,lostTroops[0])<3 || lostDistance(p,lostTroops[1])<3;
-}
 static SpaceVec lostAbove(SpaceVec p,float height){p.z+=height;return p;}
 static float lostDirection(SpaceVec from,SpaceVec to){return atan2f(to.x-from.x,to.y-from.y);}
 static float lostTurn(float now,float target,float speed){
@@ -51,18 +44,17 @@ static float lostTurn(float now,float target,float speed){
 static int lostHP(const LostMission *m){return m->aboard?m->hull:m->health;}
 static float lostRadius(int mode){return mode==LM_TANK?3.05f:.77f;}
 static float lostTrack(int mode,float y){
-    return mode==LM_SWAMP?swampCentre(y):mode==LM_TANK?theedCentre(y):0;
+    return mode==LM_SWAMP?swampCentre(y):theedCentre(y);
 }
 static float lostHalf(int mode,float y){
-    return mode==LM_SWAMP?swampWidth(y):mode==LM_TANK?theedWidth(y):14;
+    return mode==LM_SWAMP?swampWidth(y):theedWidth(y);
 }
 static int lostObstacles(int mode){
     if(mode==LM_SWAMP)return sizeof swampTrees/sizeof *swampTrees;
-    if(mode==LM_RIVER)return sizeof antiCover/sizeof *antiCover;
     return sizeof aatCover/sizeof *aatCover;
 }
-static SpaceDeckBox lostCover(int mode,int n){
-    const float *r=mode==LM_RIVER?antiCover[n]:aatCover[n];
+static SpaceDeckBox lostCover(int n){
+    const float *r=aatCover[n];
     return (SpaceDeckBox){{r[0],r[1],-1},{r[2],r[3],r[4]}};
 }
 static SpaceDeckBox lostBarrier(const LostEnemy *e){
@@ -75,7 +67,7 @@ static int lostOverlaps(SpaceDeckBox b,SpaceVec p,float r){
     return dx*dx+dy*dy<r*r;
 }
 static int lostClear(int mode,SpaceVec p,float r){
-    if(p.y< -6+r || p.y>(mode==LM_RIVER?24:mode==LM_TANK?172:190)-r)return 0;
+    if(p.y< -6+r || p.y>(mode==LM_TANK?172:190)-r)return 0;
     /* The avenue narrows to the arch's seven-metre half-width at the
        first column. Its road edges continue through the palace vault. */
     if(fabsf(p.x-lostTrack(mode,p.y))+r>lostHalf(mode,p.y))return 0;
@@ -83,7 +75,7 @@ static int lostClear(int mode,SpaceVec p,float r){
         if(mode==LM_SWAMP){
             const float *t=swampTrees[i];
             if(hypotf(p.x-t[0],p.y-t[1])<r+t[2])return 0;
-        }else if(lostOverlaps(lostCover(mode,i),p,r))return 0;
+        }else if(lostOverlaps(lostCover(i),p,r))return 0;
     }
     return 1;
 }
@@ -99,7 +91,7 @@ static float lostCoverRay(int mode,SpaceVec start,SpaceVec dir,float range){
                               scV(t[0],t[1],start.z),t[2]);
             if(d<=range*h)nearHit=fminf(nearHit,d/h);
         }else{
-            SpaceDeckBox box=lostCover(mode,i);
+            SpaceDeckBox box=lostCover(i);
             nearHit=fminf(nearHit,spaceBoxRay(start,dir,range,&box,0));
         }
     }
@@ -108,14 +100,10 @@ static float lostCoverRay(int mode,SpaceVec start,SpaceVec dir,float range){
 static int lostFits(const LostMission *m,SpaceVec p,int riding){
     float r=riding?lostRadius(m->mode):.36f;
     if(!lostClear(m->mode,p,r))return 0;
-    if(!riding && m->mode!=LM_RIVER && lostDistance(p,m->craft)<r+lostRadius(m->mode))return 0;
+    if(!riding && lostDistance(p,m->craft)<r+lostRadius(m->mode))return 0;
     if(m->mode==LM_SWAMP){
         if(!riding && p.y>6.8f && p.y<171.2f)return 0;
         if(riding && p.y>178)return 0;
-    }
-    if(m->mode==LM_RIVER){
-        if(lostDistance(p,lostCaptain)<.8f)return 0;
-        for(int i=0;i<2;i++)if(lostDistance(p,lostTroops[i])<.75f)return 0;
     }
     for(int i=0;i<m->foes;i++){
         const LostEnemy *e=m->enemy+i;
@@ -129,32 +117,19 @@ static void lostPlace(LostMission *m,int kind,float x,float y,int hp){
     CHECK(m->foes<LM_FOES);
     SpaceVec p={x,y,0};
     /* Keep each patrol in the open on its side of the lane. */
-    if(kind!=LM_BARRIER && !(kind==LM_ARMOUR && m->mode==LM_RIVER)){
-        float r=kind==LM_ARMOUR?3.05f:kind==LM_SCOUT?.9f:.45f;
+    if(kind!=LM_BARRIER){
+        float r=kind==LM_ARMOUR?3.05f:.45f;
         for(int j=0;!lostClear(m->mode,p,r) && j<48;j++)
             p.x=x+(j%2?1:-1)*(1+j/2)*.5f;
         CHECK(lostClear(m->mode,p,r));
     }
     int i=m->foes++;
-    m->enemy[i]=(LostEnemy){.p=p,.home=p,.kind=kind,.hp=hp,.bearing=3.14159265f,
+    m->enemy[i]=(LostEnemy){.p=p,.kind=kind,.hp=hp,.bearing=3.14159265f,
                             .wait=kind==LM_ARMOUR?62:14+i*13%33};
 }
 static void lostStart(LostMission *m,int mode){
     *m=(LostMission){.mode=mode,.health=100,.hull=100,.shown=100,.craft={0,3.9f,0}};
-    if(mode==LM_RIVER){
-        lostPlace(m,LM_ARMOUR,0,46,1);
-        lostPlace(m,LM_RIFLE,-7,16,1);
-        lostPlace(m,LM_RIFLE,-4,20,1);
-        lostPlace(m,LM_RIFLE,10,19,1);
-        lostPlace(m,LM_RIFLE,5,22,1);
-    }else if(mode==LM_SWAMP){
-        for(unsigned i=0;i<sizeof swampPatrol/sizeof *swampPatrol;i++){
-            float y=swampPatrol[i][1];
-            lostPlace(m,LM_SCOUT,swampCentre(y)+swampPatrol[i][0],y,2);
-        }
-        lostPlace(m,LM_RIFLE,-3.5f,175,1);
-        lostPlace(m,LM_RIFLE,3.5f,175,1);
-    }else{
+    {
         for(int i=0;i<2;i++){
             float y=lostGateY[i];
             lostPlace(m,LM_BARRIER,theedCentre(y),y,2);
@@ -174,7 +149,7 @@ static void lostStart(LostMission *m,int mode){
 /* Boarding is an edge, including the original space-bar option on the
    STAP. A second press can only leave the craft on a clear, dry footing. */
 static int lostBoard(LostMission *m){
-    if(m->mode==LM_RIVER || m->p.z>0)return 0;
+    if(m->p.z>0)return 0;
     if(!m->aboard){
         if(lostDistance(m->p,m->craft)>4.5f)return 0;
         SpaceVec a=lostAbove(m->p,1),d=spaceSub(m->craft,m->p);

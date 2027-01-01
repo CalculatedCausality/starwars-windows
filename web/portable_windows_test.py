@@ -63,7 +63,7 @@ class Windows(unittest.TestCase):
             **{"refs/" + name: serve.BUILD / name for name in
                ("game.tpr", "world.tpr", "speech.tpa", "music.tpa", "effects.tpa")},
             **{"modding/built/" + name: serve.BUILD / "pack" / name for name in
-               ("BATTLE.MIS", "CANYON.MIS", "RELAY.MIS")},
+               ("BATTLE.MIS", "CANYON.MIS", "RELAY.MIS", "RIVERBANK.MIS", "CHANNEL.MIS")},
         })
         self.files["modding/built/BATTLE.MIS"] = b"floor 1\r"
         self.files["modding/built/CANYON.MIS"] = b"\n\n\t\xff\x01\x7f\r\n" + b"x" * 511

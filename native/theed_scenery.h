@@ -282,10 +282,6 @@ static void theedAvenue(void){
     }
     theedGate();
 }
-static void lostTheedBuild(int mode){
-    if(mode==2)theedSquare();
-    else theedAvenue();
-}
 #undef THEED_IVORY
 #undef THEED_SHADE
 #undef THEED_COPPER

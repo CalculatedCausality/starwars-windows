@@ -58,15 +58,9 @@ static void lostBreakTank(SpaceVec base,float heading,float yaw,float pitch,SVec
              spaceSub(offset,riverPivot),at,0,~0u);
     triggerBlast(&at);
 }
-static TdWreck *breakBike(SpaceVec base,float yaw,unsigned tick,SVec at,int withPilot){
-    TdWreck *w=tdSnapshot(&lostVehicle,TD_OBI,base,yaw,lostBikeScale);
-    tdLaunch(w,lostVehicleBones,scV(0,0,stapLift(tick)/lostBikeScale),at,1,
-             withPilot?~0u:STAP_BIKE_PARTS);
-    return w;
-}
 static void lostBreak(LostMission *m,const LostEnemy *e,int heavy){
     int index=e?(int)(e-m->enemy):0;
-    int kind=e?e->kind:m->mode==LM_SWAMP?LM_SCOUT:LM_ARMOUR;
+    int kind=e?e->kind:LM_ARMOUR;
     SpaceVec base=e?e->p:m->craft;
     float yaw=e?e->bearing:m->heading;
     SpaceVec p=e?lostCentre(e):lostAbove(base,1.5f);
@@ -76,9 +70,6 @@ static void lostBreak(LostMission *m,const LostEnemy *e,int heavy){
         const EdPreview *mesh=&frame->mesh;
         const Matrix *bones=lostRifleBones[frame-lostPoses[LOST_DROID]];
         castDeath((CastPose){&lostRifle,bones,mesh,TD_OBI,base,yaw,lostScales[LOST_DROID]},at,heavy);
-    }else if(kind==LM_SCOUT){
-        breakBike(base,yaw,m->tick+15*index,at,e!=NULL);
-        triggerBlast(&at);
     }else if(kind==LM_ARMOUR){
         lostBreakTank(base,e?3.14159265f:m->heading,e?yaw:m->turret,e?e->elevation:m->elevation,at);
     }else lostBreakGate(index,base,at);

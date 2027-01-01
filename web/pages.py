@@ -14,6 +14,8 @@ MAX_SITE = 1_000_000_000
 # Pin public builder output (gungans.orders and fronts) independently of
 # editable pack receipts. Review these when shipping new Bonus missions.
 PUBLIC_SCRIPTS = {
+    "modding/built/RIVERBANK.MIS": "1db4ae50c58a2aab47d4a5160015a4f2a327a7fd1ad07dac7d8809fc315ee6b3",
+    "modding/built/CHANNEL.MIS": "c0e4cf66e438b625e3e15f63e7e1ae6e231a6f0c2b00d761f8adc686973be3bb",
     "modding/built/BATTLE.MIS": "9462b3a09654132eccc04ac698c368c426a8e35c09769694fe42f3b8d84a3a9e",
     "modding/built/CANYON.MIS": "c67d3e8dac28105427cfcc53b05adbd0c475dc4fb326fb53d5affcdb97f82852",
     "modding/built/RELAY.MIS": "c834e259bff28bf6c146f44f13e505d0bf8c6964c082e5fc939b7335d181e4a3",

@@ -496,6 +496,7 @@ EM_ASYNC_JS(void,webFrameWait,(double started,DWORD original,int idle),{
 #include "defence/play.h"
 #include "crossing/play.h"
 #include "lost/play.h"
+#include "stap.h"
 #include "river_level.h"
 #include "swamp_level.h"
 #include "scatter.h"
@@ -641,10 +642,10 @@ static int runGame(int argc,char **argv){
             CHECK(!riverMode);
             riverMode=!strcmp(argv[i],"--test-river")?2:1;
         }
-        else if(lostOption(argv[i])){
+        else if(lostOption(argv[i]) || !strcmp(argv[i],"--test-aat")){
             CHECK(!lostMode);
-            lostMode=lostOption(argv[i]);
-            lostTest=!strncmp(argv[i],"--test-",7);
+            lostTest=!strcmp(argv[i],"--test-aat");
+            lostMode=lostTest?LM_TANK:lostOption(argv[i]);
         }
         else if(!strcmp(argv[i],"--space") || !strcmp(argv[i],"--test-space")){
             CHECK(!spaceMode);
@@ -771,12 +772,17 @@ static int runGame(int argc,char **argv){
         else {fprintf(stderr,"Unexpected argument: %s\n",argv[i]);return 2;}
     }
     if(lostMode){
-        CHECK(argc==2+original);
+        CHECK(lostMode!=LM_TANK || argc==2+original);
         if(!lostReady(lostMode)){
             const char *missing="Lost mission files missing.";
             fprintf(stderr,"%s\n",missing);
             if(!lostTest)MessageBoxA(NULL,missing,"Lost missions",MB_ICONERROR);
             return 1;
+        }
+        if(lostLevel(lostMode)){
+            CHECK(!name && !battle && !load);
+            name=customLevelName(lostLevel(lostMode));
+            lostMode=original=0;
         }
     }
     if(riverMode){
@@ -869,7 +875,7 @@ static int runGame(int argc,char **argv){
     CHECK(!tour || spaceMode || podrace || defence || (route && !routeFrame && !testTransition && !load && !saveTest));
     if(drillTest)CHECK(name && argc==3 && !title && !load && !saveTest && !route);
     if(drillTest>=2048)CHECK(!_stricmp(name,"BATTLE"));
-    if(!spaceMode && !podrace && !defence && !riverMode && !lostMode && !playEdited && !tour && movie<0 && !cinemaTest && !weaponTest && !drillTest)saveLocation();
+    if(!(name && fixedLevel(customLevelId(name))) && !spaceMode && !podrace && !defence && !riverMode && !lostMode && !playEdited && !tour && movie<0 && !cinemaTest && !weaponTest && !drillTest)saveLocation();
     if(tour)tourOpen();
     if(load){
         if(!readSave(1)){
@@ -1059,7 +1065,7 @@ static int runGame(int argc,char **argv){
     if(scenario==DOOR)cameraDistance=380;
     initAudio(battle==swampLevelId?"SWAMP":battle?"GARDEN":base,(!proof && !saveTest && !cinemaTest) || scenario==AUDIO);
     CHECK(!tourLast || (speechFile && !device));
-    recording=deployment<customSlots && !playEdited && (campaignMap || battle) && (!proof || saveTest==3) && (name==path || base==name);
+    recording=!fixedLevel(deployment) && !playEdited && (campaignMap || battle) && (!proof || saveTest==3) && (name==path || base==name);
     srand(1);
     breakTrace=getenv("TPM_BREAK_TRACE")!=NULL;
     if(shieldTest)CHECK((battle==1 || !_stricmp(base,"FEDSHIP")) && !scenario && !fight);
@@ -1529,7 +1535,7 @@ static int runGame(int argc,char **argv){
         }
     }
 done:
-    if(channel.mode)lostCastFree();
+    if(channel.mode)channelCastFree();
     free(loading.pixels);
     if(field.ready){
         resetMouse();

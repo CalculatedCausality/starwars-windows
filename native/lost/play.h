@@ -3,9 +3,9 @@
 
 #include "../tick_delta.h"
 #include "cast.h"
-#include "swamp.h"
-#include "theed.h"
-#include "mission.h"
+#include "../swamp_scenery.h"
+#include "../theed_scenery.h"
+#include "../vehicle_course.h"
 #include "combat.h"
 #include "encounters.h"
 
@@ -17,26 +17,18 @@ static struct {
     s16 engine;
     double rate;
 } lost;
-static int lostOption(const char *arg){
-    const char *test[]={"--test-stap","--test-antitank","--test-aat"};
-    for(int i=0;i<LM_TANK;i++)
-        if(!strcmp(arg,lostRows[i].option+1) || !strcmp(arg,test[i]))return i+1;
-    return 0;
-}
 static int lostMenu(void){return lost.paused || lost.run.phase!=LM_PLAY;}
-static int lostNext(void){return lost.run.phase==LM_WON && lost.run.mode<LM_TANK;}
-static int lostOptions(void){return 2+lost.paused+lostNext();}
+static int lostOptions(void){return 2+lost.paused;}
 static const char *lostChoice(int row){
     if(!row && lost.paused)return "Resume";
-    if(!row && lostNext())return lostRows[lost.run.mode].name;
     return row==lostOptions()-2?"Start over":"Main menu";
 }
 #ifdef __EMSCRIPTEN__
 static const char *lostControlMode(void){
     if(!lost.ready)return NULL;
     if(lostMenu())return "choices";
-    if(lost.run.aboard)return lost.run.mode==LM_SWAMP?"lostSTAP":"lostAAT";
-    return lost.run.rocket?"lostRocket":"lostFoot";
+    if(lost.run.aboard)return "lostAAT";
+    return "lostFoot";
 }
 #endif
 #include "display.h"
@@ -63,13 +55,12 @@ static void lostNew(int mode){
     if(device)waveOutReset(device);
     for(int i=SPEECH_BUS;i<VOICE_COUNT;i++)stopVoice(i);
     lost.engine=-1;
-    setPriorityMusicTrack(mode==LM_SWAMP?105:mode==LM_RIVER?99:110);
+    setPriorityMusicTrack(110);
     Voice *music=voices+MUSIC_BUS;
     if(music->clip.data){
         if(music->clip.loop<0)music->clip.loop=0;
         music->left=music->right=.15f;
     }
-    if(mode!=LM_TANK)startSpeechStream(mode==LM_SWAMP?2615:1490,NULL);
 }
 static void lostKey(int key){
     if(!lostMenu()){
@@ -83,7 +74,6 @@ static void lostKey(int key){
         lost.row=(lost.row+n+(key==VK_UP?-1:1))%n;
     }else if(key==VK_RETURN){
         if(!lost.row && lost.paused)lostPause(0);
-        else if(!lost.row && lostNext())lost.launch=lostRows[lost.run.mode].option;
         else if(lost.row==lostOptions()-2)lostNew(lost.run.mode);
         else lost.launch=" --title";
     }
@@ -146,17 +136,11 @@ static LostInput lostInput(void){
 static void lostSound(const LostMission *m){
     if(!lostHP(m)){
         int age=lostFall.count-m->ending;
-        if(age==18)spaceCue(m->mode==LM_SWAMP?164:110,.13f,0,1);
-        if(age==24 && m->mode==LM_SWAMP)spaceCue(167,.13f,0,1);
-    }
-    if(m->mode==LM_SWAMP)for(int i=0;i<TD_WRECKS;i++){
-        const TdWreck *w=tdWreck+i;
-        if(w->model==&lostVehicle && ticks-w->born==15)
-            spaceCue(72,.15f,sfClamp((w->x-m->p.x)*.06f,.85f),1);
+        if(age==18)spaceCue(110,.13f,0,1);
     }
     if(m->aboard && m->hull && !m->phase){
         if(lost.engine<0){
-            int tone=m->mode==LM_SWAMP?59:67;
+            int tone=67;
             int i=effectVoice((SoundDef){.id=tone,.volume=128,.flags=1|SND_LOOPS},&lost.engine,NULL);
             if(i>=0)lost.rate=voices[i].step;
         }
@@ -194,24 +178,23 @@ static int lostPlay(HWND hwnd,HDC dc,int original,int mode,int test){
     loadTables();
     fxSourcesLoad();
     if(!fxPictures[0])fxLoadArt();
-    int swamp=mode==LM_SWAMP;
-    if(!riverCastLoad(error,swamp?lostBakeSwamp:mode==LM_RIVER?lostBakePlaza:lostBakeAvenue)){
+    if(!riverCastLoad(error,lostBakeAvenue)){
         fprintf(stderr,"Lost missions: %s\n",error);
         if(!test)MessageBoxA(hwnd,error,"Lost missions",MB_ICONERROR);
         lostCastFree();
         return 1;
     }
-    const char *level=swamp?"modding/extracted/SWAMP":"modding/extracted/GARDEN";
+    const char *level="modding/extracted/GARDEN";
     relocate(level);
-    CHECK(levelHash==(swamp?0x2de596e1u:0x73266a1du));
-    D_800B6AD4=swamp?1:3;
+    CHECK(levelHash==0x73266a1du);
+    D_800B6AD4=3;
     loadLights();
     terrainGroupStart(0);
     textures(level);
-    lostBuild(mode);
+    lostBuild();
     initStatusArt();
     loadBarColours();
-    initAudio(swamp?"SWAMP":"GARDEN",!test);
+    initAudio("GARDEN",!test);
     lost.ready=1;lost.testing=test;
     lostNew(mode);
     int code=0;
@@ -238,11 +221,9 @@ static int lostPlay(HWND hwnd,HDC dc,int original,int mode,int test){
             int key=gamepadPoll(GetForegroundWindow()==hwnd,lostMenu(),now);
             if(key)lostKey(key);
             if(lost.launch){
-                int next=lostOption(lost.launch+1);
-                if((!next || lostReady(next)) && !launchGame("",original,lost.launch))break;
+                if(!launchGame("",original,lost.launch))break;
                 lost.launch=NULL;
-                MessageBoxA(hwnd,next?"Could not start the next mission. Check the game files.":
-                            "Could not open the main menu.","Lost missions",MB_ICONERROR);
+                MessageBoxA(hwnd,"Could not open the main menu.","Lost missions",MB_ICONERROR);
             }
             if(lost.resetClock || lostMenu()){
                 pending=lost.resetClock=0;

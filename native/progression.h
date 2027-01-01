@@ -29,12 +29,6 @@ static int riverReady(void){
     const char *files[]={"GARDEN.LVL","GARDEN.VRM","GARDEN.VRJ","FRONT.VRM","TPAGE1.BTP",NULL};
     return originalFilesReady(files);
 }
-static int lostReady(int mode){
-    if(mode==2 || mode==3)return riverReady();
-    const char *files[]={"GARDEN.LVL","GARDEN.VRM","FRONT.VRM","TPAGE1.BTP",
-                         "SWAMP.LVL","SWAMP.VRM","SWAMP.VRJ",NULL};
-    return mode==1 && originalFilesReady(files);
-}
 static int customLevelReady(int id){
     const char *name=customLevelName(id);
     if(!name)return 0;
@@ -50,6 +44,23 @@ static int customLevelReady(int id){
         }else if(!worldHas(ASSET_PATH("world.tpr"),path))return 0;
     }
     return 1;
+}
+
+static const char riverTitle[]="Across the river";
+static const char swampTitle[]="Swamp STAP";
+static const struct {const char *name,*option;} lostRows[]={
+    {swampTitle," --stap"},{riverTitle," --antitank"},{"Obi-Wan's AAT"," --aat"},{"Back",NULL}
+};
+static int lostLevel(int mode){
+    return mode==1?swampLevelId:mode==2?riverLevelId:0;
+}
+static int lostReady(int mode){
+    return mode==3?riverReady():customLevelReady(lostLevel(mode));
+}
+static int lostOption(const char *arg){
+    for(int i=0;lostRows[i].option;i++)
+        if(!strcmp(arg,lostRows[i].option+1))return i+1;
+    return 0;
 }
 
 /* Recovered actor code indexes lighting tables with D_800B6AD4. Keep
@@ -209,6 +220,15 @@ static int progressionAfterTick(HWND hwnd,int original){
     if(D_800B6AD8!=3)return 0; /* OVER_WON, set by script action 1 */
     if(drillStarted){
         MessageBoxA(hwnd,"Level complete. Your saved game is unchanged.","Performance Test",MB_OK|MB_ICONINFORMATION);
+        return 1;
+    }
+    if(fixedLevel(menuBattle)){
+        int next=menuBattle==swampLevelId?1:2;
+        char message[128];
+        snprintf(message,sizeof message,"%s complete. Play %s?",lostRows[next-1].name,lostRows[next].name);
+        if(MessageBoxA(hwnd,message,"Lost missions",MB_YESNO|MB_ICONQUESTION)==IDYES &&
+           (!lostReady(next+1) || launchGame("",0,lostRows[next].option)))
+            MessageBoxA(hwnd,"Could not start the next mission. Check the game files.","Lost missions",MB_ICONERROR);
         return 1;
     }
     if(menuBattle && (customExit || menuBattle==2)){

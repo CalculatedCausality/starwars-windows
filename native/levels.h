@@ -17,13 +17,13 @@ static const char *const customLevels[]={
     NULL,"BATTLE","CANYON","RELAY",NULL,"BATTLE512","BATTLE1024","BATTLE2048"
 };
 static const int battleIds[]={1,5,6,7};
-/* Private deployment outside the public editor, menu and replay tables. */
+/* Fixed actor roles and scripted objectives: packed, outside the editor and replay tables. */
 enum { riverLevelId=8, swampLevelId=9 };
-static const char swampLevelName[]="CHANNEL";
-static const char riverLevelName[]="RIVERBANK";
+static const char *const fixedLevels[]={"RIVERBANK","CHANNEL"};
+static int fixedLevel(int id){return id==riverLevelId || id==swampLevelId;}
 enum { customSlots=sizeof customLevels/sizeof customLevels[0],customCount=customSlots-2,
        armyCount=sizeof battleIds/sizeof battleIds[0] };
-_Static_assert(riverLevelId==customSlots,"reserve the first private slot for Across the river");
+_Static_assert(riverLevelId==customSlots,"fixed levels follow the replay slots");
 /* Simulation IDs, after resolving army-size aliases. A missing entry
    leaves the actor's original script in charge of the tank. */
 typedef struct {int left,right,south,north,parked;} TankGround;
@@ -51,15 +51,14 @@ static int customMapId(int id){
     return id;
 }
 static int customLevelId(const char *base){
-    if(!_stricmp(base,swampLevelName))return swampLevelId;
-    if(!_stricmp(base,riverLevelName))return riverLevelId;
+    for(int id=riverLevelId;id<=swampLevelId;id++)
+        if(!_stricmp(base,fixedLevels[id-riverLevelId]))return id;
     for(int id=1;id<customSlots;id++)
         if(customLevels[id] && !_stricmp(base,customLevels[id]))return id;
     return 0;
 }
 static const char *customLevelName(int id){
-    if(id==swampLevelId)return swampLevelName;
-    if(id==riverLevelId)return riverLevelName;
+    if(fixedLevel(id))return fixedLevels[id-riverLevelId];
     return (unsigned)id<customSlots?customLevels[id]:NULL;
 }
 

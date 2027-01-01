@@ -73,9 +73,8 @@ try {
                 if (self.frames>=first+2 && !self.inputs.length &&
                     (until==="ready" || (until==="control" && f?.control) ||
                     (until==="flying" && f?.fighter===0) ||
-                     (until==="riding" && f?.aboard && f.y>origin.y && f.shots>=2 &&
-                         (f.mode===1 ? f.boost : f.cannon)) ||
-                     (until==="blocking" && f?.guard && f.briefed) ||
+                     (until==="riding" && f?.aboard && f.y>origin.y && (f.battle===9 ? f.rounds>=2 && f.vy>.4 : f.shots>=2 && f.cannon)) ||
+                     (until==="blocking" && f?.block && f.y>250) ||
                     (until==="hit" && f?.gunHits>0) ||
                     (until==="attack" && f?.attack && f.strikes>origin.strikes && f.blade>0 &&
                         Math.hypot(f.x-origin.x,f.y-origin.y)>64)))
@@ -350,20 +349,23 @@ try {
         await tap("Bonus Games");
         await tap("Lost missions");
         await tap(name);
-        await mode("lostFoot");
-        const controls=page.locator('#touch[data-mode^="lost"]');
+        const foot=index===2?"lostFoot":"walk";
+        await mode(foot);
+        const controls=page.locator("#touch");
         const buttons=controls.locator(".buttons button");
-        assert.deepEqual(await buttons.allTextContents(),["Use","Jump","Block","Attack"]);
-        assert.equal((await frame()).mode,index+1);
+        assert.deepEqual(await buttons.allTextContents(),index===2?["Use","Jump","Block","Attack"]:
+            ["Use","Push","Jump","Block","Attack"]);
+        const startFrame=await frame();
+        assert.equal(startFrame.battle??startFrame.mode,[9,8,3][index]);
         await point(button("Pause"),2);
         await page.setViewportSize(landscape);
         if (index!==1) {
             await tap("Use");
-            await mode(index===0?"lostSTAP":"lostAAT");
+            await mode(index===0?"stap":"lostAAT");
             await tap("Exit");
-            await mode("lostFoot");
+            await mode(foot);
             await tap("Use");
-            await mode(index===0?"lostSTAP":"lostAAT");
+            await mode(index===0?"stap":"lostAAT");
         }
         const before=await frame();
         const pad=controls.locator(".stick");
@@ -391,13 +393,14 @@ try {
             document.hasFocus=()=>false;
             window.dispatchEvent(new Event("blur"));
         });
-        await mode("choices");
+        await mode(index===2?"choices":"menu");
         await page.evaluate(()=>{
             delete document.hasFocus;
             window.dispatchEvent(new Event("focus"));
         });
         const stopped=await frame();
-        assert.equal(stopped.paused,1);
+        if(index===2)assert.equal(stopped.paused,1);
+        else assert.equal(await worker.evaluate(()=>self.controls.rows.find(r=>r.label==="Save Game")?.disabled),true);
         assert.equal((await frame()).tick,stopped.tick);
         console.log("Passed:",name,"movement, combat, release and pause on blur");
     }

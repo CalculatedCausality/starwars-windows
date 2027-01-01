@@ -22,7 +22,7 @@ class Pages(unittest.TestCase):
         index.write_text("<head></head>", encoding="utf-8")
         self.originals = {
             f"modding/built/{name}.MIS": f"overlay\nwhen\nif start\ndo 0 say {name}\n".encode()
-            for name in ("BATTLE", "CANYON", "RELAY")
+            for name in ("BATTLE", "CANYON", "RELAY", "RIVERBANK", "CHANNEL")
         }
         self.assertEqual(self.originals.keys(), pages.PUBLIC_SCRIPTS.keys())
         hashes = {name: sha256(data).hexdigest() for name, data in self.originals.items()}
@@ -43,7 +43,7 @@ class Pages(unittest.TestCase):
         self.assertFalse(any(self.target.iterdir()))
 
     def test_corrupt_private_and_swapped(self):
-        battle, canyon, relay = self.assets.values()
+        battle, canyon, relay, *_ = self.assets.values()
         original = relay.read_bytes()
         for edit in (original[:-1], original.replace(b"RELAY", b"Local"), original + b"# private\n"):
             with self.subTest(edit=edit):

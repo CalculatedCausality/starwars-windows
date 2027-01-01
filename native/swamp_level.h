@@ -1,3 +1,15 @@
+static MissionSpeech channelSpeech;
+static int channelCued;
+static void channelObjectives(LostMission *m){
+    if(m->p.y>152 && !channelCued){
+        channelCued=1;
+        lostTalk(&channelSpeech,1273,570,0,0);
+    }
+    if(!m->aboard && !m->p.z && lostDistance(m->p,scV(0,182,0))<2.6f){
+        lostTalk(&channelSpeech,569,0,0,0);
+        m->ending=48;
+    }
+}
 static LostMission channel;
 static s16 channelEngine=-1;
 static double channelRate;
@@ -21,7 +33,8 @@ static void channelTick(Player *p){
     tdDropPieces();
     if(!ticks){
         CHECK(mission.hasFloor && D_8009A9A0->spawnCount==20);
-        lostTalk(m,2615,0,0,0);
+        channelCued=0;
+        lostTalk(&channelSpeech,2615,0,0,0);
     }
     // Like the river's waiting party, keep the companions visible and
     // outside combat. Stray bolts must never remove the reunion target.
@@ -38,7 +51,7 @@ static void channelTick(Player *p){
             SVec at=a->at;
             SpaceVec base=scV(at.x/128.f,at.y/128.f,(at.z-mission.floor)/128.f);
             at.z+=195;
-            TdWreck *w=breakBike(base,-a->angle/651.89865f,ticks+15*i,at,0);
+            TdWreck *w=breakBike(base,-a->angle/651.89865f,ticks+15*i,at);
             if(breakTrace)printf("STAP %u rider %d bike parts %d\n",ticks,i,w->count);
             if(a->body){
                 a->body->radius=a->kind->radius;
@@ -58,11 +71,11 @@ static void channelTick(Player *p){
     }
     if(p->dead || D_800B2F10->health<=0 || levelFailed() || p->mode!=PLAYER_PLAYS)return;
     if(!m->aboard)m->p=scV(p->at.x/128.f,p->at.y/128.f,(p->at.z-mission.floor)/128.f);
-    lostSay(m);
-    if(!m->ending && !m->dialogue[m->line] &&
+    lostSay(&channelSpeech);
+    if(!m->ending && !channelSpeech.dialogue[channelSpeech.line] &&
        (m->aboard || (getActorBySpawnIndex(0) && getActorBySpawnIndex(1))))
-        lostObjectives(m);
-    if(m->ending && !m->dialogue[m->line] && !--m->ending){
+        channelObjectives(m);
+    if(m->ending && !channelSpeech.dialogue[channelSpeech.line] && !--m->ending){
         printf("Swamp reunion at tick %u health %d kills %d shots %d\n",
                ticks,D_800B2F10->health,m->kills,m->shots);
         missionDo(&(MissionAction){.type=DO_WIN});
@@ -183,7 +196,8 @@ static void channelDraw(void){
 static void channelBuild(void){
     unsigned start=vertices;
     riverGroups=0;
-    lostBuild(LM_SWAMP);
+    channelScenery();
+    riverGroup[riverGroups-1].end=vertices;
     for(unsigned i=start;i<vertices;i++){
         Vec *p=&mesh[i].p;
         p->x*=128;p->y*=128;p->z=p->z*128+D_8009A9A0->cameraAt.z;

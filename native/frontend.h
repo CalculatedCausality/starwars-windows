@@ -12,8 +12,6 @@ static const char *menuNotice;
 static const char missingPack[]="Files missing. Rebuild the level pack.";
 static HANDLE loadWait[2]; // replay confirmed, child exited
 static GLuint menuTexture;
-static const char riverTitle[]="Across the river";
-static const char swampTitle[]="Swamp STAP";
 static const char *currentLevelName(void){
     if(menuBattle==swampLevelId)return swampTitle;
     if(menuBattle==riverLevelId)return riverTitle;
@@ -39,9 +37,6 @@ static const char *const pauseOptions[]={
 static int loadRow(void){return titleScreen?titleLoadRow:pauseLoadRow;}
 static int listPage(void){return menuPage==LEVELS || menuPage==BONUS_GAMES || menuPage==MOVIES;}
 static int bonusSubmenu(void){return menuPage==ARMIES || menuPage==DEFENCE_MAPS || menuPage==LOST_MISSIONS;}
-static const struct {const char *name,*option;} lostRows[]={
-    {swampTitle," --stap"},{riverTitle," --antitank"},{"Obi-Wan's AAT"," --aat"},{"Back",NULL}
-};
 static const char *playtestOptions[]={"Resume","Inventory","End playtest"};
 static const char *lossOptions[]={"Load game","Restart level","Main menu"};
 static WCHAR failureReason[64];
@@ -113,7 +108,7 @@ static const char *menuText(int i){
 static int menuDisabled(int i){
     if(!hasSave && !playEdited && ((menuPage==ROOT_MENU && i==loadRow()) ||
        (menuPage==LOSS_MENU && !i)))return 1;
-    return drillStarted && menuPage==ROOT_MENU && i==1;
+    return (drillStarted || fixedLevel(menuBattle)) && menuPage==ROOT_MENU && i==1;
 }
 static void menuShow(int page){
     menuPage=page;selectRow(0,0);
@@ -361,6 +356,7 @@ static void menuChoose(HWND hwnd){
     else if(titleScreen && menuRow==moviesRow)menuShow(MOVIES);
     else if(titleScreen && menuRow==creditsRow)openCredits(0);
     else if(!titleScreen && menuRow==1){
+        if(fixedLevel(menuBattle))return;
         if(drillStarted){menuNotice="Restart or load a game to save again.";menuDirty=1;return;}
         if(hasSave && !saveTest && MessageBoxA(hwnd,"Replace your saved game?","Save game",
                MB_YESNO|MB_DEFBUTTON2|MB_ICONQUESTION)!=IDYES)return;

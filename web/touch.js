@@ -5,7 +5,7 @@ function createTouchControls(host, root, activeWorker) {
     let enabled = phone.matches, screen, stick, tray;
     const touches = new Map(), held = new Map();
     const arrows = [37,39,38,40], walk = [65,68,87,83];
-    // These modes get an extra Escape on blur. The river and lost missions
+    // These modes get an extra Escape on blur. Theed river run and the AAT
     // pause on WM_KILLFOCUS itself, so a second toggle would resume play.
     const live = ["walk","scene","reply","parked","flying","stap","flight","boarding","race","gun","build","wave"];
     const play = () => enabled && live.includes(screen?.mode);
@@ -23,8 +23,7 @@ function createTouchControls(host, root, activeWorker) {
         race:     {stick:walk, top:[pause], buttons:[["Brake",83],boost,["Gas",87]]},
         river:    {stick:walk, top:[pause], buttons:[jump]},
         lostFoot: {stick:walk, top:[pause], buttons:[use,jump,["Block",2],["Attack",1]]},
-        lostRocket:{stick:walk, top:[pause], buttons:[use,jump,fire]},
-        stap, lostSTAP: stap,
+        stap,
         lostAAT:  {stick:walk, top:[pause], buttons:[["Exit",69],["Cannon",32],fire]},
         parked:   {top:[pause], buttons:[["Exit",69],["Take off",87]]},
         flying:   {stick:arrows, top:[pause], buttons:[["Land",69],["Brake",83],["Faster",87],boost,fire]},

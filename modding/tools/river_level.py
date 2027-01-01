@@ -1,12 +1,10 @@
-"""Private Across the river level. One metre is 128 game units."""
+"""Across the river level. One metre is 128 game units."""
 from collections import defaultdict
 from pathlib import Path
 from struct import pack, pack_into, unpack_from
-import sys
 import subprocess
 from tempfile import TemporaryDirectory
 
-sys.path.insert(0,str(Path(__file__).resolve().parent))
 
 from field import FLOOR, WALL
 from front_terrain import Scene, GROUND
@@ -205,19 +203,3 @@ def build(ext, out):
     (out/'RIVERBANK.LVL').write_bytes(data)
     (out/'RIVERBANK.MIS').write_bytes(mission.text().encode('ascii'))
     print('RIVERBANK: verified deck, spawn clearance, scripts and nine placements')
-
-
-if __name__=='__main__':
-    root = Path(__file__).resolve().parents[1]
-    ext = Path(sys.argv[1]) if len(sys.argv)>1 else root/'extracted'
-    build(ext,root/'built')
-    if len(sys.argv)>2:
-        # A separate test archive keeps the public Pages inventory pinned.
-        sys.path.insert(0,str(root.parent/'web'))
-        import records
-        import world_data
-        files = records.world_inputs(ext,ext.parent/'built')
-        for suffix in ('LVL','VRJ','VRM'):
-            name = f'modding/built/RIVERBANK.{suffix}'
-            files[name] = root.parent/name
-        world_data.convert(files,Path(sys.argv[2]),campaign=True)

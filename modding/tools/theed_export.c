@@ -14,7 +14,7 @@ static void riverQuad(int tile,Vec a,Vec b,Vec c,Vec d,unsigned top,unsigned bot
 }
 #define THEED_EXPORT
 #include "../../native/crossing/gardens.h"
-#include "../../native/lost/theed.h"
+#include "../../native/theed_scenery.h"
 int main(int argc,char **argv){
     if(argc==4)return !tankInside(tankGround(riverLevelId),atoi(argv[1]),atoi(argv[2]),
                                    tankClearance(atoi(argv[3])));

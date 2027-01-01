@@ -91,16 +91,20 @@ Choose **Bonus Games → Lost missions** on Windows or
 [in your browser](https://calculatedcausality.github.io/starwars-windows/).
 You can play any of the three reconstructed missions as Obi-Wan. To play
 them in order, start with **Swamp STAP** and choose the next mission after
-each win. Your campaign save stays where you left it.
+each win. Finish each mission in one sitting. Your campaign save stays
+where you left it.
+
+Swamp STAP and Across the river use the [campaign controls](#campaign-controls)
+on foot. Both maps have fixed encounters and stay out of the map editor.
 
 | Action | Keyboard and mouse | Phone | XInput controller |
 | --- | --- | --- | --- |
-| Move or steer | **WASD** or arrow keys | Left stick | Left stick or D-pad |
+| Move or steer | **WASD** | Left stick | Left stick or D-pad |
 | Board, get off or speak | **E** | **Use** or **Exit** | **B** |
-| Swing the lightsaber or fire | Left click or **Ctrl** | **Attack** or **Fire** | **X** or right trigger |
-| Deflect blaster bolts | Hold right mouse button or **B** | Hold **Block** | Hold left trigger or left stick button |
+| Swing the lightsaber or fire | Left click or **Ctrl** | **Attack** or **Fire** | **X** |
+| Deflect blaster bolts | Hold right mouse button or **B** | Hold **Block** | Hold left stick button |
 | Jump, boost the STAP or fire the AAT cannon | **Space** | **Jump**, **Boost** or **Cannon** | **A** |
-| Pause and check the objective | **Esc** | **Pause** | **Start** |
+| Pause | **Esc** | **Pause** | **Start** |
 
 [Windows launch options](native/README.md#lost-missions)
 
@@ -108,7 +112,8 @@ each win. Your campaign save stays where you left it.
 
 Board the empty speeder. Fire the twin blasters at the scouts or hold
 forward and the boost button to pass them. Steer between the trees to the far bank.
-Get off on dry land and walk over to Qui-Gon and Jar Jar.
+Release the stick to slow down. Get off near the middle of the far bank
+and walk over to Qui-Gon and Jar Jar.
 
 ![Obi-Wan fires the STAP’s twin blasters at a scout between the swamp trees](docs/images/swamp-stap.jpg)
 
@@ -117,7 +122,8 @@ Get off on dry land and walk over to Qui-Gon and Jar Jar.
 Walk up to the two Naboo soldiers, then head left to find their captain.
 If you met him first, return to him after speaking to the soldiers.
 Pick up the proton missile launcher beside him. It aims at the tank across
-the river, so step clear of the pillars before you fire.
+the river, so step clear of the pillars before you fire. If you run out
+of missiles, return to the captain for more.
 
 ![Obi-Wan fires a proton missile between the pillars at the tank across the river](docs/images/across-the-river.jpg)
 
@@ -409,7 +415,7 @@ in `native/build/web/pack/` so your Windows edits stay private. Run it again
 after changing the pack sources.
 
 The browser and Windows players share [five resource files](native/README.md#game-files-and-saves)
-and the three editable bonus mission scripts. During play they read those
+and five bonus mission scripts. During play they read those
 files directly. Keep the original disc files for rebuilding and modding.
 
 <details>
@@ -449,7 +455,8 @@ the folder containing `native/` and `modding/`. The exporter reads the
 [five resource files](native/README.md#game-files-and-saves) from
 `native/build/assets/` when it contains `game.tpr`. Otherwise it uses
 `refs/`, just like the Windows player. It also includes your current
-`BATTLE.MIS`, `CANYON.MIS` and `RELAY.MIS` from `modding/built/`. Keep the export private
+`BATTLE.MIS`, `CANYON.MIS`, `RELAY.MIS`, `CHANNEL.MIS` and `RIVERBANK.MIS`
+from `modding/built/`. Keep the export private
 because those scripts can include your edits. Add `--movies` to include
 the native movies you have in that folder.
 
@@ -514,12 +521,10 @@ copies. The player runs without the disc image or `SLES_020.34`. The
 command checks the file list, all five resource files and the player receipt.
 It refuses an existing destination.
 
-**Upgrading a Windows installation:** If you already have the five current
-resource files, keep them when you update the player. For an older installation
-with extracted levels and built bonus maps, close the game, keep the
-[two original disc files](#prepare-the-game-files) in `disc/` and run
-`python3 -IB web/records.py --windows`. This reads the existing maps
-and leaves your mission scripts in place.
+**Upgrading a Windows installation:** The two new levels need an updated
+`world.tpr` and the `CHANNEL.MIS` and `RIVERBANK.MIS` scripts. Back up your
+edited maps and scripts first. With the [original disc files](#prepare-the-game-files)
+and extracted levels in place, run both commands below.
 
 **First build from the disc:** After [extracting the disc](#prepare-the-game-files),
 close the game and run:
@@ -541,7 +546,7 @@ esp-cpp’s **tpm-decomp** (US Rev 1,
 modules. The European disc supplies the game data. The source branch
 excludes the disc files.
 
-The gameplay screenshots use the Windows player camera and HUD. The editor
-screenshot shows the browser build.
+Swamp STAP, Across the river and the map editor show the browser build.
+The other gameplay screenshots show the Windows player.
 You can [record gameplay with sound](native/README.md#record-gameplay-with-sound)
 from the [included routes](native/routes).

@@ -27,14 +27,14 @@ try {
         await mkdir(join(root, folder), {recursive:true});
     for (const name of ["portable.py","portable.js","serve.py","index.html","records.py"])
         await copyFile(new URL(name, import.meta.url), join(root,"web",name));
-    await writeFile(join(root,"web/level_names.py"), `CUSTOM=["BATTLE","CANYON","RELAY"]\n`);
+    await writeFile(join(root,"web/level_names.py"), `CUSTOM=["BATTLE","CANYON","RELAY"]\nFIXED=["RIVERBANK","CHANNEL"]\n`);
     const template = await readFile(join(root,"web/index.html"), "utf8");
     for (const [,name] of template.matchAll(/(?:href|src)="([\w.-]+\.(?:css|js))"/g))
         await writeFile(join(root,"web",name), name.endsWith(".css") ? "body{color:red}" : 'void "</script>";');
     await writeFile(join(root,"web/main.js"), `
         tpmPortable.files(document.querySelector("#notice")).then(manifest => {
             const worker = tpmPortable.worker();
-            worker.onmessage = e => window.result = e.data;
+            worker.onmessage = e => document.body.dataset.result = JSON.stringify(e.data);
             worker.postMessage(manifest);
         });`);
     await writeFile(join(root,"web/gpu.js"), 'const marker = "</script>";');
@@ -82,7 +82,7 @@ try {
     await writeFile(join(build,"pack/unused.unit"), "excluded");
     // Keep the final two bytes beyond 1 MiB without one oversized mission line.
     const relayText = ("*".repeat(255)+"\n").repeat(4096)+"**";
-    for (const name of ["BATTLE","CANYON","RELAY"])
+    for (const name of ["BATTLE","CANYON","RELAY","RIVERBANK","CHANNEL"])
         await writeFile(join(build,`pack/${name}.MIS`), name === "RELAY" ? relayText : "*");
     const clip = Buffer.alloc(48);
     clip.write("FMV1");
@@ -99,7 +99,7 @@ try {
     assert((await readFile(movies)).includes(clip));
     const entries = JSON.parse(bytes.subarray(8,8 + bytes.readUInt32LE(4)));
     const names = [...records.map(([name]) => "refs/" + name),
-        ...["BATTLE","CANYON","RELAY"].map(name => `modding/built/${name}.MIS`)];
+        ...["BATTLE","CANYON","RELAY","RIVERBANK","CHANNEL"].map(name => `modding/built/${name}.MIS`)];
     assert.deepEqual(entries.map(([name]) => name).sort(), names.slice().sort());
 
     browser = await chromium.launch();
@@ -181,8 +181,7 @@ try {
     for (const file of [pack,movies,large]) {
         if (file !== pack) await page.reload();
         await picker.setInputFiles(file);
-        await page.waitForFunction(() => window.result);
-        const result = await page.evaluate(() => window.result);
+        const result = JSON.parse(await page.locator("body[data-result]").getAttribute("data-result"));
         assert.equal(result.pop() > 2**32, file === large);
         assert.deepEqual(result, ["</script>",true,true,true,65,42,42]);
     }

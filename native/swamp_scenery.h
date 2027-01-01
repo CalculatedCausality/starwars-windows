@@ -211,25 +211,20 @@ static void swampShore(int end){
         }
     }
 }
-static void lostSwampBuild(int shore){
+static void channelScenery(void){
     for(int y=-17;y<199;y+=4){
         if((y+17)%20==0)riverSection(y,y+20);
         int wet=y>=7 && y<171;
-        if(shore && !wet)continue;
+        if(!wet)continue;
         for(int x=-24;x<24;x+=4){
-            int tile=wet?SW_MUD:fabsf(x+2.f)<4?SW_STONES:SW_MOSS;
-            riverPave(tile,x,y,4,4,wet?-.52f:0,wet?0xfffbd2a8:0xffffffff);
-            if(wet){
+            riverPave(SW_MUD,x,y,4,4,-.52f,0xfffbd2a8);
                 terrainTile((Vec[]){{x,y+4,-.06f},{x+4,y+4,-.06f},{x,y,-.06f},{x+4,y,-.06f}},
                             (int[]){0,1,2,3},SW_WATER,(Contact){0},0,
                             (unsigned[]){swampShade(x,y+4),swampShade(x+4,y+4),
                                          swampShade(x,y),swampShade(x+4,y)});
-            }else if(y==3 || y==171){
-                riverWall(SW_MUD,x,y==3?7:171,4,0,-.54f,0,0xffa5b795);
-            }
         }
     }
-    if(shore){swampShore(0);swampShore(1);}
+    swampShore(0);swampShore(1);
     swampBank(-1);
     swampBank(1);
     swampIslands=riverGroups;

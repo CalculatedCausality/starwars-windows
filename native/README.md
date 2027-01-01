@@ -77,10 +77,10 @@ Keep your [editor copies](#level-editor) and original disc files. You can
 [export the converted data](../README.md#reuse-a-windows-game-folder)
 for either player. To convert an older installation, follow the
 [Windows upgrade instructions](../README.md#windows).
-To regenerate the six bonus maps and mounted gun parts, follow
+To regenerate the eight bonus maps and mounted gun parts, follow
 the [first build instructions](../README.md#windows). Back up any hand-edited
 mission scripts before rebuilding. The player reads `BATTLE.MIS`, `CANYON.MIS`
-and `RELAY.MIS` directly from `modding/built/`, so script-only edits take
+`RELAY.MIS`, `CHANNEL.MIS` and `RIVERBANK.MIS` directly from `modding/built/`, so script-only edits take
 effect the next time you open the map.
 
 FEDSHIP keeps commander
@@ -105,9 +105,9 @@ To open a mission directly on Windows, use:
 | Across the river | `level.exe --antitank` |
 | Obi-Wan's AAT | `level.exe --aat` |
 
-`--test-stap`, `--test-antitank` and `--test-aat` each run two routes in
-a hidden Windows game window. They also check failure, retry, focus loss,
-pause and the choice of where to go after a win.
+Run `node web/check_lost.mjs PAGES` against a verified browser export for
+[route and restart checks](../modding/lost-missions.md). `--test-aat` runs
+both tank routes in a hidden Windows game window.
 
 ## Theed river run
 

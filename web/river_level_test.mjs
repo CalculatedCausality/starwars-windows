@@ -1,17 +1,10 @@
-// Private build only. Arguments: headless.mjs, verified export, private TPRW.
 import assert from "node:assert/strict";
-import {readFileSync} from "node:fs";
-import {resolve} from "node:path";
-import {pathToFileURL} from "node:url";
+import {loadGame} from "./headless.mjs";
 import {shockFiles} from "./lost_shock_fixture.mjs";
 
-const [runner, pages, archive] = process.argv.slice(2);
-const {loadGame} = await import(pathToFileURL(resolve(runner)));
-const game = loadGame(pages, "native/build/web");
-const script = "modding/built/RIVERBANK.MIS";
-const files = {"refs/world.tpr": readFileSync(archive), [script]: readFileSync(script)};
-const {log:shock}=await game.play(["RIVERBANK","--route","input","--route-frame","270"],{
-    files:shockFiles(game,files),readOnly:true,trace:"TPM_SHOCK_TRACE=1",
+const game=loadGame(process.argv[2]);
+const {log:shock}=await game.play(["--antitank","--route","input","--route-frame","270"],{
+    files:shockFiles(game),readOnly:true,trace:"TPM_SHOCK_TRACE=1",
     route:"0 0 0 10 -\n0 0 0 1 X\n0 0 0 35 T\n0 0 0 83 WT\n0 0 0 200 ATG\n"
 });
 assert.match(shock,/Shock \d+ slot \d+ pulse actor [4-7] hp [1-9]\d* state 15/);
@@ -41,7 +34,19 @@ ${first ? -72 : -56} 2970 70 120 -
     const route = (first ? captain + back : "") + troops + captain + attack;
     const lines = [];
     try {
-        await game.play(["RIVERBANK","--route","river.txt"], {lines,files,route,readOnly:true,trace:"TPM_TANK_TRACE=1"});
+        let prompt,openedTank=false;
+        await game.play(["--antitank","--route","river.txt","--test-transition"], {
+            lines,route,readOnly:true,trace:"TPM_TANK_TRACE=1",
+            ask:async text=>{prompt=text;return first?7:6;},
+            input(c,f){
+                if(f?.mode===3){
+                    openedTank=true;
+                    c.inputs.push([16,0,0]);
+                }
+            }
+        });
+        assert.equal(prompt,"Across the river complete. Play Obi-Wan's AAT?");
+        assert.equal(openedTank,!first);
     } finally {
         console.log(lines.filter(s=>/^(Route won|Speech |Waypoint |Route exhausted|Failed line)/.test(s)));
     }
@@ -85,8 +90,8 @@ const retry = troops + captain + `0 0 0 140 -
 -56 2970 70 120 -
 0 0 0 340 ATG
 `;
-const {log:retryLog}=await game.play(["RIVERBANK","--route","river.txt"],
-    {files,route:retry,readOnly:true});
+const {log:retryLog}=await game.play(["--antitank","--route","river.txt"],
+    {route:retry,readOnly:true});
 assert.match(retryLog,/Weapon 4 ammo 1 0 0 0 .*[\s\S]*Actor 8 .* health 15 [\s\S]*Weapon 1 ammo 1 0 0 5 [\s\S]*Weapon 4 ammo 1 0 0 4 [\s\S]*Route won RIVERBANK/);
 console.log("Five misses, captain refill:",retryLog.match(/Route won .*/)[0]);
 
@@ -100,17 +105,17 @@ const revisit = `0 440 65 90 -
 0 0 0 1 O
 0 0 0 500 -
 `;
-const {log} = await game.play(["RIVERBANK","--route","river.txt","--route-frame","1760"],
-    {files,route:revisit,readOnly:true});
+const {log} = await game.play(["--antitank","--route","river.txt","--route-frame","1760"],
+    {route:revisit,readOnly:true});
 assert.match(log,/Speech 1495:[\s\S]*Speech 1496:/);
 console.log("Both soldier reminders played");
 
-for(const name of ["CANYON","RELAY","BATTLE","BATTLE512","BATTLE1024","BATTLE2048","RIVERBANK"]){
+for(const name of ["--antitank"]){
     const {log}=await game.play([name,"--test-failure","5"],{
-        files,readOnly:true,lines:[],setup(fs){fs.mkdirTree("/native/build");}
+        readOnly:true,lines:[],setup(fs){fs.mkdirTree("/native/build");}
     });
     assert.match(log,/Live failure: neutral frames, rating and entrance preserved/);
     assert.match(log,/Failure menu: outcome 5 /);
-    if(name==="RIVERBANK")assert.match(log,/Restart point: Across the river\n/);
+    assert.match(log,/Restart point: Across the river\n/);
     console.log(name,log.match(/Restart point: .*/)[0]);
 }

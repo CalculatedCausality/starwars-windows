@@ -15,14 +15,14 @@ BUILD = ROOT / "native/build/web"
 sys.path.insert(0, str(WEB))
 sys.path.insert(0, str(ROOT / "modding/tools"))
 import records
-from level_names import CUSTOM
+from level_names import CUSTOM, FIXED
 
 
 def inventory():
     # An explicit list keeps private maps, editor overrides, routes and
     # unrelated files out of every export. Never use the installed pack.
     result = {"refs/" + name: BUILD / name for name in records.RECORDS}
-    result.update({f"modding/built/{name}.MIS": BUILD / "pack" / f"{name}.MIS" for name in CUSTOM})
+    result.update({f"modding/built/{name}.MIS": BUILD / "pack" / f"{name}.MIS" for name in CUSTOM + FIXED})
     return result, [f"modding/movies/movie{i:02}.fmv" for i in range(12)]
 
 

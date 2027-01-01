@@ -17,17 +17,16 @@ static void riverLevelShadows(void){
     glPopAttrib();
 }
 
-/* Reuse the selectable mission's dialogue until the other Lost levels
-   migrate. No Lost movement, actors, simulation clock or rendering. */
+#include "river_dialogue.h"
 static void riverLevelTick(Player *p,int use){
-    static LostMission conversation;
+    static RiverConversation conversation;
     static int released;
-    LostMission *m=&conversation;
+    RiverConversation *m=&conversation;
     if(!ticks){
         CHECK(D_8009A9A0->spawnCount==9 && mission.rules==2 && mission.hasFloor);
-        *m=(LostMission){.mode=LM_RIVER};
+        *m=(RiverConversation){0};
         released=0;
-        lostTalk(m,1490,0,0,0);
+        lostTalk(&m->speech,1490,0,0,0);
     }
     // Keep the actual spawned bodies in view while the player is with
     // the soldiers. Release their scripts on the authored wake trigger.
@@ -39,10 +38,12 @@ static void riverLevelTick(Player *p,int use){
         }
     }
     if(p->dead || p->mode!=PLAYER_PLAYS || levelFailed())return;
-    if(m->ending){lostSay(m);return;}
+    if(m->ending){lostSay(&m->speech);return;}
     if(mission.rule[1].fired){
-        lostObjectives(m);
-        lostSay(m);
+        m->ending=1;
+        stopVoice(SPEECH_BUS);
+        lostTalk(&m->speech,1497,0,0,0);
+        lostSay(&m->speech);
         return;
     }
     m->p=(SpaceVec){p->at.x/128.f,p->at.y/128.f,(p->at.z-mission.floor)/128.f};
@@ -59,5 +60,5 @@ static void riverLevelTick(Player *p,int use){
                   (use && lostDistance(m->p,lostCaptain)<2.8f)))
             handlePlayerItemPickup(19,launcher->body);
     }
-    lostSay(m);
+    lostSay(&m->speech);
 }

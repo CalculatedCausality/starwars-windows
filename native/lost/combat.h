@@ -27,7 +27,7 @@ static LostGun lostAim(SpaceVec base,float heading,SpaceVec target){
     return lostGun(base,heading,yaw,sfClamp(pitch,.54f));
 }
 static SpaceVec lostCentre(const LostEnemy *e){
-    float z=e->kind==LM_RIFLE?1.1f:e->kind==LM_SCOUT?1.52f:1.9f;
+    float z=e->kind==LM_RIFLE?1.1f:1.9f;
     return lostAbove(e->p,z);
 }
 #include "debris.h"
@@ -56,14 +56,14 @@ static void lostStrike(LostMission *m,LostEnemy *e,int hit){
     if(e->kind==LM_BARRIER)m->breaks++;
     else m->kills++;
 }
-static const float lostSpeed[]={.72f,.62f,1.28f,1.43f,1.12f};
+static const float lostSpeed[]={.72f,.62f,1.28f,1.43f};
 static void lostFire(LostMission *m,int kind,int owner,SpaceVec from,SpaceVec at){
-    static const int sound[]={SHOT_SMALL,SHOT_TANK,SHOT_SMALL_2,SHOT_TANK,SHOT_MISSILE};
+    static const int sound[]={SHOT_SMALL,SHOT_TANK,SHOT_SMALL_2,SHOT_TANK};
     for(int i=0;i<LM_SHOTS;i++)if(!m->rounds[i].life){
         SpaceVec delta=spaceSub(at,from);
         SpaceVec v=spaceScale(sfUnit(delta),lostSpeed[kind]);
         m->rounds[i]=(LostRound){from,v,kind,70,owner,spaceLength(delta)};
-        int shot=(kind==LM_BLUE || kind==LM_RED) && m->mode==LM_SWAMP?13:sound[kind];
+        int shot=sound[kind];
         float pan=sfClamp((from.x-m->p.x)*.061f,.8f);
         /* The tank round has a silent launch entry. Use the Garden
            missile report with a lower pitch for the large barrel. */
@@ -79,7 +79,7 @@ static float lostRay(const LostEnemy *e,SpaceVec from,SpaceVec dir,float range){
         SpaceDeckBox gate=lostBarrier(e);
         return spaceBoxRay(from,dir,range,&gate,0);
     }
-    float r=e->kind==LM_RIFLE?.66f:e->kind==LM_SCOUT?1.14f:2.56f;
+    float r=e->kind==LM_RIFLE?.66f:2.56f;
     return sfContact(from,dir,range,lostCentre(e),r);
 }
 static void lostAdvanceRound(LostMission *m,LostRound *s){
@@ -92,7 +92,7 @@ static void lostAdvanceRound(LostMission *m,LostRound *s){
     LostEnemy *victim=NULL;
     int player=0;
     if(s->owner>=0){
-        float r=!m->aboard?.72f:m->mode==LM_SWAMP?1.07f:2.65f;
+        float r=!m->aboard?.72f:2.65f;
         SpaceVec aim=lostAbove(m->p,m->aboard?1.57f:1);
         float d=sfContact(s->p,dir,length,aim,r);
         if(d<hit){hit=d;player=1;}
@@ -114,7 +114,7 @@ static void lostAdvanceRound(LostMission *m,LostRound *s){
         m->bearing=lostDirection(m->p,source->p);
         return;
     }
-    int heavy=s->kind==LM_CANNON || s->kind==LM_ROCKET;
+    int heavy=s->kind==LM_CANNON;
     if(!victim || victim->hp>1 || (victim->kind>=LM_ARMOUR && !heavy))
         lostSpark(m,s->p,heavy || s->kind==LM_SHELL?2:1);
     s->life=0;
@@ -131,7 +131,7 @@ static void lostAdvanceRound(LostMission *m,LostRound *s){
 /* Choose a visible target in the forward arc, with the main gun preferring
    armour and the two side guns sweeping infantry. Cover still stops shots. */
 static SpaceVec lostTarget(const LostMission *m,int heavy){
-    SpaceVec from=lostAbove(m->p,m->mode==LM_TANK?2.2f:1.6f);
+    SpaceVec from=lostAbove(m->p,2.2f);
     SpaceVec pick=spaceAdd(from,spaceScale(spaceForward(m->heading,0),45));
     float best=1000;
     for(int i=0;i<m->foes;i++){
@@ -165,9 +165,9 @@ static void lostWeapons(LostMission *m,LostInput key){
     if(m->gun)m->gun--;
     if(m->cannon)m->cannon--;
     if(m->swing)m->swing--;
-    m->guard=!m->aboard && !m->rocket && key.block;
+    m->guard=!m->aboard && key.block;
     if(m->guard){m->swing=0;return;}
-    if(!m->aboard && !m->rocket){
+    if(!m->aboard){
         if(!m->swing && key.attack){
             m->swing=12;
             spaceCue(0x8107,.15f,0,1.26f);
@@ -183,17 +183,7 @@ static void lostWeapons(LostMission *m,LostInput key){
         }
         return;
     }
-    if(m->rocket){
-        SpaceVec at=lostCentre(m->enemy);
-        m->bearing=lostDirection(m->p,at);
-        if(key.attack && !m->gun){
-            SpaceVec from=lostRocketMuzzle(m->p,m->bearing,m->walking,m->tick);
-            lostFire(m,LM_ROCKET,-1,from,at);
-            m->gun=42;
-        }
-        return;
-    }
-    if(m->mode==LM_TANK){
+    {
         SpaceVec at=lostTarget(m,1);
         LostGun g=lostAim(m->p,m->heading,at);
         m->turret=lostTurn(m->turret,g.bearing,.088f);
@@ -208,15 +198,13 @@ static void lostWeapons(LostMission *m,LostInput key){
     if(!key.attack || m->gun)return;
     SpaceVec at=lostTarget(m,0);
     for(int i=0;i<2;i++){
-        SpaceVec from=m->mode==LM_TANK?lostAttachment(m->p,m->heading,aatSide[i]):
-                      lostSTAPMuzzle(m->p,m->heading,m->lean,i?1:-1,m->tick);
+        SpaceVec from=lostAttachment(m->p,m->heading,aatSide[i]);
         lostFire(m,LM_BLUE,-1,from,at);
     }
-    m->gun=m->mode==LM_TANK?9:5;
+    m->gun=9;
 }
 static void lostEnemies(LostMission *m){
     SpaceVec at=lostAbove(m->p,m->aboard?1.57f:1);
-    int briefing=m->mode==LM_RIVER && m->briefed && lostByTroops(m->p);
     for(int i=0;i<m->foes;i++){
         LostEnemy *e=m->enemy+i;
         if(!e->hp || e->kind==LM_BARRIER)continue;
@@ -224,14 +212,9 @@ static void lostEnemies(LostMission *m){
         if(e->flash)e->flash--;
         float d=lostDistance(e->p,m->p);
         int tank=e->kind==LM_ARMOUR;
-        if(m->mode!=LM_RIVER && (d>(tank?31:23) || e->p.y<m->p.y-5 || m->p.y<5))continue;
-        if(m->mode==LM_RIVER && !tank && (m->p.y<5 || briefing))continue;
+        if(d>(tank?31:23) || e->p.y<m->p.y-5 || m->p.y<5)continue;
         if(tank){
-            /* During the briefing the AAT shells the flanking pillars.
-               It picks up the Jedi as soon as he leaves the soldiers. */
             SpaceVec aim=at;
-            if(briefing)
-                aim=scV((m->tick/90)%2?-5:5,9,1.8f);
             LostGun g=lostAim(e->p,3.14159265f,aim);
             e->bearing=g.bearing;e->elevation=g.elevation;
             if(e->wait){e->wait--;continue;}
@@ -240,23 +223,18 @@ static void lostEnemies(LostMission *m){
             continue;
         }
         if(m->aboard && d<lostRadius(m->mode)+.32f && m->walking){
-            if(e->kind==LM_SCOUT)lostDamage(m,10);
             while(e->hp)lostStrike(m,e,1);
             continue;
         }
         SpaceVec next=e->p;
         e->bearing=lostDirection(e->p,at);
-        if(e->kind==LM_SCOUT){
-            next.x+=sfClamp(e->home.x+2.7f*sinf(.041f*m->tick+i)-e->p.x,.085f);
-            next.y+=sfClamp(e->home.y+1.9f*cosf(.057f*m->tick+i)-e->p.y,.061f);
-        }else if(d>2 && d<14 && e->p.y>m->p.y && m->mode!=LM_SWAMP){
+        if(d>2 && d<14 && e->p.y>m->p.y){
             next=spaceAdd(next,spaceScale(spaceForward(e->bearing,0),.043f));
         }
         e->walking=lostDistance(next,e->p)>.01f && lostClear(m->mode,next,.48f);
         if(e->walking)e->p=next;
         if(e->wait){e->wait--;continue;}
-        SpaceVec from=e->kind==LM_SCOUT?lostSTAPMuzzle(e->p,e->bearing,0,i%2?1:-1,m->tick+15*i):
-                      spaceAdd(lostAbove(e->p,1.32f),spaceScale(spaceForward(e->bearing,0),.41f));
+        SpaceVec from=spaceAdd(lostAbove(e->p,1.32f),spaceScale(spaceForward(e->bearing,0),.41f));
         lostFire(m,LM_RED,i,from,at);
         e->flash=5;e->wait=43+(i*7)%26;
     }

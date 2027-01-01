@@ -1,7 +1,7 @@
 #include <stdio.h>
 #include <math.h>
 #define SWAMP_COURSE_ONLY
-#include "../../native/lost/swamp.h"
+#include "../../native/swamp_scenery.h"
 
 int main(void){
     for(unsigned i=0;i<sizeof swampTrees/sizeof *swampTrees;i++){

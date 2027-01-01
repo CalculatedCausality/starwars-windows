@@ -1,19 +1,13 @@
 // Real CPU time through submission. The Node runner discards GPU commands.
-import {readFileSync} from "node:fs";
-import {resolve} from "node:path";
-import {pathToFileURL} from "node:url";
+import {loadGame} from "./headless.mjs";
 import assert from "node:assert/strict";
-const [runner,pages]=process.argv.slice(2);
-const {loadGame}=await import(pathToFileURL(resolve(runner)));
-const game=loadGame(pages,"native/build/web");
+const game=loadGame(process.argv[2]);
 for(const name of ["GUNGA","SWAMP","CHANNEL"]){
     const custom=name==="CHANNEL";
-    const script="modding/built/CHANNEL.MIS";
-    const files=custom?{"refs/world.tpr":readFileSync("native/build/web/swamp.tpr"),[script]:readFileSync(script)}:{};
     const samples=[];
     let last,firstTick,island=0,kills=0;
     const bends=[[1,26],[8,40],[0,54],[-7,68],[-2,82],[4,96],[3,111],[5,124]];
-    await game.play([name,...custom?[]:["--original"]],{files,readOnly:true,
+    await game.play([name,...custom?[]:["--original"]],{readOnly:true,
         input(c,f){
             if(!f)return;
             const now=performance.now();

@@ -13,6 +13,8 @@ import field
 import formations
 import gungans
 import fronts
+import river_level
+import swamp_level
 import edit_mission
 
 root = Path(__file__).resolve().parents[1]
@@ -67,6 +69,8 @@ def build_levels():
     battle((ext / 'GARDEN.LVL').read_bytes(), brain)
     fronts.build(ext, pack, out, brain)
     build_tripod(ext, out)
+    river_level.build(ext, out)
+    swamp_level.build(ext, out)
 
 
 def build():

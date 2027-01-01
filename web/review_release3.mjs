@@ -128,7 +128,7 @@ export async function prepare(reference,pages) {
             shareExport(pages,{...next,play(args,state){
                 current={level:levelOf(args),tick:0};
                 const input=state.input;
-                return next.play(args,{...state,input(c,f){current.tick=f.tick;input(c,f);}});
+                return next.play(args,{...state,input(c,f){current.tick=f?.tick??0;input?.(c,f);}});
             }});
             try {await import("./check_lost.mjs");} catch(e) {failure(e);}
             return;

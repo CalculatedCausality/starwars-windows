@@ -2,7 +2,7 @@
 // in an in-memory copy. Keep actors, scripts, weapon stats and saves intact.
 import assert from "node:assert/strict";
 
-export function shockFiles(game,files){
+export function shockFiles(game){
     const [parts,size]=game.manifest["refs/game.tpr"];
     const data=Buffer.concat(parts.map(game.asset));
     assert.equal(data.length,size);
@@ -17,5 +17,5 @@ export function shockFiles(game,files){
         b=(b+a)%65521;
     }
     data.writeUInt32LE(b*65536+a,8);
-    return {...files,"refs/game.tpr":data};
+    return {"refs/game.tpr":data};
 }

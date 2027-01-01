@@ -220,7 +220,7 @@ def main():
     private.add_argument("output", type=Path, metavar="PRIVATE.tpm")
     private.add_argument("--movies", action="store_true", help="include optional converted movies")
     private.add_argument("--from-windows", type=Path, metavar="GAME_FOLDER",
-                         help="use an existing Windows game's resources and three Bonus mission scripts")
+                         help="use an existing Windows game's resources and Bonus mission scripts")
     win = commands.add_parser("windows")
     win.add_argument("pack", type=Path, metavar="PRIVATE.tpm")
     win.add_argument("output", type=Path, metavar="NEW_FOLDER")

@@ -1,14 +1,12 @@
-"""Private SWAMP actor tables and contact deck. Build the canopy at load time
+"""SWAMP actor tables and contact deck. Build the canopy at load time
 to preserve vertex colours and keep foliage outside the 17-bit shape pool."""
 from collections import defaultdict
 from pathlib import Path
 from struct import pack, pack_into, unpack_from
-import sys
 import subprocess
 from tempfile import TemporaryDirectory
 from math import sin, cos, tau, hypot
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
 from river_level import Scene, World, GROUND, WALL, FLOOR, Mission, fronts, place
 from level import Level
 import droids
@@ -129,18 +127,3 @@ def build(ext, out):
         (out/f'CHANNEL.{suffix}').write_bytes((ext/f'SWAMP.{suffix}').read_bytes())
     (out/'CHANNEL.LVL').write_bytes(data)
     (out/'CHANNEL.MIS').write_text(mission.text(),encoding='ascii')
-
-
-if __name__=='__main__':
-    root = Path(__file__).resolve().parents[1]
-    ext = Path(sys.argv[1])
-    build(ext,root/'built')
-    sys.path.insert(0,str(root.parent/'web'))
-    import records, world_data
-    files = records.world_inputs(ext,ext.parent/'built')
-    for suffix in ('LVL','VRJ','VRM'):
-        name = f'modding/built/CHANNEL.{suffix}'
-        files[name] = root.parent/name
-    target = Path(sys.argv[2])
-    target.parent.mkdir(parents=True,exist_ok=True)
-    world_data.convert(files,target,campaign=True)
