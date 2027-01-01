@@ -168,7 +168,7 @@ static int readSave(int load){
 // A changed script, a damaged map or the reverse transition still fails.
 static int restartChangedSave(HWND hwnd){
     static const unsigned hashes[campaignCount][2]={
-        [6]={0xce0e7332u,0x2b103990u}, // Mos Espa Arena
+        [6]={0xce0e7332u,0xf2f14dd0u}, // Mos Espa Arena
         [8]={0xf61722ebu,0x3463835eu}, // Coruscant
         [10]={0x93186f02u,0x40d85b51u} // The Final Battle
     };
