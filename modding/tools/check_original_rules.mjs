@@ -40,6 +40,8 @@ enum {campaignCount=11};
 static unsigned ticks,inputCapacity;
 static int campaignMap=1,D_800B6AD4,recording=1,restoring,stickX,stickY;
 static struct {int deaths,skill;} combatStats;
+static int D_800B6AD8;
+${source("progression.h").match(/static int levelFailed[^\n]+/)[0]}
 #include "rating.h"
 ${section("save.h","typedef struct {s8 x,y;","typedef struct {\n    unsigned version")}
 static InputFrame *inputs;
@@ -154,7 +156,7 @@ static void campaign(int deaths){
             assert(resultRating(0).deaths==retry.deaths); // failed launch
             rating=retry;
             assert(validRating(&rating,D_800B6AD4));
-            assert(rating.reductions==(i>=2)+(i>=6));
+            assert(levelReductions(rating.failures)==(i>=2)+(i>=6));
             combatStats.deaths=0;
             rating=resultRating(0); // voluntary restart
         }
@@ -211,11 +213,38 @@ static void retries(void){
         assert(resultRating(0).skill==rating.skill);
     }
     CampaignRating other=startRating(0,1);
-    keepLevelDeaths(&other,1);
+    other.deaths=other.levelDeaths=other.failures=1;
     applyRetry(&other,carry);
     assert(other.deaths==1 && other.levelDeaths==1 && other.skill==4);
 }
+static void escort(int mixed){
+    rating=startRating(0,1);
+    for(D_800B6AD4=0;D_800B6AD4<9;D_800B6AD4++)rating=resultRating(1);
+    CampaignRating slot=rating;
+    assert(slot.skill==9);
+    for(int n=1;n<=8;n++){
+        D_800B6AD8=12;
+        combatStats.deaths=mixed && n==2;
+        if(n%2)rating=resultRating(0);
+        else{
+            unsigned snapshot=menuRetry();
+            rating=slot;
+            applyRetry(&rating,snapshot);
+            applyRetry(&rating,snapshot);
+        }
+        D_800B6AD8=combatStats.deaths=0;
+        rating=resultRating(0); // pause restart
+        assert(rating.skill==9-(n>=3)-(n>=7));
+        assert(rating.deaths==(mixed && n>=2));
+    }
+    rating=resultRating(1);
+    assert(validRating(&rating,10) && rating.skill==(mixed?7:8));
+    D_800B6AD4++;
+    rating=resultRating(1);
+    assert(validRating(&rating,11) && rating.skill==(mixed?7:9));
+}
 int main(void){
+    escort(0);escort(1);
     retries();
     campaign(0);campaign(9);
     // Old SWAMP retry after a clean FEDSHIP. No per-level counts yet.

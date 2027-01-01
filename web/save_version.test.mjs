@@ -52,19 +52,21 @@ ${section(front,"static int loadRow(","static int listPage(")}
 #define MoveFileExW(a,b,f) (!rename(wcscmp(b,savePath)?"slot.rating.tmp":"slot.tmp",wcscmp(b,savePath)?"slot.rating":"slot"))
 ${section(src("carry.h"),"typedef struct","enum { itemOffset")}
 ${section(src("carry.h"),"static int validCarry","static CampaignCarry captureCarry")}
-${rating.slice(0,rating.search(/static void keepLevelDeaths|static CampaignRating resultRating/))}
+static int D_800B6AD4,levelHash=123,D_800B6AD8,campaignMap=1,ticks;
+static struct {int kills,deaths;} combatStats;
+#define CHECK assert
+${src("progression.h").match(/static int levelFailed[^\n]+/)[0]}
+${rating}
 ${section(save,"#include <stddef.h>","static void saveLocation")}
 ${section(save,"static unsigned extendFingerprint",'#include "rating_save.h"')}
 ${src("rating_save.h")}
 ${section(save,"static int readSaveChecked","// Only offer")}
 ${section(front,"static int menuDisabled","static void menuShow")}
 ${section(front,"static void chooseLoad","static void chooseRestart")}
-static int D_800B6AD4,levelHash=123;
 static float yaw,pitch;
 static struct {SVec at;} hero,*D_8007A7A8=&hero;
 static NativeStatus status={100},*D_800B2F10=&status;
 static struct {int count;} actors={20};
-static struct {int kills;} combatStats;
 ${section(save,"static int writeSave","static int saveGame")}
 int main(int argc,char **argv){
     assert(sizeof(SaveHeader)==1612 && sizeof(RatingFile)==124);
@@ -72,6 +74,9 @@ int main(int argc,char **argv){
     if(argc==4){
         InputFrame frames[2]={{0},{.block=atoi(argv[2]),.pad=atoi(argv[3])}};
         inputs=frames;rating=startRating(0,1);rating.loads=8;
+        D_800B6AD8=12;
+        for(int n=atoi(argv[1]);n>0;n--)rating=resultRating(0);
+        D_800B6AD8=0;
         assert(writeSave(2,1,0));return 0;
     }
     int accept=atoi(argv[1]);
@@ -86,6 +91,14 @@ int main(int argc,char **argv){
     }
     assert(readSave(1) && restoring && inputs && saved.count==2);
     assert(rating.loads==(saved.version==0x504d0001?0:8));
+    if(argc==3 && atoi(argv[2])){
+        int n=atoi(argv[2]);
+        assert(rating.skill==4-(n>=3) && !rating.deaths);
+        restoring=0;D_800B6AD8=12;
+        rating=resultRating(0);
+        assert(rating.skill==4-(n>=2)-(n>=6) && !rating.deaths);
+        return 0;
+    }
     if(argc==3){restoring=0;assert(writeSave(2,1,0));}
     free(inputs);
 }`;
@@ -123,6 +136,9 @@ function hash(bytes){
 }
 try{
     const prior=compile(true),current=compile(false);
+    for(const n of [2,6]){
+        current(n,0,0);prior(0);current(1,n);
+    }
     const stale=tab(true),writer=tab(false);
     await stale.open();await writer.open();
     for(const [rule,block,pad] of [["skill",0x60,0],["destroyer",4,0],["tank",8,0],["sling",0,32]]){

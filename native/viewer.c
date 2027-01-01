@@ -632,7 +632,9 @@ int main(int argc,char **argv){
             const char *value=argv[i]+8;
             CHECK(!retry && *value && !value[strspn(value,"0123456789")]);
             retry=strtoul(value,NULL,10);
-            CHECK((retry&0xffff) && (retry>>16)<campaignCount);
+            unsigned failures=(retry>>16)&255;
+            CHECK((retry>>24)<campaignCount && failures && failures<=7 &&
+                  failures>=min(7,retry&0xffff));
         }
         else if(!strncmp(argv[i],"--restored=",11)){
             const char *value=argv[i]+11;
