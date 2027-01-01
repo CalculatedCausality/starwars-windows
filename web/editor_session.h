@@ -28,6 +28,8 @@ typedef struct {
     int placing;
     EdItemChoice item;
     EditorList list;
+    unsigned publishedSerial;
+    EdRef publishedSelection;
     EditorCamera camera;
     EditorInput input;
     char error[160];

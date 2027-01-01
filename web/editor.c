@@ -331,10 +331,20 @@ static void sendObjects(EditorSession *session,const int *a){
 static void sendState(WebMap *m,EditorSession *session,int op){
     EdDoc *d=&m->doc;
     EdVersion *v=&d->now;
-    EM_ASM({self.tpmMap.fields=[];});
+    int changed=op==OPEN || !session->generation || session->publishedSerial!=v->serial;
+    EdRef old=session->publishedSelection;
+    int selection=old.type!=v->selected.type || old.id!=v->selected.id || old.point!=v->selected.point;
+    int inspect=changed || selection || session->pending;
     if(op==OPEN){session->list.donor=-1;session->camera.scale=.22;}
-    if(!editorCollect(&session->list,d))EM_ASM({self.tpmMap.send({event:"error",message:"Not enough memory for the object list."});});
-    sendInspector(d,v->selected,session->list.donor);
+    if(changed || selection){
+        if(!editorCollect(&session->list,d))EM_ASM({self.tpmMap.send({event:"error",message:"Not enough memory for the object list."});});
+        session->publishedSerial=v->serial;
+        session->publishedSelection=v->selected;
+    }
+    if(inspect){
+        EM_ASM({self.tpmMap.fields=[];});
+        sendInspector(d,v->selected,session->list.donor);
+    }
     sessionPublish(session);
     editorActionsState(d,session->generation);
     EM_ASM({self.tpmMap.forms=[];});
@@ -347,9 +357,10 @@ static void sendState(WebMap *m,EditorSession *session,int op){
     EM_ASM({
         const e=self.tpmMap;
         e.send({event:"state",forms:e.forms,fields:e.fields,selected:e.selected,inspector:e.inspector,index:$0,original:$1,
-                actions:e.actions,undo:$2,redo:$3,dirty:$4,revision:$5,opened:$6,saved:$7});
+                actions:e.actions,undo:$2,redo:$3,dirty:$4,revision:$5,opened:$6,saved:$7,
+                inspect:$8,redraw:$9});
     },m->index,m->original,d->cursor,d->total-d->cursor,d->saved!=v->serial,m->revision,
-      op==OPEN,op==SAVE);
+      op==OPEN,op==SAVE,inspect,changed || selection);
 }
 
 static int changeMap(WebMap *m,EditorSession *session,int op,int a[],char error[160]){

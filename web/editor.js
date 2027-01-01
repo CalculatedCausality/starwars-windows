@@ -2,7 +2,7 @@
 function createTPMEditor(host,worker,display){
     let root,ctx,canvas,observer,levels,count,state,timer,bitmap,request;
     let actions,gpu,mode3d=false,placing=false,frame,flight;
-    let seq=0,w,h,busy=true,form,query=0,focusNext;
+    let seq=0,w,h,busy=true,form,query=0,focusNext,rows=[];
     const nodes=new Map();
     function $(id){
         if(!nodes.has(id))nodes.set(id,root.querySelector(`[data-ed="${id}"]`));
@@ -290,7 +290,10 @@ function createTPMEditor(host,worker,display){
     function objects(data){
         if(data.token!==state.actions.token || data.request!==query)return;
         const list=$("list");
-        list.replaceChildren(...data.rows.map(([i,label])=>new Option(label,i)));
+        if(rows.length!==data.rows.length || data.rows.some(([id,text],i)=>rows[i][0]!==id || rows[i][1]!==text)){
+            rows=data.rows;
+            list.replaceChildren(...rows.map(([i,label])=>new Option(label,i)));
+        }
         list.selectedIndex=data.index;list.disabled=false;
         $("context").textContent=data.help;
         $("hint").textContent=data.hint;
@@ -304,13 +307,15 @@ function createTPMEditor(host,worker,display){
     function paint(data){
         if(mode3d)return;
         frame=data;
-        draw();
         clearTimeout(timer);
-        timer=setTimeout(()=>{
+        const raster=()=>{
             if(data.token!==state.actions.token)return;
             request={id:++seq,w:data.view[0],h:data.view[1],rect:data.rect};
             post("view",[...data.view,seq]);
-        },45);
+        };
+        if(!bitmap){raster();return;}
+        draw();
+        timer=setTimeout(raster,45);
     }
     function draw(){
         if(!state || !frame)return;
@@ -402,9 +407,12 @@ function createTPMEditor(host,worker,display){
                 focusNext=true;
             }
             $("level").selectedIndex=data.index;
-            inspect();filter();actions.update(state);
+            if(data.inspect)inspect();
+            else dirty(0);
+            if(data.redraw || $("list").disabled)filter();
+            actions.update(state);
             if(focusNext)focus();
-            else refresh();
+            else if(data.redraw)refresh();
             focusNext=false;
             status(data.saved?"Copy saved in this browser.":mapLabel(data.index));
         }
