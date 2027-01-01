@@ -4,7 +4,6 @@ from struct import pack, pack_into
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
-from unittest.mock import patch
 from unittest import TestCase
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -12,52 +11,14 @@ import records
 import world_data
 
 
-def legacy_tools(root, archive, digest):
-    """Exercise all three installed-data paths, stopping before any process launch."""
-    import benchmark_native as bench
-    import native_fixture as fixture
-    import record_route as route
-    import edit_mission
-
-    class Verified(Exception):
-        pass
-
-    check = TestCase()
-    exe = root / route.EXE
-    assets = root / fixture.ASSETS
-    assets.mkdir(parents=True)
-    archive.rename(assets / archive.name)
-    (assets / "game.tpr").write_bytes(b"host fixture")
-    mission = root / "modding/built/CANYON.MIS"
-    assert edit_mission.packed_editor_level(mission) == records.installed_level(
-        assets / archive.name, "CANYON", bonus=True)
-    exe.write_bytes(b"host fixture")
-    exe.with_suffix(".exe.sha256").write_text(f"{records.checksum(exe)}  build/level.exe\n")
-    with (patch.object(records, "RECORDS", {"world.tpr": records.RECORDS["world.tpr"]}),
-          patch.object(fixture, "PROJECT", root), patch.object(route, "ROOT", root),
-          patch.object(bench, "ROOT", root), patch.object(bench, "EXE", exe),
-          patch.object(sys, "argv", ["benchmark", "FEDSHIP", "--out", "unused"]),
-          patch.object(bench, "script_hashes", side_effect=Verified),
-          patch.object(route.shutil, "which", return_value="unused"),
-          patch.object(subprocess, "Popen", side_effect=Verified)):
-        for damaged in (False, True):
-            if damaged:
-                (assets / archive.name).write_bytes(b"damaged")
-            with check.assertRaises(ValueError if damaged else Verified):
-                bench.main()
-            with check.assertRaises(ValueError if damaged else Verified):
-                route.record(None, None, 1, 1, root / "unused.mp4", podrace=True)
-            with TemporaryDirectory(dir=root) as scratch:
-                if damaged:
-                    with check.assertRaises(ValueError):
-                        fixture._stage(scratch, ["world.tpr"])
-                else:
-                    folder = fixture._stage(scratch, ["world.tpr"])
-                    assert records.checksum(folder / archive.name) == digest
+def fingerprint(data):
+    value = 2166136261
+    for byte in data:
+        value = ((value ^ byte) * 16777619) & 0xffffffff
+    return value
 
 
 def restart_slots(tmp, supplied):
-    from check_menu_load import fingerprint
     slots = {}
     for i, data in enumerate(supplied.values()):
         if i not in (6, 8, 10):
@@ -80,7 +41,7 @@ def restart_slots(tmp, supplied):
     return slots
 
 
-def main(root, pack=None):
+def main(root, pack=None, check_installed=None):
     from level_names import CAMPAIGN
     files = records.world_inputs(root / "modding/extracted", pack or root / "modding/built")
     pictures = {key: path for key, path in files.items() if key.endswith(".RGB")}
@@ -123,7 +84,8 @@ def main(root, pack=None):
         old = archive.stat().st_size
         first = records.installed_level(archive, "FEDSHIP")
         subprocess.run([exe, archive], check=True)
-        legacy_tools(Path(tmp) / "original", archive, records.LEGACY_WORLD)
+        if check_installed:
+            check_installed(Path(tmp) / "original", archive, records.LEGACY_WORLD)
 
         world_data.convert(files, archive)
         assert records.check(archive, allow_legacy=True) == records.PICTURE_WORLD
@@ -132,7 +94,8 @@ def main(root, pack=None):
         supplied = {name: records.installed_level(archive, name) for name in CAMPAIGN}
         for name, data in supplied.items():
             assert data == files[f"modding/extracted/{name}.LVL"].read_bytes()
-        legacy_tools(Path(tmp) / "pictures", archive, records.PICTURE_WORLD)
+        if check_installed:
+            check_installed(Path(tmp) / "pictures", archive, records.PICTURE_WORLD)
 
         world_data.convert(dict(reversed(files.items())), archive, campaign=True)
         records.check(archive)

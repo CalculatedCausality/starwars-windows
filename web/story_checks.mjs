@@ -103,7 +103,7 @@ export function carriedAssault(bytes) {
     return Buffer.from(lines.join("\n")+"\n");
 }
 
-function fingerprint(bytes) {
+export function fingerprint(bytes) {
     let h = 2166136261;
     for (const b of bytes) h = Math.imul(h^b,16777619);
     return h>>>0;

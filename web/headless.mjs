@@ -1,0 +1,181 @@
+import assert from "node:assert/strict";
+import {readFileSync, readdirSync, lstatSync} from "node:fs";
+import {resolve, join} from "node:path";
+import vm from "node:vm";
+import {pathToFileURL} from "node:url";
+import {sha} from "./story_checks.mjs";
+
+export function loadGame(pages,build) {
+    const hashes={};
+    const json = path => JSON.parse(readFileSync(path));
+    const receipt = json(resolve(pages)+".json");
+    const files = readdirSync(pages,{recursive:true}).filter(path=>{
+        const stat=lstatSync(join(pages,path));
+        assert(stat.isFile() || stat.isDirectory(),`Unexpected link or special file: ${path}`);
+        return stat.isFile();
+    });
+    assert.deepEqual(files.sort(),Object.keys(receipt.sha256).sort());
+    function verified(path) {
+        const bytes=readFileSync(join(pages,path));
+        const digest=sha(bytes);
+        assert.equal(digest,receipt.sha256[path],`${path}: expected ${receipt.sha256[path]}, got ${digest}`);
+        return bytes;
+    }
+    for (const file of files) verified(file);
+    console.log(`Verified ${files.length} export files`);
+    const dirs = readdirSync(pages).filter(name => /^game-[a-f0-9]+$/.test(name));
+    assert.equal(dirs.length,1);
+    const [dir]=dirs;
+    function asset(name) {
+        const path = join(dir, name);
+        assert(Object.hasOwn(receipt.sha256,path),`Unlisted asset: ${path}`);
+        return verified(path);
+    }
+    function program(name) {
+        const bytes = build && name!=="worker.js" ? readFileSync(join(build,name)) : asset(name);
+        hashes[name]=sha(bytes);
+        return bytes;
+    }
+    const binary = program("game.wasm");
+    const wasm = new WebAssembly.Module(binary);
+    const loader = new vm.Script(program("game.js").toString(), {filename:"game.js"});
+    const worker = new vm.Script(program("worker.js").toString(), {filename:"worker.js"});
+    const manifest = JSON.parse(asset("assets"));
+    const [parts,size]=manifest["refs/world.tpr"];
+    const world=Buffer.concat(parts.map(asset));
+    assert.equal(world.length,size);
+    return {play:play.bind(null,{pages,dir,asset,loader,worker,manifest,wasm}),hashes,world,asset,manifest};
+}
+export const slot = "/native/build/menu-test.sav";
+const suffixes = ["",".rating"];
+
+// Supply the same environment variable as check_story.py through WASI.
+// The worker loader doesn't export Emscripten's private ENV object.
+function instantiate(wasm,trace,done) {
+    return (imports, receive) => {
+        let instance;
+        if (trace) {
+            const env = Buffer.from(trace+"\0");
+            const memory = () => Buffer.from(instance.exports.memory.buffer);
+            const wasi = imports.wasi_snapshot_preview1;
+            wasi.environ_sizes_get = (count,size) => {
+                memory().writeUInt32LE(1,count);
+                memory().writeUInt32LE(env.length,size);
+                return 0;
+            };
+            wasi.environ_get = (ptr,data) => {
+                memory().writeUInt32LE(data,ptr);
+                env.copy(memory(),data);
+                return 0;
+            };
+        }
+        instance = new WebAssembly.Instance(wasm,imports);
+        // Asyncify may finish on a Promise (font atlas), outside the timer
+        // callback that normally calls onExit. Observe the actual C return.
+        const raw=instance.exports;
+        const exports={...raw, __main_argc_argv(...argv) {
+            let code;
+            try { code=raw.__main_argc_argv(...argv); }
+            catch (error) {
+                // exit() during an Asyncify rewind escapes callMain's catch.
+                if (error.name!=="ExitStatus") throw error;
+                code=error.status;
+            }
+            if (!raw.asyncify_get_state()) done(code);
+            return code;
+        }};
+        receive({exports},wasm);
+        return exports;
+    };
+}
+
+async function play(host,args, state={}, depth=0) {
+    const {pages,dir,asset,loader,worker,manifest,wasm}=host;
+    state.lines??=[];
+    assert(depth <= 4);
+    let now=1000, timer, child, exit, ready=false;
+    const noop = () => {};
+    const context = vm.createContext({
+        console, URL, TextDecoder, TextEncoder, WebAssembly, atob, btoa, AbortController,
+        location:pathToFileURL(join(pages,dir,"worker.js")),
+        performance:{now:()=>now},
+        setTimeout(fn,ms) {
+            assert(!timer);
+            timer = () => { now+=Math.max(1,ms); fn(); };
+        },
+        importScripts:noop, addEventListener:noop,
+        drawTPMText:({cell})=>({advance:Array(256).fill(10),pixels:new Uint8Array((cell||0)**2*1024)}),
+        tpmGPU:{upload:noop,remove:noop,submit:noop,present() {
+            const frame=context.gameFrame;
+            if (state.failure && !depth && frame?.outcome===12) state.lossTicks.push(frame.tick);
+            state.input?.(context,frame);
+        }},
+        tpmReadFile:(parts,start) => asset(parts[start/1048576]),
+        postMessage(msg) {
+            if (msg.type==="launch") child=msg.args;
+            if (msg.type==="restored") ready=true;
+            if (msg.type==="movie") context.movieResult=1;
+            if (msg.type==="audio" && msg.op==="write")
+                game.waveDevices.get(msg.id).finish(msg.ticket);
+        },
+        MessageChannel:class {port1={close:noop}; port2={};}
+    });
+    context.self=context;
+    loader.runInContext(context);
+    worker.runInContext(context);
+    const print = line => state.lines.push(line);
+    const trace=state.trace ?? (state.name==="SWAMP" && !state.failure ? "TPM_MOVER_TRACE=8000:9500" : "");
+    const game = await context.createTPM({
+        noInitialRun:true, print, printErr:print,
+        instantiateWasm:instantiate(wasm,trace,code=>{exit=code;}),
+        onExit:code=>{if (code) exit=code;}
+    });
+    const fs = game.FS;
+    context.mount(fs,Object.fromEntries(Object.entries(manifest).filter(([name])=>!Object.hasOwn(state.files??{},name))));
+    for (const [path,data] of Object.entries(state.files??{})) {
+        fs.mkdirTree(path.slice(0,path.lastIndexOf("/")));
+        if (data!=null) fs.writeFile(path,data);
+    }
+    function sync() {
+        state.save?.forEach((bytes,i)=>{if(bytes) fs.writeFile(slot+suffixes[i],bytes);});
+    }
+    sync();
+    function unchanged() {
+        if (state.failure || state.readOnly) assert.deepEqual(readSave(),state.save,"Slot changed");
+    }
+    function readSave() {
+        const pair=suffixes.map(s=>fs.analyzePath(slot+s).exists?Buffer.from(fs.readFile(slot+s)):null);
+        return pair.some(Boolean)?pair:undefined;
+    }
+    if (!depth && state.route) fs.writeFile(args[args.indexOf("--route")+1],state.route);
+    state.setup?.(fs);
+    game.callMain([...args]);
+    for (let steps=0; exit===undefined; steps++) {
+        if (!timer) await new Promise(setImmediate);
+        if (exit!==undefined) break;
+        assert(steps<5000 && timer, `Stalled: ${args.slice(0,2)}`);
+        if (child) {
+            unchanged();
+            const result=await play(host,child,state,depth+1);
+            child=null;
+            if (!state.failure && !state.readOnly) sync();
+            context.child.ready=result.ready;
+            context.child.exit=result.exit;
+        }
+        const resume=timer;
+        timer=null;
+        resume();
+    }
+    unchanged();
+    assert(!fs.analyzePath("/PhantomMenaceNative/game.sav").exists);
+    state.inspect?.(fs);
+    if (!depth) assert.equal(exit,state.code??0,`${args.slice(0,2)} exit ${exit}: ${state.lines.slice(-6).join("\n")}`);
+    else if (exit && !state.allowChildFailure) assert.fail(`${args[0]} child exit ${exit}: ${state.lines.slice(-4)}`);
+    if (!depth || args.includes("--test-menu")) state.save=readSave();
+    return {exit,ready,save:state.save,log:state.lines.join("\n")};
+}
+
+export function carry([save,rating]) {
+    return ["--carry="+save.subarray(52,1612).toString("hex"),
+            "--rating="+rating.subarray(12,120).toString("hex")];
+}

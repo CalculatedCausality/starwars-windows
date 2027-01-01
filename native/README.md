@@ -611,6 +611,22 @@ Add `--visible` to play movie 0 with Windows audio.
 `nice -n 10 python3 -IB modding/tools/check_rating.py` checks ranks, missing
 or mismatched records, old saves, restarts and returning to a fresh title.
 
+## Browser build gameplay checks
+
+Run `node web/check_play.mjs PAGES` with Node 22.15+ and a local export
+beside its JSON receipt. Append a case name to run it alone. The worker
+uses private memory for saves. Keep Windows release checks until migration
+is complete. Run `python3 -IB modding/tools/check_native_run.py` for the
+Windows staging probes alongside the host loading test.
+
+| Windows driver in `modding/tools` | Node replacement | Coverage and remaining checks |
+| --- | --- | --- |
+| `check_failure.py` | `check_play.mjs failure` | Eight original reasons, defeat, restart and recovery. SWAMP has control at tick 31; FEDSHIP still owns the camera and GARDEN is in its opening script. Keep those opening probes pending. |
+| `check_menu_load.py` | `check_play.mjs menu` | Replay confirmation and failed load recovery |
+| `check_rating.py` | `check_play.mjs rating` | History, penalties, interruptions and credits. Check screen pixels in browser. |
+| `check_scene_input.py` | `check_play.mjs scene` | Opening camera, dialogue, input release and both replays. Check pictures in browser. |
+| `check_gate_fade.py` | `check_play.mjs gate` | Fade, handoff, silent routes and old saves. Check rendered brightness in browser. |
+
 ## Campaign completion
 
 Choose **New Game** to carry inventory, character status and story flags
