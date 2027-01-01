@@ -218,10 +218,11 @@ static void block(int x,int y,int z,u32 b,unsigned a,unsigned blocks,int layer){
             const unsigned *light=battlefield?NULL:colors;
             if(!face && battlefield==riverLevelId){
                 unsigned material=word(D_8009A994+8*kind+4);
-                unsigned tint=worldPixel((material>>12)&32767);
+                unsigned tint=worldPixel((material>>12)&32767),lightScale=64-(material>>27);
+                unsigned bottom=0xff000000u;
+                for(int k=0;k<24;k+=8)bottom|=((((tint>>k)&255)*lightScale+32)>>6)<<k;
                 colors[ids[0]]=colors[ids[1]]=tint;
-                colors[ids[2]]=colors[ids[3]]=material&(1u<<27)?
-                    0xff000000u|(((tint&0xfcfcfcu)>>2)*3):tint;
+                colors[ids[2]]=colors[ids[3]]=bottom;
                 light=colors;
             }
             terrainPolygon(points,ids,kind,(Contact){face,0,-1,.tag=b&255},worldWinding(b),light);
@@ -506,7 +507,7 @@ static void drawFrame(int w,int h,int battle,int shieldTest,const CameraView *in
     GLfloat sky[]={(haze.color&255)/255.f,((haze.color>>8)&255)/255.f,
                    ((haze.color>>16)&255)/255.f,1};
     if(!battle)glClearColor(sky[0],sky[1],sky[2],1);
-    WorldFrame frame=worldProjection(w,h,cinematicBars);
+    WorldFrame frame=worldProjection(w,h,cinematicBars,battle==riverLevelId);
     glRotatef(-90-pitch*57.29578f,1,0,0);glRotatef(yaw*57.29578f,0,0,1);
     glTranslatef(-eye.x,-eye.y,-eye.z);
     glBindTexture(GL_TEXTURE_2D,terrainDraw.texture);

@@ -16,7 +16,7 @@ static WorldFrame worldFrame(int w,int h,int scene){
     return f;
 }
 
-static WorldFrame worldProjection(int w,int h,int scene){
+static WorldFrame worldProjection(int w,int h,int scene,int river){
     WorldFrame f=worldFrame(w,h,scene);
     double right=2.5*w/h,top=2.5;
     if(scene){
@@ -33,7 +33,13 @@ static WorldFrame worldProjection(int w,int h,int scene){
     glViewport(f.x,f.y,f.w,f.h);
     glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);
     glMatrixMode(GL_PROJECTION);glLoadIdentity();
-    glFrustum(-right,right,-top,top,4,60000);
+    if(river && !scene){
+        // The square was authored for a 213 pixel lens and .2 m near
+        // plane. Keep its depth precision on the layered arcade trim.
+        double nearZ=.2*128;
+        top=nearZ*120/213;right=top*w/h;
+        glFrustum(-right,right,-top,top,nearZ,97*128);
+    }else glFrustum(-right,right,-top,top,4,60000);
     glMatrixMode(GL_MODELVIEW);glLoadIdentity();
     return f;
 }

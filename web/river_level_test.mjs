@@ -19,7 +19,7 @@ const back = `-1664 2290 40 90 -
 0 0 40 180 -
 `;
 const troops = `0 440 65 90 -
-0 0 0 310 -
+0 0 0 310 TG
 0 -70 40 90 -
 `;
 for (const first of [false,true]) {
@@ -44,6 +44,15 @@ ${first ? -72 : 0} 2970 70 120 -
         [1490,16,1491,18,1493,19,1528,20,1529,1497]);
     assert(lines.some(s=>s.startsWith("Route won RIVERBANK")));
     if(!first){
+        const briefing=lines.slice(0,lines.findIndex(s=>s.startsWith("Route 3 ")));
+        const waiting=[[-976,2048],[-512,2560],[1280,2432],[640,2816],[0,5888]];
+        for(const [i,[x,y]] of waiting.entries()){
+            const records=briefing.filter(s=>s.startsWith(`Actor ${i+4} `));
+            assert(records.length>=10 && records.every(s=>s.startsWith(
+                `Actor ${i+4} ${x} ${y} -24576 health ${i===4?15:7} state 3 `)));
+        }
+        assert(!briefing.some(s=>s.startsWith("tank 8 tick ")));
+        assert(lines.some(s=>s.startsWith("Route 3 ") && s.includes(" hp 100 ")));
         const blocked = lines.filter(line=>line.startsWith("Shot ")).map(s=>s.split(" ").slice(2,4).map(Number));
         assert(blocked.length>=2);
         const [x,y]=blocked.at(-1);
@@ -67,3 +76,13 @@ const {log} = await game.play(["RIVERBANK","--route","river.txt","--route-frame"
     {files,route:revisit,readOnly:true});
 assert.match(log,/Speech 1495:[\s\S]*Speech 1496:/);
 console.log("Both soldier reminders played");
+
+for(const name of ["CANYON","RELAY","BATTLE","BATTLE512","BATTLE1024","BATTLE2048","RIVERBANK"]){
+    const {log}=await game.play([name,"--test-failure","5"],{
+        files,readOnly:true,lines:[],setup(fs){fs.mkdirTree("/native/build");}
+    });
+    assert.match(log,/Live failure: neutral frames, rating and entrance preserved/);
+    assert.match(log,/Failure menu: outcome 5 /);
+    if(name==="RIVERBANK")assert.match(log,/Restart point: Across the river\n/);
+    console.log(name,log.match(/Restart point: .*/)[0]);
+}

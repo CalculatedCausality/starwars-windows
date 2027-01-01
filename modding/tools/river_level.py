@@ -43,11 +43,11 @@ def forces(original, pack):
     people(level)
     # The first left rifle is just outside the corner of the flower bed.
     for x,y in ((-976,2048),(-512,2560),(1280,2432),(640,2816)):
-        place(level,'baron',brains['baron'],x,y,2048,7,2,0x1000,False)
+        place(level,'baron',brains['baron'],x,y,2048,7,2,0x1000)
     battery = level.add_script((pack/'battery.script').read_text(),dict(shot=8,anim=1,reach=5400))
     # One clean launcher hit, like the surviving encounter. A barrel
     # obscured by the left plinth still spends a missile on the stone.
-    place(level,'tank',battery,0,5888,2048,15,8,0x20,False)
+    place(level,'tank',battery,0,5888,2048,15,8,0x20)
     level.table = level.table[first:]
     return level
 
@@ -59,7 +59,7 @@ def verify(data):
     positions = [(0,0)]
     for i,a in enumerate(level.actors):
         assert level.waypoints(i)==[a['pos']] and a['pos'][2]==FLOOR
-        assert bool(a['flags'] & 1)==(i<3)
+        assert bool(a['flags'] & 1)==(i!=3)
         assert data[a['at']+24]==(1,1,1,19,2,2,2,2,8)[i]
         assert a['script'] < level.u32(8)
         x,y,_ = a['pos']
@@ -112,9 +112,13 @@ class Plaza(Scene):
     def surface(self, tile, points, top, bottom):
         """Cut authored quads to fit LVL vertex ranges, retaining UV orientation."""
         desc = self.textures[24*tile:24*(tile+1)]
-        def cut(p):
+        def cut(p, start=0., end=1.):
             # Preserve thin raised inlays above their paving after quantisation.
-            xyz = [(2*round(x/2),2*round(y/2),4 if 0<z<2 else 4*round(z/4)) for x,y,z,_,_ in p]
+            # The flowers sit .012 m above the hedge, less than half
+            # a vertical grid step. Keep their authored layer distinct.
+            xyz = [(2*round(x/2),2*round(y/2),
+                    4*(round((z-.012*128)/4)+1) if tile in (325,327) else 4*round(z/4))
+                   for x,y,z,_,_ in p]
             if len(set(xyz))<3:
                 return
             for axis,values in enumerate(zip(*xyz)):
@@ -126,11 +130,11 @@ class Plaza(Scene):
                 def mid(i,j):
                     return tuple((s+t)/2 for s,t in zip(i,j))
                 if abs(a[axis]-b[axis])+abs(c[axis]-d[axis]) >= abs(a[axis]-c[axis])+abs(b[axis]-d[axis]):
-                    cut((a,mid(a,b),c,mid(c,d)))
-                    cut((mid(a,b),b,mid(c,d),d))
+                    cut((a,mid(a,b),c,mid(c,d)),start,end)
+                    cut((mid(a,b),b,mid(c,d),d),start,end)
                 else:
-                    cut((a,b,mid(a,c),mid(b,d)))
-                    cut((mid(a,c),mid(b,d),c,d))
+                    cut((a,b,mid(a,c),mid(b,d)),start,(start+end)/2)
+                    cut((mid(a,c),mid(b,d),c,d),(start+end)/2,end)
                 return
             uv = bytes(round(n) for v in p for n in v[3:])
             index = tile
@@ -139,10 +143,14 @@ class Plaza(Scene):
                     self.crops[tile,uv] = len(self.textures)//24
                     self.textures.extend((desc[:4]+uv)*2)
                 index = self.crops[tile,uv]
-            # RGB555 modulation and shaded lower edge in the unused high
-            # bits of the dressing descriptor. Leave collision faces alone.
-            tint = sum(((top>>(8*i+3))&31)<<(5*i) for i in range(3))
-            material = index | (tint<<12) | ((bottom!=top)<<27)
+            # Keep RGB555 and encode the remaining falloff for this slice.
+            # Restarting the full shade at every cut striped the arches.
+            def shade(t):
+                return [((top>>n)&255)*(1-t)+((bottom>>n)&255)*t for n in (0,8,16)]
+            rgb = shade(start)
+            tint = sum(round(c*31/255)<<(5*i) for i,c in enumerate(rgb))
+            fade = max(0,min(31,round(64*(1-sum(shade(end))/sum(rgb)))))
+            material = index | (tint<<12) | (fade<<27)
             if (material,0x80000000) not in self.ids:
                 self.ids[material,0x80000000] = len(self.kinds)//8
                 self.kinds.extend(pack('<II',0x80000000,material))

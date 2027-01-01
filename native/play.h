@@ -365,6 +365,18 @@ static void runTick(int keys,int walk,int fight){
 }
 // Also used behind the failure menu, bypassing all input and recording.
 static void riverLevelTick(Player *p,int use);
+void spawnNearbyActors(void);
+void applyActorMovementAndAnimation(Actor *a);
+static void riverLevelStandby(void){
+    // Spawn before the first script pass, so no droid barks over the greeting.
+    spawnNearbyActors();
+    for(int i=4;i<=8;i++){
+        Actor *a=getActorBySpawnIndex(i);
+        CHECK(a && a->state==ACTOR_ACTS);
+        applyActorMovementAndAnimation(a); // place the body at its spawn before suspension
+        suspendActor(a);
+    }
+}
 static void advanceLevel(int actions,int buttons,int block,int fight){
     Player *p=D_8007A7A8;
     int use=(actions&~D_80086814&ACTION_USE)!=0;
@@ -418,6 +430,7 @@ static void advanceLevel(int actions,int buttons,int block,int fight){
     memcpy(camera.at,&p->at,sizeof p->at);
     camera.x=p->at.x;camera.y=p->at.y;camera.z=p->at.z;
     spiderWake(p);
+    if(!ticks && battlefield==riverLevelId)riverLevelStandby();
     squadThink(p);
     tankThink();
     if(drillStarted)drillThink(p);
@@ -571,7 +584,7 @@ static void overlay(int w,int h,const ModelView *view){
     worldOverlayProjection(w,h,0);
     glColor3f(1,1,1);
     noticeDraw(w,h);
-    if(!campaignMap && D_8007A7A8->dead)text(w/2-75,h/2,"Mission failed");
+    if(!campaignMap && !battlefield && D_8007A7A8->dead)text(w/2-75,h/2,"Mission failed");
     if(mission.on && mission.objective[0] && !fieldAboard())objectiveLine(w,34,mission.objective);
     if(mission.countdown || mission.retry){
         char line[64]="Time's up. Try the first switch again.";

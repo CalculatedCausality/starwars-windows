@@ -21,13 +21,23 @@ static void riverLevelShadows(void){
    migrate. No Lost movement, actors, simulation clock or rendering. */
 static void riverLevelTick(Player *p,int use){
     static LostMission conversation;
+    static int released;
     LostMission *m=&conversation;
     if(!ticks){
         CHECK(D_8009A9A0->spawnCount==9 && mission.rules==2 && mission.hasFloor);
         *m=(LostMission){.mode=LM_RIVER};
+        released=0;
         lostTalk(m,1490,0,0,0);
     }
-    if(p->dead && D_800B6AD8==2)D_800B6AD8=5; // generic loss; 6 onwards name NPCs
+    // Keep the actual spawned bodies in view while the player is with
+    // the soldiers. Release their scripts on the authored wake trigger.
+    if(!released && mission.rule[0].fired){
+        released=1;
+        for(int i=4;i<=8;i++){
+            Actor *a=getActorBySpawnIndex(i);
+            if(a && a->state==ACTOR_HALTED)restorePreviousActorState(a);
+        }
+    }
     if(p->dead || p->mode!=PLAYER_PLAYS || levelFailed())return;
     if(m->ending){lostSay(m);return;}
     if(mission.rule[1].fired){
