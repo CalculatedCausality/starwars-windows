@@ -20,13 +20,11 @@ static inline Model *skeletonModel(const Skeleton *rig) {
 void enemyTouch(void);
 void playerTouch(void);
 
-// Only the kill count is stored in the replay checkpoint. Campaign ratings
-// are separate from the difficulty sampled when loading the combat tables.
+// Spawns, script conditions and hit profiles sample the same live skill.
 typedef struct {
     s32 shots, hits, kills, aimed, hitsTaken, deaths, skill;
 } CombatStats;
 extern CombatStats combatStats;
-extern s32 gameDifficulty;
 
 typedef struct {
     s32 animation, next, bone, reach, weapon, blockType, speed, chain;

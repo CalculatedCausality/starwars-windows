@@ -1,0 +1,163 @@
+// Host-only simulation. Compile the production input codec and rule helpers
+// without loading either player, the renderer or the Windows save services.
+import {execFileSync} from "node:child_process";
+import {readFileSync,mkdtempSync,unlinkSync,rmdirSync} from "node:fs";
+import {tmpdir} from "node:os";
+import {fileURLToPath} from "node:url";
+const cwd=fileURLToPath(new URL("../../native/",import.meta.url));
+const source=name=>readFileSync(cwd+name,"utf8");
+const section=(name,start,end)=>{
+    const s=source(name),a=s.indexOf(start),b=s.indexOf(end,a);
+    if(a<0 || b<0)throw Error(name+": missing "+start+" or "+end);
+    return s.slice(a,b);
+};
+const code=String.raw`
+#include <assert.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <limits.h>
+#include <stdint.h>
+#include <string.h>
+#define CHECK assert
+#define min(x,y) ((x)<(y)?(x):(y))
+typedef int8_t s8;
+typedef uint8_t u8;
+typedef uint16_t u16;
+typedef struct { int attackIdle; } Player;
+enum {campaignCount=11};
+static unsigned ticks,inputCapacity;
+static int campaignMap=1,D_800B6AD4,recording=1,restoring,stickX,stickY;
+static struct {int deaths,skill;} combatStats;
+#include "rating.h"
+${section("save.h","typedef struct {s8 x,y;","typedef struct {\n    unsigned version")}
+static InputFrame *inputs;
+${section("save.h","static void recordInput","static int replayEffect")}
+#include "rule_frame.h"
+static void step(unsigned tick,int guard,int expect){
+    int actions=0,buttons=0;
+    Player p={0};
+    ticks=tick;
+    recordInput(tick,&actions,&buttons,&guard,&p);
+    frameSkill(tick,1);
+    assert(combatStats.skill==expect && guard==(restoring?2:1));
+}
+static void campaign(int deaths){
+    rating=startRating(0,1);
+    for(D_800B6AD4=0;D_800B6AD4<11;D_800B6AD4++){
+        for(int i=0;i<deaths;i++){
+            combatStats.deaths=1;
+            CampaignRating retry=resultRating(0);
+            assert(resultRating(0).deaths==retry.deaths); // failed launch
+            rating=retry;
+            assert(validRating(&rating,D_800B6AD4));
+            assert(rating.reductions==(i>=2)+(i>=6));
+            combatStats.deaths=0;
+            rating=resultRating(0); // voluntary restart
+        }
+        frameSkill(0,0);
+        rating=resultRating(1);
+        assert(rating.skills[D_800B6AD4]==combatStats.skill);
+        assert(rating.skill==(deaths?D_800B6AD4?0:2:min(5+D_800B6AD4,9)));
+        printf("%u ",rating.skill);
+    }
+    assert(validRating(&rating,11));
+    printf("rank %d\n",finalRating(&rating));
+}
+// Run the menu load's real child command builder and argument decoder.
+static unsigned menuRetry(void){
+    int ready=1,original=0;
+    char *next="",*option=" --load --restored=1";
+    void *carry=NULL;
+    enum {capacity=96,ERROR_INSUFFICIENT_BUFFER=-1};
+    ${section("progression.h","char args[capacity];","if(carry)encodeState")}
+    unsigned retry=0;
+    char *argv[]={strstr(args,"--retry=")};
+    int i=0;
+    if(!argv[0])return 0;
+    ${section("viewer.c",'else if(!strncmp(argv[i],"--retry="','else if(!strncmp(argv[i],"--restored="')}
+    return retry;
+}
+static void retries(void){
+    D_800B6AD4=1;
+    CampaignRating slot={.next=1,.skill=5,.skills={4}};
+    rating=slot;
+    combatStats.deaths=1;
+    unsigned carry=menuRetry();
+    assert(!rating.deaths); // unsuccessful launch leaves the parent alone
+    rating=slot;
+    combatStats.deaths=0;
+    applyRetry(&rating,carry);
+    applyRetry(&rating,carry);
+    assert(rating.levelDeaths==1 && rating.deaths==1);
+    combatStats.deaths=1;
+    rating=resultRating(0);
+    assert(rating.levelDeaths==2 && rating.deaths==2 && rating.skill==5);
+    combatStats.deaths=0;
+    CampaignRating newer=rating;
+    applyRetry(&newer,carry);
+    assert(newer.deaths==2); // later save
+    for(int n=3;n<=8;n++){
+        combatStats.deaths=1;
+        carry=menuRetry();
+        combatStats.deaths=0;
+        rating=slot;
+        applyRetry(&rating,carry);
+        assert(validRating(&rating,1) && rating.deaths==n && rating.levelDeaths==n);
+        assert(rating.skill==(n<7?4:3));
+        assert(resultRating(0).skill==rating.skill);
+    }
+    CampaignRating other=startRating(0,1);
+    keepLevelDeaths(&other,1);
+    applyRetry(&other,carry);
+    assert(other.deaths==1 && other.levelDeaths==1 && other.skill==4);
+}
+int main(void){
+    retries();
+    campaign(0);campaign(9);
+    // Old SWAMP retry after a clean FEDSHIP. No per-level counts yet.
+    D_800B6AD4=1;
+    rating=(CampaignRating){.next=1,.skill=5,.skills={4},.deaths=1};
+    assert(validRating(&rating,1));
+    combatStats.deaths=1;
+    for(int i=0;i<3;i++)rating=resultRating(0);
+    assert(validRating(&rating,1) && rating.skill==4 && rating.deaths==4);
+    combatStats.deaths=0;
+    assert(winningSkill(3,2)==4 && winningSkill(3,3)==3 && winningSkill(4,1)==4);
+    for(int run=0;run<500;run++){
+        rating=startRating(0,1);
+        for(D_800B6AD4=0;D_800B6AD4<11;D_800B6AD4++){
+            combatStats.deaths=1;
+            for(int n=rand()%12;n;n--)rating=resultRating(0);
+            combatStats.deaths=0;
+            rating=resultRating(1);
+            assert(validRating(&rating,D_800B6AD4+1));
+        }
+    }
+    rating=startRating(3,1);
+    frameSkill(0,0);assert(combatStats.skill==4);
+    rating.skill=8;campaignMap=0;
+    frameSkill(0,0);assert(combatStats.skill==4);
+    campaignMap=1;
+    step(0,1,8);step(1,1,8);
+    restoring=1;rating.skill=10; // no companion
+    frameSkill(0,0);assert(combatStats.skill==8);
+    step(0,0,8);step(1,0,8);
+    inputs[0].block=NATIVE_GUARD; // pre-change prefix
+    rating.skill=6;
+    frameSkill(0,0);assert(combatStats.skill==4);
+    step(0,0,4);
+    restoring=0;step(1,1,6);
+    restoring=1;step(0,0,4);step(1,0,6);
+    restoring=0;rating.skill=0;step(2,1,0);
+    restoring=1;step(2,0,0);
+    free(inputs);
+}
+`;
+const dir=mkdtempSync(tmpdir()+"/original-rules-"),exe=dir+"/check";
+try {
+    execFileSync("cc",["-std=gnu11","-Iinclude","-I.","-x","c","-","-o",exe],{input:code,cwd,stdio:["pipe","inherit","inherit"]});
+    execFileSync(exe,[],{cwd,stdio:"inherit"});
+} finally {
+    try {unlinkSync(exe);} catch(e){if(e.code!=="ENOENT")throw e;}
+    rmdirSync(dir);
+}

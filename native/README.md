@@ -600,8 +600,10 @@ A full game from the Trade Federation ship earns a rating with the EU
 disc's rank names. Skill starts at four and rises by one after each win,
 up to nine, until the first death in your campaign record. Successful loads
 in that record cost one rank each time you pass 5, 15, 40, 80 and 100 loads.
-Restart keeps your record. Loading restores it from the save, then counts
-that load. Scoring leaves combat damage and enemy placement unchanged.
+At three and seven deaths in a level, skill drops by one, down to zero.
+This affects damage, enemy placement and scripted encounters. Restarting
+or loading an earlier save of that level keeps your deaths. Loading a
+different level restores its saved record. Each successful load counts once.
 
 You can play a compatible Base save without a matching rating file.
 The results show just the times recorded from that mission onwards. This

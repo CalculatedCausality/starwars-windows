@@ -8,7 +8,7 @@ typedef struct {s8 x,y;u8 actions,block;u16 buttons;u8 combo,pad;} InputFrame;
 _Static_assert(sizeof(InputFrame)==8,"Windows replay frame layout");
 // Older frames sent 1 to block. Keep their original close-range behaviour
 // when replaying, even after saving again with extra native guard inputs.
-enum { NATIVE_GUARD=2 };
+enum { NATIVE_GUARD=2, GUARD_MASK=3 };
 // Frame zero reserves pad for the campaign rating. On later frames the
 // flags keep older input streams intact when the player resumes and saves.
 enum { KEEP_BURST=1, BREAK_RIFLE=2, SWIM_WALLS=4, HOLD_PERIMETER=8, SHIMMY_AXIS=16 };
@@ -59,7 +59,7 @@ static void recordInput(unsigned tick,int *actions,int *buttons,int *block,Playe
         // A partial shimmy and a fighter turn can have the same signed
         // byte. Only marked frames use the original stick's 32-unit steps.
         stickX=f.x*(tick && (f.pad&SHIMMY_AXIS)?32:4096);stickY=f.y*4096;
-        *actions=f.actions;*buttons=f.buttons;*block=f.block;
+        *actions=f.actions;*buttons=f.buttons;*block=f.block&GUARD_MASK;
         if(f.combo&COMBO_ATTACK)p->attackIdle=1;
     }else if(recording){
         if(tick>=inputCapacity){
@@ -78,6 +78,7 @@ static int replayEffect(u8 bit){
     if(recording)inputs[ticks].combo|=bit;
     return 1;
 }
+#include "rule_frame.h"
 static int replayPad(u8 bit){
     if(!ticks)return 0;
     if(restoring)return (inputs[ticks].pad&bit)!=0;

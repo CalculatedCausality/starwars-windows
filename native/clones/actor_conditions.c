@@ -167,7 +167,7 @@ s32 evaluateActorScriptCondition(Actor *actor, s32 condition, s32 argument) {
         isPlayerDialogAnswerActive();
         return isPlayerDialogAnswerActive();
     case ASK_LINE:       return isDialogLineActive();
-    case ASK_DIFFICULTY: return gameDifficulty >= argument;
+    case ASK_DIFFICULTY: return combatStats.skill >= argument;
     case ASK_ALWAYS:     return 1;
     case ASK_WATER: {
         s32 depth = getWaterDepthAtPoint(&actor->at);
