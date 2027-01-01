@@ -107,10 +107,7 @@ function createEditorActions(root,worker){
             pending=null;
             cancel.disabled=body.disabled=false;
             report(data.error);
-            if(dialog.open && tool===4){
-                const line=/line\s+(\d+)/i.exec(data.error);
-                if(line)selectLine(body.querySelector("textarea"),+line[1]);
-            }
+            if(dialog.open && tool===4 && data.selection)selectLine(body.querySelector("textarea"),data.selection);
             return;
         }
         reply=data;
@@ -320,11 +317,8 @@ function createEditorActions(root,worker){
         body.append(field("Switch and output",source),details,group(block,mover),field("New target",target),apply);
         source.onchange();
     }
-    function selectLine(text,line){
-        if(!text)return;
-        const start=text.value.split("\n").slice(0,line-1).reduce((n,t)=>n+t.length+1,0);
-        const end=text.value.indexOf("\n",start);
-        text.focus();text.setSelectionRange(start,end<0?text.value.length:end);
+    function selectLine(text,[line,start,end]){
+        text.focus();text.setSelectionRange(start,end);
         text.scrollTop=Math.max(0,(line-4)*parseFloat(getComputedStyle(text).lineHeight));
     }
     function rules(){
@@ -333,22 +327,11 @@ function createEditorActions(root,worker){
         function locate(){
             position.textContent=`Line ${text.value.slice(0,text.selectionStart).split("\n").length}`;
         }
-        const apply=button("Apply mission rules",()=>{
-            const nl=panel.mission.match(/\r?\n/g)||[];
-            const before=original.replace(/\n$/,"").split("\n"),rows=text.value.replace(/\n$/,"").split("\n");
-            let tail=0;
-            while(tail<Math.min(rows.length,before.length) && rows.at(-tail-1)===before.at(-tail-1))tail++;
-            const source=rows.map((row,i)=>{
-                if(i===rows.length-1 && !original.endsWith("\n"))return row;
-                const j=i>=rows.length-tail?i+before.length-rows.length:i;
-                return row+(nl[j]||nl.at(-1)||"\n");
-            }).join("");
-            send("rules",[],source);
-        });
+        const apply=button("Apply mission rules",()=>send("rules",[],text.value));
         text.oninput=()=>{dirty=text.value!==original;apply.disabled=!dirty;locate();};
         text.onkeyup=text.onclick=text.onselect=locate;
         body.append(field("Bonus mission",text),group(position,apply));
-        selectLine(text,panel.line||1);text.oninput();
+        selectLine(text,panel.selection);text.oninput();
     }
     function endPlacement(){
         placement?.abort();placement=null;

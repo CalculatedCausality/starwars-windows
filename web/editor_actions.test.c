@@ -22,9 +22,9 @@ static int preview=-1;
 static const char *editorRecordingPlay(int speech,int offline){preview=speech;return NULL;}
 #include "editor_actions.h"
 static const char *source;
-static int actionMissionBytes(char *dest,int limit){
-    assert(strlen(source)<=limit);
-    if(dest)strcpy(dest,source);
+static int actionMissionBytes(uint16_t *dest,int limit){
+    if(strlen(source)>limit)return 0;
+    if(dest)for(int i=0;i<=strlen(source);i++)dest[i]=(unsigned char)source[i];
     return strlen(source);
 }
 static void actionText(int id,int speech,const char *src,int len){}
@@ -219,10 +219,22 @@ int main(void){
     undo();
     edDocumentFree(&map);
     load("CANYON","modding/built/CANYON.LVL","modding/built/CANYON.MIS");
+    uint16_t edit[]={'a','\n','x','\n','b','\n','c',0};
+    char *encoded=edRulesEncode("a\r\nb\nc",edit,1,error);
+    assert(encoded && !strcmp(encoded,"a\r\nx\nb\nc"));
+    ActionSelection sel=actionSelection(encoded,3);
+    assert(sel.start==4 && sel.end==5 && edRulesErrorLine("Line 3: error")==3);
+    free(encoded);
+    assert(edChangedRecord("when x\ndo 0 say a","when x\ndo 0 say b")==2);
+    assert(!actionRun(&session,5,a,1,error));
+    char *large=malloc(ED_MAX_MIS+2);
+    memset(large,'x',ED_MAX_MIS+1);large[ED_MAX_MIS+1]=0;source=large;
+    assert(!actionRun(&session,5,a,0,error) && !map.cursor);
+    free(large);
     source="not a mission";
     assert(!actionRun(&session,5,a,0,error) && !map.cursor);
     char *mis=malloc(strlen(map.now.mis)+2);
-    sprintf(mis,"%s\n",map.now.mis);source=mis;
+    sprintf(mis,"\n%s",map.now.mis);source=mis;
     assert(actionRun(&session,5,a,0,error));
     free(mis);
     undo();

@@ -7,6 +7,7 @@
 #include "../native/editor/item_rules.h"
 #include "../native/editor/motion_rules.h"
 #include "../native/editor/pieces.h"
+#include "../native/editor/rules.h"
 
 /* Never send pointers, byte offsets or editable ranges back as authority.
    A selection, reload (including serial zero), undo or save expires the form. */
@@ -256,6 +257,20 @@ static int actionLinks(EdDoc *d,char error[160]){
     return 1;
 }
 
+/* Textarea offsets count CRLF as a single character. */
+typedef struct {int line,start,end;} ActionSelection;
+static ActionSelection actionSelection(const char *src,int line){
+    ActionSelection s={line};
+    int i=1;
+    while(*src){
+        if(*src=='\r' && src[1]=='\n'){src++;continue;}
+        if(*src++=='\n'){
+            if(i++==line)break;
+            s.start=++s.end;
+        }else s.end++;
+    }
+    return s;
+}
 enum { PANEL_LINKS,PANEL_SCRIPT,PANEL_DIALOGUE,PANEL_SWITCHES,PANEL_RULES,PANEL_ITEMS,PANEL_MOTION };
 static int actionPanel(EdDoc *d,int panel,char error[160]){
     EdVersion *v=&d->now;
@@ -272,11 +287,13 @@ static int actionPanel(EdDoc *d,int panel,char error[160]){
     case PANEL_SCRIPT:return actionScripts(d,0,error);
     case PANEL_DIALOGUE:return actionScripts(d,1,error);
     case PANEL_SWITCHES:return actionSwitches(d,ED_MECH_ALL,error);
-    case PANEL_RULES:
+    case PANEL_RULES:{
         actionText(-1,0,v->mis,strlen(v->mis));
-        if(v->selected.type==ED_EVENT && (unsigned)v->selected.id<(unsigned)d->eventCount)
-            EM_ASM({self.tpmMap.panel.line=$0;},d->events[v->selected.id].line);
+        int line=edRulesLine(d,v->selected.type==ED_EVENT?v->selected.id:-1);
+        ActionSelection s=actionSelection(v->mis,line?line:1);
+        EM_ASM({self.tpmMap.panel.selection=([$0,$1,$2]);},s.line,s.start,s.end);
         break;
+    }
     case PANEL_ITEMS:
         for(int i=0;i<d->eventCount;i++)if(edItemUnlocked(d,i))
             EM_ASM({self.tpmMap.panel.buttons.push([$0,UTF8ToString($1)]);},i,d->events[i].values[0]);
@@ -387,13 +404,13 @@ static int actionItem(EdDoc *d,const int *a,char error[160]){
     return edItemApply(d,item,1,a[3],a[4],(int)lround(f.hit.z),error);
 }
 
-EM_JS(int,actionMissionBytes,(char *dest,int limit),{
+EM_JS(int,actionMissionBytes,(uint16_t *dest,int limit),{
     const s=self.tpmMap.action.source;
     if(typeof s!=="string" || !s.length || s.length>limit)return 0;
     for(let i=0;i<s.length;i++)if(!s.charCodeAt(i) || s.charCodeAt(i)>255)return 0;
     if(dest){
-        for(let i=0;i<s.length;i++)HEAPU8[dest+i]=s.charCodeAt(i);
-        HEAPU8[dest+s.length]=0;
+        for(let i=0;i<s.length;i++)HEAPU16[(dest>>1)+i]=s.charCodeAt(i);
+        HEAPU16[(dest>>1)+s.length]=0;
     }
     return s.length;
 });
@@ -401,10 +418,26 @@ EM_JS(int,actionMissionBytes,(char *dest,int limit),{
 static int actionRules(EdDoc *d,char error[160]){
     int len=actionMissionBytes(NULL,ED_MAX_MIS);
     if(!len || !*d->now.mis)return edFail(error,"Enter a bonus mission of up to 512 KB using single-byte characters.");
-    char *mis=malloc(len+1);
-    if(!mis)return edFail(error,"Not enough memory for the mission.");
-    actionMissionBytes(mis,len);
-    return edChangeMis(d,mis,error);
+    uint16_t *text=malloc((len+1)*sizeof *text);
+    if(!text)return edFail(error,"Not enough memory for the mission.");
+    char *mis=actionMissionBytes(text,len)==len?edRulesEncode(d->now.mis,text,1,error):NULL;
+    if(!mis){free(text);return 0;}
+    int line=edChangedRecord(d->now.mis,mis);
+    if(line){
+        free(mis);
+        edFail(error,"Keep protected mission lines unchanged in their original rules.");
+    }else{
+        if(edChangeMis(d,mis,error)){free(text);return 1;}
+        line=edRulesErrorLine(error);
+    }
+    if(line){
+        char *src=(char *)text;
+        for(int i=0;i<=len;i++)src[i]=(char)text[i];
+        ActionSelection s=actionSelection(src,line);
+        EM_ASM({self.tpmMap.action.selection=([$0,$1,$2]);},s.line,s.start,s.end);
+    }
+    free(text);
+    return 0;
 }
 
 /* args stays empty for the map dispatcher. Reject fractional, missing and
@@ -480,7 +513,7 @@ static int editorActionsChange(EditorSession *session,char error[160]){
     EM_ASM({
         const e=self.tpmMap;
         e.send({event:"actions",command:e.action && e.action.command,error:UTF8ToString($0),
-                panel:$1?e.panel:null});
+                selection:e.action.selection,panel:$1?e.panel:null});
         e.panel=null;
     },error,ok);
     return ok;

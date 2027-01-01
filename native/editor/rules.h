@@ -1,6 +1,16 @@
 #ifndef ED_RULES_H
 #define ED_RULES_H
 
+static int edRulesLine(const EdDoc *d,int event){
+    return event>=0 && event<d->eventCount?d->events[event].line:0;
+}
+static int edRulesErrorLine(const char *error){
+    int line=0;
+    for(;*error;error++)
+        if(sscanf(error,"Line %d",&line)==1 || sscanf(error,"line %d",&line)==1)return line;
+    return 0;
+}
+#if defined(_WIN32) && !defined(__EMSCRIPTEN__)
 enum { ER_SOURCE=4300,ER_NUMBERS,ER_LABEL,ER_ADD,ER_STATUS,ER_HELP,ER_SYNTAX,
        ER_READY=WM_APP+430 };
 typedef struct {
@@ -28,11 +38,13 @@ static int edRulesLoad(HWND edit,const char *src){
     free(text);
     return ok;
 }
+#endif
 
 /* Match unchanged lines from both ends around an insertion/deletion.
    Between them reuse separators by position, extending the local style
    for new lines. Preserve the file's final newline convention. */
-static char *edRulesEncode(const char *src,const WCHAR *text,char error[160]){
+static char *edRulesEncode(const char *src,const uint16_t *text,int web,char error[160]){
+    if(!src || !*src || !text)return NULL;
     size_t len=strlen(src),left=len;
     const char *p=src;
     int old=0,lines=0,line=1;
@@ -65,7 +77,8 @@ static char *edRulesEncode(const char *src,const WCHAR *text,char error[160]){
     if(buf[n-1]=='\n')n--;
     int head=0,tail=0;
     size_t next=0;
-    while(head<old && head<lines){
+    /* The textarea historically gives repeated lines at the end priority. */
+    while(!web && head<old && head<lines){
         EdEventSpan s=before[head];
         if(s.n>n-next || memcmp(buf+next,s.p,s.n) ||
            (next+s.n<n && buf[next+s.n]!='\n'))break;
@@ -112,6 +125,7 @@ fail:
     return NULL;
 }
 
+#if defined(_WIN32) && !defined(__EMSCRIPTEN__)
 static int edRulesApply(HWND edit,EdRulesUI *u,char error[160]){
     EdDoc *d=u->doc;
     if(d->now.serial!=u->serial || !d->now.mis || !*d->now.mis)
@@ -123,7 +137,7 @@ static int edRulesApply(HWND edit,EdRulesUI *u,char error[160]){
         free(text);
         return edFail(error,"Windows could not read the complete mission. Try again.");
     }
-    char *mis=edRulesEncode(d->now.mis,text,error);
+    char *mis=edRulesEncode(d->now.mis,text,0,error);
     free(text);
     if(!mis)return 0;
     if(!strcmp(mis,d->now.mis)){
@@ -301,9 +315,9 @@ static INT_PTR CALLBACK edRulesProc(HWND h,UINT msg,WPARAM wp,LPARAM lp){
             char error[160]={0};
             if(edRulesApply(edit,u,error))EndDialog(h,1);
             else{
-                int line=0;
+                int line=edRulesErrorLine(error);
                 SetDlgItemTextA(h,ER_STATUS,error);
-                if(sscanf(error,"Line %d:",&line)==1)edRulesJump(edit,line);
+                if(line)edRulesJump(edit,line);
             }
         }else if(id==ER_ADD){
             int n=GetWindowTextLengthW(edit);
@@ -333,7 +347,7 @@ static int edRulesRun(HWND parent,EdDoc *d,int event,void (*ready)(HWND)){
     /* Base levels have an empty MIS. Bonus files must be nonempty. */
     if(!d || !d->now.mis || !*d->now.mis)return 0;
     EdRulesUI u={.doc=d,.serial=d->now.serial,.ready=ready,
-                 .line=event>=0 && event<d->eventCount?d->events[event].line:0};
+                 .line=edRulesLine(d,event)};
     union {DWORD align;struct {DLGTEMPLATE t;WORD menu,cls,title;} dlg;} box={0};
     box.dlg.t.style=WS_POPUP|WS_CAPTION|WS_SYSMENU|WS_THICKFRAME|WS_MAXIMIZEBOX|DS_MODALFRAME;
     box.dlg.t.cx=440;
@@ -348,4 +362,5 @@ static int edRulesRun(HWND parent,EdDoc *d,int event,void (*ready)(HWND)){
 static int edRules(HWND parent,EdDoc *d,int event){
     return edRulesRun(parent,d,event,NULL);
 }
+#endif
 #endif
