@@ -114,7 +114,13 @@ function instantiate(trace,done) {
         // callback that normally calls onExit. Observe the actual C return.
         const raw=instance.exports;
         const exports={...raw, __main_argc_argv(...argv) {
-            const code=raw.__main_argc_argv(...argv);
+            let code;
+            try { code=raw.__main_argc_argv(...argv); }
+            catch (error) {
+                // exit() during an Asyncify rewind escapes callMain's catch.
+                if (error.name!=="ExitStatus") throw error;
+                code=error.status;
+            }
             if (!raw.asyncify_get_state()) done(code);
             return code;
         }};
