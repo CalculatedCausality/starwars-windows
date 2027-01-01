@@ -12,19 +12,19 @@
    player, records story inputs or opens the campaign save slot. */
 static struct {
     PodRace race;
-    unsigned char held[256];
-    int ready,leave,resetClock;
+    BonusInput input;
+    int ready;
 } circuit;
 
 static int podMenuOpen(void){
     return circuit.race.phase==POD_PAUSE || circuit.race.phase==POD_RESULT;
 }
 static void podClearKeys(void){
-    memset(circuit.held,0,sizeof circuit.held);
+    bonusClear(&circuit.input);
     padTaps=0;
     padIgnore=padHeld;
     padQuiet();
-    circuit.resetClock=1;
+    circuit.input.resetClock=1;
 }
 static void podRestart(void){
     podClearKeys();
@@ -38,35 +38,28 @@ static void podRestart(void){
 }
 static void podPause(void){
     if(podMenuOpen())return;
-    podClearKeys();
     PodRace *r=&circuit.race;
     r->previous=r->phase;
     r->phase=POD_PAUSE;r->row=0;
-    if(device)waveOutPause(device);
+    bonusPause(&circuit.input,&r->row,1,podClearKeys);
 }
 static void podChoose(void){
     PodRace *r=&circuit.race;
     if(r->phase==POD_PAUSE && r->row==0){
-        podClearKeys();
         r->phase=r->previous;
-        if(device)waveOutRestart(device);
+        bonusPause(&circuit.input,&r->row,0,podClearKeys);
     }else if(r->row==(r->phase==POD_PAUSE?1:0))podRestart();
-    else circuit.leave=1;
+    else circuit.input.leave=1;
+}
+static int podPaused(void){return circuit.race.phase==POD_PAUSE;}
+static void podBack(void){
+    circuit.race.row=podPaused()?0:1;
+    podChoose();
 }
 static void podKey(int key){
-    PodRace *r=&circuit.race;
-    if(!podMenuOpen()){
-        if(key==VK_ESCAPE)podPause();
-        else if((unsigned)key<256)circuit.held[key]=1;
-        return;
-    }
-    int rows=r->phase==POD_PAUSE?3:2;
-    if(key==VK_ESCAPE){
-        r->row=r->phase==POD_PAUSE?0:1;
-        podChoose();
-    }else if(key==VK_RETURN)podChoose();
-    else if(key==VK_DOWN || key=='S')r->row=(r->row+1)%rows;
-    else if(key==VK_UP || key=='W')r->row=(r->row+rows-1)%rows;
+    if(podMenuOpen())bonusMenuKey(key,&circuit.race.row,podPaused()?3:2,1,podChoose,podBack);
+    else if(key==VK_ESCAPE)podPause();
+    else if((unsigned)key<256)circuit.input.held[key]=1;
 }
 static LRESULT CALLBACK podProc(HWND hwnd,UINT msg,WPARAM w,LPARAM l){
     if(msg==WM_CLOSE){PostQuitMessage(0);return 0;}
@@ -83,7 +76,7 @@ static LRESULT CALLBACK podProc(HWND hwnd,UINT msg,WPARAM w,LPARAM l){
         if(!(l&(1L<<30)))podKey((int)w);
         return 0;
     }
-    if(msg==WM_KEYUP && w<256){circuit.held[w]=0;return 0;}
+    if(msg==WM_KEYUP && w<256){circuit.input.held[w]=0;return 0;}
     if(podMenuOpen() && (msg==WM_MOUSEMOVE || msg==WM_LBUTTONDOWN)){
         RECT box;GetClientRect(hwnd,&box);
         if(!box.right || !box.bottom)return 0;
@@ -101,13 +94,13 @@ static LRESULT CALLBACK podProc(HWND hwnd,UINT msg,WPARAM w,LPARAM l){
     return DefWindowProcA(hwnd,msg,w,l);
 }
 static PodInput podControlsNow(void){
-    const unsigned char *k=circuit.held;
+    const unsigned char *k=circuit.input.held;
     int pad=padPlaying?((padHeld&~padIgnore)|padTaps):0;
     padTaps=0;
     if(padFrames==1)padQuiet();
     else if(padFrames)padFrames--;
     int steer=(k['D'] || k[VK_RIGHT])-(k['A'] || k[VK_LEFT]);
-    if(!steer && padPlaying)steer=-padX;
+    if(!steer && padPlaying)steer=-padMoveX(pad);
     return (PodInput){steer,k['W'] || k[VK_UP] || (pad&(PAD_RT|XINPUT_GAMEPAD_DPAD_UP)),
                       k['S'] || k[VK_DOWN] || (pad&(PAD_LT|XINPUT_GAMEPAD_DPAD_DOWN)),
                       k[VK_SPACE] || (pad&XINPUT_GAMEPAD_A)};
@@ -182,6 +175,7 @@ static DWORD podLeave(int original,int test){
 
 #include "checks.h"
 
+static void podStepHost(HWND hwnd){(void)hwnd;podAdvance(podControlsNow());}
 static int podPlay(HWND hwnd,HDC dc,int original,int test){
     const char *path="modding/extracted/RACE";
     char error[160];
@@ -224,37 +218,13 @@ static int podPlay(HWND hwnd,HDC dc,int original,int test){
     }else{
         SetWindowTextA(hwnd,"Podrace | Mos Espa Arena");
         ShowWindow(hwnd,SW_SHOW);
-        DWORD before=GetTickCount();
-        unsigned pending=0;
-        for(;;){
-            MSG msg;
-            while(PeekMessageA(&msg,NULL,0,0,PM_REMOVE)){
-                if(msg.message==WM_QUIT)goto finish;
-                TranslateMessage(&msg);DispatchMessageA(&msg);
-            }
-            DWORD now=GetTickCount();
-            int key=gamepadPoll(GetForegroundWindow()==hwnd,podMenuOpen(),now);
-            if(key)podKey(key);
-            if(circuit.leave){
-                if(!podLeave(original,0))break;
-                circuit.leave=0;
-                MessageBoxA(hwnd,"Windows could not open the next screen. Please try again.",
-                            "Podrace",MB_OK|MB_ICONWARNING);
-            }
-            if(circuit.resetClock || circuit.race.phase==POD_PAUSE){
-                pending=0;circuit.resetClock=0;
-            }else pending+=min(100u,now-before)*POD_HZ;
-            before=now;
-            while(pending>=1000){podAdvance(podControlsNow());pending-=1000;}
-            RECT box;GetClientRect(hwnd,&box);
-            if(box.right>0 && box.bottom>0 && !IsIconic(hwnd)){
-                podDraw(box.right,box.bottom);
-                CHECK(SwapBuffers(dc));
-            }
-            MsgWaitForMultipleObjects(0,NULL,FALSE,podMenuOpen()?25:10,QS_ALLINPUT);
-        }
+        bonusPlay(hwnd,dc,original,(BonusHost){
+            .leaveRequested=&circuit.input.leave,.resetClock=&circuit.input.resetClock,
+            .menu=podMenuOpen,.paused=podPaused,.key=podKey,
+            .tick=podStepHost,.drawSized=podDraw,.title="Podrace",.leave=podLeave,
+            .limit=100,.menuWait=25,.runResults=1
+        });
     }
-finish:
     circuit.ready=0;
     podStadiumFree();
     free(podGround.v);free(podGround.batch);

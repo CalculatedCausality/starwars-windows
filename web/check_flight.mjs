@@ -42,7 +42,9 @@ async function space() {
         const args=["--space",...team?["--federation","--debris"]:[],...raid?["--assault"]:[]];
         const modes=[];
         let frame=0,finish,title=false,first;
-        const {log}=await run(args,{readOnly:true,followTitle:true,frameMs:(_,ms)=>!title&&ms===10?250:ms,input(c,f) {
+        // bc13446 moved the flight loop from a fixed 10 ms sleep to a
+        // budgeted wait. Keep the same simulated time per displayed frame.
+        const {log}=await run(args,{readOnly:true,followTitle:true,frameMs:(_,ms)=>!title&&ms>0?250:ms,input(c,f) {
             const mode=c.controls?.mode;
             if(title) {
                 if(f?.tick) {first=[f.level,f.tick,f.hp,f.battle];c.inputs.push([16,0,0]);}

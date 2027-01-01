@@ -38,11 +38,14 @@ enum Opcode {BEGIN,END,VERTEX,UV,COLOR,BIND,ENABLE,DISABLE,OFFSET,POINT,
              BLEND,PUSH,POP,TRANSLATE,ROTATE,SCALE};
 typedef struct {
     enum Opcode op;
-    union {unsigned u[2];float f[4];uint8_t rgba[4];};
+    union {
+        unsigned u[2];float f[4];uint8_t rgba[4];
+        struct {unsigned primitive,serial,first,count,end;} cache;
+    };
 } Command;
-typedef struct {Command *data;unsigned count,cap;int valid;} List;
+typedef struct {Command *data;unsigned count,cap;int valid,reserved;} List;
 static List *lists,*recording;
-static unsigned listCount;
+static unsigned listCount,firstFree;
 static void record(Command c){
     if(recording->count==recording->cap){
         recording->cap=recording->cap?2*recording->cap:32;
@@ -87,6 +90,7 @@ static unsigned flag(GLenum cap){
     case GL_DEPTH_TEST:return DEPTH;
     case GL_STENCIL_TEST:return STENCIL;
     case GL_CULL_FACE:return CULL;
+    case GL_CLIP_PLANE0:return 8192;
     case GL_POLYGON_OFFSET_FILL:return OFFSET_FILL;
     case GL_FOG:return FOG;
     case GL_SCISSOR_TEST:return SCISSOR;
@@ -517,7 +521,7 @@ static WebVertex *reserve(const WebDraw *d,unsigned count){
     if(nv+count>COUNT(vertices) || nd==COUNT(packets))glFinish();
     WebDraw *last=nd?packets+nd-1:NULL;
     const size_t start=offsetof(WebDraw,primitive);
-    if(!last || last->op!=WEB_DRAW ||
+    if(!last || last->op!=WEB_DRAW || (last->first&0x80000000u) ||
        memcmp((const uint8_t*)last+start,(const uint8_t*)d+start,sizeof *d-start)){
         last=packets+nd++;
         *last=*d;
@@ -594,6 +598,40 @@ static void shade(uint8_t *color,const float *m,const void *normal){
     color[3]=channel(l->material[3]);
 }
 static const uint8_t *element(const Array *a,unsigned i){return a->base+a->stride*i;}
+static float terrainCut=INFINITY;
+/* Only the editor's immutable indexed terrain and baked triangle lists
+   qualify. Clipped batches, blended layers, guides and WebGL still stream. */
+enum { GEOMETRY_LIMIT=1024*1024 };
+static unsigned generation,stored;
+static int preview,resident;
+typedef struct {const GLuint *indices;unsigned first,count;} StaticRange;
+static StaticRange ranges[2];
+void webResetGeometry(void){
+    stored=0;generation++;
+    memset(ranges,0,sizeof ranges);
+    resident=EM_ASM_INT({return +!!self.tpmGPU.storeGeometry;});
+}
+void webPreviewPass(int on){preview=on && resident;}
+static unsigned storeGeometry(const WebVertex *src,unsigned n){
+    unsigned first=stored;
+    EM_ASM({self.tpmGPU.storeGeometry(HEAPU8,$0,$1,$2,$3);},src,first,n,GEOMETRY_LIMIT);
+    stored+=n;
+    return first|0x80000000u;
+}
+static void drawGeometry(WebDraw d,unsigned first,unsigned n){
+    d.first=first;d.count=n;
+    enqueue(d);
+}
+void webTerrainCut(float z){terrainCut=z;}
+#include "editor_clip.h"
+static void clippedTriangle(const WebDraw *d,const WebVertex tri[3]){
+    WebVertex poly[4];
+    int n=editorClip(tri,poly,terrainCut);
+    if(n<3)return;
+    WebVertex *v=reserve(d,n==4?6:3);
+    memcpy(v,poly,3*sizeof *v);
+    if(n==4){v[3]=poly[0];v[4]=poly[2];v[5]=poly[3];}
+}
 static void arrays(GLenum mode,unsigned first,int count,const GLuint *indices){
     if(mode!=GL_TRIANGLES)return fail(GL_INVALID_ENUM);
     if(count<3 || !client.position.enabled)return;
@@ -603,6 +641,42 @@ static void arrays(GLenum mode,unsigned first,int count,const GLuint *indices){
     float normal[9];
     if(light)normalMatrix(normal);
     count-=count%3;
+    if(preview && indices && !isfinite(terrainCut)){
+        for(int k=0;k<2;k++){
+            StaticRange *r=ranges+k;
+            if(!r->indices && count<=GEOMETRY_LIMIT-stored){
+                WebVertex *batch=malloc(count*sizeof *batch);
+                if(!batch)break;
+                for(int j=0;j<count;j++){
+                    unsigned i=indices[first+j];
+                    memcpy(batch[j].position,element(&client.position,i),3*sizeof(float));
+                    memcpy(batch[j].uvq,element(&client.uv,i),2*sizeof(float));
+                    batch[j].uvq[2]=1;
+                    memcpy(batch[j].color,element(&client.color,i),4);
+                }
+                *r=(StaticRange){indices,storeGeometry(batch,count),count};
+                free(batch);
+            }
+            if(r->indices==indices && r->count==count){
+                drawGeometry(d,r->first,count);
+                return;
+            }
+        }
+    }
+    if((state.enabled&8192) && isfinite(terrainCut)){
+        for(;count;count-=3){
+            WebVertex tri[3];
+            for(int j=0;j<3;j++,first++){
+                unsigned i=indices?indices[first]:first;
+                memcpy(tri[j].position,element(&client.position,i),3*sizeof(float));
+                memcpy(tri[j].uvq,element(&client.uv,i),2*sizeof(float));
+                tri[j].uvq[2]=1;
+                memcpy(tri[j].color,element(&client.color,i),4);
+            }
+            clippedTriangle(&d,tri);
+        }
+        return;
+    }
     while(count){
         int n=(unsigned)count>COUNT(vertices)?(int)COUNT(vertices):count;
         WebVertex *out=reserve(&d,n);
@@ -650,7 +724,7 @@ void glDrawElements(GLenum mode,int count,GLenum type,const void *indices){
 static WebVertex *input;
 static unsigned mode,used,capacity;
 void glBegin(GLenum primitive){
-    SAVE(BEGIN,.u={primitive});
+    SAVE(BEGIN,.cache={.primitive=primitive});
     mode=primitive;used=0;
 }
 void glVertex3f(float x,float y,float z){
@@ -733,6 +807,10 @@ void glEnd(void){
     switch(mode){
     case GL_POINTS:case GL_TRIANGLES:{
         unsigned count=mode==GL_POINTS?used:used-used%3;
+        if(mode==GL_TRIANGLES && isfinite(terrainCut)){
+            for(unsigned i=0;i<count;i+=3)clippedTriangle(&d,input+i);
+            break;
+        }
         for(unsigned i=0;i<count;){
             unsigned n=count-i;
             if(n>COUNT(vertices))n=COUNT(vertices);
@@ -757,16 +835,25 @@ void glRectf(float x,float y,float r,float t){
 void glRecti(int x,int y,int r,int t){glRectf(x,y,r,t);}
 
 GLuint glGenLists(int range){
-    if(range<=0)return 0;
-    GLuint base=listCount+1;
-    listCount+=range;
-    lists=resize(lists,listCount,sizeof *lists);
-    memset(lists+base-1,0,range*sizeof *lists);
-    return base;
+    if(range<=0 || recording)return 0;
+    unsigned start=firstFree,n=(unsigned)range;
+    for(unsigned i=start;i<listCount && i-start<n;i++)
+        if(lists[i].reserved)start=i+1;
+    if(start>=SIZE_MAX/sizeof *lists || n>SIZE_MAX/sizeof *lists-start)return 0;
+    if(start+n>listCount){
+        lists=resize(lists,start+n,sizeof *lists);
+        memset(lists+listCount,0,(start+n-listCount)*sizeof *lists);
+        listCount=start+n;
+    }
+    for(unsigned i=start;i<start+n;i++)lists[i].reserved=1;
+    while(firstFree<listCount && lists[firstFree].reserved)firstFree++;
+    return start+1;
 }
 void glDeleteLists(GLuint base,int range){
     for(int i=0;i<range && base && base<=listCount;i++,base++){
         List *l=lists+base-1;
+        if(l==recording)continue;
+        if(base-1<firstFree)firstFree=base-1;
         free(l->data);
         *l=(List){0};
     }
@@ -775,6 +862,7 @@ GLboolean glIsList(GLuint id){return id && id<=listCount && lists[id-1].valid;}
 void glNewList(GLuint id,GLenum type){
     if(recording || !id || id>listCount || type!=GL_COMPILE)return fail(GL_INVALID_OPERATION);
     recording=lists+id-1;
+    recording->reserved=1;
     recording->count=recording->valid=0;
 }
 void glEndList(void){
@@ -789,12 +877,30 @@ void glEndList(void){
 void glCallList(GLuint id){
     if(!glIsList(id))return;
     const List *l=lists+id-1;
+    Command *begin=NULL;
     for(unsigned i=0;i<l->count;i++){
         const Command *c=l->data+i;
         const float *f=c->f;
         switch(c->op){
-        case BEGIN:glBegin(c->u[0]);break;
-        case END:glEnd();break;
+        case BEGIN:
+            if(preview && !isfinite(terrainCut) && c->u[0]==GL_TRIANGLES){
+                if(c->cache.serial==generation){
+                    drawGeometry(drawState(GL_TRIANGLES),c->cache.first,c->cache.count);
+                    i=c->cache.end;
+                    break;
+                }
+                begin=l->data+i;
+            }
+            glBegin(c->u[0]);break;
+        case END:
+            if(begin && used && used<=GEOMETRY_LIMIT-stored){
+                begin->cache.serial=generation;
+                begin->cache.first=storeGeometry(input,used);
+                begin->cache.count=used;
+                begin->cache.end=i;
+                drawGeometry(drawState(GL_TRIANGLES),begin->cache.first,used);
+            }else glEnd();
+            begin=NULL;break;
         case VERTEX:glVertex3f(f[0],f[1],f[2]);break;
         case UV:glTexCoord4f(f[0],f[1],0,f[2]);break;
         case COLOR:glColor4ubv(c->rgba);break;

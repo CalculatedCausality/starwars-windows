@@ -46,5 +46,6 @@ static float riverStone(int f,float x,float y,unsigned flags){
     }
     return best;
 }
-static float riverDeck(int f,float x,float y){return riverStone(f,x,y,0x14090000u);}
+enum { RIVER_DECK_FLAGS=0x14090000u };
+static float riverDeck(int f,float x,float y){return riverStone(f,x,y,RIVER_DECK_FLAGS);}
 #endif

@@ -45,26 +45,6 @@ static void edBrowserFree(EdBrowser *b){
     *b=(EdBrowser){0};
 }
 
-static int edBrowserCount(const EdDoc *d,int type){
-    const EdVersion *v=&d->now;
-    switch(type){
-    case ED_PLAYER:return 1;
-    case ED_ACTOR:return edCount(v,0x14c);
-    case ED_WAY:{
-        if(v->selected.type!=ED_ACTOR && v->selected.type!=ED_WAY)return 0;
-        const uint8_t *s=edSpawn(v,v->selected.id);
-        return s?edShort(s+98):0;
-    }
-    case ED_TRIGGER:return edCount(v,0x158);
-    case ED_CAMERA:return 17;
-    case ED_EMITTER:return edCount(v,0x1b0);
-    case ED_MOVER:return d->terrain.movers;
-    case ED_BLOCK:return d->terrain.slots;
-    case ED_EVENT:return d->eventCount;
-    default:return 0;
-    }
-}
-
 /* A decimal query addresses the displayed ID, never a script, Z value
    or filtered row number. Mission events use their source line. */
 static int edBrowserNumber(const EdDoc *d,EdRef r){

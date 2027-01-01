@@ -72,7 +72,13 @@ static int padLookAxis(int value){
     int amount=1+(magnitude-9729)*99/(32767-9729);
     return value<0?-amount:amount;
 }
+#ifdef __EMSCRIPTEN__
+static int padPressed;
+#endif
 static int gamepadPoll(int enabled,int menu,DWORD now){
+#ifdef __EMSCRIPTEN__
+    padPressed=0;
+#endif
     static DWORD lastScan;
     static int missed;
     padMenuEdge=0;
@@ -115,6 +121,13 @@ static int gamepadPoll(int enabled,int menu,DWORD now){
     if(padLookX)b|=PAD_SIDE;
     if(padLookY)b|=PAD_LOOK_Y;
     int edge=b&~padHeld;
+#ifdef __EMSCRIPTEN__
+    // Preserve released presses without turning them into held buttons
+    // for every catch-up tick. The page also samples while Wasm is busy.
+    padPressed=EM_ASM_INT({return self.takePadEdges();});
+    edge|=padPressed;
+    padIgnore&=~padPressed;
+#endif
     // A missing sample (including a browser still reconnecting) is not a release.
     if(menu && padRefocus)edge=0;
     if(menu)padMenuEdge=edge;
@@ -141,6 +154,9 @@ static int gamepadPoll(int enabled,int menu,DWORD now){
         return 0;
     }
     padPlaying=1;
+#ifdef __EMSCRIPTEN__
+    padTaps|=padPressed;
+#endif
     b&=~padIgnore;
     padTaps|=edge&(XINPUT_GAMEPAD_A|XINPUT_GAMEPAD_B|XINPUT_GAMEPAD_X|XINPUT_GAMEPAD_Y|
                    XINPUT_GAMEPAD_RIGHT_THUMB|PAD_LT|PAD_RT);
@@ -158,14 +174,25 @@ static int gamepadPoll(int enabled,int menu,DWORD now){
     return 0;
 }
 
+#ifdef __EMSCRIPTEN__
+static int padMoveX(int taps){
+    return padX?padX:!!(taps&XINPUT_GAMEPAD_DPAD_LEFT)-!!(taps&XINPUT_GAMEPAD_DPAD_RIGHT);
+}
+static int padMoveY(int taps){
+    return padY?padY:!!(taps&XINPUT_GAMEPAD_DPAD_UP)-!!(taps&XINPUT_GAMEPAD_DPAD_DOWN);
+}
+#else
+#define padMoveX(taps) padX
+#define padMoveY(taps) padY
+#endif
 static void gamepadInput(int *x,int *y,int *actions,int *buttons,int *block,int hanging){
     if(!padPlaying)return;
     if(padFrames==1)padQuiet();
     else if(padFrames)padFrames--;
     int b=(padHeld&~padIgnore)|padTaps;
+    if(!*x)*x=hanging && padX?padHangX:4096*padMoveX(padTaps);
+    if(!*y)*y=4096*padMoveY(padTaps);
     padTaps=0;
-    if(!*x)*x=hanging?padHangX:4096*padX;
-    if(!*y)*y=4096*padY;
     // Default layout at 0x6e9e4: L2/R2, L1/R1, triangle/circle/cross/square.
     if(b&PAD_LT)*actions|=ACTION_LAST_WEAPON;
     if(b&PAD_RT)*actions|=ACTION_NEXT_WEAPON;

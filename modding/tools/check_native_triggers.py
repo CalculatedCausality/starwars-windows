@@ -77,6 +77,7 @@ static void fxTriggeredExplosionAudio(SVec *at){
 source += function((native / 'footsteps.h').read_text(), 'static u32 stepMix(')
 source += '#include "plumes.h"\n'
 source += '\n#define fxSource(at,id,follow) (preset=(id),fxSource(at,preset,follow))\n'
+source += function(particles, 'static void triggerBlast(')
 source += function(particles, 'void spawnTriggeredEffect(SVec *at,int what){')
 source += function(particles, 'void spawnImpactEffectAtCoords(int n,int x,int y,int z,int what){')
 source += r'''

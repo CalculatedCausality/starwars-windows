@@ -12,6 +12,7 @@ import sys
 from tempfile import TemporaryDirectory
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from save_version import SAVE_VERSION
 from check_dialogue_play import SAVE
 from check_editor_play import DISC, EDITED, checksum
 from check_population import EXE, benchmark_env, sha256, snapshot
@@ -132,7 +133,7 @@ def check(root, frames=None):
     trace = run(root, LAST, 'save')
     drops = verify(trace)
     saved = (root/SAVE).read_bytes()
-    require(unpack_from('<5I', saved) == (0x504d0002, 3, 1, 0, LAST), 'expected Base GARDEN save')
+    require(unpack_from('<5I', saved) == (SAVE_VERSION, 3, 1, 0, LAST), 'expected Base GARDEN save')
     require(run(root, LAST, 'replay') == trace and (root/SAVE).read_bytes() == saved,
             'Base: replay differs')
     require(run(root, LAST, 'editor') == trace, 'Base: editor differs')

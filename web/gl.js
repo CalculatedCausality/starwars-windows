@@ -295,5 +295,13 @@ function createTPMWebGL(canvas) {
         gl.deleteRenderbuffer(depth);
         gl.deleteTexture(color);
     }
-    return {info,upload,remove,submit,present,dispose};
+    let loss;
+    return {info,upload,remove,submit,present,dispose,
+        get lost() {
+            return loss ??= new Promise(resolve=>{
+                gl.canvas.addEventListener("webglcontextlost",resolve,{once:true});
+                if(gl.isContextLost())resolve();
+            });
+        }
+    };
 }

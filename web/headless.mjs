@@ -5,12 +5,11 @@ import vm from "node:vm";
 import {crc32} from "node:zlib";
 import {pathToFileURL} from "node:url";
 import {sha,fingerprint,levels,levelBytes,SAVE_VERSION} from "./story_checks.mjs";
+import story from "./story.json" with {type:"json"};
 
 let shared;
 export const shippedWasm="053d068dcfd45776d457d22c85838d12d5b3c31890cd423ac06bb36e4389a670";
-const earlyRelease3="d7526961951a6ea1d76f18d3566e346a049b655318cef7b062fc5f2d1ec68855";
-const simdRelease3="2249e782f4adda9b62e9a8418cf6e892babd1749469c13d4a4a82950f6ffcbc6";
-export function loadGame(pages,build,version=SAVE_VERSION) {
+export function loadGame(pages,build) {
     if(shared?.pages===pages && !build) return shared.game;
     const hashes={};
     const json = path => JSON.parse(readFileSync(path));
@@ -50,8 +49,8 @@ export function loadGame(pages,build,version=SAVE_VERSION) {
     const [parts,size]=manifest["refs/world.tpr"];
     const world=Buffer.concat(parts.map(asset));
     assert.equal(world.length,size);
-    if([earlyRelease3,simdRelease3].includes(hashes["game.wasm"])) version=0x504d0003;
-    else if(version!==SAVE_VERSION) assert.equal(hashes["game.wasm"],shippedWasm);
+    const version=[shippedWasm,story.program["game.wasm"]].includes(hashes["game.wasm"])
+        ?0x504d0000+story.recordedSaveVersion:SAVE_VERSION;
     return {play:play.bind(null,{pages,dir,asset,loader,worker,manifest,wasm,world,version}),
         expect:assert,version,hashes,world,asset,manifest};
 }
@@ -59,7 +58,8 @@ export function loadGame(pages,build,version=SAVE_VERSION) {
 export function shareExport(pages,game=loadGame(pages)) {
     shared={pages,game};
 }
-export const slot = "/native/build/menu-test.sav";
+const testSlot="/native/build/menu-test.sav";
+export {testSlot as slot};
 const suffixes = ["",".rating"];
 const custom=["","BATTLE","CANYON","RELAY","","BATTLE512","BATTLE1024","BATTLE2048"];
 function recording([b,r],name,n,world,blocked,version) {
@@ -74,8 +74,10 @@ function recording([b,r],name,n,world,blocked,version) {
     if(blocked) return;
     assert.equal(r.length,124);
     assert(b[1619]);
-    assert.deepEqual([0,4,8,16,120].map(i=>r.readUInt32LE(i)),
-        [0x52540001,b[1619],sum,campaign,fingerprint(r.subarray(0,120))]);
+    assert.equal(r.readUInt16LE(16),campaign);
+    assert(r.readUInt16LE(18)<=(version===0x504d0002?0:7));
+    assert.deepEqual([0,4,8,120].map(i=>r.readUInt32LE(i)),
+        [0x52540001,b[1619],sum,fingerprint(r.subarray(0,120))]);
 }
 
 // Supply the same environment variable as check_story.py through WASI.
@@ -138,6 +140,7 @@ export function clockChannel(schedule) {
 }
 
 async function play(host,args, state={}, depth=0) {
+    const slot=args.includes("--load")?"/PhantomMenaceNative/game.sav":testSlot;
     const {pages,dir,asset,loader,worker,manifest,wasm}=host;
     state.lines??=[];
     const first=state.lines.length,previous=state.save;
@@ -162,7 +165,10 @@ async function play(host,args, state={}, depth=0) {
         }},
         tpmReadFile:(parts,start) => asset(parts[start/1048576]),
         postMessage(msg) {
-            if (msg.type==="launch") child=msg.args;
+            if (msg.type==="launch") {
+                if(state.launch) state.launch([...msg.args]);
+                else child=msg.args;
+            }
             if (msg.type==="restored") ready=true;
             if (msg.type==="movie") context.movieResult=state.movie?.(msg)??1;
             if (msg.type==="audio" && msg.op==="write")

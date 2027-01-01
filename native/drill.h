@@ -306,6 +306,12 @@ static int drillRoom(Actor *a,int dx,int dy,DrillRoom *room){
     }
     return 1;
 }
+// Malfunction motion bypasses drillAct. Keep the original stagger and
+// heading, but apply the same occupied-space check as a formation step.
+static void drillShockStep(Actor *a){
+    int dx=a->v.x*D_800B7780>>12,dy=a->v.y*D_800B7780>>12;
+    if(!drillRoom(a,dx,dy,&(DrillRoom){0}))a->v.x=a->v.y=0;
+}
 enum { DR_FOLLOW_TICKS=15 };
 static int drillMove(Actor *a,DrillUnit *u,SVec goal){
     int x=goal.x-a->at.x,y=goal.y-a->at.y;
@@ -357,7 +363,7 @@ static int drillMove(Actor *a,DrillUnit *u,SVec goal){
             if(!i)u->detour=1;
             continue;
         }
-        a->angleTo=tankAngle(-vx,vy)&4095;
+        a->angleTo=floatHeading(-vx,vy)&4095;
         a->v.x=vx;a->v.y=vy;a->walks=1;
         a->animNext=drillTypes[u->kind].walk;
         u->blocked=0;
@@ -440,7 +446,7 @@ void drillAct(Actor *a){
         if(kind!=DR_ROLLER)a->animNext=drillTypes[kind].rest;
         return;
     }
-    a->angleTo=tankAngle(a->at.x-target.x,target.y-a->at.y)&4095;
+    a->angleTo=floatHeading(a->at.x-target.x,target.y-a->at.y)&4095;
     // Stagger volleys. Retain the real bone aim, fire key, projectiles,
     // blocking, contact damage and death handling.
     if((ticks+a->number*13)%90<54){
@@ -457,8 +463,7 @@ void drillAct(Actor *a){
 }
 
 static int drillAdd(int kind,int want,int ahead,int ranks){
-    BodyKind *model=drillKind(kind);
-    if(!model)return -1;
+    if((unsigned)kind>=DR_TYPES)return -1;
     int base=D_8009A9A0->spawnCount;
     if((unsigned)base>INT16_MAX)return -1;
     if(!drill){
@@ -475,8 +480,12 @@ static int drillAdd(int kind,int want,int ahead,int ranks){
     if(want<1)return 0;
     DrillSite *sites=malloc(want*sizeof *sites);
     if(!sites)return -1;
-    unsigned seed=levelHash^(++drill->serial*2654435761u)^ticks;
+    unsigned seed=levelHash^((drill->serial+1)*2654435761u)^ticks;
     int n=drillSites(sites,want,kind,ahead,seed,ranks);
+    // Merely opening the menu, or finding no room, needs no donor assets.
+    BodyKind *model=n?drillKind(kind):NULL;
+    if(n && !model){free(sites);return -1;}
+    drill->serial++;
     int first=count;
     for(int i=0;i<n;i++){
         if(i && sites[i].group!=sites[i-1].group)first=count+i;

@@ -7,6 +7,8 @@ from tempfile import TemporaryDirectory
 from unittest import TestCase
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(1, str(Path(__file__).resolve().parents[1] / "modding/tools"))
+from save_version import SAVE_VERSION
 import records
 import world_data
 
@@ -23,17 +25,17 @@ def restart_slots(tmp, supplied):
     for i, data in enumerate(supplied.values()):
         if i not in (6, 8, 10):
             continue
-        for version in (1, 2):
+        for version in range(1, (SAVE_VERSION & 0xffff)+1):
             slot = tmp / f"{i}-{version}.sav"
             header = bytearray(52 if version == 1 else 1612)
             pack_into("<6I", header, 0, 0x504d0000+version, i, 1, 0, 1, fingerprint(data))
-            if version == 2:
+            if version >= 2:
                 pack_into("<3I", header, 52, i, 73, 50)
                 header[80], header[124] = 37, 8  # ammo[2], items[0]
             frame = bytes(7) + b"\x05"
             check = fingerprint(header) ^ fingerprint(frame)
             slots[slot] = header + frame + pack("<I", check)
-            if version == 2:
+            if version >= 2:
                 history = pack("<8I", 0x52540001, 5, check, i, i, 10, 2, 3) + bytes(88)
                 slots[slot.with_suffix(".sav.rating")] = history + pack("<I", fingerprint(history))
     for path, data in slots.items():
@@ -63,7 +65,7 @@ def main(root, pack=None, check_installed=None):
                 ("include/player.h", "typedef struct", "AT(NativeStatus"),
                 ("carry.h", "typedef struct", "enum { itemOffset"),
                 ("carry.h", "static int validCarry", "static CampaignCarry captureCarry"),
-                ("rating.h", "enum { FIRST_SKILL", "static CampaignRating resultRating"),
+                ("rating.h", "enum { FIRST_SKILL", "static unsigned retrySnapshot"),
                 ("save.h", "#include <stddef.h>", "static void saveLocation"),
                 ("save.h", "static unsigned extendFingerprint", '#include "rating_save.h"'),
                 ("rating_save.h", "typedef struct", "static u8 nextRatingTag"),

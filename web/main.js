@@ -465,4 +465,4 @@ async function start() {
     launch(["--title","--original"]);
     if (navigator.getGamepads) requestAnimationFrame(pollPad);
 }
-start().catch(error => showNotice(error.message, true));
+if (window.tpmCompatible) start().catch(error => showNotice(error.message, true));

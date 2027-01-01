@@ -12,10 +12,12 @@ static void lostBuild(int mode){
             float y=lostGateY[i],x=theedCentre(y),w=theedWidth(y);
             riverSection(y-1,y+1);
             for(int j=-3;j<=3;j++){
+                lostPanel[i][j+3]=vertices;
                 float left=x+j*2-1;
                 theedBlock(714,left,y-.46f,2,.92f,.16f,3.12f,0xff909dab);
                 theedBlock(313,left,y-.57f,.2f,1.14f,0,3.3f,0xff707985);
             }
+            lostPanel[i][7]=vertices;
             for(int j=0;j<3;j++){
                 float z=1.55f*j;
                 theedBlock(17,x-w,y-.59f,2*w,1.18f,z,z+.2f,0xffa0b1ca);
@@ -30,7 +32,7 @@ static void lostTerrain(const LostMission *m,SpaceView v,float pitch){
     for(int i=0;i<riverGroups;i++){
         RiverGroup g=riverGroup[i];
         if(g.hi<p.y-2 || g.lo>p.y+76)continue;
-        if(m->mode==LM_TANK && i && !m->enemy[i-1].hp)continue;
+        if(m->mode==LM_TANK && i && !m->enemy[i-1].hp){lostPanels(i-1);continue;}
         if(m->mode==LM_SWAMP && i>=swampIslands && i<swampIslands+lostObstacles(LM_SWAMP)){
             const float *t=swampTrees[i-swampIslands];
             if(t[1]<m->p.y && fabsf(t[0]-m->p.x)<t[2]+.8f)continue;
@@ -84,6 +86,16 @@ static void lostParty(const LostMission *m,SpaceView v){
     }
 }
 static void lostShips(const LostMission *m){
+    tdDrawDebris(NULL,1);
+    if(!lostHP(m)){
+        const EdPreview *p=deathFrame(&lostFall,lostFall.count-m->ending);
+        SpaceVec feet=m->p;
+        feet.z=0;
+        riverCastBegin(feet,m->aboard?m->heading:m->bearing,lostScales[LOST_OBI]);
+        glTranslatef(p->dx,p->dy,p->dz-p->low[2]);
+        glCallList(p->list);
+        glPopMatrix();glPopAttrib();
+    }
     if(m->mode!=LM_RIVER && m->hull){
         lostShadow(m->craft,m->mode==LM_TANK?4:1.38f);
         if(m->mode==LM_TANK)
@@ -114,6 +126,7 @@ static void lostShips(const LostMission *m){
     }
 }
 static void lostEffects(const LostMission *m,SpaceView v){
+    lostWreckEffects(v);
     if(m->mode==LM_SWAMP && m->aboard && m->walking && m->p.y>10 && m->p.y<171){
         for(int j=0;j<12;j++)for(int side=-1;side<=1;side+=2){
             float d=(j+(m->tick%4)*.25f)*.26f;
@@ -148,8 +161,7 @@ static void lostEffects(const LostMission *m,SpaceView v){
     for(int i=0;i<LM_SPARKS;i++){
         const LostSpark *s=m->sparks+i;
         if(!s->size)continue;
-        if(s->size==3)riverBurst(v,s->p,s->age);
-        else if(s->age<12){
+        if(s->age<12){
             float fade=1-s->age/12.f;
             spaceGlow(s->p,v.right,v.up,s->size*1.19f,spaceFirelight,fade);
             spaceGlow(s->p,v.right,v.up,fade*s->size*.62f,spaceWhite,fade);

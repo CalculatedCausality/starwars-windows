@@ -1,6 +1,7 @@
 #ifndef NATIVE_LOST_PLAY_H
 #define NATIVE_LOST_PLAY_H
 
+#include "../tick_delta.h"
 #include "cast.h"
 #include "swamp.h"
 #include "theed.h"
@@ -56,6 +57,7 @@ static void lostPause(int pause){
     }
 }
 static void lostNew(int mode){
+    tdClearDebris();
     lostStart(&lost.run,mode);
     lostPause(0);
     if(device)waveOutReset(device);
@@ -126,7 +128,7 @@ static LostInput lostInput(void){
     const u8 *k=lost.held,*t=lost.tap;
     int dx=(k['D'] || k[VK_RIGHT])-(k['A'] || k[VK_LEFT]);
     int dy=(k['W'] || k[VK_UP])-(k['S'] || k[VK_DOWN]);
-    if(padPlaying){if(!dx)dx=-padX;if(!dy)dy=padY;}
+    if(padPlaying){if(!dx)dx=-padMoveX(padTaps);if(!dy)dy=padMoveY(padTaps);}
     if(padFrames==1)padQuiet();
     else if(padFrames)padFrames--;
     int pad=padPlaying?(padHeld&~padIgnore)|padTaps:0;
@@ -142,6 +144,16 @@ static LostInput lostInput(void){
     return input;
 }
 static void lostSound(const LostMission *m){
+    if(!lostHP(m)){
+        int age=lostFall.count-m->ending;
+        if(age==18)spaceCue(m->mode==LM_SWAMP?164:110,.13f,0,1);
+        if(age==24 && m->mode==LM_SWAMP)spaceCue(167,.13f,0,1);
+    }
+    if(m->mode==LM_SWAMP)for(int i=0;i<TD_WRECKS;i++){
+        const TdWreck *w=tdWreck+i;
+        if(w->model==&lostVehicle && ticks-w->born==15)
+            spaceCue(72,.15f,sfClamp((w->x-m->p.x)*.06f,.85f),1);
+    }
     if(m->aboard && m->hull && !m->phase){
         if(lost.engine<0){
             int tone=m->mode==LM_SWAMP?59:67;
@@ -162,9 +174,13 @@ static void lostSound(const LostMission *m){
 static void lostTick(void){
     if(lostMenu())return;
     LostMission *m=&lost.run;
+    ticks=m->tick+1;
+    tdDropPieces();
+    eye=tdEffectEye(m->p);
+    tickCastShocks(NULL);
     lostStep(m,lostInput());
-    ticks=m->tick;
-    D_800B7780=136+((ticks%15)*8%15>=7);
+    emitAndUpdateParticles();
+    D_800B7780=tickDelta(ticks);
     D_8009A9A0->time+=D_800B7780;
     animateTerrain();
     lostSound(m);
@@ -176,6 +192,8 @@ static void lostTick(void){
 static int lostPlay(HWND hwnd,HDC dc,int original,int mode,int test){
     char error[160]={0};
     loadTables();
+    fxSourcesLoad();
+    if(!fxPictures[0])fxLoadArt();
     int swamp=mode==LM_SWAMP;
     if(!riverCastLoad(error,swamp?lostBakeSwamp:mode==LM_RIVER?lostBakePlaza:lostBakeAvenue)){
         fprintf(stderr,"Lost missions: %s\n",error);
@@ -210,6 +228,7 @@ static int lostPlay(HWND hwnd,HDC dc,int original,int mode,int test){
         DWORD before=GetTickCount();
         unsigned pending=0;
         for(;;){
+            beginGameFrame();
             MSG msg;
             while(PeekMessageA(&msg,NULL,0,0,PM_REMOVE)){
                 if(msg.message==WM_QUIT)goto finished;
@@ -235,7 +254,7 @@ static int lostPlay(HWND hwnd,HDC dc,int original,int mode,int test){
                 lostDraw(hwnd);
                 CHECK(SwapBuffers(dc));
             }
-            MsgWaitForMultipleObjects(0,NULL,FALSE,10,QS_ALLINPUT);
+            waitForGameFrame(10,lostMenu());
         }
     }
 finished:

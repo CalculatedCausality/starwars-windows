@@ -210,9 +210,10 @@ static int edInfoExplain(edInfoView *v,const edInfoScript *s,int op,const int *d
     case 48:edInfoAdd(v,"  start timer");break;
     case 51:edInfoAdd(v,"  v%d %s %d",a,(unsigned)b<5?calc[b]:"?",c);break;
     case 54:if(a==1)edInfoAdd(v,"  LEVEL WON (level exit)");break;
-    case 56:edInfoAdd(v,"  camera %d anim %d",a,b);return edInfoDialogue(v,c);
-    case 57:return edInfoDialogue(v,a);
-    case 59:edInfoAdd(v,"  camera %d",a);return edInfoDialogue(v,b);
+    case 56:case 57:case 59:
+        if(op==56)edInfoAdd(v,"  camera %d anim %d",a,b);
+        if(op==59)edInfoAdd(v,"  camera %d",a);
+        return edInfoDialogue(v,d[edSpokenArg(op)]);
     case 63:if((unsigned)a<11)edInfoAdd(v,"  %s",ask[a]);break;
     }
     return 1;

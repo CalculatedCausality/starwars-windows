@@ -203,7 +203,7 @@ s32 resolveShotImpact(Shot *shot, s32 what, Body *by) {
     switch (what) {
     case 1: // Body
         if ((shot->flags & SHOT_SHOCKS) && by->halo < 0 && by->what != BODY_CRATE && by->what != 0)
-            startBodyShock(by, 0x6F2F1F, 0x5000, 0x800, 42);
+            lightningShock(by);
         if (shotKinds[shot->kind].act && shotKinds[shot->kind].act(shot, ACT_HIT)) return 0;
         triggerShotImpactEffects(shot, by);
         return 1;

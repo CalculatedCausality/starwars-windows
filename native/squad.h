@@ -1,3 +1,5 @@
+#include "heading.h"
+
 // Orders are snapshots. Only an eyewitness can refresh a contact; hearing
 // the same report from a neighbour cannot keep it alive indefinitely.
 typedef struct {
@@ -326,7 +328,7 @@ static void moveWheel(SquadMember *m,unsigned now){
     float vx=forward*x-side*y,vy=forward*y+side*x;
     float speed=905/hypotf(vx,vy);
     a->v.x=lroundf(speed*vx);a->v.y=lroundf(speed*vy);
-    a->angleTo=(int)lroundf(atan2f(-vx,vy)*651.89865f)&4095;
+    a->angleTo=floatHeading(-vx,vy)&4095;
     a->walks=1;
 }
 static void squadMove(Actor *a){
@@ -387,6 +389,6 @@ static void squadMove(Actor *a){
     a->v.y=lroundf((forward*y+side*x)/d);
     if(a->v.x || a->v.y){
         a->animNext=2;a->walks=1;
-        a->angleTo=(int)lroundf(atan2f(-x,y)*651.89865f)&4095;
+        a->angleTo=floatHeading(-x,y)&4095;
     }
 }

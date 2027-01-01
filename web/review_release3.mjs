@@ -2,7 +2,8 @@
 // The normal runner and the worker/receipt assertions always remain strict.
 import assert from "node:assert/strict";
 import {inspect} from "node:util";
-import {loadGame,shareExport,shippedWasm,rows} from "./headless.mjs";
+import {loadGame,shareExport,rows} from "./headless.mjs";
+import story from "./story.json" with {type:"json"};
 import {SAVE_VERSION,levels} from "./story_checks.mjs";
 
 function cause(level,line) {
@@ -66,10 +67,11 @@ function compareRuns(before,after,emit) {
 }
 
 export async function prepare(reference,pages) {
-    const old=loadGame(reference,undefined,0x504d0002),next=loadGame(pages);
-    assert.equal(old.hashes["game.wasm"],shippedWasm,"use the verified b0647d5 reference");
+    const old=loadGame(reference),next=loadGame(pages);
+    assert.equal(old.hashes["game.wasm"],story.program["game.wasm"],"use the verified 15140d4 reference");
+    assert.equal(old.version,0x504d0002);
     assert.equal(SAVE_VERSION,0x504d0003,"merge release 3 before review");
-    assert.notEqual(next.hashes["game.wasm"],shippedWasm);
+    assert.equal(next.version,SAVE_VERSION);
     console.log("Review only:",next.hashes["game.wasm"]);
     let name,current,changed;
     function emit(level,tick,field,previous,actual) {

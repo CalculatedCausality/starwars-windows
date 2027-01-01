@@ -27,6 +27,9 @@ typedef struct {
 } EdEventSpec;
 
 #define ED_EVENT_AREA "Low X","High X","Low Y","High Y"
+static inline int edLiteralFlag(const char *value){
+    return !strcmp(value,"0") || !strcmp(value,"1");
+}
 #define ED_EVENT_DELAY "Delay (ticks)"
 #define ED_EVENT_TIME "Duration (ticks)"
 #define ED_EVENT_TRAVEL "Travel X","Travel Y","Travel Z"

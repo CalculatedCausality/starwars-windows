@@ -5,7 +5,7 @@
 enum { TANK_NONE=-2, TANK_PLAYER=-1 };
 typedef struct {
     int active,enemy,hp,flank,yaw,pitch,blocked;
-    unsigned frame,scan,reload,evade,seen,reverse;
+    unsigned frame,scan,legacyReload,evade,seen,reverse;
     SVec start,last,firstMuzzle;
     int travel,traverse,shots,muzzleTravel,locks;
 } TankPilot;
@@ -17,9 +17,6 @@ int nativeTankControls(Actor *a){
     // actor2 maps spawn type 8 to actor side 2.
     return (battlefield==1 || battlefield==2) && a->spawn && a->spawn->what==8 &&
         a->body && a->body->skeleton && a->kind && !_stricmp(a->kind->name,"tank.baf");
-}
-static int tankAngle(float y,float x){
-    return (int)lroundf(651.8986469f*atan2f(y,x));
 }
 static int tankWrap(int angle){return ((angle+2048)&4095)-2048;}
 static int tankLimit(int n,int limit){return max(-limit,min(n,limit));}
@@ -81,7 +78,7 @@ static void tankAcquire(Actor *a,TankPilot *t,SVec eye){
         SVec p=tankAimPoint(b);
         int d=tankRange(a->at,p);
         if(d>5400 || abs(p.z-eye.z)>1800)continue;
-        int bearing=tankAngle(eye.x-p.x,p.y-eye.y);
+        int bearing=floatHeading(eye.x-p.x,p.y-eye.y);
         int score=d+abs(tankWrap(bearing-a->angle-t->yaw))/3;
         if(id==t->enemy)score-=520;
         if(id==TANK_PLAYER)score-=410;
@@ -105,7 +102,8 @@ static void tankThink(void){
         TankPilot *t=tankPilots+a->number;
         if(!t->active || t->frame+1!=ticks){
             *t=(TankPilot){.active=1,.enemy=TANK_NONE,.start=a->at,.hp=a->health,
-                .flank=a->at.y<-10240?1:-1,.reload=ticks+24+a->number%17,.reverse=ticks+125};
+                .flank=a->at.y<-10240?1:-1,.reverse=ticks+125};
+            if(!replayRule(ORIGINAL_TANK))t->legacyReload=ticks+24+a->number%17;
         }
         t->frame=ticks;
         int moved=tankRange(a->at,t->start);
@@ -194,7 +192,7 @@ static void tankDrive(Actor *a,TankPilot *t){
     if(!advance && !drift)return;
     float vx=(advance*x-drift*y)/d,vy=(advance*y+drift*x)/d;
     // Angle the hull into the drift; the gun must traverse against it.
-    int turn=tankWrap(tankAngle(-x,y)+(drift?t->flank*180:0)-a->angle);
+    int turn=tankWrap(floatHeading(-x,y)+(drift?t->flank*180:0)-a->angle);
     a->turnSpeed=9;
     a->angleTo=(a->angle+tankLimit(turn,9))&4095;
     static const float turns[][2]={{1,0},{.866f,.5f},{.866f,-.5f},{.5f,.866f},
@@ -225,11 +223,11 @@ static void tankMove(Actor *a){
     }else{
         SVec aim=tankAimPoint(enemy),pivot=tankJoint(a,7);
         SVec barrel=tankJoint(a,10),muzzle=tankJoint(a,11);
-        int yaw=tankAngle(pivot.x-aim.x,aim.y-pivot.y);
-        int bearing=tankAngle(muzzle.x-aim.x,aim.y-muzzle.y);
-        int up=tankAngle(aim.z-muzzle.z,tankRange(muzzle,aim));
-        int actual=tankAngle(barrel.x-muzzle.x,muzzle.y-barrel.y);
-        int elevation=tankAngle(muzzle.z-barrel.z,tankRange(barrel,muzzle));
+        int yaw=floatHeading(pivot.x-aim.x,aim.y-pivot.y);
+        int bearing=floatHeading(muzzle.x-aim.x,aim.y-muzzle.y);
+        int up=floatHeading(aim.z-muzzle.z,tankRange(muzzle,aim));
+        int actual=floatHeading(barrel.x-muzzle.x,muzzle.y-barrel.y);
+        int elevation=floatHeading(muzzle.z-barrel.z,tankRange(barrel,muzzle));
         // Servo against the actual barrel direction. Actor startup eases
         // all bones back every frame, so reapply the stored offsets here.
         t->yaw=tankWrap(t->yaw+tankLimit(tankWrap(yaw-a->angleTo-t->yaw),38));
@@ -237,22 +235,20 @@ static void tankMove(Actor *a){
         t->pitch=max(-193,min(91,t->pitch));
         int traverse=abs(t->yaw);
         t->traverse=max(t->traverse,traverse);
-        if(ticks>=t->reload && tankRange(muzzle,aim)>600 &&
+        if(ticks>=t->legacyReload && tankRange(muzzle,aim)>600 &&
            abs(tankWrap(bearing-actual))<=24 && abs(up-elevation)<=18 &&
            tankSight(pivot,muzzle) && tankSight(muzzle,aim)){
             // SHOT_TANK has no forward offset. Its matrix retains the
             // firing point even after ACT_TIME advances the smoke trail.
-            int correction=(shotKinds[SHOT_TANK].flags&SHOT_UP)?96:0;
-            Shot *shot=fireShot(SHOT_TANK,&muzzle,up-correction,bearing,a->what);
+            int legacy=!replayRule(ORIGINAL_TANK);
+            if(legacy && (shotKinds[SHOT_TANK].flags&SHOT_UP))up-=96;
+            Shot *shot=fireTankCannon(a,&muzzle,up,bearing,legacy);
             if(shot){
-                a->shot=shot;
-                shot->body->unk80=a->number;
-                shot->body->target=enemy;
-                if(enemy==D_8007A7A8->body)combatStats.aimed++;
                 CHECK(shot->kind==SHOT_TANK && shot->matrix.t[0]==muzzle.x &&
                       shot->matrix.t[1]==muzzle.y && shot->matrix.t[2]==muzzle.z);
                 if(!t->shots)t->firstMuzzle=muzzle;
-                t->shots++;t->reload=ticks+90;
+                t->shots++;
+                if(legacy)t->legacyReload=ticks+90;
                 int moved=tankRange(muzzle,t->firstMuzzle);
                 t->muzzleTravel=max(t->muzzleTravel,moved);
                 if(getenv("TPM_TANK_TRACE"))

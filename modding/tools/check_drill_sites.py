@@ -51,6 +51,7 @@ source += game[game.index('#define FACE_FALL'):game.index('/* ---- animation ---
 source += world[world.index('typedef struct {Vec a,u,v,n;'):world.index('void beginFaceSearch')]
 source += world[world.index('int isPointInsideFaceXY'):world.index('int getFaceHeightAboveSearchPoint')]
 source += r'''
+#include "heading.h"
 #include "drill_sites.h"
 static DrillSite out[DR_LIMIT],again[DR_LIMIT];
 static struct { ListNode node; Body b; } live[DR_LIMIT];

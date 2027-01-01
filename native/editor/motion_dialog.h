@@ -44,9 +44,9 @@ static int edMotionList(HWND h,EdMotionUI *u,int id){
 static void edMotionLayout(HWND h,EdMotionUI *u){
     int platform=edMotionSelected(h,EDM_PLATFORM);
     int kind=(int)SendDlgItemMessageA(h,EDM_KIND,CB_GETCURSEL,0,0);
-    int move=kind==ED_MOTION_MOVE || kind==ED_MOTION_SHUTTLE;
+    int move=edMotionTravel(kind);
     int create=move && edMotionSelected(h,EDM_BUTTON)==-1;
-    int enter=kind==ED_MOTION_ENTER;
+    int enter=edMotionApproach(kind);
     char bounds[160]="Select a stationary platform.";
     if(platform>=0){
         const EdEvent *p=u->doc->events+platform;
@@ -167,7 +167,7 @@ static void edMotionSubmit(HWND h,EdMotionUI *u){
     EdMotion m={.serial=u->serial,.platform=edMotionSelected(h,EDM_PLATFORM),
                 .kind=(int)SendDlgItemMessageA(h,EDM_KIND,CB_GETCURSEL,0,0)};
     if(m.platform<0)return;
-    if(m.kind==ED_MOTION_MOVE || m.kind==ED_MOTION_SHUTTLE){
+    if(edMotionTravel(m.kind)){
         m.button=edMotionSelected(h,EDM_BUTTON);
         if(m.button==-1 && (!edMotionRead(h,EDM_X,-32704,32703,&m.x) ||
             !edMotionRead(h,EDM_Y,-32704,32703,&m.y) || !edMotionRead(h,EDM_Z,-32768,32607,&m.z)))return;
@@ -175,7 +175,7 @@ static void edMotionSubmit(HWND h,EdMotionUI *u){
            !edMotionRead(h,EDM_DZ,-32768,32767,&m.dz) || !edMotionRead(h,EDM_PERIOD,1,32767,&m.period) ||
            !edMotionRead(h,EDM_PAUSE,0,32767,&m.pause))return;
     }else if(!edMotionRead(h,EDM_DELAY,0,32767,&m.delay) ||
-             (m.kind==ED_MOTION_ENTER && !edMotionRead(h,EDM_MARGIN,0,32767,&m.margin)))return;
+             (edMotionApproach(m.kind) && !edMotionRead(h,EDM_MARGIN,0,32767,&m.margin)))return;
     char error[160];
     if(edMotionApply(u->doc,&m,error))EndDialog(h,1);
     else SetDlgItemTextA(h,EDM_HELP,error);

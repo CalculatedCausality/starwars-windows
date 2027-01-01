@@ -24,8 +24,14 @@ static const LostModel lostModels[LOST_CAST_COUNT]={
 static TdPose lostPoses[LOST_CAST_COUNT][LOST_FRAMES];
 static float lostScales[LOST_CAST_COUNT];
 static EdPreview lostBike,lostRider,lostPilot;
+static TdDroid lostRifle,lostVehicle;
+static Matrix lostRifleBones[LOST_FRAMES][TD_BONES],lostVehicleBones[32];
+static DeathClip lostFall;
 
 static void lostCastFree(void){
+    tdFreePieces(&lostRifle);
+    tdFreePieces(&lostVehicle);
+    freeDeath(&lostFall);
     for(int i=0;i<LOST_CAST_COUNT;i++)for(int j=0;j<LOST_FRAMES;j++){
         GLuint list=lostPoses[i][j].mesh.list;
         if(list)glDeleteLists(list,1);
@@ -44,10 +50,11 @@ static int lostBakeBike(void){
     BodyKind kind;
     ModelBone pose[32];
     if(!riverKind(&kind,22,"stap.baf",24) || !edSamplePose(&kind,0,0,pose))return 0;
+    if(!tdBakePieces(&lostVehicle,&kind,0))return 0;
     ModelBone *original=kind.model.bones;
     kind.model.bones=pose;
     for(int i=2;i<=20;i++)pose[i].part=-1;
-    if(!edBakePreview(&lostBike,&kind,pose) || lostBike.high[1]<210)return 0;
+    if(!edBakePose(&lostBike,&kind,pose,lostVehicleBones) || lostBike.high[1]<210)return 0;
     for(int i=2;i<=23;i++)pose[i].part=i<=20?original[i].part:-1;
     if(!edBakePreview(&lostPilot,&kind,pose) || lostPilot.high[2]<220)return 0;
 
@@ -91,6 +98,8 @@ static int lostBakeActor(int id){
         if(rig[grip].kind!=(grip==12?17:8))return 0;
         for(int j=11;j<=16;j++)if(j!=grip)rig[j].part=-1;
     }
+    if(id==LOST_DROID && !tdBakePieces(&lostRifle,&kind,0))return 0;
+    if(id==LOST_OBI && !bakeDeath(&lostFall,&kind,25,196))return 0;
     for(int i=0;i<LOST_FRAMES;i++){
         int clip,time;
         if(i<a->idles){
@@ -116,6 +125,7 @@ static int lostBakeActor(int id){
         TdPose *p=&lostPoses[id][i];
         if(!edBakePose(&p->mesh,&kind,pose,bones) || !(p->mesh.high[2]>p->mesh.low[2]))return 0;
         if(grip>=0)p->grip=bones[grip];
+        if(id==LOST_DROID)memcpy(lostRifleBones[i],bones,a->bones*sizeof *bones);
         if(!i)lostScales[id]=a->height/(p->mesh.high[2]-p->mesh.low[2]);
     }
     return 1;
@@ -126,7 +136,7 @@ static int lostBakeSwamp(void){
            lostBakeActor(LOST_JAR) && lostBakeActor(LOST_DROID);
 }
 static int lostBakeAvenue(void){
-    return riverBakeTank(1) && lostBakeActor(LOST_OBI) && lostBakeActor(LOST_DROID);
+    return riverBakeTank(&lostVehicle,lostVehicleBones) && lostBakeActor(LOST_OBI) && lostBakeActor(LOST_DROID);
 }
 static int lostBakePlaza(void){
     return lostBakeAvenue() && lostBakeActor(LOST_LAUNCHER) && lostBakeActor(LOST_GUARD) &&

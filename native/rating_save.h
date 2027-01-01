@@ -1,4 +1,4 @@
-// Optional companion. A version 1/2 replay still stands alone. Bind the
+// Optional companion. A replay still stands alone. Bind the
 // scores to that exact slot, not just the level or inventory at its start.
 typedef struct {
     unsigned version,tag,replay;
@@ -29,7 +29,7 @@ static int readRatingFile(RatingFile *record){
 }
 static CampaignRating loadRating(const SaveHeader *h,const InputFrame *data,unsigned replay){
     RatingFile record;
-    if(h->version==0x504d0002 && data->pad && readRatingFile(&record)==1 &&
+    if(h->version>=SAVE_V2 && data->pad && readRatingFile(&record)==1 &&
        record.tag==data->pad && record.replay==replay && validRating(&record.history,h->level) &&
        (h->initial.level || record.history.first==h->level))
         return record.history;

@@ -186,8 +186,8 @@ int main(void){
     D_8009A990=table;D_8009A994=table+48;D_80099128=table+64;
     table[60]=1;
     tiles[1].uv=table+28;
-    tiles[66]=(WorldTile){0x10,131,animated};
-    tiles[67]=(WorldTile){0x20,132,animated};
+    tiles[66]=(WorldTile){.page=0x10,.blend=131,.uv=animated,.split=0};
+    tiles[67]=(WorldTile){.page=0x20,.blend=132,.uv=animated,.split=0};
     for(int i=0;i<129;i++)sceneryAdd(0,256,-256,0,NULL,3<<20|63<<12,1,128<<18);
     draw(129);assert(calls==2);render(1,0);
     assert(first[0].p.x==-16 && first[1].p.x==16 && first[0].p.y==256);

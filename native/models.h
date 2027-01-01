@@ -70,7 +70,7 @@ static void freeMaterialData(Material *table,unsigned count){
 
 // Publish only a complete set. Reflective parts address materials with
 // a 16-bit byte offset; a tiny descriptor can expand to a 256x256 texture.
-static int decodeMaterials(const u8 *data,unsigned size,Material **out,unsigned *outCount){
+static int decodeMaterials(const u8 *data,unsigned size,Material **out,unsigned *outCount,const u8 *used){
     if(*out || !data || size<8)return 0;
     unsigned bytes=word(data);
     if(!bytes || bytes>65536 || bytes>size-8 || bytes%8)return 0;
@@ -98,11 +98,14 @@ static int decodeMaterials(const u8 *data,unsigned size,Material **out,unsigned 
         unsigned n=m->width*m->height*4;
         if(n>remaining)goto fail;
         remaining-=n;
+        // Keep original indices and validate every descriptor, including
+        // unused scenery in the two reinforcement banks.
+        if(used && !used[i])continue;
         if(n>largest)largest=n;
     }
-    rgba=malloc(largest);
-    if(!rgba)goto fail;
+    if(largest && !(rgba=malloc(largest)))goto fail;
     for(unsigned i=0;i<count;i++){
+        if(used && !used[i])continue;
         const u8 *desc=data+4+8*i;
         u32 t=word(desc),window=word(desc+4);
         unsigned palette=t&65535,mx=window&31,my=(window>>5)&31;
@@ -138,7 +141,7 @@ fail:
     return 0;
 }
 static int readMaterialData(const u8 *data,unsigned size){
-    return decodeMaterials(data,size,&materials,&materialCount);
+    return decodeMaterials(data,size,&materials,&materialCount,NULL);
 }
 #include "drill_models.h"
 

@@ -163,9 +163,10 @@ function garden(views,skill,original) {
         }
     }
 }
-async function mission(name,entry,deaths=0) {
+async function mission(name,entry,loads=0) {
     const record=story.levels[name],index=levels.indexOf(name);
-    const skill=fixed?4:deaths===7?7:deaths===3?8:Math.min(9,4+index);
+    // Objective losses leave player deaths at zero, so a win raises skill again.
+    const skill=fixed?4:loads?(loads===7?7:8)+Number(name==="FINAL"):Math.min(9,4+index);
     if(!entry) {
         console.log("Archive restart",name);
         entry=entrance(name);
@@ -193,7 +194,7 @@ async function mission(name,entry,deaths=0) {
         const end=views.find(v=>v[9]==="0")??views.at(-1);
         if(name==="GARDEN") garden(views,skill,!Object.keys(patch).length);
         const rating=lines.find(s=>s.startsWith("Rating entry "));
-        assert.equal(rating,`Rating entry ${index}: skill ${fixed?10:skill} deaths ${deaths} loads 0`);
+        assert.equal(rating,`Rating entry ${index}: skill ${fixed?10:skill} deaths 0 loads ${loads}`);
         console.log(name,skill,rating,Object.keys(patch).length?"adjusted":"original");
         if(failure||win<0) {
             if(failure&&!/exit 1:/.test(failure.message)) throw failure;
@@ -231,7 +232,7 @@ async function mission(name,entry,deaths=0) {
             assert(+panaka.split(" ")[6]>0);
         }
         if(index===levels.length-1) {
-            if(!fixed) assert(lines.some(s=>s.startsWith(`Campaign rating ${skill} seconds `)));
+            if(!fixed) assert(lines.some(s=>s.startsWith(`Campaign rating ${Math.min(9,skill+1)-Number(loads>5)} seconds `)));
             return [];
         }
         return carry(state.save);
@@ -239,21 +240,51 @@ async function mission(name,entry,deaths=0) {
     process.exitCode=1;
     return null;
 }
+async function losePanaka(entry,attempt) {
+    // Resume before the objective fails. The route runner itself exits on
+    // failure, so use live play for the loss menu and its Restart command.
+    const input=carriedAssault(Buffer.from(routeText("ASSAULT"))).toString().split("\n");
+    if(attempt>3) input[12]="0 0 0 3000 B";
+    const tick=attempt<=3?4080:2800;
+    const {save}=await play(["ASSAULT","--route","input",...entry,"--route-frame",String(tick),
+        "--test-route-save"],{route:input.join("\n")});
+    let down=false,confirmed=false,next;
+    const {log}=await play(["--load"],{save,readOnly:true,launch:args=>{next=args;},input(c,f) {
+        const menu=c.controls;
+        if(menu?.mode!=="choices"||confirmed) return;
+        assert.equal(f.outcome,10,"Panaka lost");
+        if(!down) {
+            assert.equal(menu.row,0);
+            c.inputs.push([256,40,0],[257,40,0]);
+            down=true;
+        } else if(menu.row===1) {
+            assert.equal(menu.rows[1].label,"Restart Level");
+            c.inputs.push([256,13,0],[257,13,0]);
+            confirmed=true;
+        }
+    }});
+    assert(confirmed&&log.includes(`Restored ${tick} ticks:`));
+    assert.deepEqual(next.slice(0,3),["ASSAULT","--original",entry[0]]);
+    assert.match(next[3],/^--rating=[0-9a-f]{216}$/i);
+    const history=Buffer.from(next[3].slice(9),"hex");
+    assert.equal(history.readUInt16LE(6),attempt);
+    assert.equal(history.readUInt32LE(12),0);
+    assert.equal(history.readUInt32LE(16),attempt);
+    const skill=history.readUInt32LE(8);
+    assert.equal(skill,attempt<3?9:attempt<7?8:7);
+    console.log("Panaka lost",attempt,"restart skill",skill);
+    return next.slice(2);
+}
 let entry=fixed?["--rating="+Buffer.alloc(108).fill(10,8,9).toString("hex")]:[];
 if(start!==levels[0]) {entry=null;process.exitCode=1;}
 for(const name of levels.slice(levels.indexOf(start))) {
     if(!fixed&&entry&&name==="ASSAULT") {
-        // Branch the actual BIGCITY transition. Simulate the child runner's
-        // death snapshot only; an escort loss alone doesn't count in a933ab1.
-        for(const deaths of [3,7]) {
-            const history=Buffer.from(entry[1].slice("--rating=".length),"hex");
-            const reductions=deaths===3?1:2;
-            history.writeUInt16LE(deaths,2);
-            history.writeUInt16LE(reductions,6);
-            history.writeUInt32LE(9-reductions,8);
-            history.writeUInt32LE(deaths,12);
-            const next=await mission(name,[entry[0],"--rating="+history.toString("hex")],deaths);
-            if(next) await mission("FINAL",next,deaths);
+        let retry=entry;
+        for(let attempt=1;attempt<=7;attempt++) {
+            retry=await losePanaka(retry,attempt);
+            if(attempt!==3&&attempt!==7) continue;
+            const next=await mission(name,retry,attempt);
+            if(next) await mission("FINAL",next,attempt);
         }
     }
     entry=await mission(name,entry);

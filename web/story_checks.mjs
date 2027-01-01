@@ -6,9 +6,8 @@ import {join} from "node:path";
 import {crc32} from "node:zlib";
 
 export const sha = bytes => createHash("sha256").update(bytes).digest("hex");
-// Before the named constant the writer put the version directly in its initializer.
 export const SAVE_VERSION = Number(readFileSync(new URL("../native/save.h",import.meta.url),"utf8")
-    .match(/\b(?:SAVE_VERSION=|SaveHeader h=\{)(0x[\da-f]+)/)[1]);
+    .match(/\bSAVE_VERSION=(0x[\da-f]+)/)[1]);
 export const levels = "FEDSHIP SWAMP GUNGA GARDEN QUEEN ESPA RACE MAUL BIGCITY ASSAULT FINAL".split(" ");
 export const defeats = {
     FEDSHIP:[29,14,1,15], ESPA:[73,62,16,200], RACE:[32,34,8,180], FINAL:[132,86,42,300]

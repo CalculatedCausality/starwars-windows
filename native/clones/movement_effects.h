@@ -73,9 +73,13 @@ static s32 nextMovementSound(s32 *last) {
     return choice;
 }
 
-static void playSurfaceMovementSound(s32 move, s32 volume) {
-    s32 ground = D_800B896C;
-    if (!ground || ground == GROUND_SILENT) return;
+static int movementRunStep(s32 who) {
+    return (u32)who < 4 &&
+           (who < 2 ? movementPassedEither(9, 27) : movementPassedEither(5, 19));
+}
+
+static s32 movementTone(s32 move, s32 ground, s32 boots, s32 surfaceFlag) {
+    if (!ground || ground == GROUND_SILENT) return -1;
     s32 sound;
     if (ground >= 6) {
         switch (move) {
@@ -83,14 +87,14 @@ static void playSurfaceMovementSound(s32 move, s32 volume) {
         case MOVE_RUN: sound = 189; break;
         case MOVE_LAND: sound = 180; break;
         case MOVE_SWIM: sound = 221; break;
-        default: return;
+        default: return -1;
         }
     } else {
         // Four banks of 45 sounds selected by boots and surface flag.
-        sound = (D_800B895C ? 0 : 45) + (D_800B8970 ? 0 : 90);
+        sound = (boots ? 0 : 45) + (surfaceFlag ? 0 : 90);
         if (move == MOVE_WALK) sound += 25;
         else if (move == MOVE_RUN) sound += 5;
-        else if (move != MOVE_LAND) return;
+        else if (move != MOVE_LAND) return -1;
     }
     if (move == MOVE_LAND) {
         sound += D_8007AB5C[ground];
@@ -98,7 +102,12 @@ static void playSurfaceMovementSound(s32 move, s32 volume) {
         if (move != MOVE_SWIM) sound += 4 * D_8007AB5C[ground];
         sound += nextMovementSound(&D_800BBCE0);
     }
-    if ((u32)sound <= 256) playNonPositionalSoundAtVolume(sound | 0x8000, volume, 0);
+    return (u32)sound <= 256 ? sound | 0x8000 : -1;
+}
+
+static void playSurfaceMovementSound(s32 move, s32 volume) {
+    s32 tone = movementTone(move, D_800B896C, D_800B895C, D_800B8970);
+    if (tone >= 0) playNonPositionalSoundAtVolume(tone, volume, 0);
 }
 
 static void playSlidingSound(s32 ground) {
@@ -141,9 +150,7 @@ void updatePlayerMovementEffects(s32 move, s32 boots, Body *body) {
         break;
     case MOVE_RUN:
         movementRipples(2);
-        if ((u32)D_800B8894 < 4 &&
-            (D_800B8894 < 2 ? movementPassedEither(9, 27) : movementPassedEither(5, 19)))
-            playSurfaceMovementSound(move, 204);
+        if (movementRunStep(D_800B8894)) playSurfaceMovementSound(move, 204);
         break;
     case MOVE_LAND:
         playSurfaceMovementSound(move, 204);

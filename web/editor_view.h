@@ -12,7 +12,7 @@ typedef struct {const char *name,*art,*source;int original;} EdFiles;
 #include "../native/editor/pick.h"
 
 /* Use the game's draw stream for the Windows editor's mesh, actor
-   display lists and guides. Z slicing is available in the overhead rasteriser.
+   display lists and guides. Only terrain batches use world-space vertices.
    The guide pass ends the frame. Apply its coplanar edge bias directly
    to the projection (edViewDraw starts with a fresh matrix each frame). */
 static void editorDepthRange(float low,float high){
@@ -32,10 +32,25 @@ static void editorDepthRange(float low,float high){
 #define glRectd glRectf
 #define glDepthRange editorDepthRange
 #define glPolygonMode(a,b) ((void)0)
-#define glClipPlane(a,b) ((void)(b))
+static float terrainZ=INFINITY;
+static float editorPlane(void){return glIsEnabled(GL_CLIP_PLANE0)?terrainZ:INFINITY;}
+static void webModelDraw(int kind,int x,int y,int z,int facing){
+    int offset[3];
+    if(glIsEnabled(GL_CLIP_PLANE0) && editorModelOffset(kind,offset))
+        webTerrainCut(terrainZ-z-offset[2]);
+    editorModelDraw(kind,x,y,z,facing);
+    webTerrainCut(INFINITY);
+}
+#define editorModelDraw webModelDraw
+#define glClipPlane(a,b) (terrainZ=(b)[3])
+#define edMeshOpaque(m,c) do {webTerrainCut(editorPlane());edMeshOpaque(m,c);webTerrainCut(INFINITY);} while(0)
+#define edMeshBlend(m) do {webTerrainCut(editorPlane());edMeshBlend(m);webTerrainCut(INFINITY);} while(0)
 #include "../native/editor/guides.h"
 #include "../native/editor/viewport.h"
 #undef glClipPlane
+#undef editorModelDraw
+#undef edMeshOpaque
+#undef edMeshBlend
 #undef glPolygonMode
 #undef glDepthRange
 #undef glRectd
@@ -51,11 +66,16 @@ typedef struct {
     EdViewport view;
     unsigned serial;
     int kinds;
+    int redraw,whole;
 } WebScene;
 
 EM_ASYNC_JS(int, editorDevice,(void),{
     try {
-        if(!self.tpmGPU)self.tpmGPU=await self.createTPMRenderer(self.tpmMap.canvas);
+        if(!self.tpmGPU){
+            const e=self.tpmMap;
+            self.tpmGPU=await self.createTPMRenderer(e.canvas,true);
+            if(self.tpmGPU.lost)self.tpmGPU.lost.then(e.stop3D);
+        }
         return 1;
     }catch(error){
         console.error(error);
@@ -64,10 +84,12 @@ EM_ASYNC_JS(int, editorDevice,(void),{
 });
 
 static int editorPrepare(WebScene *s,EdDoc *d,const EdFiles *files,char error[160]){
+    int changed=!s->mesh.draw.texture || s->serial!=d->now.serial;
     if(!s->mesh.draw.texture){
         if(!editorDevice())return edFail(error,"Could not start the 3D view. You can still edit in the overhead view.");
         if(!edMeshLoad(&s->mesh,files,d,error))return 0;
     }else if(s->serial!=d->now.serial && !edMeshRefresh(&s->mesh,d,error))return 0;
+    if(changed)webResetGeometry();
     s->serial=d->now.serial;
     if(s->kinds!=edCount(&d->now,24)){
         EdTextures extra;
@@ -82,7 +104,12 @@ static int editorPrepare(WebScene *s,EdDoc *d,const EdFiles *files,char error[16
 }
 
 /* 0: rendered only, 1: return a new property sheet, -1: input error. */
-static int editorView(WebScene *s,EdDoc *d,const EdFiles *files,int a[],char error[160]){
+static int editorView(WebScene *s,EdDoc *d,const EdFiles *files,int a[],int cut,char error[160]){
+    if(EM_ASM_INT({return +!!self.tpmMap.stopped;})){
+        if(a[0]<7)return 0;
+        edFail(error,"3D stopped before the edit. Save a copy, then close and reopen the editor to restart 3D.");
+        return -1;
+    }
     EdViewport *v=&s->view;
     int op=a[0],x=a[7],y=a[8],whole=a[6];
     if(!editorPrepare(s,d,files,error)){
@@ -90,7 +117,7 @@ static int editorView(WebScene *s,EdDoc *d,const EdFiles *files,int a[],char err
         return -1;
     }
     v->camera.w=max(1,min(a[1],1440));v->camera.h=max(1,min(a[2],1024));
-    v->type=a[3];v->through=a[4];v->grid=a[5];v->ceiling=INT_MAX;
+    v->type=a[3];v->through=a[4];v->grid=a[5];v->ceiling=cut==100000?INT_MAX:cut;
     if(!v->distance || op==1)edViewFocus(v,d,0);
     switch(op){
     case 2:edViewOrbit(v,x,y);break;
@@ -132,8 +159,8 @@ static int editorView(WebScene *s,EdDoc *d,const EdFiles *files,int a[],char err
     }
     default:v->dragging=0;break;
     }
-    edViewDraw(v,d,&s->mesh,whole);
-    webPresent();
+    s->redraw=1;
+    s->whole=whole;
     return 0;
 }
 #endif

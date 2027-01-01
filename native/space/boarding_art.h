@@ -21,19 +21,18 @@ static void spaceDeckShade(SpaceVec p,float width,float length,float alpha){
 
 static void spaceBoarderPose(const SpaceBoarder *b,SpaceVec camera){
     SpaceVec p=b->feet;
-    float fall=fminf(1,b->age/14.f),sink=fmaxf(0,(b->age-20)/12.f);
+    float fall=fminf(1,b->age/(float)crewDeath[b->faction].count);
     SpaceVec shade=p;
     shade.x-=.78f*fall*b->dir.x;
     shade.y-=.78f*fall*b->dir.y;
-    spaceDeckShade(shade,.59f+fall*.47f,.66f+fall*.4f,.76f*(1-sink));
+    spaceDeckShade(shade,.59f+fall*.47f,.66f+fall*.4f,.76f);
     /* The chase camera can be pushed into the pilot at a bulkhead. */
     SpaceVec eyeDelta=spaceSub(camera,p);
     if(eyeDelta.z<2.05f && eyeDelta.x*eyeDelta.x+eyeDelta.y*eyeDelta.y<.36f)return;
     glPushMatrix();
-    glTranslatef(p.x,p.y,p.z+.23f*fall-.8f*sink);
+    glTranslatef(p.x,p.y,p.z);
     glRotatef(-57.29578f*atan2f(b->dir.x,b->dir.y),0,0,1);
-    if(b->dead)glRotatef(90*fall*fall,1,0,0);
-    spaceCrewDraw(b->faction,b->phase,b->walking,b->aim);
+    spaceCrewDraw(b->faction,b->phase,b->walking,b->aim,b->dead?b->age:-1);
     glPopMatrix();
 }
 
@@ -99,7 +98,6 @@ static void spaceBoardersDraw(const SpaceMatch *m,int team,SpaceVec camera){
         }
         if(s->mode!=SPACE_FOOT)continue;
         int dead=s->hp<=0,age=dead?SPACE_RESPAWN-s->respawn:0;
-        if(age>=32)continue;
         SpaceVec dir=spaceDeckDir(team,spaceForward(s->yaw,s->pitch));
         crew[count++]=(SpaceBoarder){p,dir,spaceLocal(team,s->beam),i&1,
             m->tick+7*i,!dead && s->speed>0,!dead && s->laser>0,
@@ -108,7 +106,6 @@ static void spaceBoardersDraw(const SpaceMatch *m,int team,SpaceVec camera){
     for(int j=0;j<SPACE_GUARDS;j++){
         const SpaceGuard *g=&m->guard[team][j];
         int dead=g->hp<=0,age=dead?SPACE_GUARD_WAIT-g->respawn:0;
-        if(age>=32)continue;
         /* Freeze the patrol at the tick of death. */
         int tick=m->tick-age;
         SpaceVec p=spaceWatch(j,tick),end=spaceLocal(team,g->beam);

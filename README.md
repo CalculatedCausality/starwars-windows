@@ -57,26 +57,31 @@ take a gun. In the gun view, drag to aim and hold **Fire**.
 
 ### Campaign controls
 
-| Action | Keyboard and mouse |
-| --- | --- |
-| Move and turn | **W/S** to move, **A/D** to turn, **Alt + A/D** to sidestep |
-| Run or jump | Hold **Shift** to run, **Space** to jump |
-| Attack | Left click or **Ctrl** |
-| Block with the lightsaber | Hold the right mouse button or **B** |
-| Force Push | **Q** |
-| Change weapons | **Z/X** to cycle |
-| Talk or use a switch | **E**. Release it, then click a reply or select one with **↑/↓** and press **E** or **Enter**. |
-| Check items | **I** for [Inventory](native/README.md#keycards-and-quest-items) |
-| Pause or go back | **Esc** |
+| Action | Keyboard and mouse | XInput controller |
+| --- | --- | --- |
+| Move and turn | **W/S** to move, **A/D** to turn | Left stick or D-pad |
+| Run | Hold **Shift** | Push the left stick fully forward or hold **RB** |
+| Sidestep | **Alt + A/D** | Right stick left/right or hold **LB** while turning |
+| Jump | **Space** | **A** |
+| Attack | Left click or **Ctrl** | **X** |
+| Block with the lightsaber | Hold the right mouse button or **B** | Hold the left stick button |
+| Force Push | **Q** | **Y** |
+| Previous / next weapon | **Z/X** | Left / right trigger |
+| Talk or use a switch | **E** | **B** |
+| Choose a reply | Click or use **↑/↓**, then **E** or **Enter** | D-pad, then **B** or **A** |
+| [Inventory](native/README.md#keycards-and-quest-items) | **I** | **Start**, select **Inventory**, then **A** |
+| Pause | **Esc** | **Start** |
 
 **Lightsaber:** Tap to chain strikes or hold for a sustained attack. Face
-the attacker and raise your guard just before a bolt arrives to send it
+the attacker to block a blow. Raise your guard just before a bolt arrives to send it
 back. Release Block and click to counterattack. During a conversation,
-wait until you regain control before attacking.
+release the button you used to start talking before answering. Wait until
+you regain control before attacking.
 
 Change combat settings in the menu. Use the arrows and **Enter** or click
-a choice.
-[Controller bindings](native/README.md#campaign-controls)
+a choice. Press **Esc** to go back. On a controller, move with the D-pad,
+select with **A** and go back with **B**.
+[Windows focus and free flight](native/README.md#campaign-controls)
 
 ## Bonus Games
 
@@ -88,21 +93,21 @@ You can play any of the three reconstructed missions as Obi-Wan. To play
 them in order, start with **Swamp STAP** and choose the next mission after
 each win. Your campaign save stays where you left it.
 
-| Action | Keyboard and mouse | Phone |
-| --- | --- | --- |
-| Move or steer | **WASD** or arrow keys | Left stick |
-| Board or get off | **E** | **Use** or **Exit** |
-| Blasters or launcher | Left click or **Ctrl** | **Fire** |
-| STAP boost | Hold **Space** | Hold **Boost** |
-| AAT cannon | **Space** | **Cannon** |
+| Action | Keyboard and mouse | Phone | XInput controller |
+| --- | --- | --- | --- |
+| Move or steer | **WASD** or arrow keys | Left stick | Left stick or D-pad |
+| Board, get off or speak | **E** | **Use** or **Exit** | **B** |
+| Swing the lightsaber or fire | Left click or **Ctrl** | **Attack** or **Fire** | **X** or right trigger |
+| Deflect blaster bolts | Hold right mouse button or **B** | Hold **Block** | Hold left trigger or left stick button |
+| Jump, boost the STAP or fire the AAT cannon | **Space** | **Jump**, **Boost** or **Cannon** | **A** |
+| Pause and check the objective | **Esc** | **Pause** | **Start** |
 
-Pause to check your objective.
-[Controller buttons and Windows launch options](native/README.md#lost-missions)
+[Windows launch options](native/README.md#lost-missions)
 
 #### Swamp STAP
 
 Board the empty speeder. Fire the twin blasters at the scouts or hold
-forward and boost past them. Steer between the trees to the far bank.
+forward and the boost button to pass them. Steer between the trees to the far bank.
 Get off on dry land and walk over to Qui-Gon and Jar Jar.
 
 ![Obi-Wan fires the STAP’s twin blasters at a scout between the swamp trees](docs/images/swamp-stap.jpg)
@@ -119,7 +124,8 @@ the river, so step clear of the pillars before you fire.
 #### Obi-Wan's AAT
 
 Climb into the tank. Left-click or tap **Fire** to use the side guns against
-the battle droids. Each barricade takes two hits from the main cannon.
+the battle droids. The health bar shows the tank's armour. The main cannon
+tracks tanks and barricades ahead. Each barricade takes two hits.
 Break through both and drive under the palace arch.
 
 ![Obi-Wan’s AAT faces battle droids and an enemy tank on the road to the first barricade in Theed](docs/images/obi-wans-aat.jpg)
@@ -252,18 +258,26 @@ uplink for three waves. Each cleared wave lights another signal bar.
 ## Performance Test
 
 **Save first.** Adding test droids disables saving for the rest of that
-run. Restart the level or load a save to record your progress again.
+run, even if you clear the droids. Finishing the level leaves your save
+unchanged. Restart the level or load a save to record progress again.
 
-1. Pause a ground mission and choose **Performance Test**.
-2. Tap or click **Batch size** to cycle from 8 to 4,096. Choose **Ahead
+1. Pause a ground mission with **Esc** or **Start** and choose **Performance Test**.
+2. Tap or click **Batch size** (8 to 4,096) or **Place** to cycle the setting.
+   You can also press Left/Right on the keyboard or D-pad. Choose **Ahead
    of me** for a fight nearby or **Across level** for a wider battle.
-3. Add battle droids, droidekas, Vultures or **mixed squads**. The menu
-   reports how many fit. Choose **Resume** to fight them.
-4. Reopen the test to check the frame rate and surviving squads.
+3. Add battle droids, droidekas, Vultures or **mixed squads** with a tap,
+   click, **Enter** or **A**. The menu reports how many fit.
+   Choose **Resume** to fight them.
+4. Reopen the test to check the frame rate and surviving droids and squads.
    **Clear test droids** removes the extra units.
 
-In **Gungan battle**, the Gungans target droids you add. In story missions,
-test droids can shoot ordinary characters. Key mission characters are protected
+In **Gungan battle**, the Gungans target droids you add. For the largest
+formation, start **Standard (271)**, choose **Across level**, set **Batch size**
+to **4096** and choose **Add mixed squads**. Existing troops and patrol
+routes can limit how many fit.
+
+In story missions, test droids can shoot ordinary characters.
+Key mission characters are protected
 from their fire.
 
 The [simulation benchmarks](native/README.md#simulation-and-frame-timing)
@@ -273,21 +287,23 @@ and sound mix approximate the PlayStation presentation.
 
 ## Editors
 
-![The browser map editor showing the player start and its coordinates aboard the Trade Federation ship](docs/images/editor.jpg)
+![Canyon assault in the browser’s 3D map editor with Cut at Z enabled and the north gate’s movement and timing fields open](docs/images/editor.jpg)
 
-Choose **Bonus Games → Map editor**. One list covers the eleven Base missions
-and six bonus maps: four sizes of Gungan battle, Canyon assault and Relay
-defence. In the browser, select a level and
-choose **Open**. On a phone, tap **Properties** to see the object list.
+Choose **Bonus Games → Map editor**, pick a Base mission or bonus map and
+select **Open**. On a phone, tap **Properties** for the object list.
+Try moving **Player start** by changing a coordinate and choosing **Apply**.
 
-Select **Player start**, change a coordinate and choose **Apply**.
-Choose **Save & playtest** (**Playtest** on a phone) or press **F5** in
-the [Windows editor](native/README.md#level-editor). Use **Esc → End playtest**
-to return to your changes. Playtests leave your campaign save alone.
+- Under **Mission events**, edit a delay or change the bounds of a trigger.
+- Under **Terrain blocks**, search by block number, Z height, `Empty` or `Shared`.
+- In 3D, use **Cut at Z** to see below a roof. With the map focused, press
+  `[` or `]` to adjust the height, **F** to centre the selection or **T** for overhead.
 
-Switch between the overhead map and 3D view to check a route. You can
-also listen to dialogue, change replies, link switches to platforms and
-place mounted guns on custom maps.
+**F1** opens Help. **F5** saves a copy and starts a playtest in the browser
+or the [Windows editor](native/README.md#level-editor). On a phone, tap
+**Playtest**. Use **Esc → End playtest** to return. Your campaign save stays intact.
+
+You can also listen to dialogue, change replies, link switches to platforms
+and place mounted guns on custom maps.
 
 To use the [offline mission editors](native/README.md#offline-mission-editors),
 run `python3 -IB modding/tools/edit_mission.py modding/built --all` from

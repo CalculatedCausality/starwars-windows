@@ -153,8 +153,8 @@ static SpaceInput spaceControlAxes(int dx,int dy){
                  XINPUT_GAMEPAD_X|XINPUT_GAMEPAD_A|XINPUT_GAMEPAD_Y|PAD_LT|PAD_RT|PAD_SIDE|
                  (foot?PAD_LOOK_Y:0)))padSpaceActive=1;
     if(!foot && padPlaying){
-        if(!turn)turn=-padX;
-        if(!climb)climb=padY;
+        if(!turn)turn=-padMoveX(pad);
+        if(!climb)climb=padMoveY(pad);
     }
     int throttle=(k['W'] || (pad&XINPUT_GAMEPAD_RIGHT_SHOULDER))-
                  (k['S'] || (pad&XINPUT_GAMEPAD_LEFT_SHOULDER));

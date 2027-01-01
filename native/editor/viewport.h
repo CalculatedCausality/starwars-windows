@@ -125,7 +125,7 @@ static void edViewDraw(EdViewport *v,const EdDoc *d,EdMesh *mesh,int wholeRoute)
     edMeshOpaque(mesh,c);
     EdRef ref=d->now.selected;
     EdVec delta=v->dragging?v->delta:(EdVec){0};
-    int actors=edCount(&d->now,0x14c);
+    int actors=edBrowserCount(d,ED_ACTOR);
     for(int i=-1;i<actors;i++){
         EdRef model=i<0?(EdRef){ED_PLAYER,0,0}:(EdRef){ED_ACTOR,i,0};
         EdItem item;
@@ -136,7 +136,18 @@ static void edViewDraw(EdViewport *v,const EdDoc *d,EdMesh *mesh,int wholeRoute)
         if(ref.id==model.id && (ref.type==model.type || linked)){
             item.x+=(int)delta.x;item.y+=(int)delta.y;item.z+=(int)delta.z;
         }
-        editorModelDraw(kind,item.x,item.y,item.z,item.field[3].value);
+        if(!edBelowCut(&item,v->ceiling))continue;
+        float lo[3],hi[3];
+        int offset[3];
+        if(!editorModelBounds(kind,lo,hi) || !editorModelOffset(kind,offset))continue;
+        double radius2=0;
+        for(int axis=0;axis<3;axis++){
+            double extent=fmax(fabs(lo[axis]-offset[axis]),fabs(hi[axis]-offset[axis]));
+            radius2+=extent*extent;
+        }
+        EdVec centre={item.x+offset[0],item.y+offset[1],item.z+offset[2]};
+        if(edSphereVisible(c,centre,sqrt(radius2)))
+            editorModelDraw(kind,item.x,item.y,item.z,item.field[3].value);
     }
     edMeshBlend(mesh);
     /* Keep a filtered-out selection in the document without showing its handles. */

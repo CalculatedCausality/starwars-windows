@@ -63,8 +63,8 @@ static void fieldInput(int keys,int *actions,int *buttons){
         if(padFrames==1)padQuiet();
         else if(padFrames)padFrames--;
         if(!turn)turn=down(VK_RIGHT)-down(VK_LEFT);
-        if(!turn && padPlaying)turn=-padX;
-        if(!climb && padPlaying)climb=padY;
+        if(!turn && padPlaying)turn=-padMoveX(pad);
+        if(!climb && padPlaying)climb=padMoveY(pad);
         if(mouse.takeoff)throttle=1;
         if(!throttle)throttle=!!(pad&XINPUT_GAMEPAD_RIGHT_SHOULDER)-!!(pad&XINPUT_GAMEPAD_LEFT_SHOULDER);
         if(mouse.fire || (pad&(PAD_RT|XINPUT_GAMEPAD_X)))*actions|=ACTION_ATTACK;
@@ -259,8 +259,7 @@ static void fieldBolt(int i){
     spawnImpactEffectAtPoint(0,&at,8);
     if(!hit || !slingEnemy(hit))return;
     Body *by=field.impact+i;
-    *by=(Body){.x=at.x,.y=at.y,.z=at.z,.what=BODY_SHOT,.side=BODY_PLAYER,
-               .weapon=shotKinds[SHOT_THERMAL].how,.halo=-1,.kind=BODY_BALL};
+    fieldProjectile(by,at,SHOT_THERMAL);
     int damage=fieldHit(hit,by);
     if(damage>0){
         field.hits++;

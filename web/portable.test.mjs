@@ -80,8 +80,10 @@ try {
     await writeFile(join(build,"pack/FEDSHIP.MIS"), "excluded campaign script");
     await writeFile(join(build,"pack/FEDSHIP.LVL"), "excluded campaign overlay");
     await writeFile(join(build,"pack/unused.unit"), "excluded");
+    // Keep the final two bytes beyond 1 MiB without one oversized mission line.
+    const relayText = ("*".repeat(255)+"\n").repeat(4096)+"**";
     for (const name of ["BATTLE","CANYON","RELAY"])
-        await writeFile(join(build,`pack/${name}.MIS`), Buffer.alloc(name === "RELAY" ? 1048578 : 1, 42));
+        await writeFile(join(build,`pack/${name}.MIS`), name === "RELAY" ? relayText : "*");
     const clip = Buffer.alloc(48);
     clip.write("FMV1");
     [4,2,1,4].forEach((v,i) => clip.writeUInt32LE(v, 4 + 4*i));

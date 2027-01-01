@@ -1,33 +1,33 @@
 #ifndef NATIVE_RIVER_PLAY_H
 #define NATIVE_RIVER_PLAY_H
 
+#include "../tick_delta.h"
 #include "cast.h"
 #include "bridge.h"
 #include "run.h"
 
 static struct {
     RiverRun run;
-    int ready,paused,row,leave,resetClock,jump;
-    u8 held[256];
+    u32 footSeed;
+    int ready,paused,row,jump;
+    BonusInput input;
 } river;
 static int riverMenu(void){return river.paused || river.run.phase>=RIVER_LOST;}
 #include "display.h"
 
 static void riverRelease(void){
-    memset(river.held,0,sizeof river.held);
+    bonusClear(&river.input);
     river.jump=padTaps=river.row=0;
-    river.resetClock=1;
+    river.input.resetClock=1;
 }
 static void riverPause(int pause){
-    riverRelease();
     river.paused=pause;
-    if(device){
-        if(pause)waveOutPause(device);
-        else waveOutRestart(device);
-    }
+    bonusPause(&river.input,&river.row,pause,riverRelease);
 }
 static void riverNew(int retry){
     riverStart(&river.run,retry);
+    river.footSeed=1;
+    D_800BBCE0=0;
     memset(stepRings,0,sizeof stepRings);
     memset(stepDrops,0,sizeof stepDrops);
     riverPause(0);
@@ -43,25 +43,24 @@ static void riverNew(int retry){
         }
     }
 }
-static void riverKey(int key){
-    if(!riverMenu()){
-        if(key==VK_ESCAPE)riverPause(1);
-        else if(key==VK_SPACE)river.jump=1;
-        else if((unsigned)key<256)river.held[key]=1;
-        return;
-    }
-    if(key==VK_ESCAPE){
-        if(river.paused)riverPause(0);
-        else river.leave=1;
-    }else if(key==VK_UP || key==VK_DOWN){
-        int n=riverOptions();
-        river.row=(river.row+n+(key==VK_UP?-1:1))%n;
-    }else if(key==VK_RETURN)switch(riverChoice(river.row)){
+static void riverChoose(void){
+    switch(riverChoice(river.row)){
     case RIVER_RESUME:riverPause(0);break;
     case RIVER_RETRY:riverNew(1);break;
     case RIVER_RESTART:riverNew(0);break;
-    case RIVER_EXIT:river.leave=1;break;
+    case RIVER_EXIT:river.input.leave=1;break;
     }
+}
+static int riverPaused(void){return river.paused;}
+static void riverBack(void){
+    if(river.paused)riverPause(0);
+    else river.input.leave=1;
+}
+static void riverKey(int key){
+    if(riverMenu())bonusMenuKey(key,&river.row,riverOptions(),0,riverChoose,riverBack);
+    else if(key==VK_ESCAPE)riverPause(1);
+    else if(key==VK_SPACE)river.jump=1;
+    else if((unsigned)key<256)river.input.held[key]=1;
 }
 static LRESULT CALLBACK riverProc(HWND hwnd,UINT msg,WPARAM key,LPARAM l){
     if(msg==WM_CLOSE){PostQuitMessage(0);return 0;}
@@ -75,7 +74,7 @@ static LRESULT CALLBACK riverProc(HWND hwnd,UINT msg,WPARAM key,LPARAM l){
         if(!(l&(1L<<30)))riverKey((int)key);
         return 0;
     }
-    if(msg==WM_KEYUP && key<256){river.held[key]=0;return 0;}
+    if(msg==WM_KEYUP && key<256){river.input.held[key]=0;return 0;}
     if(riverMenu() && (msg==WM_MOUSEMOVE || msg==WM_LBUTTONDOWN)){
         int x,y;
         if(menuPoint(hwnd,l,&x,&y) && abs(x-640)<=220)
@@ -97,18 +96,37 @@ static void riverSplash(SpaceVec p){
     D_800B8964=NULL;
     spaceCue(0x8000+221,.35f,0,.78f);
 }
+static void riverFootstep(const RiverRun *r,int landed){
+    if(!r->grounded)return;
+    if(!landed){
+        if(!r->running)return;
+        // The baked poses sample every second animation frame, like level.c.
+        D_800BBCD4=riverRunFrame(r->tick-1);
+        D_800B8968=riverRunFrame(r->tick);
+        if(!movementRunStep(OBI_WAN))return;
+    }
+    // Generated quays have no contact faces. Their former landing (91)
+    // and run (99..102) cues used material 1 with a different boot bank.
+    int ground=r->onDeck?FACE_GROUND(RIVER_DECK_FLAGS):1;
+    u32 splashSeed=stepSeed;
+    stepSeed=river.footSeed;
+    int tone=movementTone(landed?MOVE_LAND:MOVE_RUN,ground,D_8007A788[OBI_WAN],0);
+    river.footSeed=stepSeed;
+    stepSeed=splashSeed;
+    if(tone>=0)spaceCue(tone,landed?.13f:.075f,0,1);
+}
 static void riverTick(void){
     if(riverMenu())return;
-    const u8 *k=river.held;
+    const u8 *k=river.input.held;
     int dx=(k['D'] || k[VK_RIGHT])-(k['A'] || k[VK_LEFT]);
     int dy=(k['W'] || k[VK_UP])-(k['S'] || k[VK_DOWN]);
-    if(padPlaying){if(!dx)dx=-padX;if(!dy)dy=padY;}
+    if(padPlaying){if(!dx)dx=-padMoveX(padTaps);if(!dy)dy=padMoveY(padTaps);}
     RiverRun *r=&river.run;
     int grounded=r->grounded,phase=r->phase;
     riverStep(r,dx,dy,river.jump || (padTaps&XINPUT_GAMEPAD_A));
     river.jump=padTaps=0;
     ticks=r->tick;
-    D_800B7780=136+((ticks%15)*8%15>=7);
+    D_800B7780=tickDelta(ticks);
     D_8009A9A0->time+=D_800B7780;
     animateTerrain();
     for(int i=0;i<RIVER_SPANS;i++)if(r->fired[i]){
@@ -118,9 +136,7 @@ static void riverTick(void){
         if(!age)spaceCue(0x8116,.26f,pan*.35f,1);
         if(age==16 || age==62)spaceCue(D_8009A9A0->sounds[age==16?28:29].id,.13f,pan*.25f,1);
     }
-    if(r->grounded && !grounded)spaceCue(0x8000+91,.13f,0,1);
-    else if(r->grounded && r->running && r->tick%8==4)
-        spaceCue(0x8000+99+(r->tick/8)%4,.075f,0,1);
+    riverFootstep(r,!grounded);
     if(phase==RIVER_PLAY && r->phase==RIVER_SPLASH)riverSplash(r->feet);
     if(r->phase==RIVER_SPLASH)stepsTick();
     if(riverMenu())riverRelease();
@@ -129,6 +145,7 @@ static void riverTick(void){
 #ifndef __EMSCRIPTEN__
 #include "checks.h"
 #endif
+static void riverAdvance(HWND hwnd){(void)hwnd;riverTick();}
 static int riverPlay(HWND hwnd,HDC dc,int original,int test){
     char error[160]={0};
     loadTables();
@@ -161,36 +178,12 @@ static int riverPlay(HWND hwnd,HDC dc,int original,int test){
     }else{
         SetWindowTextA(hwnd,"Theed river run | The Phantom Menace");
         ShowWindow(hwnd,SW_SHOW);
-        DWORD before=GetTickCount();
-        unsigned pending=0;
-        for(;;){
-            MSG msg;
-            while(PeekMessageA(&msg,NULL,0,0,PM_REMOVE)){
-                if(msg.message==WM_QUIT)goto finished;
-                TranslateMessage(&msg);DispatchMessageA(&msg);
-            }
-            DWORD now=GetTickCount();
-            int key=gamepadPoll(GetForegroundWindow()==hwnd,riverMenu(),now);
-            if(key)riverKey(key);
-            if(river.leave){
-                if(!launchGame("",original," --title"))break;
-                river.leave=0;
-                MessageBoxA(hwnd,"Windows could not open the main menu.","Theed river run",MB_ICONERROR);
-            }
-            if(river.resetClock || riverMenu()){
-                pending=river.resetClock=0;
-                if(!river.paused)pumpAudio();
-            }else pending+=min(now-before,250u)*30;
-            before=now;
-            while(pending>=1000){riverTick();pending-=1000;}
-            if(!IsIconic(hwnd)){
-                riverDraw(hwnd);
-                CHECK(SwapBuffers(dc));
-            }
-            MsgWaitForMultipleObjects(0,NULL,FALSE,10,QS_ALLINPUT);
-        }
+        bonusPlay(hwnd,dc,original,(BonusHost){
+            .leaveRequested=&river.input.leave,.resetClock=&river.input.resetClock,
+            .menu=riverMenu,.paused=riverPaused,.key=riverKey,
+            .tick=riverAdvance,.draw=riverDraw,.title="Theed river run",.limit=250,.menuWait=10
+        });
     }
-finished:
     river.ready=0;
     riverCastFree();
     return 0;

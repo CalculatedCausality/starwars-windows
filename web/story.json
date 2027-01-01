@@ -1,7 +1,8 @@
 {
   "source": "de9ce4ac82a6009edcf7d39e5050b8029324e873",
   "windows": "899c5e88ad3eb9583665c51f71800e6556504d47c6ce5078c8f6c6d84ca18bc5",
-  "programReason": "First browser release after de9ce4a: live failure menu, loading pictures, shorter pause menu, asynchronous sound and clearer replies",
+  "programReason": "The stored Windows comparison predates version 3 combat recordings. Keep the original save and rating digests until the connected campaign is replayed.",
+  "recordedSaveVersion": 2,
   "program": {
     "game.js": "2daac4db653481987e96947a76c0e037364faac14d63eb808bb98c1c81cb6510",
     "game.wasm": "d2bf382f2d96f580c8e71f07d0f700ca34cb63c2fdeced09f84a051d54fff4b9",

@@ -10,6 +10,7 @@ from tempfile import TemporaryDirectory
 from PIL import Image
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from save_version import SAVE_VERSION
 from benchmark_native import pack_files
 from check_cinema import run
 from check_menu_load import fingerprint
@@ -74,7 +75,7 @@ def check(root, pictures):
     option = '--carry=' + carry.hex()
     run(root, 'SWAMP', '--test-menu', option)
     good = save.read_bytes()
-    assert unpack_from('<5I', good) == (0x504d0002, 1, 1, 0, 100)
+    assert unpack_from('<5I', good) == (SAVE_VERSION, 1, 1, 0, 100)
     assert good[52:1612] == carry
     assert 'Restart matched saved campaign entry' in lose('SWAMP', 12, option)
     assert 'Menu received replay confirmation' in lose('FEDSHIP', 12)

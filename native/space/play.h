@@ -116,6 +116,10 @@ static void spaceTick(SpaceInput local){
 static void spaceRelease(void){
     spaceCapitalFree();spaceDeckFree();spaceOrbitFree();spaceFleetFree();spaceShipsFree();
 }
+static int spaceMenuOpen(void){return sortie.page!=SB_FLIGHT;}
+static int spacePaused(void){return sortie.page==SB_MENU;}
+static void spacePadKey(int key){spaceKey(key,1);}
+static void spaceStepHost(HWND hwnd){spaceTick(spaceControlsNow(hwnd));}
 static int spacePlay(HWND hwnd,HDC dc,int original,int test,int map,int team,int assault){
     char error[160]={0};
     if(!spaceShipsInit())strcpy(error,"Could not build the capital ships.");
@@ -165,40 +169,14 @@ static int spacePlay(HWND hwnd,HDC dc,int original,int test,int map,int team,int
         }else{
             SetWindowTextA(hwnd,"Space battle | The Phantom Menace");
             ShowWindow(hwnd,SW_SHOW);
-            DWORD before=GetTickCount();
-            unsigned pending=0;
-            for(;;){
-                MSG msg;
-                while(PeekMessageA(&msg,NULL,0,0,PM_REMOVE)){
-                    if(msg.message==WM_QUIT)goto finished;
-                    TranslateMessage(&msg);DispatchMessageA(&msg);
-                }
-                DWORD now=GetTickCount();
-                int key=gamepadPoll(GetForegroundWindow()==hwnd,sortie.page!=SB_FLIGHT,now);
-                if(key)spaceKey(key,1);
-                if(sortie.leave){
-                    if(!launchGame("",original," --title"))break;
-                    sortie.leave=0;
-                    strcpy(sortie.error,"Windows could not open the main menu.");
-                }
-                if(sortie.resetClock || sortie.page==SB_MENU){
-                    pending=0;sortie.resetClock=0;
-                }else pending+=min(now-before,250u)*SPACE_HZ;
-                before=now;
-                while(pending>=1000){
-                    spaceTick(spaceControlsNow(hwnd));
-                    pending-=1000;
-                }
-                RECT box;GetClientRect(hwnd,&box);
-                if(box.right>0 && box.bottom>0 && !IsIconic(hwnd)){
-                    spaceDraw(box.right,box.bottom);
-                    CHECK(SwapBuffers(dc));
-                }
-                MsgWaitForMultipleObjects(0,NULL,FALSE,10,QS_ALLINPUT);
-            }
+            bonusPlay(hwnd,dc,original,(BonusHost){
+                .leaveRequested=&sortie.leave,.resetClock=&sortie.resetClock,
+                .menu=spaceMenuOpen,.paused=spacePaused,.key=spacePadKey,
+                .tick=spaceStepHost,.drawSized=spaceDraw,.error=sortie.error,
+                .limit=250,.menuWait=10,.runResults=1
+            });
         }
     }
-finished:
     sortie.ready=0;
     spaceRelease();
     return 0;

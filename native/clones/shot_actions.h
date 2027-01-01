@@ -98,33 +98,40 @@ static void resetShotOrigin(Shot *shot){
     shot->from.z=shot->at.z;
 }
 
-int handleLightningBallShot(Shot *shot,int action){
-    if(action==ACT_BOUNCE){
-        if(shotCanRicochet(shot))return 1;
-    }else if(action!=ACT_HIT)return 0;
-
-    spawnSparkBurst(6,&shot->at,32,1,192,1,1,0x7F7F7F,0x3F3F3F,2048);
-    stopShotMotion(shot);
-    int side=shot->body->side;
+static int inBlastRadius(Vec point,Vec centre,int radius){
+    Vec d=fxOffset(point,centre,-1);
+    return d.x*d.x+d.y*d.y+d.z*d.z<=radius*radius;
+}
+static int lightningArea(Body *source,SVec *at){
+    spawnSparkBurst(6,at,32,1,192,1,1,0x7F7F7F,0x3F3F3F,2048);
+    int side=source->side;
     int hit=0;
     // Contact probes can supply a temporary body list.
     for(ListNode *node=D_8007A094->first;node;node=node->next){
         Body *target=(Body*)(node+1);
         if(target->what<=0 || target->what>=4 || target->what==side || !target->skeleton)continue;
-        if(getScaledSquaredDistance(&target->x,&shot->at.x)>64)continue;
-        spawnShotLight(6,(SVec*)&shot->body->x);
-        startBodyShock(target,0x6F2F1F,0x5000,0x800,42);
-        startLightningBolt(shot->body,target,0xFF7F3F,0,0x7F3F1F,0,0xC00);
+        if(getScaledSquaredDistance(&target->x,&at->x)>64)continue;
+        spawnShotLight(6,(SVec*)&source->x);
+        lightningShock(target);
+        startLightningBolt(source,target,0xFF7F3F,0,0x7F3F1F,0,0xC00);
         hit=1;
     }
+    setCustomSoundParameter(3,0x1400);
+    setCustomSoundParameter(0,255);
+    playCustomSoundEffect(0,hit?0x8112:0x811B,NULL,&at->x,0x1826);
+    return hit;
+}
+int handleLightningBallShot(Shot *shot,int action){
+    if(action==ACT_BOUNCE){
+        if(shotCanRicochet(shot))return 1;
+    }else if(action!=ACT_HIT)return 0;
+    stopShotMotion(shot);
+    int hit=lightningArea(shot->body,&shot->at);
     shot->body->what=0;
     stopShotMotion(shot);
     resetShotOrigin(shot);
     shot->age=0;
     shot->lives=hit?2867:204;
-    setCustomSoundParameter(3,0x1400);
-    setCustomSoundParameter(0,255);
-    playCustomSoundEffect(0,hit?0x8112:0x811B,NULL,&shot->at.x,0x1826);
     shot->flags=(shot->flags&~(SHOT_FALLS|SHOT_BOUNCES))|SHOT_NO_WALLS;
     return 1;
 }
@@ -150,10 +157,10 @@ void setForceWaveSize(Shot *shot,int size){
     shot->own.size=size;
 }
 
-static void prepareForceWave(void){
+static void prepareForceWave(const s32 offsets[9]){
     for(int row=0;row<4;row++){
         for(int col=0;col<9;col++){
-            int y=row*64-256+forceWaveOffsets[col]*6;
+            int y=row*64-256+offsets[col]*6;
             forceWavePoints[row][col]=(SVec){col*64-256,y,0,0};
         }
     }
@@ -166,12 +173,10 @@ static void prepareForceWave(void){
         for(int i=29;i<34;i++)colors[i]=0;
         colors[19]=colors[25]=evil?0x1F2F6F:0x3F2F4F;
     }
-    forceWavePending=0;
 }
 
 int handleForceWaveShot(Shot *shot,int action){
     if(action==ACT_FRAME)return 0;
-    if(forceWavePending)prepareForceWave();
     if(action==ACT_START && shot->kind==SHOT_EVIL_FORCE)setForceWaveSize(shot,4096);
     return 0;
 }

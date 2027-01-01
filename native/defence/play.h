@@ -9,25 +9,21 @@
 static struct {
     TdMatch match;
     int ready,testing,mounted,focus,centre,fire,selected,cell;
-    int paused,row,leave,resetClock,pad,notice;
+    int paused,row,pad,notice;
     const char *message;
-    unsigned char held[256];
+    BonusInput input;
 } td;
 #include "display.h"
 
 static void tdRelease(void){
     td.focus=td.fire=0;
     td.centre=1;
-    memset(td.held,0,sizeof td.held);
+    bonusClear(&td.input);
     if(!td.testing && !tourLast)SetCursor(LoadCursor(NULL,IDC_ARROW));
 }
 static void tdPause(int pause){
-    tdRelease();
-    td.paused=pause;td.row=0;td.resetClock=1;
-    if(device){
-        if(pause)waveOutPause(device);
-        else waveOutRestart(device);
-    }
+    td.paused=pause;
+    bonusPause(&td.input,&td.row,pause,tdRelease);
 }
 static void tdNew(int mode){
     tdReset(&td.match,mode);
@@ -44,7 +40,7 @@ static void tdChoose(void){
     int action=td.row+(td.match.phase==TD_LOST);
     if(!action)tdPause(0);
     else if(action==1)tdNew(td.match.mode);
-    else td.leave=1;
+    else td.input.leave=1;
 }
 static void tdBuild(int refund){
     TdMatch *m=&td.match;
@@ -63,24 +59,25 @@ static void tdMount(void){
     td.mounted^=1;
     if(td.mounted && m->phase==TD_PLAN)tdStart(m);
 }
+static int tdPaused(void){return td.paused;}
+static int tdMenuOpen(void){return td.paused || td.match.phase==TD_LOST;}
+static void tdBack(void){
+    if(td.match.phase==TD_LOST)td.input.leave=1;
+    else tdPause(0);
+}
 static void tdKey(int key){
     TdMatch *m=&td.match;
-    if(td.paused || m->phase==TD_LOST){
-        int n=tdOptions();
-        if(key==VK_ESCAPE){
-            if(m->phase==TD_LOST)td.leave=1;
-            else tdPause(0);
-        }else if(key==VK_RETURN)tdChoose();
-        else if(key==VK_UP || key==VK_DOWN)td.row=(td.row+n+(key==VK_UP?-1:1))%n;
+    if(tdMenuOpen()){
+        bonusMenuKey(key,&td.row,tdOptions(),0,tdChoose,tdBack);
         return;
     }
     if(key==VK_ESCAPE){
-        if(m->mode==TD_GUNS && !td.mounted)td.leave=1;
+        if(m->mode==TD_GUNS && !td.mounted)td.input.leave=1;
         else tdPause(1);
     }else if(key=='E')tdMount();
     else if(key==VK_TAB)tdAim(m,!m->gun);
     else if(td.mounted){
-        if((unsigned)key<256)td.held[key]=1;
+        if((unsigned)key<256)td.input.held[key]=1;
         if(key==VK_CONTROL || key==VK_LBUTTON)td.fire=1;
     }else if(m->mode==TD_GUNS){
         if(key==VK_RETURN || key==VK_SPACE)tdMount();
@@ -111,7 +108,7 @@ static void tdKey(int key){
 static void tdPointer(int x,int y,UINT msg){
     TdMatch *m=&td.match;
     int click=msg==WM_LBUTTONDOWN;
-    if(td.paused || m->phase==TD_LOST){
+    if(tdMenuOpen()){
         if(abs(x-640)<=220)for(int i=0;i<tdOptions();i++)if(abs(y-tdOptionY(i))<=24){
             td.row=i;if(click)tdChoose();return;
         }
@@ -155,9 +152,9 @@ static LRESULT CALLBACK tdProc(HWND hwnd,UINT msg,WPARAM key,LPARAM l){
         if(!(l&(1L<<30)) || (!td.mounted && key>=VK_LEFT && key<=VK_DOWN))tdKey((int)key);
         return 0;
     }
-    if(msg==WM_KEYUP && key<256){td.held[key]=0;return 0;}
+    if(msg==WM_KEYUP && key<256){td.input.held[key]=0;return 0;}
     if(msg==WM_LBUTTONUP || msg==WM_RBUTTONUP){
-        td.held[msg==WM_LBUTTONUP?VK_LBUTTON:VK_RBUTTON]=0;return 0;
+        td.input.held[msg==WM_LBUTTONUP?VK_LBUTTON:VK_RBUTTON]=0;return 0;
     }
     if(msg==WM_SETCURSOR && LOWORD(l)==HTCLIENT && td.mounted && !td.paused){
         SetCursor(NULL);return TRUE;
@@ -169,10 +166,11 @@ static LRESULT CALLBACK tdProc(HWND hwnd,UINT msg,WPARAM key,LPARAM l){
     }
     return DefWindowProcA(hwnd,msg,key,l);
 }
-static void tdPad(HWND hwnd,DWORD now){
-    int menu=td.paused || td.match.phase==TD_LOST;
-    int key=gamepadPoll(GetForegroundWindow()==hwnd,menu,now);
+static void tdPad(int menu,int key){
     int pressed=(padHeld&~padIgnore)&~td.pad;
+#ifdef __EMSCRIPTEN__
+    pressed|=padPressed;
+#endif
     td.pad=padHeld;
     if(key){tdKey(key);return;}
     if(menu || !padPlaying)return;
@@ -205,7 +203,7 @@ static int tdControl(HWND hwnd){
         }
     }
     int pad=padPlaying?padHeld&~padIgnore:0;
-    const unsigned char *k=td.held;
+    const unsigned char *k=td.input.held;
     td.focus=k[VK_RBUTTON] || (pad&PAD_LT);
     float speed=td.focus?.43f:1;
     float x=(k[VK_RIGHT] || k['D'])-(k[VK_LEFT] || k['A'])+(padPlaying?padLookX*.01f:0);
@@ -219,14 +217,16 @@ static int tdControl(HWND hwnd){
 }
 static void tdTick(int fire){
     TdMatch *m=&td.match;
-    if(td.paused || m->phase==TD_LOST)return;
+    if(tdMenuOpen())return;
     unsigned previous=m->sparkIndex;
     int core=m->core,phase=m->phase;
     tdStep(m,fire);
     ticks=m->tick;
     tdDropPieces();
+    eye=tdEffectEye(tdMainEye(m));
+    tickCastShocks(m);
     if(m->mode==TD_SHAFT){
-        D_8009A9A0->time+=tdDelta(m);
+        D_8009A9A0->time+=tickDelta(m->tick);
         animateTerrain();
     }
     float width=m->mode==TD_SHAFT?34:23;
@@ -236,12 +236,18 @@ static void tdTick(int fire){
     if(m->fire==4)spaceCue(234,.17f,m->gun?.25f:-.25f,1);
     // The optional close-up is rendered last. Its camera must not affect
     // the next tick's spark velocities, including ticks with no redraw.
-    if(m->destroyedCount)eye=tdEffectEye(tdMainEye(m));
     for(int i=0;i<m->destroyedCount;i++){
         int index=m->destroyed[i];
         tdBreakDroid(m,index);
-        spaceCue(84,.12f,m->enemy[index].x/width,1);
+        if(m->enemy[index].kind==TD_ROLLER)spaceBankCue(&castBank,99,.14f,m->enemy[index].x/width,1);
+        if(m->enemy[index].kind!=TD_MAUL)spaceCue(84,.12f,m->enemy[index].x/width,1);
     }
+    for(int i=0;i<TD_WRECKS;i++){
+        TdWreck *w=tdWreck+i;
+        if(w->count && w->kind==TD_MAUL && ticks-w->born==24)
+            spaceBankCue(&castBank,63,.14f,w->x/width,1);
+    }
+    emitAndUpdateParticles();
     for(int i=0;i<TD_CELLS;i++){
         TdPost *p=m->post+i;
         if(p->attack==12)spaceCue(tdJedi(p->type)?224:218,.082f,tdX(i)/width,tdJedi(p->type)?1.5f:1.14f);
@@ -252,7 +258,7 @@ static void tdTick(int fire){
     }
     for(unsigned j=0;j<m->sparkIndex-previous && j<32;j++){
         TdSpark *s=m->spark+(previous+j)%32;
-        spaceCue(s->kill?84:223,s->kill?.12f:.056f,s->x/width,s->parry?1.55f:1);
+        spaceCue(223,.056f,s->x/width,s->parry?1.55f:1);
     }
     if(core>m->core)spaceCue(103,.2f,0,.83f);
     if(phase!=m->phase && (m->phase==TD_LOST || m->mode!=TD_GUNS)){
@@ -265,9 +271,12 @@ static void tdTick(int fire){
 }
 #include "checks.h"
 
+static void tdStepHost(HWND hwnd){tdTick(tdControl(hwnd));}
 static int tdPlay(HWND hwnd,HDC dc,int original,int mode,int test){
     char error[160]={0};
     loadTables();
+    fxSourcesLoad();
+    if(!fxPictures[0])fxLoadArt();
     tdTripod.speed=shotKinds[TD_SHOT].speed;
     tdTripod.life=shotKinds[TD_SHOT].lives;
     tdTripod.radius=shotKinds[TD_SHOT].radius;
@@ -294,35 +303,12 @@ static int tdPlay(HWND hwnd,HDC dc,int original,int mode,int test){
     else{
         SetWindowTextA(hwnd,mode==TD_GUNS?"Hangar guns | The Phantom Menace":"Tower defence | The Phantom Menace");
         ShowWindow(hwnd,SW_SHOW);
-        DWORD before=GetTickCount();
-        unsigned pending=0;
-        for(;;){
-            MSG msg;
-            while(PeekMessageA(&msg,NULL,0,0,PM_REMOVE)){
-                if(msg.message==WM_QUIT)goto finished;
-                TranslateMessage(&msg);DispatchMessageA(&msg);
-            }
-            DWORD now=GetTickCount();
-            tdPad(hwnd,now);
-            if(td.leave){
-                if(!launchGame("",original," --title"))break;
-                td.leave=0;
-                MessageBoxA(hwnd,"Windows could not open the main menu.","Hangar",MB_ICONERROR);
-            }
-            if(td.resetClock || td.paused || td.match.phase==TD_LOST){
-                pending=0;td.resetClock=0;
-                if(!td.paused)pumpAudio();
-            }else pending+=min(now-before,250u)*30;
-            before=now;
-            while(pending>=1000){tdTick(tdControl(hwnd));pending-=1000;}
-            if(!IsIconic(hwnd)){
-                tdDraw(hwnd);
-                CHECK(SwapBuffers(dc));
-            }
-            MsgWaitForMultipleObjects(0,NULL,FALSE,10,QS_ALLINPUT);
-        }
+        bonusPlay(hwnd,dc,original,(BonusHost){
+            .leaveRequested=&td.input.leave,.resetClock=&td.input.resetClock,
+            .menu=tdMenuOpen,.paused=tdPaused,.pad=tdPad,
+            .tick=tdStepHost,.draw=tdDraw,.title="Hangar",.limit=250,.menuWait=10
+        });
     }
-finished:
     td.ready=0;
     if(mode==TD_SHAFT)daAtlas=0; /* released by worldFree */
     tdCastFree();spaceDeckFree();

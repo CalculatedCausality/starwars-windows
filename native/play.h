@@ -32,6 +32,7 @@ static void fxSourcesLoad(void);
 static void loadBarColours(void){
     CHECK(assetRead("HBAR",campaignHud.frameColors,sizeof campaignHud.frameColors));
 }
+#include "tick_delta.h"
 #include "shocks.h"
 Body *getTargetablePlayerBody(void);
 int disableChildBones(Body *body,u32 bone),enableBodyBone(Body *body,u32 bone);
@@ -47,6 +48,7 @@ static void startGame(HDC dc,int encounter,int battle){
     shockTrace=getenv("TPM_SHOCK_TRACE")!=NULL;
     traceDialogue=getenv("TPM_DIALOG_TRACE")!=NULL;
     loadTables();
+    frameSkill(0,0);
     initStatusArt();
     loadItemArt();
     loadBarColours();
@@ -97,6 +99,7 @@ static void startGame(HDC dc,int encounter,int battle){
     printf("Start %s at %d %d %d angle %d encounter %d\n",D_8007A7A8->kind->name,start.x,start.y,start.z,angle,encounter);
 }
 #include "sidestep.h"
+#include "heading.h"
 #include "route.h"
 #include "squad.h"
 static void missionItemNotice(int flag,int taken);
@@ -146,8 +149,12 @@ static inline int skipDistant(Actor *a,int i){
 #endif
 // Choose a clear step before the recovered wall, ground and body checks.
 // Keep a lane between riflemen; let troops leave a crowded deployment rack.
+static void drillShockStep(Actor *a);
 void steerSquad(Actor *a){
-    if(a->script==&nativeDrillScript)return;
+    if(a->script==&nativeDrillScript){
+        if(a->state==ACTOR_SHOCKED)drillShockStep(a);
+        return;
+    }
     tankMove(a);
     squadMove(a);
     if(!battlefield || !infantry(a) || (!a->v.x && !a->v.y) ||
@@ -350,6 +357,7 @@ static void runTick(int keys,int walk,int fight){
 #endif
     replyButtons(keys && !restoring && !route && !p->dead,&actions,&buttons);
     recordInput(ticks,&actions,&buttons,&block,p);
+    frameSkill(ticks,1);
     if(!ticks)startScatterAmmo();
     actions|=scatterAction(buttons);
     advanceLevel(actions,buttons,block,fight);
@@ -365,7 +373,7 @@ static void advanceLevel(int actions,int buttons,int block,int fight){
     Player *p=D_8007A7A8;
     int use=(actions&~D_80086814&ACTION_USE)!=0;
     D_80086374=D_80086814&~actions;D_80086814=actions;
-    D_800B7780=shotTick=136+((ticks%15)*8%15>=7);
+    D_800B7780=shotTick=tickDelta(ticks);
     D_8009A9A0->time+=D_800B7780;
     animateTerrain();
     D_800B7790=&controls;
