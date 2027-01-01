@@ -454,6 +454,14 @@ static void drawFrame(int w,int h,int battle,int shieldTest,const CameraView *in
     terrainFadeCapture(frame.x,frame.y,frame.w,frame.h);
     cameraEnd(view);
 }
+
+// Leave up to 12 ms for input, counting simulation, drawing and the swap
+// towards a 60 Hz frame. The simulation still advances in 1/30 s steps.
+static DWORD battleFrameWait(int64_t elapsed,int64_t frequency){
+    if(elapsed<=0 || frequency<=0)return 12;
+    double remaining=1000./60-1000.*elapsed/frequency;
+    return (DWORD)fmin(12.,fmax(0.,remaining));
+}
 #include "weapon_checks.h"
 #include "drill_checks.h"
 #ifdef __EMSCRIPTEN__
@@ -1101,6 +1109,9 @@ int main(int argc,char **argv){
         }
         if(saveTest==2)goto done;
     }
+    LARGE_INTEGER frameHz={0};
+    if(battle==1 && !proof && !saveTest && !QueryPerformanceFrequency(&frameHz))
+        frameHz.QuadPart=0;
     DWORD prev=GetTickCount();
     int frames=0;
     float pending=0;
@@ -1210,6 +1221,8 @@ int main(int argc,char **argv){
             resetMouse();
             now=prev=GetTickCount();
         }
+        LARGE_INTEGER frameStart;
+        int timed=frameHz.QuadPart>0 && actors.count>=512 && QueryPerformanceCounter(&frameStart);
         float dt=proof || saveTest || !ticks?1.f/30:fminf(.1f,(now-prev)*.001f);
         if(renderFrames)renderBenchmarkTick();
         else if(!routeFrame)pending+=dt;
@@ -1336,7 +1349,14 @@ int main(int argc,char **argv){
                 break;
             }
         }
-        if(!proof && !saveTest)MsgWaitForMultipleObjects(0,NULL,FALSE,12,QS_ALLINPUT);
+        if(!proof && !saveTest){
+            DWORD wait=12;
+            LARGE_INTEGER end;
+            if(timed && w && h && GetForegroundWindow()==hwnd && !IsIconic(hwnd) && QueryPerformanceCounter(&end))
+                wait=battleFrameWait(end.QuadPart-frameStart.QuadPart,frameHz.QuadPart);
+            // The browser worker must yield even when a long frame used the whole budget.
+            MsgWaitForMultipleObjects(0,NULL,FALSE,wait,QS_ALLINPUT);
+        }
     }
 done:
     if(field.ready){

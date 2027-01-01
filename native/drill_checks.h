@@ -87,6 +87,11 @@ static void checkSmallBatches(HWND hwnd){
 }
 static void checkDrill(HWND hwnd,HDC dc,int batch){
     CHECK(!IsWindowVisible(hwnd) && !savePath[0] && !recording && !device);
+    // Counter units differ between Windows and the browser.
+    CHECK(battleFrameWait(10000,1000000)==6 && battleFrameWait(100000,10000000)==6);
+    CHECK(battleFrameWait(4000,1000000)==12 && battleFrameWait(15000,1000000)==1);
+    CHECK(!battleFrameWait(16667,1000000) && !battleFrameWait(100000,1000000));
+    CHECK(battleFrameWait(-1,1000000)==12 && battleFrameWait(1,0)==12);
     int spawns=D_8009A9A0->spawnCount;
     for(int i=0;i<30;i++){advanceMoving();runTick(0,0,0);audioTick();}
     menuEnabled=1;
