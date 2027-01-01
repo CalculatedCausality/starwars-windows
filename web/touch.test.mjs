@@ -215,8 +215,12 @@ try {
     assert.ok(block.width===strike.width && block.height===strike.height &&
         block.width>=2*block.height && block.x===strike.x && block.y+block.height<strike.y,
         "Block and Attack should have matching wide targets");
-    const pad=await page.locator("#touch .stick").boundingBox();
-    assert.ok(pad.y+pad.height<landscape.height*.86,"Stick obscures health bar");
+    for(const size of [{width:667,height:375},{width:1024,height:768},landscape]){
+        await page.setViewportSize(size);
+        const pad=await page.locator("#touch .stick").boundingBox();
+        const picture=Math.min(size.height,size.width*9/16);
+        assert.ok(pad.y+pad.height<(size.height-picture)/2+picture*185/240,"Stick obscures subtitles");
+    }
     await touch("touchStart",stick);
     stick.y-=36;
     await touch("touchMove",stick);

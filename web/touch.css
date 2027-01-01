@@ -111,7 +111,10 @@
 #sound { position: fixed; left: var(--safe-left); bottom: var(--safe-bottom) }
 @media (orientation: landscape) {
     /* Keep the health bar below the stick and gun statistics above the keys. */
-    #touch:is([data-mode="walk"],[data-mode^="lost"]) .stick { bottom: 13dvh }
+    #touch[data-mode^="lost"] .stick { bottom: 13dvh }
+    /* Two lines start at HUD row 185/240. Allow for a centred 16:9
+       picture on tablets with black bars above and below it. */
+    #touch[data-mode="walk"] .stick { bottom: max(23dvh, calc(50dvh - 15vw)) }
     #touch[data-mode="gun"] .top { top: 7dvh }
 }
 @media (orientation: landscape) and (max-height: 410px) {
