@@ -6,6 +6,7 @@
 #include "../native/editor/raster.h"
 #include "../native/editor/spatial.h"
 #include "editor_view.h"
+#include "editor_session.h"
 
 /* The worker owns the only editable document. The game worker reopens the
    last committed pair, checking the source and copy before relocation. */
@@ -175,36 +176,72 @@ static int saveMap(WebMap *m,char error[160]){
 
 EM_JS(void, mapInit,(int index,int count),{
     const e=self.tpmMap={commands:[],levels:[],send:msg=>self.postMessage({type:"editor",...msg})};
+    e.stop3D=()=>{
+        if(e.stopped)return;
+        e.stopped=true;
+        if(e.endFrame)e.endFrame();
+        e.send({event:"deviceLost"});
+    };
+    e.commands.push=function(data){
+        const n=Array.prototype.push.call(this,data);
+        if(e.wake)e.wake();
+        return n;
+    };
     self.addEventListener("message",({data})=>{
         if(!data || data.type!=="editor")return;
         if(data.op==="surface"){e.canvas=data.canvas;return;}
-        if(!Array.isArray(data.args))data.args=[];
-        if(data.op==="view"){e.view=data;return;}
-        const last=e.commands[e.commands.length-1];
-        if(data.op==="scene" && last && last.op==="scene" && data.args[0]===last.args[0]){
-            const op=data.args[0];
-            if(op>=2 && op<=5){
-                for(let i=7;i<data.args.length;i++)last.args[i]+=data.args[i];
-                return;
+        if(!Array.isArray(data.args))data.args=null;
+        data.path=null;
+        if(data.op==="view"){e.view=data;if(e.wake)e.wake();return;}
+        const last=e.commands[e.commands.length-1],a=data.args;
+        if(data.op==="nav" && last && last.op==="nav" && last.token===data.token &&
+           a && last.args && ((a[0]===4 && a.length===16) || (a[0]===10 && a.length===10)) &&
+           last.args.length===a.length && a.every((v,i)=>Number.isFinite(v) &&
+             ((a[0]===4?(i===10 || i===11):i===9) || v===last.args[i]))){
+            // Keep excursions for C's gesture threshold, even on a return to origin.
+            if(a[0]===4){
+                data.path=last.path||[];
+                data.path.push(last.args);
             }
-            if(op===0 || op===6)e.commands.pop();
+            e.commands.pop();
         }
         e.commands.push(data);
     });
     e.start=()=>e.send({event:"start",index,count,levels:e.levels});
 });
 
-enum {NONE,VIEW,OPEN,SELECT,APPLY,MOVE,UNDO,REDO,SAVE,PLAY,CLONE,ADD_POINT,BLOCK,PASTE,CLEAR,EXIT_EDITOR,ACTIONS,SCENE,GUN};
-EM_JS(int, mapCommand,(int *args),{
+EM_ASYNC_JS(void,editorWait,(int rendered),{
+    const e=self.tpmMap;
+    if(rendered){
+        // Limit work in flight even when software rendering spans many refreshes.
+        const gpu=self.tpmGPU;
+        try{
+            const done=Promise.all([new Promise(resolve=>requestAnimationFrame(resolve)),
+                                    gpu.submitted?gpu.submitted():null]);
+            await Promise.race([done,new Promise(resolve=>{e.endFrame=resolve;})]);
+        }catch(error){e.stop3D();}
+        finally{e.endFrame=null;}
+    }
+    if(!e.commands.length && !e.view)await new Promise(resolve=>{e.wake=resolve;});
+    e.wake=null;
+});
+
+EM_JS(int, mapCommand,(double *raw),{
     const e=self.tpmMap;
     const data=e.commands.shift() || e.view;
     if(!data)return 0;
     if(data===e.view)e.view=null;
     const ops=["","view","open","select","apply","move","undo","redo","save","play",
-               "clone","point","block","paste","clear","exit","actions","scene","gun"];
-    if(data.op==="actions")e.action=data;
-    for(let i=0;i<16;i++)HEAP32[(args>>2)+i]=data.args[i]|0;
-    return ops.indexOf(data.op);
+               "clone","point","block","paste","clear","exit","actions","scene","gun","draft","dismiss","search","place",
+               "filter","choose","copy","nav","eventDraft"];
+    if(data.op==="eventDraft")e.eventFields=data.source;
+    e.path=data.path;
+    if(data.op==="actions" || data.op==="search" || data.op==="filter" || data.op==="nav")e.action=data;
+    const p=raw>>3, n=Array.isArray(data.args)?data.args.length:-1;
+    HEAPF64[p]=typeof data.token==="number"?data.token:NaN;
+    HEAPF64[p+1]=n;
+    for(let i=0;i<n && i<16;i++)HEAPF64[p+2+i]=typeof data.args[i]==="number"?data.args[i]:NaN;
+    return ops.indexOf(data.op)||-1;
 });
 
 static int renderMap(WebMap *m,int a[],char error[160]){
@@ -226,49 +263,123 @@ static int renderMap(WebMap *m,int a[],char error[160]){
     return 1;
 }
 
-EM_JS(void, pushItem,(int type,int id,int point,const char *label,int x,int y,int z,
-                      int located,int movable,int radius,int selected),{
-    const item={type,id,point,title:UTF8ToString(label),x,y,z,located,movable,radius};
-    if(selected)self.tpmMap.selected=item;
-    else self.tpmMap.items.push(item);
+EM_JS(int,readEventFields,(char *out,int count),{
+    const values=self.tpmMap.eventFields;
+    if(!Array.isArray(values) || values.length!==count)return 0;
+    for(let i=0;i<count;i++){
+        const v=values[i];
+        if(typeof v!=="string" || v.length>=128)return 0;
+        for(let j=0;j<v.length;j++){
+            const c=v.charCodeAt(j);
+            if(!c || c>255)return 0;
+            HEAPU8[out+128*i+j]=c;
+        }
+        HEAPU8[out+128*i+v.length]=0;
+    }
+    return 1;
 });
-
-static void sendItem(EdDoc *d,EdRef ref,int selected){
+static void sendInspector(EdDoc *d,EdRef ref,int donor){
     EdItem r;
     if(!edItem(d,ref,&r))return;
-    pushItem(ref.type,ref.id,ref.point,r.title,r.x,r.y,r.z,r.location,r.movable,r.radius,selected);
-    if(selected)for(int i=0;i<r.count;i++){
+    EM_ASM({self.tpmMap.selected=({type:$0,id:$1,point:$2,title:UTF8ToString($3)});},ref.type,ref.id,ref.point,r.title);
+    EditorEventForm event;
+    int mission=ref.type==ED_EVENT;
+    if(mission)r.count=editorEventForm(d,&event);
+    else editorFields(ref,&r);
+    EM_ASM({
+        self.tpmMap.inspector=({route:$0,actor:$1,block:$2,paste:$3,focus:$4,edits:$5,mission:$6});
+    },ref.type==ED_ACTOR,ref.type==ED_ACTOR || ref.type==ED_WAY,ref.type==ED_BLOCK,donor>=0,r.location,r.count,mission);
+    for(int i=0;i<r.count;i++){
+        if(mission){
+            EditorEventField *p=event.fields+i;
+            EM_ASM({
+                const value=String.fromCharCode(...HEAPU8.subarray($1,$1+$2));
+                self.tpmMap.fields.push([UTF8ToString($0),value,$3,$4,UTF8ToString($5),[]]);
+            },p->name,event.original.values[i],strlen(event.original.values[i]),p->low,p->high,p->type);
+            if(!strcmp(p->type,"select"))for(int flag=p->low;flag<=p->high;flag++)
+                EM_ASM({self.tpmMap.fields[$0][5].push([$1,UTF8ToString($2)]);},i,flag,itemName(flag));
+            continue;
+        }
         EdField f=r.field[i];
         EM_ASM({self.tpmMap.fields.push([UTF8ToString($0),$1,$2,$3]);},f.label,f.value,f.low,f.high);
     }
 }
 
 #include "editor_actions.h"
-static void sendState(WebMap *m,int op){
-    EdDoc *d=&m->doc;
-    EdVersion *v=&d->now;
-    EdRef s=v->selected;
-    EM_ASM({self.tpmMap.items=[];self.tpmMap.fields=[];});
-    int counts[]={1,edCount(v,0x14c),0,edCount(v,0x158),17,edCount(v,0x1b0),
-                  d->terrain.movers,0,d->eventCount};
-    if(s.type==ED_ACTOR || s.type==ED_WAY)counts[ED_WAY]=edShort(edSpawn(v,s.id)+98);
-    for(int t=0;t<ED_TYPES;t++)for(int i=0;i<counts[t];i++)
-        sendItem(d,t==ED_WAY?(EdRef){t,s.id,i}:(EdRef){t,i,0},0);
-    sendItem(d,s,1);
-    editorActionsState(d);
+#include "editor_navigation.h"
+static void sendObjects(EditorSession *session,const int *a){
+    EditorList *list=&session->list;
+    char query[128];
+    const char *text=actionQuery(query,sizeof query)?query:NULL;
+    editorFilter(list,session->doc->now.selected,a[0],a[1],a[2],text);
+    list->request=a[3];
+    EM_ASM({self.tpmMap.rows=[];});
+    if(a[0]==ED_BLOCK){
+        editorBlocks(list,session->doc,text);
+        for(int i=0;i<list->matches && i<200;i++){
+            EdItem item;
+            if(edItem(session->doc,(EdRef){ED_BLOCK,list->blocks[i]},&item))
+                EM_ASM({self.tpmMap.rows.push([$0,UTF8ToString($1)]);},i,item.title);
+        }
+    }
+    for(int i=0;i<list->count;i++){
+        EditorObject *o=list->rows+i;
+        if(!o->shown)continue;
+        char label[104];
+        snprintf(label,sizeof label,"%s%s",o->ref.type==ED_ACTOR?"Actor ":"",o->title);
+        EM_ASM({self.tpmMap.rows.push([$0,UTF8ToString($1)]);},i,label);
+    }
     EM_ASM({
         const e=self.tpmMap;
-        e.send({event:"state",items:e.items,fields:e.fields,selected:e.selected,index:$0,original:$1,
-                actions:e.actions,undo:$2,redo:$3,dirty:$4,revision:$5,opened:$6,saved:$7});
+        e.send({event:"objects",token:$0,request:$1,rows:e.rows,index:$2,help:UTF8ToString($3),hint:UTF8ToString($4)});
+        e.rows=null;
+    },session->generation,list->request,list->index,a[0]==ED_BLOCK?
+      "Select a block, choose Copy block, then select the destination and choose Paste block. Undo reverses one change.":
+      a[0]==ED_EVENT?"Choose a mission line and edit its fields. Apply updates Mission rules. Reset restores the current line.":
+      a[1]?list->hint:"Select an object in the list or on the map. Drag its marker to move it. Apply saves field changes to the map.",list->hint);
+}
+static void sendState(WebMap *m,EditorSession *session,int op){
+    EdDoc *d=&m->doc;
+    EdVersion *v=&d->now;
+    int changed=op==OPEN || !session->generation || session->publishedSerial!=v->serial;
+    EdRef old=session->publishedSelection;
+    int selection=old.type!=v->selected.type || old.id!=v->selected.id || old.point!=v->selected.point;
+    int inspect=changed || selection || session->pending;
+    if(op==OPEN){session->list.donor=-1;session->camera.scale=.22;}
+    int oldRoute=old.type==ED_ACTOR || old.type==ED_WAY?old.id:-1;
+    int newRoute=v->selected.type==ED_ACTOR || v->selected.type==ED_WAY?v->selected.id:-1;
+    if(changed || oldRoute!=newRoute){
+        if(!editorCollect(&session->list,d))EM_ASM({self.tpmMap.send({event:"error",message:"Not enough memory for the object list."});});
+        session->publishedSerial=v->serial;
+    }
+    session->publishedSelection=v->selected;
+    if(inspect){
+        EM_ASM({self.tpmMap.fields=[];});
+        sendInspector(d,v->selected,session->list.donor);
+    }
+    sessionPublish(session);
+    editorActionsState(d,session->generation);
+    EM_ASM({self.tpmMap.forms=[];});
+    for(int i=0;i<2;i++){
+        EditorForm f=editorForm(d,m->revision,i);
+        EM_ASM({self.tpmMap.forms.push({status:UTF8ToString($0),discard:UTF8ToString($1),
+            leave:UTF8ToString($2),blocked:UTF8ToString($3),dismiss:UTF8ToString($4)});},
+            f.status,f.discard,f.leave,f.blocked,f.dismiss);
+    }
+    EM_ASM({
+        const e=self.tpmMap;
+        e.send({event:"state",forms:e.forms,fields:e.fields,selected:e.selected,inspector:e.inspector,index:$0,original:$1,
+                actions:e.actions,undo:$2,redo:$3,dirty:$4,revision:$5,opened:$6,saved:$7,
+                inspect:$8,redraw:$9});
     },m->index,m->original,d->cursor,d->total-d->cursor,d->saved!=v->serial,m->revision,
-      op==OPEN,op==SAVE);
+      op==OPEN,op==SAVE,inspect,changed || selection);
 }
 
-static int changeMap(WebMap *m,int op,int a[],char error[160]){
+static int changeMap(WebMap *m,EditorSession *session,int op,int a[],char error[160]){
     EdDoc *d=&m->doc;
     EdRef s=d->now.selected;
     switch(op){
-    case ACTIONS:return editorActionsChange(d,error);
+    case ACTIONS:return editorActionsChange(session,error);
     case GUN:{
         EdRay ray={{a[0],a[1],100000},{0,0,-1}};
         EdVec p;
@@ -294,7 +405,13 @@ static int changeMap(WebMap *m,int op,int a[],char error[160]){
         return s.type==ED_BLOCK && edBlockChange(d,s.id,op==CLEAR?-1:a[0],error);
     case CLONE:case ADD_POINT:
         return (s.type==ED_ACTOR || s.type==ED_WAY) && edAppend(d,s.id,op==ADD_POINT,error);
-    case APPLY:return edApply(d,s,a+1,a[0],error);
+    case APPLY:{
+        if(session->draft.op==EVENT_DRAFT)
+            return editorEventApply(d,&session->event,session->draft.args[0],error);
+        int *values=session->draft.args;
+        if(s.type==ED_EVENT)return edMove(d,s,values[0],values[1],values[2],0,error);
+        return edApply(d,s,values,a[0],error);
+    }
     case MOVE:return edMove(d,s,a[0],a[1],a[2],a[3],error);
     case UNDO:case REDO:return edHistory(d,op==UNDO,error);
     case SAVE:case PLAY:return saveMap(m,error);
@@ -305,7 +422,10 @@ static int changeMap(WebMap *m,int op,int a[],char error[160]){
 int nativeEditor(HWND game,const char *base,int original,int test){
     (void)game;(void)test;
     WebMap m={0};
-    int a[16]={-1,original};
+    EditorSession session={.doc=&m.doc};
+    EditorCommand cmd={.op=OPEN,.args={-1,original}};
+    double raw[18];
+    int *a=cmd.args;
     for(int i=0;mapNameAt(i);i++)if(!_stricmp(base,mapNameAt(i)))a[0]=i;
     mapInit(a[0],campaignCount);
     for(int i=0;mapNameAt(i);i++){
@@ -313,9 +433,56 @@ int nativeEditor(HWND game,const char *base,int original,int test){
         EM_ASM({self.tpmMap.levels.push(UTF8ToString($0));},label);
     }
     EM_ASM({self.tpmMap.start();});
-    int op=OPEN;
     for(;;){
-        char error[160]={0};
+        int op=cmd.op;
+        char *error=session.error;
+        if(op==EVENT_DRAFT){
+            if(!*error && readEventFields(&session.event.values[0][0],a[0])){
+                session.eventInvalid=0;
+                session.draft=cmd;
+            }
+            goto receive;
+        }
+        if(op==NAVIGATE){
+            if(!*error && raw[2]==NAV_MOVE && session.input.active && !session.input.moved &&
+               session.input.start.id==raw[11] && session.camera.scene){
+                double point[2];
+                for(int i=0;EM_ASM_INT({
+                    const path=self.tpmMap.path;
+                    const v=path && path[$0];
+                    if(!v)return 0;
+                    HEAPF64[$1>>3]=v[10];HEAPF64[($1>>3)+1]=v[11];return 1;
+                },i,point);i++){
+                    if(editorCrossed(&session.input,point[0],point[1])){session.input.moved=1;break;}
+                }
+            }
+            if(!*error)navigate(&m,&session,raw+2);
+            goto receive;
+        }
+        if(op==FILTER_OBJECTS){
+            if(!*error)sendObjects(&session,a);
+            goto receive;
+        }
+        if(op==SCRIPT_SEARCH){
+            if(!*error)actionSearch(&m.doc,a[0],a[1]);
+            goto receive;
+        }
+        if(*error){
+            if(op==ACTIONS)EM_ASM({self.tpmMap.send({event:"actions",command:self.tpmMap.action.command,
+                error:UTF8ToString($0)});},error);
+            if(op==VIEW || op==PROPERTY_DRAFT)goto receive;
+            goto report;
+        }
+        if(op==PROPERTY_DRAFT || op==PLACEMENT)goto receive;
+        if(op==COPY_BLOCK){
+            session.list.donor=m.doc.now.selected.id;
+            EM_ASM({self.tpmMap.send({event:"copy",token:$0,id:$1});},session.generation,session.list.donor);
+            goto receive;
+        }
+        if(op==DISMISS_DIALOGUE){
+            session.talk=(EditorTalkDraft){0};
+            goto receive;
+        }
         if(op==EXIT_EDITOR)break;
         if(op==OPEN){
             WebMap next={0};
@@ -325,10 +492,10 @@ int nativeEditor(HWND game,const char *base,int original,int test){
         }else if(!m.doc.name)edFail(error,"Open a map first.");
         else if(op==VIEW)renderMap(&m,a,error);
         else if(op==SCENE){
-            int result=editorView(&m.scene,&m.doc,&m.files,a,error);
+            int result=editorView(&m.scene,&m.doc,&m.files,a,session.camera.cut,error);
             if(result==0)op=VIEW;
         }
-        else if(!changeMap(&m,op,a,error) && !*error)edFail(error,"Select a matching record first.");
+        else if(!changeMap(&m,&session,op,a,error) && !*error)edFail(error,"Select a matching record first.");
         if(!*error && op==PLAY){
             HANDLE process=NULL;
             if(!editorPlayStart(m.doc.name,m.original,&process)){
@@ -336,14 +503,34 @@ int nativeEditor(HWND game,const char *base,int original,int test){
                 CloseHandle(process);
                 op=SAVE;
             }else{
-                sendState(&m,SAVE);
+                sendState(&m,&session,SAVE);
                 edFail(error,"Saved the copy, but the playtest could not start.");
             }
         }
+report:
         if(*error)EM_ASM({self.tpmMap.send({event:"error",message:UTF8ToString($0),view:$1});},error,op==VIEW);
-        else if(op!=VIEW)sendState(&m,op);
-        while(!(op=mapCommand(a)))emscripten_sleep(16);
+        else if(op!=VIEW){
+            if(op!=ACTIONS)session.talk=(EditorTalkDraft){0};
+            sendState(&m,&session,op);
+        }
+receive:
+        while(!(op=mapCommand(raw))){
+            int draw=m.scene.redraw && !EM_ASM_INT({return +!!self.tpmMap.stopped;});
+            m.scene.redraw=0;
+            if(draw){
+                webPreviewPass(1);
+                edViewDraw(&m.scene.view,&m.doc,&m.scene.mesh,m.scene.whole);
+                webPreviewPass(0);
+                webPresent();
+            }
+            editorWait(draw);
+        }
+        sessionRead(&session,&cmd,op,raw[0],raw+2,(int)raw[1]);
     }
+    free(session.list.rows);
     disposeMap(&m);
+    // Return via Emscripten's main-loop callback so EXIT_RUNTIME fires
+    // even when the last wake-up came directly from a worker message.
+    emscripten_sleep(0);
     return 0;
 }

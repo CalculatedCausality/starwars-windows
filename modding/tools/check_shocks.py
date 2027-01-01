@@ -8,6 +8,7 @@ import sys
 from tempfile import TemporaryDirectory
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from save_version import SAVE_VERSION
 from check_menu_load import fingerprint
 from check_story import EXE, HEADER_SIZE, benchmark_env, snapshot
 
@@ -22,7 +23,7 @@ def pieces(log):
 
 def verify_markers(data, rows, count, *, fresh_start):
     assert len(data) == HEADER_SIZE + 8*count + 4
-    assert unpack_from('<5I', data) == (0x504d0002, 3, 0, 1, count)
+    assert unpack_from('<5I', data) == (SAVE_VERSION, 3, 0, 1, count)
     assert unpack_from('<I', data, len(data)-4)[0] == fingerprint(data[:HEADER_SIZE]) ^ fingerprint(data[HEADER_SIZE:-4])
     flags = data[HEADER_SIZE+6:-4:8]
     # Only a fresh battle grants scatter ammo and records the
@@ -102,7 +103,7 @@ def check_battle_rifles(root):
 
     def check_recording(rows, count):
         data = slot.read_bytes()
-        assert unpack_from('<5I', data) == (0x504d0002, 3, 0, 1, count)
+        assert unpack_from('<5I', data) == (SAVE_VERSION, 3, 0, 1, count)
         pads = data[HEADER_SIZE+7:-4:8]
         assert len(pads) == count and pads[0] == 0  # Reserved for campaign ratings.
         launches = set()
@@ -187,7 +188,7 @@ def check_breakup(root):
     assert 'Saved route at tick 2074' in flight
     assert pieces(flight) == pieces(live)[:5]
     saved = slot.read_bytes()
-    assert unpack_from('<5I', saved) == (0x504d0002, 9, 1, 0, 2074)
+    assert unpack_from('<5I', saved) == (SAVE_VERSION, 9, 1, 0, 2074)
     assert unpack_from('<3h', saved, 24) == (-17792, -7678, -22016)
     assert unpack_from('<3i', saved, 32) == (85, 13, 0)
     continued = run('--test-resume')

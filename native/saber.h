@@ -1,7 +1,7 @@
 // Input is sampled after recording/replay, in simulation ticks. A tap keeps
 // its direction even if the player releases the movement key before contact.
 enum SaberMove { STILL, ADVANCE, RETREAT, LEFT_CUT, RIGHT_CUT, DASH };
-int nativeMeleeGuard(void){return !restoring || inputs[ticks].block==NATIVE_GUARD;}
+int nativeMeleeGuard(void){return !restoring || (inputs[ticks].block&GUARD_MASK)==NATIVE_GUARD;}
 typedef struct {unsigned until; int move;} SaberTap;
 static struct {
     SaberTap taps[3];
@@ -25,7 +25,7 @@ static void saberFace(Player *p){
         if(abs(x)>390 || abs(y)>390)continue;
         int d=x*x+y*y;
         if(!d || d>=best)continue;
-        int angle=lroundf(atan2f(-x,y)*651.89865f);
+        int angle=floatHeading(-x,y);
         int diff=((angle-p->around+2048)&4095)-2048;
         if(abs(diff)>510 || findSphereSweepHitFace(&p->at,&a->at,96,0,3,2,0))continue;
         best=d;turn=diff;
@@ -115,9 +115,10 @@ int saberDamage(void *victim,void *source,int damage){
         if(!saber.stop)playNonPositionalSound(D_8007A738[3]+ticks%3,0);
         saber.stop=2;
     }
-    // Deployed shields fade with the actor's remaining health. Let them
-    // absorb half of blade and bolt damage, always allowing progress.
+    // Only old replays halved contacts. In actor2.c a defence can stop a
+    // hit; the halo itself suppresses shot shock in resolveShotImpact.
     if(a->body->halo>=0 && (blade || by->what==BODY_SHOT) &&
-       a->kind && !_strnicmp(a->kind->name,"destroyr",8))return (damage+1)/2;
+       a->kind && !_strnicmp(a->kind->name,"destroyr",8) &&
+       !replayRule(ORIGINAL_DESTROYER))return (damage+1)/2;
     return damage;
 }

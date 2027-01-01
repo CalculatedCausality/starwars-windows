@@ -14,6 +14,10 @@ typedef struct {
     unsigned editable;
 } EdStep;
 
+static inline int edSpokenArg(int op){
+    return op==56?2:op==57?0:op==59?1:-1;
+}
+
 /* An ANSWER's link enumerates choices. Selecting it resumes one step
    later, except that runActorScript stops before an inline END. */
 static inline void edReplyBranches(char out[96],const uint8_t *steps,int count,int i){

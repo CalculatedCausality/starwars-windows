@@ -163,12 +163,9 @@ static void fxWave(const Shot *s,const Matrix *m){
         glBegin(GL_TRIANGLE_STRIP);
         for(int row=i;row<=i+1;row++)for(int col=0;col<2;col++){
             int k=j+(col^((i+j)&1));
-            u32 color=0;
-            if(k>0 && k<8){
-                if(row==1)color=evil?0x102030:0x403020;
-                if(row==2)color=k==1 || k==7?(evil?0x1f2f6f:0x3f2f4f):(evil?0x304080:0x706050);
-            }
-            fxVertex(transform(m,((k*64-256)*size)>>12,((row*64-256+fxCurve[k]*6)*size)>>12,0),color,intensity);
+            SVec p=forceWavePoints[row][k];
+            fxVertex(transform(m,(p.x*size)>>12,(p.y*size)>>12,0),
+                     forceWaveColors[evil][row*9+k],intensity);
         }
         glEnd();
     }

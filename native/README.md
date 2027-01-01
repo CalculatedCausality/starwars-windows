@@ -9,39 +9,16 @@ Follow the [Windows build steps](../README.md#windows), then double-click
 campaign as the WebAssembly player. Both use the eleven original EU disc
 missions and dialogue, with two extra [spider droids](#base-campaign-spider-droids).
 
-Click a menu item or use arrows and Enter. On the title
-screen, **Campaign Levels** lists all eleven missions in story order.
-**Bonus Games** has Gungan battle, Canyon assault, Relay defence, Podrace,
-Space battle, Tower defence, Hangar guns, Theed river run, Lost missions
-and the 3D map editor. In a campaign mission or ground battle, press
-**Esc → Main Menu** to return to the title screen. Esc pauses or
-returns to the choice that opened a submenu. The widescreen menu uses the EU title painting,
+See the player guide for [title screen navigation and browser play](../README.md#play-in-a-browser)
+and [Bonus Games](../README.md#bonus-games).
+The widescreen menu uses the EU title painting,
 logo, bitmap lettering and blue selection bar. The bar slides between
 neighbouring choices and jumps when the selection wraps.
 
-For the web version, see [Play in a browser](../README.md#play-in-a-browser).
-
 ## Campaign controls
 
-| Action | Keyboard and mouse | XInput controller |
-| --- | --- | --- |
-| Move forward or back, turn left or right | W/S, A/D | Left stick or D-pad |
-| Run | Hold Shift | Push the left stick fully forward or hold RB |
-| Sidestep | Alt + A/D | Right stick left/right or hold LB while turning |
-| Jump | Space | A |
-| Attack | Left click or Ctrl | X |
-| Block with the lightsaber | Hold right mouse button or B | Hold the left stick button |
-| Force Push | Q | Y |
-| Previous / next weapon | Z / X | Left / right trigger |
-| Use a switch or talk | E | B |
-| Choose and confirm a reply | Up/Down, then E or Enter | D-pad, then B or A |
-| Pause | Esc | Start |
-
-The click that focuses the window counts as an attack. Tap repeatedly to
-chain strikes or hold for a sustained attack. Face a melee attacker to block
-the blow. Release the button you used to start a conversation before answering.
-In menus, move with the D-pad, select with **A** and go back with **B**.
-Use the menu to change combat settings.
+See [Campaign controls](../README.md#campaign-controls) for keyboard,
+mouse and controller bindings. The click that focuses the window counts as an attack.
 Press **F** to toggle free flight (WASD, Q/E, arrows). The game keeps running.
 
 ### Vines, ropes and ledges
@@ -53,9 +30,9 @@ Press **Jump** to climb up where there’s room or **Use** to let go.
 
 ### Keycards and quest items
 
-Press **I** during play or choose **Inventory** from the pause menu. On
-a controller press **Start**, select **Inventory** and press **A**. Use
-the arrows, D-pad or mouse to inspect the pictures and descriptions.
+Open **Inventory** from the pause menu or use the
+[campaign controls](../README.md#campaign-controls). Use the arrows,
+D-pad or mouse to inspect the pictures and descriptions.
 Move past the fourth row to see more. Press **Esc** or **B** to go back.
 The same controls work during an editor playtest.
 
@@ -85,10 +62,9 @@ fingerprint or the editor checks a copy. `audio.h` decodes the recordings
 and plays them through Windows waveOut. You can play silently if the sound
 device is unavailable. Movies stay in `modding/movies/`.
 
-**Save game** in the pause menu writes one slot at `saves/game.sav` in a
-portable copy or `%LOCALAPPDATA%\PhantomMenaceNative\game.sav` in a disc
-installation. Back it up together with
-`game.sav.rating` in the same folder to keep your campaign record.
+See [Saves and backups](../README.md#saves-and-backups) for Windows save
+locations and what to keep before replacing an older save.
+
 The empty `game.sav.lock` file lets only one copy of the game save at a time.
 If another window is saving, try again once it finishes. The lock file can
 stay in place and needs no backup.
@@ -96,9 +72,6 @@ Loading replays recorded inputs from the start of the current level without
 drawing intermediate frames. Long sessions take longer to restore. Keep the
 same level files and game version. Changed level data is rejected, and
 restoration checks position, health, actor count and kills before resuming.
-
-Old Expanded saves cannot be played. Your private data and editor copies
-stay in place. Back up the old slot before you save a new game.
 
 Keep your [editor copies](#level-editor) and original disc files. You can
 [export the converted data](../README.md#reuse-a-windows-game-folder)
@@ -123,36 +96,14 @@ nice -n 10 native/build/level.exe GARDEN
 
 ## Lost missions
 
-Choose **Bonus Games → Lost missions** on the title screen. Pick
-any mission, or play them in order by choosing the next one after a win.
-These reconstructions use the European game's models, textures and sound,
-including the STAP tutorial and the soldiers' unused dialogue. The routes,
-encounters and vehicle controls are new. They leave Base and its saves alone.
+See [Lost missions](../README.md#lost-missions) for controls and routes.
+To open a mission directly on Windows, use:
 
-| Action | Keyboard and mouse | XInput controller |
-| --- | --- | --- |
-| Move or steer | WASD or arrows | Left stick or D-pad |
-| Board, get off or speak | E | B |
-| Swing the lightsaber or fire | Left click or Ctrl | X or right trigger |
-| Deflect blaster bolts with the lightsaber | Hold right mouse button or B | Hold left trigger or left stick button |
-| Jump, boost the STAP or fire the AAT cannon | Space | A |
-| Pause and check the objective | Esc | Start |
-
-**Swamp STAP** (`level.exe --stap`). Board the empty STAP and follow the
-channel. Hold forward and boost to get past the scouts, or fire the twin
-blasters as you steer around the trunks. You need dry land to get off.
-Walk over to Qui-Gon and Jar Jar on the far bank.
-
-**Across the river** (`level.exe --antitank`). Approach the two Naboo
-soldiers near the entrance. Find their captain on the left and collect
-the launcher beside him. If you meet him first, speak to the soldiers
-and return to him. Step into the open between the pillars. The launcher
-tracks the tank across the water, but the pillars can stop a missile.
-
-**Obi-Wan's AAT** (`level.exe --aat`). Drive through Theed and under the
-palace arch. Use the side guns against battle droids. The main cannon
-tracks enemy tanks and barricades ahead. Each barricade takes two hits.
-The health bar shows the vehicle's armour while you're aboard.
+| Mission | Command |
+| --- | --- |
+| Swamp STAP | `level.exe --stap` |
+| Across the river | `level.exe --antitank` |
+| Obi-Wan's AAT | `level.exe --aat` |
 
 `--test-stap`, `--test-antitank` and `--test-aat` each run two routes in
 a hidden Windows game window. They also check failure, retry, focus loss,
@@ -323,6 +274,13 @@ overlapping hits, blast distance, mid-fight saves and mixed old/new inputs.
 Before rolling back to `a624f85`, keep your save and its rating together.
 Use a pre-shock save with the earlier build; it cannot reproduce new hits.
 
+**Rolling back version 3 saves:** New saves include combat difficulty,
+destroyer hits, tank fire and sling shocks. Loading version 1 or 2 leaves
+the original files alone until you choose **Save game**. That writes version 3.
+Before going back to `b0647d5`, back up both files and restore a matching
+older pair. The earlier game disables loading a version 3 slot. Choosing
+**Save game** there can replace it without a second confirmation.
+
 Some droids break apart when defeated. The arms, legs, rifle and other
 visible parts spin away from the last pose, bounce and come to rest at the
 height of the floor where the droid fell. The game plays the explosion
@@ -338,7 +296,7 @@ breakup effects. The save format and level pack are unchanged.
 
 ## Weapons and gameplay checks
 
-See [Campaign controls](#campaign-controls) for attacks and blocking.
+See [Campaign controls](../README.md#campaign-controls) for attacks and blocking.
 A successful deflection no longer cuts the next guard short.
 Older saves replay their recorded blocks at the old range.
 
@@ -453,7 +411,7 @@ and check carrying. `FINAL --test-crate` uses forward and interact to push.
 `SWAMP --test-water` checks swimming; `FEDSHIP --test-pickup` checks healing.
 `FEDSHIP --test-finish` invokes the win action and checks SWAMP startup.
 Level transitions launch another process with per-character health, ammo,
-items and campaign flags. Version 2 saves include the level's starting state.
+items and campaign flags. Saves from version 2 onwards include the level's starting state.
 `FEDSHIP --test-audio` checks for non-silent music, dialogue and effects
 and buffers returned by Windows. Other encounter checks mix silently.
 `--test-menu` exercises title, resized click targets, level selection,
@@ -593,16 +551,18 @@ A full game from the Trade Federation ship earns a rating with the EU
 disc's rank names. Skill starts at four and rises by one after each win,
 up to nine, until the first death in your campaign record. Successful loads
 in that record cost one rank each time you pass 5, 15, 40, 80 and 100 loads.
-Restart keeps your record. Loading restores it from the save, then counts
-that load. Scoring leaves combat damage and enemy placement unchanged.
+At three and seven deaths in a level, skill drops by one, down to zero.
+This affects damage, enemy placement and scripted encounters. Restarting
+or loading an earlier save of that level keeps your deaths. Loading a
+different level restores its saved record. Each successful load counts once.
 
 You can play a compatible Base save without a matching rating file.
 The results show just the times recorded from that mission onwards. This
 also applies if you start partway through the story from **Campaign Levels**.
 The optional `.rating` file is tied to the exact save. If writing it fails,
 the game confirms the save and warns you that the rating was left out.
-To undo the rating change, rebuild `3fade14` and keep the same pack. That
-version reads the same version 2 inputs and ignores the companion file.
+To undo the rating change, rebuild `3fade14` and keep the same pack. Use
+a version 2 save from that build. It ignores the companion file.
 
 `nice -n 10 python3 -IB modding/tools/check_cinema.py` compares the twelve
 movie headers and audio lengths with the disc, exercises short excerpts,
@@ -688,6 +648,13 @@ translated code, BIOS or memory image is linked. `bridge.h` supplies host
 pointers and callback bindings for comparisons with the reference code.
 
 ## Custom missions
+
+`modding/tools/fronts.py` builds Canyon assault and Relay defence.
+`modding/tools/gungans.py` defines the orders for the Gungan battle maps.
+When writing character scripts, face the speaker towards the player or
+use `GO` to approach first. Both characters must face each other to talk.
+Run `SHOOT` every frame during a burst. It sets its own animation, so
+starting another animation at the same time can prevent the shot.
 
 Choose **Bonus Games → Canyon assault**. Press **E** at the north switch,
 cross the lowered gate and use the south switch. Step onto the lit exit
@@ -1026,29 +993,10 @@ for an example). The builder writes `modding/built/NAME.MIS`, which
 
 ### Performance Test
 
-**Save before adding droids.** Once you add a test droid, saving stays
-disabled even if you clear the droids. Restart the level or load a game
-to save again. Finishing the test level leaves your saved game unchanged.
-
-1. Pause with **Esc** or **Start** and choose **Performance Test**.
-2. Use Left/Right on the keyboard or D-pad to change **Batch size** and
-   **Place**. Clicking either row also cycles the setting. Choose **Ahead
-   of me** for a local fight or **Across level** to spread the squads out.
-3. Select battle droids, droidekas, Vultures or mixed squads with **Enter**,
-   **A** or a click. Check how many fit. You can add up to 4,096 test droids.
-4. Choose **Resume** to play. Reopen **Performance Test** to see the live
-   droid and squad counts and the frame rate. **Clear test droids** removes
-   the added units.
-
-In **Gungan battle**, Gungans target the droids you add. To field the largest
-formation, start **Standard (271)**, choose **Across level**, set **Batch size**
-to **4096** and choose **Add mixed squads**. The 2,048 and 4,096 batches use
+See [Performance Test](../README.md#performance-test) for save precautions
+and troop placement. The 2,048 and 4,096 mixed batches use
 two staggered rows per squad. Each batch starts with 256 Vultures and 512
-droidekas, then fills the remaining places with riflemen. Existing troops
-and patrol routes can limit how many fit.
-
-In story missions, test droids can shoot ordinary characters. Key mission
-characters are protected from their fire.
+droidekas, then fills the remaining places with riflemen.
 
 `level.exe --test-drill-2048 BATTLE` and `level.exe --test-drill-4096 BATTLE`
 use the pause menu to place a full mixed batch. They check squad spacing

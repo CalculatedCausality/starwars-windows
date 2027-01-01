@@ -62,14 +62,8 @@ static int edTalkMatch(const char *s,const char *filter){
     for(;*s;s++)if(!_strnicmp(s,filter,n))return 1;
     return 0;
 }
-static int edTalkValue(const EdTalk *t,int slot){
-    return slot?t->replies[slot-1].text:t->text;
-}
 static int edTalkDirty(EdConversation *u){
-    if(u->index<0)return 0;
-    const EdTalk *t=u->talks+u->index;
-    for(int j=0;j<=t->count;j++)if(u->values[j]!=edTalkValue(t,j))return 1;
-    return 0;
+    return u->index>=0 && edTalkChanged(u->talks+u->index,u->values);
 }
 static int edTalkRecording(EdConversation *u,int button){
     int line=button==ET_LINE_PLAY?edTalkSelected(u->win,ET_LINES):
@@ -96,21 +90,14 @@ static void edTalkStop(EdConversation *u){
 static void edTalkButtons(EdConversation *u){
     HWND w=u->win;
     int dirty=edTalkDirty(u),id=edTalkSelected(w,ET_LINES),slot=u->slot;
-    int edit=u->index>=0 && slot>=0 && id>=0 && id!=u->values[slot],swap=0;
+    int choice=u->index<0?-1:edTalkChoice(u->talks+u->index,u->values,slot,id);
     char line[256],text[384]="";
-    if(edit){
-        const EdTalk *t=u->talks+u->index;
-        for(int j=0;j<=t->count;j++)if(u->values[j]==id){
-            if(!slot || !j)edit=0;
-            else swap=j;
-        }
-    }
     int speech;
     if(id>=0 && edLine(&u->doc->now,id,&speech,line,sizeof line))
         snprintf(text,sizeof text,"Line #%d, recording %d\r\n%s",id,speech,line);
     SetDlgItemTextA(w,ET_PREVIEW,id<0?"No matching lines.":text);
-    SetDlgItemTextA(w,ET_ASSIGN,swap?"S&wap replies":slot==0?"&Use as prompt":"&Use as reply");
-    EnableWindow(GetDlgItem(w,ET_ASSIGN),edit);
+    SetDlgItemTextA(w,ET_ASSIGN,choice>0?"S&wap replies":slot==0?"&Use as prompt":"&Use as reply");
+    EnableWindow(GetDlgItem(w,ET_ASSIGN),choice>=0);
     EnableWindow(GetDlgItem(w,ET_RESET),dirty);
     EnableWindow(GetDlgItem(w,ET_FIND),!dirty);
     edLockList(GetDlgItem(w,ET_QUESTIONS),dirty,&u->lockedRow);
@@ -167,30 +154,6 @@ static void edTalkLibrary(EdConversation *u){
     edTalkButtons(u);
 }
 
-/* A frequent pattern is CHOOSE v, CHOICE n, TALK, then SET v and END
-   for each reply. Link to the matching case of the *same* switch only.
-   The script can still gate entry next frame. For other control flow
-   show the actual instructions and leave the follow button disabled. */
-static int edTalkNext(const EdConversation *u,const EdTalk *t,int dest){
-    const EdStep *s=u->steps;
-    if(dest<0 || dest+1>=u->nsteps || s[dest].op!=12 || s[dest+1].op!=10)return -1;
-    int variable=s[dest].args[0],value=s[dest].args[1];
-    if(variable<0 || variable>=5)return -1;
-    for(int i=t->step-2;i>0;i--){
-        if(s[i].op==1)break;
-        if(s[i].op!=16 || s[i].args[0]!=variable)continue;
-        int hit=0,match=-1;
-        for(int j=i+1;j>=0 && j<u->nsteps && s[j].op==17;j=s[j].target){
-            if(j+1==t->step)hit=1;
-            if(s[j].args[0]==value && match<0)match=j+1;
-        }
-        if(!hit)continue;
-        for(int k=0;k<u->count;k++)
-            if(u->talks[k].script==t->script && u->talks[k].step==match)return k;
-        return -1;
-    }
-    return -1;
-}
 static void edTalkDetail(EdConversation *u){
     HWND w=u->win;
     int slot=u->slot=edTalkSelected(w,ET_REPLIES);
@@ -209,7 +172,8 @@ static void edTalkDetail(EdConversation *u){
                      s->args[0],s->args[1]);
         }else snprintf(detail+n,sizeof detail-n,"On choosing reply %d: ",slot);
         if(dest<0)strcat(detail,"stop for this frame.");
-        for(int i=dest;i>=0 && i<u->nsteps && i<dest+8;i++){
+        int end=edTalkPathEnd(u->steps,u->nsteps,dest);
+        for(int i=dest;i<end;i++){
             const EdStep *s=u->steps+i;
             n=strlen(detail);
             if(n+180>=sizeof detail)break;
@@ -223,11 +187,9 @@ static void edTalkDetail(EdConversation *u){
                 n=strlen(detail);
                 if(s->target<0)snprintf(detail+n,sizeof detail-n," (else stop)");
                 else snprintf(detail+n,sizeof detail-n," (else step %d)",s->target);
-                break;
             }
-            if(s->op==10 || s->op==9)break;
         }
-        if(slot)u->follow=edTalkNext(u,t,dest);
+        if(slot)u->follow=edTalkNext(u->steps,u->nsteps,u->talks,u->count,t,dest);
         if(u->follow>=0){
             const EdTalk *to=u->talks+u->follow;
             edLine(&u->doc->now,to->text,NULL,line,sizeof line);
@@ -399,8 +361,7 @@ static INT_PTR CALLBACK edConversationProc(HWND w,UINT msg,WPARAM wp,LPARAM lp){
         int line=edTalkSelected(w,ET_LINES);
         if(line<0 || !IsWindowEnabled(GetDlgItem(w,ET_ASSIGN)))return TRUE;
         EdTalk *t=u->talks+u->index;
-        for(int j=1;j<=t->count;j++)if(u->values[j]==line)u->values[j]=u->values[u->slot];
-        u->values[u->slot]=line;
+        if(!edTalkAssign(t,u->values,u->slot,line))return TRUE;
         edTalkShow(u,0);SetFocus(GetDlgItem(w,ET_REPLIES));
     }else if(id==IDOK && edTalkDirty(u)){
         char error[160]={0};

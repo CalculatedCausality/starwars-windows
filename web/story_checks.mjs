@@ -6,6 +6,8 @@ import {join} from "node:path";
 import {crc32} from "node:zlib";
 
 export const sha = bytes => createHash("sha256").update(bytes).digest("hex");
+export const SAVE_VERSION = Number(readFileSync(new URL("../native/save.h",import.meta.url),"utf8")
+    .match(/\bSAVE_VERSION=(0x[\da-f]+)/)[1]);
 export const levels = "FEDSHIP SWAMP GUNGA GARDEN QUEEN ESPA RACE MAUL BIGCITY ASSAULT FINAL".split(" ");
 export const defeats = {
     FEDSHIP:[29,14,1,15], ESPA:[73,62,16,200], RACE:[32,34,8,180], FINAL:[132,86,42,300]
@@ -113,7 +115,7 @@ export function verifySave([save,rating],data,times) {
     const index = times.length;
     const words = b => Array.from({length:b.length/4},(_,i)=>b.readUInt32LE(i*4));
     assert.equal(save.length,2416,"100-frame save length");
-    assert.deepEqual(words(save.subarray(0,24)),[0x504d0002,index,1,0,100,fingerprint(data)]);
+    assert.deepEqual(words(save.subarray(0,24)),[SAVE_VERSION,index,1,0,100,fingerprint(data)]);
     assert.equal(save.readUInt32LE(52),index,"carry destination");
     assert.equal(save[52+4+4*76+(970>>3)]&12,0,"rifle firing turn carried over");
     const checksum = (fingerprint(save.subarray(0,1612))^fingerprint(save.subarray(1612,-4)))>>>0;

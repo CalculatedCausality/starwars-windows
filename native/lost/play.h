@@ -127,7 +127,7 @@ static LostInput lostInput(void){
     const u8 *k=lost.held,*t=lost.tap;
     int dx=(k['D'] || k[VK_RIGHT])-(k['A'] || k[VK_LEFT]);
     int dy=(k['W'] || k[VK_UP])-(k['S'] || k[VK_DOWN]);
-    if(padPlaying){if(!dx)dx=-padX;if(!dy)dy=padY;}
+    if(padPlaying){if(!dx)dx=-padMoveX(padTaps);if(!dy)dy=padMoveY(padTaps);}
     if(padFrames==1)padQuiet();
     else if(padFrames)padFrames--;
     int pad=padPlaying?(padHeld&~padIgnore)|padTaps:0;
@@ -227,6 +227,7 @@ static int lostPlay(HWND hwnd,HDC dc,int original,int mode,int test){
         DWORD before=GetTickCount();
         unsigned pending=0;
         for(;;){
+            beginGameFrame();
             MSG msg;
             while(PeekMessageA(&msg,NULL,0,0,PM_REMOVE)){
                 if(msg.message==WM_QUIT)goto finished;
@@ -252,7 +253,7 @@ static int lostPlay(HWND hwnd,HDC dc,int original,int mode,int test){
                 lostDraw(hwnd);
                 CHECK(SwapBuffers(dc));
             }
-            MsgWaitForMultipleObjects(0,NULL,FALSE,10,QS_ALLINPUT);
+            waitForGameFrame(10,lostMenu());
         }
     }
 finished:

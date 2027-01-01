@@ -31,6 +31,5 @@ done
 # The library contains only gameplay code. Direct references and callback
 # tables keep the required functions alive at the final link.
 nice -n 10 llvm-link-14 "${objects[@]}" -o "$build/game.bc"
-nice -n 10 llvm-nm-14 -u "$build/game.bc" >"$build/needs.txt"
 nice -n 10 clang-14 --target="$target" -O2 -ffunction-sections -fdata-sections \
     -c "$build/game.bc" -o "$build/game.o"

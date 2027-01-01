@@ -1,7 +1,7 @@
 #pragma once
 
-// Saved states and transitions use these arrays by identity. Restore their
-// contents in place, including the terminator, whenever the tables reload.
+// Player transitions compare array addresses. Restore the C callbacks and
+// terminator in place whenever runtime.h reloads the tables.
 static void resetPlayerDispatch(void){
 #define RESET(state,...) do { \
     static const PlayerFunc slots[]={__VA_ARGS__,USUAL_ALL}; \

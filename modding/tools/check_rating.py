@@ -9,6 +9,7 @@ from tempfile import TemporaryDirectory
 from PIL import Image, ImageStat
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from save_version import SAVE_VERSION
 from benchmark_native import pack_files
 from check_cinema import run
 from check_menu_load import fingerprint
@@ -37,7 +38,7 @@ def check_replays(root, save):
     one = ('FEDSHIP', '--route', 'idle.txt', '--route-frame', '1', '--test-route-save')
     assert 'Saved route at tick 1' in run(root, *one)
     first = save.read_bytes()
-    assert len(first) == 1612 + 8 + 4 and unpack_from('<I', first)[0] == 0x504d0002
+    assert len(first) == 1612 + 8 + 4 and unpack_from('<I', first)[0] == SAVE_VERSION
     assert rating_entry(save, 0) == pack('<27I', 0, 0, 4, *([0]*24))
     original = score.read_bytes()
     log = run(root, '--test-load')
@@ -92,7 +93,7 @@ def check_replays(root, save):
         assert save.read_bytes() == first
     score.write_bytes(original)
     frames = first[1612:-5]+b'\0'
-    for prefix in (first[:1612], pack('<I', 0x504d0001)+first[4:52]):
+    for prefix in (first[:1612], pack('<I', 0x504d0002)+first[4:1612], pack('<I', 0x504d0001)+first[4:52]):
         data = prefix+frames+pack('<I', fingerprint(prefix)^fingerprint(frames))
         save.write_bytes(data)
         assert 'Rating entry 0: skill 10 deaths 0 loads 1' in run(root, '--test-load')

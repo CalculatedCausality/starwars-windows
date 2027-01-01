@@ -48,6 +48,7 @@ static void startGame(HDC dc,int encounter,int battle){
     shockTrace=getenv("TPM_SHOCK_TRACE")!=NULL;
     traceDialogue=getenv("TPM_DIALOG_TRACE")!=NULL;
     loadTables();
+    frameSkill(0,0);
     initStatusArt();
     loadItemArt();
     loadBarColours();
@@ -98,6 +99,7 @@ static void startGame(HDC dc,int encounter,int battle){
     printf("Start %s at %d %d %d angle %d encounter %d\n",D_8007A7A8->kind->name,start.x,start.y,start.z,angle,encounter);
 }
 #include "sidestep.h"
+#include "heading.h"
 #include "route.h"
 #include "squad.h"
 static void missionItemNotice(int flag,int taken);
@@ -355,6 +357,7 @@ static void runTick(int keys,int walk,int fight){
 #endif
     replyButtons(keys && !restoring && !route && !p->dead,&actions,&buttons);
     recordInput(ticks,&actions,&buttons,&block,p);
+    frameSkill(ticks,1);
     if(!ticks)startScatterAmmo();
     actions|=scatterAction(buttons);
     advanceLevel(actions,buttons,block,fight);

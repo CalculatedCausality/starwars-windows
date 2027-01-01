@@ -6,6 +6,10 @@
 /* Event indices belong to one revision. New buttons use world coordinates
    at the centre of the base. Times are mission ticks (30 per second). */
 enum { ED_MOTION_SHUTTLE, ED_MOTION_MOVE, ED_MOTION_ENTER, ED_MOTION_STAND };
+static int edMotionTravel(int kind){
+    return kind==ED_MOTION_SHUTTLE || kind==ED_MOTION_MOVE;
+}
+static int edMotionApproach(int kind){return kind==ED_MOTION_ENTER;}
 typedef struct {
     unsigned serial;
     int kind,platform,button; /* button -1 creates a console */
@@ -72,7 +76,9 @@ static int edMotionApply(EdDoc *d,const EdMotion *m,char error[160]){
     size_t len=strlen(src);
     const char *lf=strchr(src,'\n'),*nl=lf && lf>src && lf[-1]=='\r'?"\r\n":"\n";
     char console[192]="",path[256]="",condition[256],action[256];
-    if(m->kind==ED_MOTION_SHUTTLE || m->kind==ED_MOTION_MOVE){
+    if(edMotionTravel(m->kind)){
+        if(m->dx<INT16_MIN || m->dx>INT16_MAX || m->dy<INT16_MIN || m->dy>INT16_MAX ||
+           m->dz<INT16_MIN || m->dz>INT16_MAX)return edFail(error,"Keep travel inside the map.");
         if(!m->dx && !m->dy && !m->dz)return edFail(error,"Set travel on at least one axis.");
         if(m->period<1 || m->period>32767 || m->pause<0 || m->pause>32767)
             return edFail(error,"Use 1 to 32767 travel ticks and 0 to 32767 pause ticks.");
@@ -105,7 +111,8 @@ static int edMotionApply(EdDoc *d,const EdMotion *m,char error[160]){
             snprintf(action,sizeof action,"do %d move %s %d %d %d %d",m->pause,name,m->dx,m->dy,m->dz,m->period);
         }
     }else if(m->kind==ED_MOTION_ENTER || m->kind==ED_MOTION_STAND){
-        if(m->kind==ED_MOTION_ENTER){
+        if(m->delay<0 || m->delay>32767)return edFail(error,"Use a fall delay from 0 to 32767.");
+        if(edMotionApproach(m->kind)){
             if(m->margin<0 || m->margin>32767)return edFail(error,"Use an approach margin from 0 to 32767.");
             snprintf(condition,sizeof condition,"if enter %d %d %d %d",
                      p->x-m->margin,p->x2+m->margin,p->y-m->margin,p->y2+m->margin);

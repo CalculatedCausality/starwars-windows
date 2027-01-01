@@ -1,7 +1,6 @@
 #ifndef ED_SCRIPTS_H
 #define ED_SCRIPTS_H
-#include "../items.h"
-_Static_assert(ITEM_FIRST_FLAG==51 && ITEM_COUNT==34,"Keep inventory ranges in steps.h aligned with items.h");
+#include "script_rows.h"
 
 /* One modal edit = one document revision. The step numbers stored in the
    list are interpreter indices, even when the search hides earlier rows. */
@@ -68,17 +67,6 @@ static void edScriptDirty(EdScriptUI *u,int dirty){
 
 /* The list keeps the original opcode and operands. Replace the numeric
    edits only when the decoder permits a bounded, named selection. */
-static int edScriptItemArg(const EdStep *s){
-    if(!s)return -1;
-    if(s->op==54 && s->args[0]==18 && (s->editable&2))return 1;
-    if((s->op==60 || s->op==61 || s->op==72 || s->op==73) && (s->editable&1))return 0;
-    return -1;
-}
-static const char *edScriptItemVerb(const EdStep *s,int arg){
-    if(arg)return s->args[1]<150?"Missing key message":"Pickup message";
-    if(s->op==61)return "Check";
-    return s->op==72 || (s->op==60 && s->args[1])?"Give":"Take";
-}
 static void edScriptItemSelect(EdScriptUI *u,const EdStep *s,int arg,int edit){
     HWND w=u->win,box=GetDlgItem(w,ES_ITEM),action=GetDlgItem(w,ES_ACTION);
     int show=arg>=0;
@@ -89,7 +77,7 @@ static void edScriptItemSelect(EdScriptUI *u,const EdStep *s,int arg,int edit){
         SetDlgItemTextA(w,ES_ITEM_LABEL,text);
         SendMessageA(box,CB_RESETCONTENT,0,0);
         for(int k=s->low[arg];k<=s->high[arg];k++){
-            const char *name=arg?itemMessageName(k):itemName(k);
+            const char *name=edScriptOption(arg,k);
             if(!name)continue;
             snprintf(text,sizeof text,"%s (%d)",name,k);
             LRESULT row=SendMessageA(box,CB_ADDSTRING,0,(LPARAM)text);
@@ -122,7 +110,7 @@ static void edScriptSelect(EdScriptUI *u){
     u->step=s?i:-1;
     u->filling=1;
     char text[128];
-    int mask=s && u->script==u->home ? (int)s->editable : 0;
+    int mask=edScriptMask(s,u->script,u->home);
     if(s)snprintf(text,sizeof text,"Step %d: %s%s",i,s->name,mask?"":" (read-only)");
     SetDlgItemTextA(w,ES_STEP_TITLE,s?text:u->count?"No steps match this filter.":"Cannot decode this script.");
     int arg=edScriptItemArg(s);
@@ -147,9 +135,8 @@ static void edScriptSelect(EdScriptUI *u){
 
 static void edScriptFilter(EdScriptUI *u){
     HWND list=GetDlgItem(u->win,ES_STEPS);
-    char filter[128],line[640],branch[96];
+    char filter[128],line[640];
     GetDlgItemTextA(u->win,ES_FILTER,filter,sizeof filter);
-    size_t len=strlen(filter);
     SendMessageA(list,WM_SETREDRAW,FALSE,0);
     SendMessageA(list,LB_RESETCONTENT,0,0);
     HDC dc=GetDC(list);
@@ -157,33 +144,8 @@ static void edScriptFilter(EdScriptUI *u){
     int width=0,selected=0,failed=0;
     for(int i=0;i<u->count;i++){
         EdStep *s=u->rows+i;
-        branch[0]=0;
-        if(s->op==57){
-            const EdVersion *v=&u->doc->now;
-            edReplyBranches(branch,v->lvl+edOffset(v,32,u->script)+12,u->count,i);
-        }else if(s->target>=0)snprintf(branch,sizeof branch,"   %s -> %d",s->question?"else":"next",s->target);
-        else if(s->op==16 && (s->args[0]==5 || s->args[0]==6))
-            strcpy(branch,s->args[0]==5?"   random choice":"   next choice");
-        else if(s->question)strcpy(branch,"   else stop");
-        int arg=edScriptItemArg(s);
-        const char *item=arg<0?NULL:arg?itemMessageName(s->args[1]):itemName(s->args[0]);
-        if(item)snprintf(line,sizeof line,"%d    Inventory: %s %s    %s%s%s",i,
-                         edScriptItemVerb(s,arg),item,s->name,s->question?"?":"",branch);
-        else snprintf(line,sizeof line,"%d    %s%s%s",i,s->name,s->question?"?":"",branch);
-        for(int j=0;j<s->count;j++){
-            size_t at=strlen(line);
-            snprintf(line+at,sizeof line-at,"    %s: %d",s->fields[j],s->args[j]);
-        }
-        if(s->op==56 || s->op==57 || s->op==59){
-            char spoken[256];int speech;
-            if(edLine(&u->doc->now,s->args[s->count-1],&speech,spoken,sizeof spoken)){
-                size_t at=strlen(line);
-                snprintf(line+at,sizeof line-at,"    Recording %d: %s",speech,spoken);
-            }
-        }
-        const char *p=line;
-        while(*p && len && _strnicmp(p,filter,len))p++;
-        if(!*p)continue;
+        edScriptDescribe(&u->doc->now,u->script,s,i,0,line,sizeof line,NULL);
+        if(!edScriptMatch(line,filter))continue;
         int row=(int)SendMessageA(list,LB_ADDSTRING,0,(LPARAM)line);
         if(row<0 || SendMessageA(list,LB_SETITEMDATA,row,i)==LB_ERR){failed=1;break;}
         if(i==u->step)selected=row;
@@ -204,14 +166,10 @@ static void edScriptFilter(EdScriptUI *u){
 static void edScriptLoad(EdScriptUI *u,int id){
     EdVersion *v=&u->doc->now;
     HWND w=u->win;
-    int actor=id==u->home?u->actor:-1;
+    EdScriptUsers users=edScriptUsers(v,id);
+    int actor=id==u->home?u->actor:users.first;
     u->script=id;
-    u->users=0;
-    for(int i=0;i<edCount(v,0x14c);i++){
-        if(edSpawn(v,i)[64]!=id)continue;
-        u->users++;
-        if(actor<0)actor=i;
-    }
+    u->users=users.count;
     char text[192];
     snprintf(text,sizeof text,"%d actor%s start%s with script %d. %s",u->users,u->users==1?"":"s",
              u->users==1?"s":"",id,id==u->home?"Select a step to see its values.":
@@ -272,8 +230,8 @@ static int edScriptApply(EdScriptUI *u,char error[160]){
     if(arg>=0){
         EdStep nextStep=*s;
         memcpy(nextStep.args,args,sizeof args);
-        const char *from=arg?itemMessageName(s->args[arg]):itemName(s->args[arg]);
-        const char *to=arg?itemMessageName(args[arg]):itemName(args[arg]);
+        const char *from=edScriptOption(arg,s->args[arg]);
+        const char *to=edScriptOption(arg,args[arg]);
         if(!from || !to){
             edVersionFree(&next);
             return edFail(error,"Choose a listed item.");
@@ -415,7 +373,7 @@ static INT_PTR CALLBACK edScriptProc(HWND w,UINT msg,WPARAM wp,LPARAM lp){
 static int edScriptsRun(HWND parent,EdDoc *doc,int actor,void (*ready)(HWND)){
     const uint8_t *spawn=edSpawn(&doc->now,actor);
     if(!spawn)return 0;
-    EdScriptUI u={.doc=doc,.actor=actor,.home=spawn[64],.serial=doc->now.serial,.ready=ready};
+    EdScriptUI u={.doc=doc,.actor=actor,.home=edScriptHome(&doc->now,actor),.serial=doc->now.serial,.ready=ready};
     HDC dc=GetDC(parent);
     u.dpi=GetDeviceCaps(dc,LOGPIXELSY);
     ReleaseDC(parent,dc);

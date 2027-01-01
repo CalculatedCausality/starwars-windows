@@ -22,10 +22,42 @@ static void captionBox(int lines,int rows,int green){
     glDisable(GL_BLEND);
 }
 
-static const u8 *captionGlyph(u8 c){
-    unsigned id=FONT_SMALL+captionMap[c];
-    if(c==' ' || c==160 || id>=statusCount)return NULL;
-    return statusFile+4+8*id;
+// FRONT labels are C strings. Dialogue has authored line breaks; both
+// dialogue and the failure overlay treat byte 160 as a four-unit space.
+enum { FRONT_LABEL, FRONT_OVERLAY, FRONT_DIALOGUE };
+typedef struct {
+    const u8 *next;
+    int face,style,width,x;
+    unsigned id;
+    const u8 *glyph;
+} FrontLine;
+static int frontNext(FrontLine *line){
+    while(*line->next){
+        u8 c=*line->next;
+        if(line->style==FRONT_DIALOGUE && (c=='\r' || c=='\n'))break;
+        line->next++;
+        line->id=line->face+captionMap[c];
+        if(c==' ' || (line->style!=FRONT_LABEL && c==160) || line->id>=statusCount){
+            line->width+=4;
+            continue;
+        }
+        line->glyph=statusFile+4+8*line->id;
+        line->x=line->width;
+        line->width+=line->glyph[7]+1;
+        return 1;
+    }
+    return 0;
+}
+static int frontWidth(FrontLine line){
+    while(frontNext(&line)){}
+    return line.width;
+}
+static const u8 *frontOverlay(FrontLine line,int x,int y,u8 *color){
+    while(frontNext(&line)){
+        const u8 *g=line.glyph;
+        drawOverlaySprite(x+line.x,y+g[0]-g[6],0,line.id,color);
+    }
+    return line.next;
 }
 
 static void captionLine(const u8 *entry,int lines,int how){
@@ -35,22 +67,13 @@ static void captionLine(const u8 *entry,int lines,int how){
     if(*s=='@')s++;
     int y=captionTop(lines)+9;
     while(*s){
-        const u8 *end=s;
-        int width=0;
-        while(*end && *end!='\r' && *end!='\n'){
-            const u8 *g=captionGlyph(*end++);
-            width+=g?g[7]+1:4;
-        }
+        FrontLine line={.next=s,.face=FONT_SMALL,.style=FRONT_DIALOGUE};
+        int width=frontWidth(line);
         // Preserve authored breaks. Only compress a row exceeding both gutters.
         glPushMatrix();
         glTranslatef(10,0,0);
         if(width>300)glScalef(300.f/width,1,1);
-        int x=0;
-        for(;s<end;s++){
-            const u8 *g=captionGlyph(*s);
-            if(g)drawOverlaySprite(x,y+g[0]-g[6],0,FONT_SMALL+captionMap[*s],captionColors[color]);
-            x+=g?g[7]+1:4;
-        }
+        s=frontOverlay(line,0,y,captionColors[color]);
         glPopMatrix();
         if(*s)s++;
         y+=11;

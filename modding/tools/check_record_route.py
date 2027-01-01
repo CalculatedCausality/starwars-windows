@@ -14,6 +14,7 @@ from unittest.mock import patch
 from PIL import Image, ImageChops, ImageStat
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from save_version import SAVE_VERSION
 from record_route import ROOT, EXE, RGB_BYTES, PCM_BYTES, benchmark_env, mux_clip, record, split_frames
 from check_story import CAMPAIGN, entry, fingerprint
 
@@ -76,7 +77,7 @@ class Recording(unittest.TestCase):
             script.write_bytes(b'script')
             index = CAMPAIGN.index('RACE')
             header, frames = bytearray(1612), bytes(800)
-            pack_into('<6I', header, 0, 0x504d0002, index, 1, 0, 100, fingerprint(b'level'))
+            pack_into('<6I', header, 0, SAVE_VERSION, index, 1, 0, 100, fingerprint(b'level'))
             pack_into('<2I', header, 52, index, 63)
             raw = header + frames + pack('<I', fingerprint(header) ^ fingerprint(frames))
             save.write_bytes(raw)
@@ -130,7 +131,7 @@ class Recording(unittest.TestCase):
             pack_into('<I', header, 52, index)
             with patch('benchmark_native.ROOT', root):
                 for original, data in ((1, b'level'), (0, b'level'), (1, b'override'), (1, b'leveloverlay\nscript')):
-                    pack_into('<6I', header, 0, 0x504d0002, index, original, 0, 100, fingerprint(data))
+                    pack_into('<6I', header, 0, SAVE_VERSION, index, original, 0, 100, fingerprint(data))
                     save.write_bytes(header + frames + pack('<I', fingerprint(header) ^ fingerprint(frames)))
                     if original and data == b'level':
                         self.assertEqual(entry(save, index, check_level=True), header[52:])

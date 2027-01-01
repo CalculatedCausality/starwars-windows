@@ -33,12 +33,7 @@ static void hudLetter(unsigned id,const u8 *g,int x,int y,unsigned ink,int filte
 
 /* Anchor -1: left, 0: centre, 1: right. Fit the actual glyph widths. */
 static int hudTextWidth(const char *text,int face){
-    int width=0;
-    for(const char *s=text;*s;s++){
-        unsigned id=face+captionMap[(u8)*s];
-        width+=*s==' ' || id>=statusCount?4:statusFile[4+8*id+7]+1;
-    }
-    return width;
+    return frontWidth((FrontLine){.next=(const u8*)text,.face=face,.style=FRONT_LABEL});
 }
 static void hudDrawLabel(const char *text,int x,int y,int anchor,int room,int face,unsigned ink,int filtered){
     int width=hudTextWidth(text,face);
@@ -53,12 +48,10 @@ static void hudDrawLabel(const char *text,int x,int y,int anchor,int room,int fa
         glBlendFunc(GL_SRC_ALPHA,GL_ONE_MINUS_SRC_ALPHA);
     }
     int at=-(anchor+1)*width/2;
-    for(const char *s=text;*s;s++){
-        unsigned id=face+captionMap[(u8)*s];
-        if(*s==' ' || id>=statusCount){at+=4;continue;}
-        const u8 *g=statusFile+4+8*id;
-        hudLetter(id,g,at,g[0]-g[6],ink,filtered);
-        at+=g[7]+1;
+    FrontLine line={.next=(const u8*)text,.face=face,.style=FRONT_LABEL};
+    while(frontNext(&line)){
+        const u8 *g=line.glyph;
+        hudLetter(line.id,g,at+line.x,g[0]-g[6],ink,filtered);
     }
     if(filtered)glDisable(GL_BLEND);
     glDisable(GL_ALPHA_TEST);glDisable(GL_TEXTURE_2D);

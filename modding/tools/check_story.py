@@ -16,6 +16,7 @@ import sys
 from tempfile import TemporaryDirectory
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from save_version import SAVE_VERSION
 from benchmark_native import pack_files, sha256
 from check_menu_load import fingerprint
 from check_population import EXE, benchmark_env
@@ -54,15 +55,18 @@ def snapshot(root, levels):
     print('Native build:', digest, flush=True)
 
 
-def entry(slot, index, *, check_level=False, level_data=None):
+def entry(slot, index, *, check_level=False, level_data=None, current=False):
     # The child saved after playing 100 ticks. Resume testing from that
     # level's entry, not the child's later position or remaining inventory.
     if not 0 < index < len(CAMPAIGN):
         raise ValueError('Expected a campaign destination after FEDSHIP')
     with slot.open('rb') as src:
         raw = src.read(ENTRY_SIZE + 1)
-    if (len(raw) != ENTRY_SIZE or
-            unpack_from('<5I', raw) != (0x504d0002, index, 1, 0, 100) or
+    # record_route can still use archived v2 entrances. New handoffs must
+    # come from today's writer.
+    versions = (SAVE_VERSION,) if current else (0x504d0002, SAVE_VERSION)
+    if (len(raw) != ENTRY_SIZE or unpack_from('<I', raw)[0] not in versions or
+            unpack_from('<4I', raw, 4) != (index, 1, 0, 100) or
             unpack_from('<I', raw, 52)[0] != index or
             unpack_from('<I', raw, len(raw)-4)[0] != (fingerprint(raw[:HEADER_SIZE]) ^ fingerprint(raw[HEADER_SIZE:-4]))):
         raise ValueError(f'Bad campaign test save for {CAMPAIGN[index]}')
@@ -81,15 +85,16 @@ def entry(slot, index, *, check_level=False, level_data=None):
 
 
 def rating_entry(slot, index):
-    """Read the optional rating attached to a version 2 campaign test save."""
+    """Read the optional rating attached to the campaign test save."""
     raw = slot.read_bytes()
     record = slot.with_suffix('.sav.rating').read_bytes()
-    if (len(raw) < HEADER_SIZE+12 or unpack_from('<4I', raw) != (0x504d0002, index, 1, 0) or
+    if (len(raw) < HEADER_SIZE+12 or unpack_from('<I', raw)[0] not in (0x504d0002, SAVE_VERSION) or
+            unpack_from('<3I', raw, 4) != (index, 1, 0) or
             len(raw) != HEADER_SIZE + 8*unpack_from('<I', raw, 16)[0] + 4 or
             unpack_from('<I', raw, len(raw)-4)[0] != (fingerprint(raw[:HEADER_SIZE]) ^ fingerprint(raw[HEADER_SIZE:-4])) or
             len(record) != 124 or not raw[HEADER_SIZE+7] or
             unpack_from('<2I', record) != (0x52540001, raw[HEADER_SIZE+7]) or
-            record[8:12] != raw[-4:] or unpack_from('<I', record, 16)[0] != index or
+            record[8:12] != raw[-4:] or unpack_from('<H', record, 16)[0] != index or
             unpack_from('<I', record, 120)[0] != fingerprint(record[:120])):
         raise ValueError(f'Bad campaign rating for {CAMPAIGN[index]}')
     return record[12:120]
@@ -221,7 +226,7 @@ def play(root, levels, entries=None):
                 if message not in after:
                     raise RuntimeError(f'Missing {message!r} after {level}\n{after[-1600:]}')
             destination = installed_level(root / ASSETS / 'world.tpr', levels[index+1])
-            carry = entry(slot, index+1, level_data=destination)
+            carry = entry(slot, index+1, level_data=destination, current=True)
             # CampaignCarry: destination, four 76-byte players, then GameFlags.
             # Test new handoffs here; old entry saves can contain active turns.
             if carry[4 + 4*76 + 970//8] & 0x0c:

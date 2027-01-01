@@ -77,7 +77,6 @@ s32 D_800B81F8[4],D_800B8214[4],D_800B8224[4],D_800B8208,D_800B820C,D_800B8210,D
 PlayerChange pendingCharacter;
 s32 dialogueActiveForScripts;
 CombatStats combatStats;
-s32 gameDifficulty=4;
 #include "clones/hit_damage.h"
 
 #include "game_data.h"
@@ -113,7 +112,7 @@ static void loadTables(void){
         shotKinds[i].act=shotActions[i];
         shotKinds[i].model=NULL;
     }
-    combatStats.skill=gameDifficulty;
+    combatStats.skill=NORMAL_HIT_SKILL;
 }
 
 void fillMemoryBytes(void *p,int c,int n){memset(p,c,n);}
@@ -426,7 +425,7 @@ static void updateMovingActors(void){
 static int cinematicBars;
 void setCinematicLetterbox(int n){cinematicBars=!!n;}
 static SVec debrisAcceleration,forceWavePoints[4][9];
-static s32 forceWaveOffsets[9],forceWavePending,forceWaveColors[2][36];
+static s32 forceWaveColors[2][36];
 static u8 missileSmokeKind[88],tankSmokeKind[88],grenadeSmokeKind[88];
 void spawnSparkBurst(int lists,SVec *at,int gravity,int narrow,int aging,int blend,int streak,u32 color,u32 tail,int drag);
 SVec *startParticleSource(SVec *p,SVec *v,void *kind,int how){return NULL;}

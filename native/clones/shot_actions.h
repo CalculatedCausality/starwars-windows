@@ -157,10 +157,10 @@ void setForceWaveSize(Shot *shot,int size){
     shot->own.size=size;
 }
 
-static void prepareForceWave(void){
+static void prepareForceWave(const s32 offsets[9]){
     for(int row=0;row<4;row++){
         for(int col=0;col<9;col++){
-            int y=row*64-256+forceWaveOffsets[col]*6;
+            int y=row*64-256+offsets[col]*6;
             forceWavePoints[row][col]=(SVec){col*64-256,y,0,0};
         }
     }
@@ -173,12 +173,10 @@ static void prepareForceWave(void){
         for(int i=29;i<34;i++)colors[i]=0;
         colors[19]=colors[25]=evil?0x1F2F6F:0x3F2F4F;
     }
-    forceWavePending=0;
 }
 
 int handleForceWaveShot(Shot *shot,int action){
     if(action==ACT_FRAME)return 0;
-    if(forceWavePending)prepareForceWave();
     if(action==ACT_START && shot->kind==SHOT_EVIL_FORCE)setForceWaveSize(shot,4096);
     return 0;
 }
