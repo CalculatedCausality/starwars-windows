@@ -270,16 +270,39 @@ static void drillThink(Player *p){
 
 // The grid is built once before actors move. Include the largest hull and
 // one tick of motion, but read each live position as its turn completes.
-static int drillRoom(Actor *a,int dx,int dy){
+// Only consecutive blocked attempts share a prefix. Replay every test
+// in order, then resume just beyond the last blocker. A crowded cell
+// can exhaust the scratch space; subsequent attempts then start afresh.
+enum { DR_PREFIX=16 };
+typedef struct {
+    struct {int x,y,gap;} step[DR_PREFIX];
+    int count,x,y,next;
+} DrillRoom;
+static int drillRoom(Actor *a,int dx,int dy,DrillRoom *room){
+    for(int j=0;j<room->count;j++)
+        if(blocksStep(room->step[j].x,room->step[j].y,room->step[j].gap,dx,dy))return 0;
     int span=a->body->radius+168+96;
-    for(int y=queryCell(a->at.y-span);y<=queryCell(a->at.y+span);y++)
-    for(int x=queryCell(a->at.x-span);x<=queryCell(a->at.x+span);x++)
-    for(int i=drill->head[y][x];i>=0;i=drill->units[i].next){
-        Actor *b=drill->units[i].post.actor;
-        if(!b || b==a || abs(b->at.z-a->at.z)>256)continue;
-        int rx=a->at.x-b->at.x,ry=a->at.y-b->at.y;
-        if(abs(rx)>span || abs(ry)>span)continue;
-        if(blocksStep(rx,ry,a->body->radius+b->body->radius+12,dx,dy))return 0;
+    int resume=room->count>0;
+    for(int y=resume?room->y:queryCell(a->at.y-span);y<=queryCell(a->at.y+span);y++)
+    for(int x=resume?room->x:queryCell(a->at.x-span);x<=queryCell(a->at.x+span);x++){
+        int first=resume?room->next:drill->head[y][x];
+        resume=0;
+        for(int i=first;i>=0;i=drill->units[i].next){
+            Actor *b=drill->units[i].post.actor;
+            if(!b || b==a || abs(b->at.z-a->at.z)>256)continue;
+            int rx=a->at.x-b->at.x,ry=a->at.y-b->at.y;
+            if(abs(rx)>span || abs(ry)>span)continue;
+            int gap=a->body->radius+b->body->radius+12;
+            if(room->count==DR_PREFIX)room->count=-1;
+            if(room->count>=0){
+                int j=room->count++;
+                room->step[j].x=rx;room->step[j].y=ry;room->step[j].gap=gap;
+            }
+            if(blocksStep(rx,ry,gap,dx,dy)){
+                room->x=x;room->y=y;room->next=drill->units[i].next;
+                return 0;
+            }
+        }
     }
     return 1;
 }
@@ -311,19 +334,23 @@ static int drillMove(Actor *a,DrillUnit *u,SVec goal){
     }
     float scale=fminf(speed/distance,24);
     static const float turns[][2]={{1,0},{.866f,.5f},{.866f,-.5f},{.5f,.866f},{.5f,-.866f},{0,1},{0,-1}};
+    DrillRoom room;
+    room.count=0;
     for(int i=0;i<7;i++){
         // Commit to one passing side when queuing at a narrow opening.
         float c=turns[i][0],s=turns[i][1]*((u->first&1)?1:-1);
         int vx=lroundf((x*c-y*s)*scale),vy=lroundf((x*s+y*c)*scale);
         int dx=vx*D_800B7780>>12,dy=vy*D_800B7780>>12;
         SVec to;
-        if(!drillRoom(a,dx,dy)){
+        if(!drillRoom(a,dx,dy,&room)){
             // Try a shorter forward step before turning out of formation.
             if(i || battlefield!=1)continue;
             vx/=3;vy/=3;
             dx=vx*D_800B7780>>12;dy=vy*D_800B7780>>12;
-            if((!dx && !dy) || !drillRoom(a,dx,dy))continue;
+            if((!dx && !dy) || !drillRoom(a,dx,dy,&room))continue;
         }
+        // Never carry a prefix across ground or sweep queries.
+        room.count=0;
         if(!drillPoint(a->at,dx,dy,&to) || !drillFooting(&to) || !drillPath(a->at,to,radius)){
             // A squad can slide along a wall for ever without actually
             // stopping. Start a search when its *forward* lane is cut off.
