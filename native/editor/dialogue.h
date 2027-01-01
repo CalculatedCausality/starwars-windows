@@ -7,6 +7,57 @@
 typedef struct {int step,text,then;} EdReply;
 typedef struct {int script,step,text,fallback,count; EdReply replies[9];} EdTalk;
 
+static int edTalkValue(const EdTalk *t,int slot){
+    return slot?t->replies[slot-1].text:t->text;
+}
+static int edTalkChanged(const EdTalk *t,const int *values){
+    for(int j=0;j<=t->count;j++)if(values[j]!=edTalkValue(t,j))return 1;
+    return 0;
+}
+/* -1 refuses the assignment, 0 replaces a line, positive swaps two replies. */
+static int edTalkChoice(const EdTalk *t,const int *values,int slot,int id){
+    if(slot<0 || slot>t->count || id<0 || values[slot]==id)return -1;
+    for(int j=0;j<=t->count;j++)if(values[j]==id)return slot && j?j:-1;
+    return 0;
+}
+static int edTalkAssign(const EdTalk *t,int *values,int slot,int id){
+    int other=edTalkChoice(t,values,slot,id);
+    if(other<0)return 0;
+    if(other)values[other]=values[slot];
+    values[slot]=id;
+    return 1;
+}
+/* Only follow SET/END to a case of the very same CHOOSE. Other conditions
+   can still change which prompt is reached during play. */
+static int edTalkNext(const EdStep *s,int n,const EdTalk *list,int count,const EdTalk *t,int dest){
+    if(dest<0 || dest>=n-1 || s[dest].op!=12 || s[dest+1].op!=10)return -1;
+    int variable=s[dest].args[0],value=s[dest].args[1];
+    if(variable<0 || variable>=5)return -1;
+    for(int i=t->step-2;i>0 && s[i].op!=1;i--){
+        if(s[i].op!=16 || s[i].args[0]!=variable)continue;
+        int hit=0,match=-1,left=n;
+        for(int j=i+1;j>=0 && j<n && s[j].op==17;j=s[j].target){
+            if(!left--)return -1;
+            if(j+1==t->step)hit=1;
+            if(s[j].args[0]==value && match<0)match=j+1;
+        }
+        if(!hit)continue;
+        for(int k=0;k<count;k++)
+            if(list[k].script==t->script && list[k].step==match)return k;
+        return -1;
+    }
+    return -1;
+}
+static int edTalkPathEnd(const EdStep *steps,int n,int dest){
+    if(dest<0 || dest>=n)return dest;
+    int i=dest;
+    while(i<n && i<dest+8){
+        const EdStep *s=steps+i++;
+        if(s->question || s->op==9 || s->op==10)break;
+    }
+    return i;
+}
+
 /* The offset skips to a row-count byte. Edited levels can relocate the
    text past the original end pointer at 0x14. Bound each string separately. */
 static const uint8_t *edLineRecord(const EdVersion *v,int id,size_t *length){

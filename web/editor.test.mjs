@@ -13,6 +13,7 @@ let url = /^https?:\/\//.test(args.at(-1)) ? args.pop() : null;
 const {chromium} = await import(args[0] || "playwright-core");
 const out = args[1];
 const fallback = process.env.TPM_FALLBACK==="1";
+const workerGL = !fallback && process.env.TPM_EDITOR_GL==="1";
 if (out) await mkdir(out,{recursive:true});
 let server, browser, page;
 async function snapshot(name) {
@@ -25,7 +26,7 @@ async function checkRenderer(worker,view) {
     }));
     console.log(view,backend,remote?"page":"worker");
     assert.equal(remote,fallback);
-    assert.match(backend,fallback?/^WebGL [12]$/:/^WebGPU$/);
+    assert.match(backend,fallback || (workerGL && view==="3D editor")?/^WebGL [12]$/:/^WebGPU$/);
 }
 
 // Wait for native input processing and a rendered frame, including after pause.
@@ -136,10 +137,27 @@ try {
         window.lastScene=image;
         return true;
     });
+    if(workerGL)await editor.evaluate(()=>Object.defineProperty(navigator,"gpu",{value:undefined}) && true);
+    else if(!fallback)await editor.evaluate(()=>{
+        const lost=Object.getOwnPropertyDescriptor(GPUDevice.prototype,"lost");
+        const simulated=new Promise(resolve=>self.loseEditorDevice=()=>resolve({reason:"unknown",message:"test loss"}));
+        Object.defineProperty(GPUDevice.prototype,"lost",{get(){
+            return Promise.race([lost.get.call(this),simulated]);
+        }});
+    });
     await ed("mode").click();
     await sceneReady();
     await checkRenderer(editor,"3D editor");
     await snapshot("3d");
+    // A plane below the whole map must hide models as well as terrain.
+    await ed("z").fill("-65536");
+    await ed("z").press("Enter");
+    await page.waitForFunction(()=>{
+        const ctx=document.createElement("canvas").getContext("2d");
+        ctx.drawImage(document.querySelector(".ed-scene"),0,0,300,150);
+        return new Set(new Uint32Array(ctx.getImageData(0,0,300,150).data.buffer)).size===1;
+    },null,{timeout:5000});
+    await ed("cut").uncheck();
     await ed("mode").click();
     const x=ed("fields").getByLabel("X",{exact:true});
     const original=Number(await x.inputValue()), edited=original+16;
@@ -221,6 +239,26 @@ try {
     await waitStatus(`Base: ${levels[0]}`);
     await checkX(edited);
     assert.equal(await rules.isHidden(),true);
+    {
+        await x.fill(String(edited+5));
+        await ed("form").getByText("Apply",{exact:true}).click();
+        await checkX(edited+5);
+        await ed("mode").click();
+        await sceneReady();
+        const loseGL=canvas=>{
+            const gl=canvas.getContext("webgl2") || canvas.getContext("webgl");
+            gl.getExtension("WEBGL_lose_context").loseContext();
+        };
+        if(fallback)await page.locator(".ed-scene").evaluate(loseGL);
+        else if(workerGL)await editor.evaluate(loseGL,await editor.evaluateHandle(()=>self.tpmMap.canvas));
+        else await editor.evaluate(()=>self.loseEditorDevice());
+        await page.locator(".ed-scene").waitFor({state:"hidden",timeout:5000});
+        await checkX(edited+5);
+        assert.equal(await ed("dirty").innerText(),"Unsaved changes");
+        assert.match(await ed("status").innerText(),/3D stopped.*reopen/i);
+        await ed("undo").click();
+        await checkX(edited);
+    }
     await ed("exit").click();
     await frame(title);
     await snapshot("menu");

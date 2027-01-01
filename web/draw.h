@@ -50,6 +50,9 @@
 #define glGetTexImage webGetTexImage
 #define glInterleavedArrays webInterleavedArrays
 #define glIsEnabled webIsEnabled
+void webTerrainCut(float z);
+void webResetGeometry(void);
+void webPreviewPass(int on);
 #define glIsList webIsList
 #define glLightModelfv webLightModelfv
 #define glLightfv webLightfv

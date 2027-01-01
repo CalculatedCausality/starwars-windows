@@ -7,6 +7,11 @@
 extern int editorModelBounds(int kind,float low[3],float high[3]);
 extern int editorModelOffset(int kind,int xyz[3]);
 extern int editorPlayerKind(int who);
+static int edGuideKind(const EdVersion *v,EdRef ref){
+    if(ref.type==ED_PLAYER)return editorPlayerKind(edCount(v,0x28));
+    if(ref.type==ED_ACTOR)return edSpawn(v,ref.id)[65];
+    return -1;
+}
 
 typedef struct { EdRef ref; EdVec point; double distance; } EdPick;
 
@@ -52,20 +57,16 @@ static int edPick(const EdDoc *d,EdCamera c,double sx,double sy,int ceiling,
     const EdVersion *v=&d->now;
     if(type==ED_BLOCK || !v->lvl)return 0;
     int actor=v->selected.id;
-    const uint8_t *route=type==ED_WAY && (v->selected.type==ED_ACTOR || v->selected.type==ED_WAY)
-                         ?edSpawn(v,actor):NULL;
-    int counts[ED_TYPES]={1,edCount(v,0x14c),route?edShort(route+98):0,
-                          edCount(v,0x158),17,edCount(v,0x1b0),d->terrain.movers,0,d->eventCount};
     double closest=INFINITY;
     for(int k=0;k<ED_TYPES;k++){
-        if(type!=-1 && type!=k)continue;
-        for(int i=0;i<counts[k];i++){
+        if(k==ED_BLOCK || (type==-1?k==ED_WAY:type!=k))continue;
+        int count=edBrowserCount(d,k);
+        for(int i=0;i<count;i++){
             EdRef ref=k==ED_WAY?(EdRef){k,actor,i}:(EdRef){k,i,0};
             EdItem item;
-            if(!edItem(d,ref,&item) || !item.location || item.z>ceiling)continue;
+            if(!edItem(d,ref,&item) || !edBelowCut(&item,ceiling))continue;
             EdVec pos={item.x,item.y,item.z};
-            int kind=k==ED_PLAYER?editorPlayerKind(edCount(v,0x28)):
-                     k==ED_ACTOR?edSpawn(v,i)[65]:-1;
+            int kind=edGuideKind(v,ref);
             float lo[3],hi[3];
             double distance;
             if(kind>=0 && editorModelBounds(kind,lo,hi)){

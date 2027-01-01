@@ -26,54 +26,19 @@ static const char *const edLinkHelp[ED_LINKS]={
     "PART signals a mover state. State 0 is the first entry, shown as mover 1 in 3D. Signal-only entries have no model or position."
 };
 
-static int edLinkLimit(const edLinkDialog *a){
-    const EdVersion *v=&a->doc->now;
-    int n;
-    switch(a->kind){
-    case ED_POINT_LINK:n=edShort(edSpawn(v,a->actor)+98);break;
-    case ED_TRIGGER_LINK:n=1+edCount(v,0x158);break;
-    case ED_SOUND_LINK:n=edCount(v,0x1b0);break;
-    case ED_PART_LINK:n=a->doc->terrain.movers;break;
-    case ED_DEATH:return edCount(v,0x14c);
-    default:n=edCount(v,0x14c);break;
-    }
-    return n>256?256:n;
-}
-
-/* The mover reader also rejects malformed or overlapping motion data.
-   Only a real state word with no header is a signal-only entry. */
-static int edLinkSignal(const EdVersion *v,int id){
-    size_t world=edWord(v->lvl+20);
-    if(world>v->size-28)return 0;
-    size_t at=world+28+edWord(v->lvl+world+24);
-    if(at<world+28 || at>v->size || (size_t)id>=(v->size-at)/4)return 0;
-    uint32_t word=edWord(v->lvl+at+4*id);
-    return word && !(word>>15);
-}
-
 /* Return a spatial reference only when the target has a readable position. */
 static int edLinkDescribe(const edLinkDialog *a,int id,char text[192],EdRef *ref){
-    const EdVersion *v=&a->doc->now;
     EdItem item;
-    *ref=(EdRef){ED_ACTOR,id,0};
-    if(!id && (a->kind==ED_TRIGGER_LINK || a->kind==ED_SOUND_LINK)){
+    int type=edLinkTarget(a->doc,a->actor,a->kind,id,ref,&item);
+    if(type==ED_LINK_UNUSED){
         strcpy(text,"0   Unused");
         return 0;
     }
-    if(a->kind==ED_POINT_LINK){
-        int points=edShort(edSpawn(v,a->actor)+98);
-        *ref=(EdRef){ED_WAY,a->actor,id==points?0:id};
-    }else if(a->kind==ED_TRIGGER_LINK)*ref=(EdRef){ED_TRIGGER,id-1,0};
-    else if(a->kind==ED_SOUND_LINK)*ref=(EdRef){ED_EMITTER,id,0};
-    else if(a->kind==ED_PART_LINK){
-        *ref=(EdRef){ED_MOVER,id,0};
-        if(id>=a->doc->terrain.movers)goto missing;
-        if(edLinkSignal(v,id)){
-            snprintf(text,192,"State %d   Signal only",id);
-            return 0;
-        }
+    if(type==ED_LINK_SIGNAL){
+        snprintf(text,192,"State %d   Signal only",id);
+        return 0;
     }
-    if(!edItem(a->doc,*ref,&item) || !item.location)goto missing;
+    if(type!=ED_LINK_OBJECT || !item.location)goto missing;
     char prefix[48]="";
     if(a->kind==ED_PART_LINK)snprintf(prefix,sizeof prefix,"State %d   ",id);
     if(a->kind==ED_POINT_LINK && id!=ref->point)snprintf(prefix,sizeof prefix,"%d wraps to ",id);
@@ -139,19 +104,14 @@ static int edLinkTargets(HWND h,edLinkDialog *a){
                  edLinkDescribe(a,current,text,&a->ref));
     SendMessageA(list,LB_RESETCONTENT,0,0);
     SendMessageA(list,LB_SETHORIZONTALEXTENT,0,0);
-    int selected=-1,n=edLinkLimit(a);
-    const uint8_t *old=a->kind==ED_OTHER?edSpawn(v,current):NULL;
+    int selected=-1,n=edLinkLimit(a->doc,a->actor,a->kind);
     /* An occupied 0xffff is malformed. edSetLink reads it as -1, so
        removal would silently do nothing. Allow replacement instead. */
     if(a->kind==ED_DEATH && current!=-1 && slot<edShort(s+96) &&
        edListRow(list,"Remove this link",-1)<0)return 0;
     for(int id=0;id<n;id++){
-        if(a->kind==ED_DEATH && id==a->actor)continue;
-        if(a->kind==ED_OTHER){
-            const uint8_t *p=edSpawn(v,id);
-            if(!old || !p || old[65]!=p[65] || old[4]!=p[4] ||
-               ((edWord(old)^edWord(p))&0x2000))continue;
-        }
+        if(!edLinkCandidate(a->actor,a->kind,id))continue;
+        if(a->kind==ED_OTHER && !edLinkCompatible(v,current,id))continue;
         EdRef ref;
         if(!edLinkDescribe(a,id,text,&ref) && a->kind==ED_PART_LINK &&
            !edLinkSignal(v,id))continue;

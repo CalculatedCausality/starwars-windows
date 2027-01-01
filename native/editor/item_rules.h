@@ -25,7 +25,7 @@ static int edItemUnlocked(const EdDoc *d,int id){
     return 1;
 }
 
-static int edItemApply(EdDoc *d,EdItemChoice choice,int place,int x,int y,int z,char error[160]){
+static int edItemCheck(const EdDoc *d,EdItemChoice choice,int place,char error[160]){
     const char *src=d->now.mis;
     if(!src || !*src || d->now.serial!=choice.serial || !itemName(choice.flag))
         return edFail(error,"Choose the item again in the current Bonus map.");
@@ -33,6 +33,13 @@ static int edItemApply(EdDoc *d,EdItemChoice choice,int place,int x,int y,int z,
         return edFail(error,"This item is already on the map. Select it in the object list to move it.");
     if((!place || choice.button!=-1) && !edItemUnlocked(d,choice.button))
         return edFail(error,"Choose a mission button without a lock.");
+    return 1;
+}
+static int edItemApply(EdDoc *d,EdItemChoice choice,int place,int x,int y,int z,char error[160]){
+    if(!edItemCheck(d,choice,place,error))return 0;
+    if(place && (x<INT16_MIN || x>INT16_MAX || y<INT16_MIN || y>INT16_MAX ||
+                 z<INT16_MIN || z>INT16_MAX))return edFail(error,"Keep the item inside the map.");
+    const char *src=d->now.mis;
 
     /* The first rule follows all declarations. Keep the original line endings
        and select the first inserted row, even if the script has blank lines. */

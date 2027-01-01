@@ -114,7 +114,13 @@ function instantiate(trace,done) {
         // callback that normally calls onExit. Observe the actual C return.
         const raw=instance.exports;
         const exports={...raw, __main_argc_argv(...argv) {
-            const code=raw.__main_argc_argv(...argv);
+            let code;
+            try { code=raw.__main_argc_argv(...argv); }
+            catch (error) {
+                // exit() during an Asyncify rewind escapes callMain's catch.
+                if (error.name!=="ExitStatus") throw error;
+                code=error.status;
+            }
             if (!raw.asyncify_get_state()) done(code);
             return code;
         }};
@@ -148,7 +154,11 @@ async function play(args, state, depth=0) {
             if (msg.type==="audio" && msg.op==="write")
                 game.waveDevices.get(msg.id).finish(msg.ticket);
         },
-        MessageChannel:class {port1={close:noop}; port2={};}
+        // Use the replay clock for the worker's frame yield, like other tasks.
+        MessageChannel:class {
+            port1={close:noop};
+            port2={postMessage:data=>context.setTimeout(()=>this.port1.onmessage?.({data}),0)};
+        }
     });
     context.self=context;
     loader.runInContext(context);

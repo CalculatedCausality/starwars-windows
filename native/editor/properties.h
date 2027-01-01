@@ -88,7 +88,7 @@ static void edPropsShow(EdProperties *p,const EdDoc *d,EdRef ref){
             const char *suffix=strstr(label," (0/1)");
             int flag=event?suffix!=NULL:
                      item.field[i].low==0 && item.field[i].high==1;
-            if(flag && (!strcmp(value,"0") || !strcmp(value,"1"))){
+            if(flag && edLiteralFlag(value)){
                 p->field[i]=p->check[i];
                 SendMessageA(p->check[i],BM_SETCHECK,*value=='1'?BST_CHECKED:BST_UNCHECKED,0);
                 char name[64];
