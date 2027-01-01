@@ -289,7 +289,7 @@ static void frame(Actor *a,int buttons){
     updateAnimationTrackAndBlend(a->body->skeleton->anim,D_800B7780,0,0);
     prepareActorFrame(a);
     tickState(a);
-    if(a->flags&ACTOR_PICTURE)applyActorMovementAndAnimation(a);
+    if(a->number==255 || a->number==256)applyActorMovementAndAnimation(a);
     checkRemoval(a,player.body);
     advanceActivatePressBuffer();
 }
@@ -379,12 +379,14 @@ static void crossfire(Actor *a){
         impact=0;processBodyContacts();assert(impact==control*BODY_SHOT);
     }
     b->process=old;nearby=(List){0};
-    assert(!(a->body->flags&BODY_THERE) && a->spawn->actor==a && a->health>0);
+    assert((a->body->flags&BODY_THERE) && a->spawn->actor==a && a->health>0);
 }
 static void frog(int fault){
     // Isolate the four new records in the normal proximity scan.
     for(int i=0;i<253;i++)slots[i]->made=2;
-    player.body->x=2272;player.body->y=-3800;player.body->z=-25088;
+    player.body->x=slots[256]->x+128;
+    player.body->y=slots[256]->y;
+    player.body->z=slots[256]->z;
     failures=2;
     spawnNearbyActors();
     assert(!slots[256]->made);

@@ -3,10 +3,8 @@
 Use --fixtures-only to check the editor copies without starting Windows.
 """
 import argparse
-from dataclasses import dataclass
 from pathlib import Path
 import shutil
-import struct
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
@@ -14,24 +12,13 @@ from tempfile import TemporaryDirectory
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from check_editor_play import BUILT, DISC, EDITED, checksum
 from check_population import EXE, benchmark_env, sha256, snapshot
-from level import Level
+from tripod_fixture import custom_level, assault_level
 from native_fixture import ASSETS, rebuild_world, world_data
-from tripod import MAPS, append_tripod, build_tripod
+from tripod import MAPS, build_tripod
 
 ROUTE = Path('native/tripod.txt')
 STEPS = [(30, ''), (1, 'O'), (59, ''), (10, 'L'), (10, 'W'), (10, ''),
          (1, 'A'), (29, ''), (1, 'O'), (9, ''), (30, 'S')]
-
-
-@dataclass(frozen=True)
-class Case:
-    name: str
-    edition: str
-    actor: int
-    position: tuple
-    facing: int
-    fire: str
-    shift: int = 0
 
 
 def prepare(root):
@@ -70,58 +57,6 @@ def stage_tripod_world(root):
             raise ValueError('Staged world.tpr differs from the prepared tripod resources')
 
 
-def custom_level(root, name, original):
-    # Match edAddTripod: append the model and idle script, then the complete
-    # EU donor record and a new spawn table. Keep the map's existing start.
-    donor = (root / DISC / 'ASSAULT.LVL').read_bytes()
-    if len(donor) != 884116 or checksum(donor) != '267710e2' or Level(donor).record(120) != 358348:
-        raise ValueError('Expected EU ASSAULT actor 120')
-    vrm, patch, augmented = ((root / BUILT / f'{name}.{ext}').read_bytes()
-                             for ext in ('VRM', 'TPD', 'TRIPOD.VRM'))
-    level = Level(append_tripod(original, vrm, patch, augmented))
-    x, y, z = struct.unpack_from('<3h', original, 0x2c)
-    facing, = struct.unpack_from('<h', original, 0x36)
-    if facing != 3072 or z != -24576:
-        raise ValueError(f'{name}: check the approach and floor')
-    position = (x + 112, y, z)
-    model = level.u32(6) - 1
-    script = level.u32(8) - 1
-    actor = len(level.table)
-    record = bytearray(donor[358348:358348+108])
-    struct.pack_into('<h', record, 18, facing)
-    record[64:66] = bytes((script, model))
-    for offset in (68, 100):
-        struct.pack_into('<3h', record, offset, *position)
-    level.table.append(len(level.g))
-    level.g.extend(record)
-    edited = Level(level.finish())
-    gun = edited.actors[actor]
-    if (edited.actors[:-1] != level.actors or gun['name'] != 'tripod'
-            or gun['script'] != script or gun['model'] != model
-            or not edited.g[gun['at'] + 24] & 4 or gun['pos'] != position
-            or edited.waypoints(actor) != [position]):
-        raise ValueError(f'{name}: bad imported actor {gun}')
-    return edited.g, Case(name, 'Bonus', actor, position, facing, 'm')
-
-
-def assault_level(original, shift):
-    level = Level(original)
-    gun = level.actors[120]
-    q = gun['at']
-    if (gun['name'] != 'tripod' or not level.g[q + 0x18] & 4
-            or struct.unpack_from('<h', level.g, q + 0x12)[0] != 1024
-            or level.waypoints(120) != [gun['pos']]):
-        raise ValueError(f'Unexpected ASSAULT gun: {gun}')
-    x, y, z = gun['pos']
-    y += shift
-    if shift:
-        for offset in (0x44, 0x64):  # spawn and its single waypoint
-            struct.pack_into('<h', level.g, q + offset + 2, y)
-    struct.pack_into('<3h', level.g, 0x2c, x + 112, y, z)
-    struct.pack_into('<h', level.g, 0x36, 1024)
-    return level.g, Case('ASSAULT', 'Base', 120, (x, y, z), 1024, 'm' if shift else 'A', shift)
-
-
 def fixture(root, name, shift):
     # Bonus copies retain the legacy storage path and receipt label.
     receipt_label = 'Expanded' if name in MAPS else 'Base'
@@ -132,7 +67,9 @@ def fixture(root, name, shift):
     if name == 'ASSAULT':
         data, case = assault_level(original, shift)
     else:
-        data, case = custom_level(root, name, original)
+        donor = (root / DISC / 'ASSAULT.LVL').read_bytes()
+        data, case = custom_level(name, original, donor, *((root / BUILT / f'{name}.{ext}').read_bytes()
+                                                         for ext in ('VRM', 'TPD', 'TRIPOD.VRM')))
     (folder / f'{name}.LVL').write_bytes(data)
     mission = b''
     if name in MAPS:

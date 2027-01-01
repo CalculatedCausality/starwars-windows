@@ -69,11 +69,14 @@ export function expectations(root) {
 }
 
 // TPRW v1 (web/world_data.py). LVL sections occur in file order.
-export function levelBytes(world,name) {
+export function levelBytes(world,name,folder="extracted") {
+    return member(world,`modding/${folder}/${name}.LVL`);
+}
+export function member(world,name) {
     assert.equal(world.toString("ascii",0,4),"TPRW");
     const count = world.readUInt32LE(12), base = 24+64*count;
     for (let p=24; p<base; p+=64) {
-        if (world.toString("ascii",p,p+48).replace(/\0+$/,"")!==`modding/extracted/${name}.LVL`) continue;
+        if (world.toString("ascii",p,p+48).replace(/\0+$/,"")!==name) continue;
         const first = world.readUInt32LE(p+56), n = world.readUInt32LE(p+60);
         const parts = [];
         for (let i=first; i<first+n; i++) {
@@ -85,7 +88,7 @@ export function levelBytes(world,name) {
         assert.equal(crc32(data),world.readUInt32LE(p+52),`${name} CRC`);
         return data;
     }
-    assert.fail(`Missing ${name}.LVL`);
+    assert.fail(`Missing ${name}`);
 }
 
 // Same connected route as check_story.py: the medpack changes escort timing.
@@ -105,17 +108,17 @@ export function carriedAssault(bytes) {
     return Buffer.from(lines.join("\n")+"\n");
 }
 
-function fingerprint(bytes) {
+export function fingerprint(bytes) {
     let h = 2166136261;
     for (const b of bytes) h = Math.imul(h^b,16777619);
     return h>>>0;
 }
 
-export function verifySave([save,rating],data,times) {
+export function verifySave([save,rating],data,times,version=SAVE_VERSION) {
     const index = times.length;
     const words = b => Array.from({length:b.length/4},(_,i)=>b.readUInt32LE(i*4));
     assert.equal(save.length,2416,"100-frame save length");
-    assert.deepEqual(words(save.subarray(0,24)),[SAVE_VERSION,index,1,0,100,fingerprint(data)]);
+    assert.deepEqual(words(save.subarray(0,24)),[version,index,1,0,100,fingerprint(data)]);
     assert.equal(save.readUInt32LE(52),index,"carry destination");
     assert.equal(save[52+4+4*76+(970>>3)]&12,0,"rifle firing turn carried over");
     const checksum = (fingerprint(save.subarray(0,1612))^fingerprint(save.subarray(1612,-4)))>>>0;

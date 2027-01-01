@@ -551,9 +551,10 @@ A full game from the Trade Federation ship earns a rating with the EU
 disc's rank names. Skill starts at four and rises by one after each win,
 up to nine, until the first death in your campaign record. Successful loads
 in that record cost one rank each time you pass 5, 15, 40, 80 and 100 loads.
-At three and seven deaths in a level, skill drops by one, down to zero.
+After three and seven failed attempts in a level, skill drops by one, down
+to zero. Dying and losing an objective together count as one attempt.
 This affects damage, enemy placement and scripted encounters. Restarting
-or loading an earlier save of that level keeps your deaths. Loading a
+or loading an earlier save of that level keeps your failed attempts. Loading a
 different level restores its saved record. Each successful load counts once.
 
 You can play a compatible Base save without a matching rating file.
@@ -570,6 +571,274 @@ checks the picture orientation and tests the credits and title controls.
 Add `--visible` to play movie 0 with Windows audio.
 `nice -n 10 python3 -IB modding/tools/check_rating.py` checks ranks, missing
 or mismatched records, old saves, restarts and returning to a fresh title.
+
+## Browser build gameplay checks
+
+Run all eight families on a trusted local export beside its JSON receipt:
+
+```
+TMPDIR=/tmp/opencode nice -n 12 node --experimental-wasm-inlining --wasm-tiering-budget=100000 web/check_all.mjs PAGES --parallel
+```
+
+With Node 22.15+, `--parallel` uses two processes below load 24. Omit it for
+serial execution. For one case use e.g. `node web/check_movers.mjs PAGES vent`.
+Each process verifies and caches the export once. The worker
+uses private memory for saves. Keep Windows release checks until migration
+is complete. Run `python3 -IB modding/tools/check_native_run.py` for the
+Windows staging probes alongside the host loading test.
+Run `python3 -IB web/bonus_test.py [DATA_ROOT]` for host checks. Windows
+drive letters, loose paths and mixed separators have no browser equivalent:
+the player resolves names and canonical archive paths. All pictures, physical
+input, playback through speakers and storage across tabs require a browser.
+
+| Windows driver in `modding/tools` | Node replacement | Coverage and remaining checks |
+| --- | --- | --- |
+| `check_failure.py` | `check_play.mjs failure` | Eight FEDSHIP reasons and GARDEN health death after input release, deployment restart and cross-level recovery. Requires a build with delayed staging. On b0647d5 only, SWAMP covers reasons/death and GUNGA loads SWAMP; the opening cases remain unverified. |
+| `check_menu_load.py` | `check_play.mjs menu` | Replay confirmation and failed load recovery |
+| `check_rating.py` | `check_play.mjs rating` | History, penalties, interruptions and credits. Check screen pixels in browser. |
+| `check_scene_input.py` | `check_play.mjs scene` | Opening camera, dialogue, input release and both replays. Check pictures in browser. |
+| `check_gate_fade.py` | `check_play.mjs gate` | Fade, handoff, silent routes and old saves. Check rendered brightness in browser. |
+| `check_custom_exits.py` | `check_bonus.mjs exits` | Plate, offers, destinations, saves and invalid scripts. Host: strict editor generation and saved override rebuild. |
+| `check_formations.py` | `check_bonus.mjs formations` | Four map hashes, old and current saves, missing files, shared script and restart. Host: compare generator output byte for byte. |
+| `check_standalone.py` | `check_bonus.mjs standalone` | Isolation, untouched v2 and legacy replay, retired flags, timed lift and script changes. Host: name lists, stale pack exclusions, overlay and material validation. |
+| `check_battle.py` | `check_combat.mjs battle` | Formation and four boundaries. Inspect framing in browser. |
+| `check_battle_orders.py` | `check_combat.mjs orders` | Four Windows victory streams, interruptions and saved flights including Maximum carrier at 852. Reversed orders need 50 ticks guarding to clear the front line. |
+| `check_fighter.py` | `check_combat.mjs fighter` | Windows flight samples, siege, sling, replay. Verify touch, landing and exit in browser. |
+| `check_shocks.py` | `check_combat.mjs shocks` | Pulses, casualties, breakup and old recordings. Check visible effects and sound in browser. |
+| `check_weapons.py` | `check_combat.mjs weapons` | Weapon slots and scatter replay. All captures need browser inspection: held and firing for slots 2–11, powered missile for slot 4, including missile colours. |
+| `check_guard.py` | `check_combat.mjs guard` | Guard reach, mouse test and both save formats. Check physical input in browser. |
+| `check_bridge_collapse.py` | `check_movers.mjs bridge` | Both collapses, replay, editor copy and waterfall. Inspect the crossing from the side in browser. |
+| `check_gunga_play.py`, `check_gunga_later.py` | `check_movers.mjs gunga` | Six rides, linked controls, passages, omitted Use and two edited starts. Speech disabled for direct launch. Complete traces; check visible seams in browser. |
+| `check_ship_lifts.py` | `check_movers.mjs ship` | Four trips, riding height, omitted Use and campaign win. |
+| `check_vent_camera.py`, `check_vent_collapse.py` | `check_movers.mjs vent` | Duct clearance, chute samples, grate supports, replay, edited start and landing. Inspect the full projected roof edge in browser. |
+| `check_dialogue_play.py` | `check_encounters.mjs dialogue` | Shop choices, wrap, confirmation, speech, unanswered and answered replay. Swapped lines use a private editor row; playtests do not save. |
+| `check_dispenser.py` | `check_encounters.mjs dispenser` | Campaign opening avoids a blocked first waypoint. Check framing, switch 5 and healing through tick 1800. |
+| `check_items.py` | `check_encounters.mjs items` | Ticket, denied console, both keys, doors, lift and inventory replay. Inspect the inventory picture in browser. |
+| `check_spiders.py` | `check_encounters.mjs spiders` | Original map hashes, launches, both fights, breakup, activation and historical replays. Editor isolation uses an in-memory read; test IndexedDB persistence and clips in browser. |
+| `check_pod_play.py` | `check_flight.mjs pod` | Four missing assets, three laps, finish, title and both RACE to MAUL handoffs. Add seven distinct rendered views to `touch.test.mjs`. |
+| `check_space_play.py` | `check_flight.mjs space` | Six missing assets, both teams and modes through pause, results, title and FEDSHIP tick 1. Keep host flight, docking, hull, assault and deck tests. See open items below. |
+| `check_editor_play.py` | `check_maps.mjs editor` | Eight starts, artwork, missions, missing, stale and damaged copies, source integrity and wrong edition/path. Real storage: `editor.test.mjs`. |
+| `check_motion_play.py`, `check_tripod_play.py` | `check_maps.mjs motion tripod` | Five deck routes and five gun copies. Uses Python 3 for shared binary fixture generation. Keep host motion rules and tripod tests. |
+| `check_population.py` | `check_maps.mjs population` | Live combatants on all four shipped deployments; Windows timing retires. |
+| `check_story.py` | `check_story.mjs` | Separate connected campaign and save evidence. |
+| `check_cinema.py` | `game.test.mjs`, `touch.test.mjs` | Browser movie playback, focus, sound and skip. Extend to all reels, credits, cast and menu pictures. |
+| `benchmark_native.py`, `check_rendering.py`, `record_route.py`, `check_record_route.py` | Windows only | Windows timings, frame pipes and muxing retire. See retirement inventory for host dependencies. |
+| `native/lost/checks.h` | `check_lost.mjs` | One main-route launch and win each for Swamp STAP, Across the river and Obi-Wan's AAT, using Windows inputs. |
+
+### Campaign difficulty
+
+Run `node web/check_difficulty.mjs PAGES recorded ARCHIVE` or replace
+`recorded` with `rising`. PAGES is the release 3 export with its receipt;
+ARCHIVE is `proof-de9ce4a-story`. These diagnostics leave `story.json`,
+the shipped routes, the archive and the export unchanged.
+
+`recorded` starts an unrated history (10), which `frameSkill` maps to
+skill 4. Each win hands the actual carry and rating to the next route.
+Compare the finish tick, health and ordered music and speech. For the
+three changed fights, replay identical inputs twice, clearing just mask 0x04
+of the block byte on the second play to restore half damage. Compare
+breakup events and final state. A changed final state causes the game's
+replay check to reject that diagnostic copy. No tank rule bit was set in
+these three prefixes.
+
+`rising` starts a normal campaign. Each level tries the original inputs
+first. A failed route can retry with a few replacement waypoints from the
+same entrance, without recording a death or reducing skill. The first
+zero-health frame can precede the end of the death animation. The last
+waypoint announcement can precede both.
+
+ASSAULT branches from the connected BIGCITY handoff. Each loss resumes
+a pre-failure recording, waits for outcome 10 and selects Restart Level.
+The next attempt uses the game's returned carry and rating. Check zero
+deaths and skills 9, 9, 8, 8, 8, 8, 7. Win ASSAULT and FINAL from the
+third and seventh restarts and from the untouched entrance. A win with
+zero deaths increases skill again, up to 9.
+
+`node web/refresh_scenes.mjs PAGES` imports the reviewed RACE, BIGCITY
+and FINAL records from integration/release-3 after verifying map and
+route hashes, release 2 program identity and reasons. Keep the v2
+archive separate from the release 3 combat probes.
+
+After a failed level, the next level uses the hash-checked historical
+entrance and prints `Archive restart`. Supplying a starting level after
+ARCHIVE does the same. Any restart leaves exit status 1. A connected
+win requires the complete rising run to exit 0.
+
+### Windows retirement inventory
+
+**Open before deleting Windows checks, in priority order:**
+
+1. Space counters and respawns. Expose the match tick, deaths, respawns,
+   shields, laser/missile counts and tickets to the worker. Check death,
+   delay, full-health return and final scores for each team in `check_flight.mjs`.
+2. Space assault. Verify the player's ordered boarding, sabotage, countdown,
+   evacuation and destruction in `touch.test.mjs`, including the scoreboard,
+   visible views and sound. Result music alone cannot distinguish those steps.
+3. Editor storage. Exercise a stale publication alongside the real IndexedDB
+   copy in `editor.test.mjs` and verify persistence after reload. Node checks
+   stale keys, read-only access, mounted source identity and archive bytes.
+   The Windows pending-directory marker retires with its file publisher.
+
+Covered in Node: the fresh title starts FEDSHIP at tick 1 with 100 health,
+all four deployment spawn tables have valid script, model and actor links,
+and the tripod runs take animation 56, mounted 54 and released 15.
+
+**Release 3 review, once the final build and the merged source agree.**
+Use two trusted local exports with their receipts; `OLD` is `pages-15140d4`.
+
+```
+TMPDIR=/tmp/opencode nice -n 12 node --experimental-wasm-inlining --wasm-tiering-budget=100000 web/check_all.mjs FINAL --parallel --review OLD
+```
+
+The command first runs `modding/tools/check_original_rules.mjs` from release 3.
+It checks the production retry path (skill 5 to 4 on death 3, then 3 on
+death 7), destroyer hits, and cannon scatter (pitch ±56, yaw ±22, both
+random draws, reload and shot ownership). Then it runs all eight families.
+Differences print as JSON lines with case, level, tick, field, old and new
+values and a possible cause. Tick 0 also identifies setup. An incomplete
+route leaves dependent checks open. Exit 1 requires investigation.
+The command writes no expectations. It reruns affected reference cases
+and replays original v2 combat slots on the candidate without retagging.
+Allow extra time for the reference runs.
+
+For fresh v3 combat, inspect the first divergence against the production
+rule and its host test. Verify projectile paths, grounding and victory order
+before accepting sling changes. Record the reviewed digest and specific
+reason in `check_combat.mjs` (`reviewed`, keyed by the former trace ID).
+An unreviewed trace fails the normal command. Keep Windows comparisons
+on historical rules and unchanged replay prefixes. Review campaign records
+separately through `check_story.mjs`.
+
+### 6c8853d compared with 15140d4
+
+The following classifications apply to this pair only. `possibleRule`
+is a search hint. Treat every difference outside the explained groups
+below as unexplained, including later samples from the same run.
+
+* `8efc96b` changes cannon scatter and reload. At tick 31 the deployments
+  have two fewer shots. Clearing block bit 8 restores 50 shots in BATTLE
+  and 48 in BATTLE512. The same bit alone changes the CANYON lift replay
+  result; clearing pad bit 32 leaves the new landing unchanged.
+* `1588c53` adds sling lightning. In BATTLE512, disabling both that rule
+  and the cannon rule reproduces all 26 fighter samples. Either rule
+  alone still differs at tick 166. Save differences confined to block
+  bit 8 and pad bit 32 after frame zero identify these two replay rules.
+* `bc13446` budgets Space frame waits. Advancing simulated time on each
+  positive wait restores the results and return-to-title checks.
+* Release 2 changed the three maps listed by `refresh_scenes.mjs`.
+  FINAL header byte offset 20 is the map fingerprint. The earlier save
+  produces the changed-content prompt and stays intact.
+* The reference lacks `2fb19ce`'s delayed failure hook. Its SWAMP/GUNGA
+  probes replace GARDEN/FEDSHIP. The new hook inherited forward movement
+  for 55 ticks from `viewer.c:1375`. GARDEN takes control at tick 4.
+  Starting forward releases the opening at 622; idle releases at 623.
+  Both match b0647d5 through 700 ticks of camera, speech, ownership and
+  save payload. The v2 walking save restores at -7604,-10419,-24576.
+
+### Battlefield rule comparisons
+
+Run `node web/check_battle_rules.mjs PAGES` on the merged export. Replay
+flags mark actual contacts. Removing only the original contact bits
+leaves new contacts without their rules. Enable each retained rule on
+every eligible frame. Compare before the endpoint check because alternate
+rules can produce a different actor count. Keep the save header intact.
+
+* b0647d5, 00df6fd and 7354e72 agree. The first change is 4b578e4
+  (cannon and destroyer); 3ac09bf adds sling lightning and malfunction.
+  The flight, siege, 2048 approach and idle samples then agree through
+  47cd629, 275c796 and 6c8853d.
+* At 48, before a sling can land, disabling pad bit 32 leaves actor 219
+  in state 4 instead of 15 at the same 19 HP. Disabling it only at the
+  first sling impact (56) cuts shock starts from 30 to 16. These two
+  mechanisms share a flag, so simultaneous contacts cannot be switched
+  independently. Actor 175 reaches -1 HP at 176 and breaks apart at 207.
+* The 900-tick test matches all 38,261 shock and 561 breakup events on
+  historical rules. Removing lightning alone matches 4b578e4's 35,688
+  and 558. For the tripod, mount the same fixture LVL and augmented VRM
+  in memory, replay its stick and action bytes without fighter boarding
+  and compare Control, Mounted, Barrel, Shock and Break lines. All
+  15,948 match edited play, 9,747 match 4b578e4 without lightning and
+  10,058 match b0647d5 with all three flags off.
+* `fieldApproach` chooses a clear landing patch among live troops.
+  The flight first differs at 166 on 4b578e4 and at 297 against the
+  original on 3ac09bf. All 66 samples return on historical rules.
+  In the siege, disabling either cannon or lightning restores the kill
+  on 259 at 334 or 323 respectively. A three-tick turn wins at 540.
+* The route guard in `viewer.c:1116` catches a one-tick landing below
+  the turf. `resolveLanding` adds `nearest` to z, then the switch to
+  standing runs `resolvePlayerGroundAndWater` with the same distance.
+  On 4b578e4 the jump lands at -3398,-10212,-24580 on tick 312; from
+  3ac09bf at -3574,-10355,-24580 on 327. Live input restores z=-24576
+  on 328 and allows retreat. The original jump stays in the live check;
+  the winning route walks to the forward plate. The smallest route-check
+  fix would allow this four-unit landing only over confirmed turf and
+  require recovery on the next tick. Keep horizontal bounds strict.
+  Changing the landing simulation itself would affect saved replays.
+
+Keep these files through the last Windows release. This is the cut list for
+the 40 Python files in `modding/tools` and the associated player, build and
+packaging entry points. The table above gives the replacement for each
+gameplay driver. Four of the 40 are helpers or host checks. No Windows
+launcher is needed to run the eight Node families.
+
+**Cut dependencies first.**
+
+1. `web/bonus_test.py` imports `benchmark_native` for `ROOT` and `pack_files`.
+   Move loose input selection into a retained pack helper and switch this
+   host test before retiring the benchmark. Keep the stale-file exclusions.
+2. `check_native_run.py` imports `benchmark_native`, `native_fixture` and
+   `record_route` inside `legacy_tools`. Keep `web/loading_test.py` and its
+   `web/loading.test.c` harness. Move the installed-map assertion for
+   `edit_mission.packed_editor_level` there before dropping the callback.
+3. `check_native_run.run` is imported by `check_menu_load` and
+   `check_standalone`; `record_route` imports `check_story.entry` lazily.
+   Remove the 40 together after steps 1–2, or use the batches below, removing
+   `legacy_tools` first. Update the Windows commands in both READMEs.
+
+**Delete after those cuts**, in dependency order. Names below are exact
+`modding/tools` filenames. Within a batch remove consumers first.
+
+| Batch | Files | Dependency or reason |
+| --- | --- | --- |
+| 1 | `check_spiders.py`, `check_fighter.py`, `check_rating.py`, `check_failure.py`, `check_guard.py`, `check_weapons.py`, `check_space_play.py` | Consumers of bridge, dialogue, orders, shocks, cinema, replay and recording helpers. |
+| 2 | `check_gunga_later.py`, `check_vent_camera.py`, `check_bridge_collapse.py`, `check_tripod_play.py`, `check_motion_play.py`, `check_gunga_play.py`, `check_vent_collapse.py` | Later Gunga uses the early driver; vent camera uses collapse. The bridge imports dialogue. All editor copy imports go here. |
+| 3 | `check_battle.py`, `check_battle_orders.py`, `check_cinema.py`, `check_custom_exits.py`, `check_dialogue_play.py`, `check_dispenser.py`, `check_editor_play.py`, `check_formations.py`, `check_gate_fade.py`, `check_items.py`, `check_pod_play.py`, `check_scene_input.py`, `check_ship_lifts.py`, `check_shocks.py`, `check_standalone.py` | Remaining gameplay callers of staging, story and menu helpers. |
+| 4 | `check_rendering.py`, `check_record_route.py`, `check_record_modes.py`, `record_route.py`, `check_benchmark_native.py` | Windows rendering clock, raw frames, stereo mux and executable receipts. Skip Python-only CLI mocks, packet splitting, argument rejection and script-hash unit tests in Node. |
+| 5 | `check_story.py`, `check_menu_load.py`, `check_native_run.py`, `check_population.py`, `benchmark_native.py`, `native_fixture.py` | Story imports menu helpers. Menu uses the subprocess wrapper. Population provides snapshot/environment helpers and imports benchmark and staging; benchmark imports staging. |
+
+**Windows build and UI.** Retire `Play Base.cmd`, `native/build.sh`
+and the Windows target in `native/gameplay.sh` together. `native/compile.sh`
+is a separate MinGW object inventory; retire it when Windows compilation
+proof ends. Remove `windows`, `windows_index` and the corresponding command
+from `web/portable.py` after preserving import tests with synthetic folders.
+Remove export-only cases from `web/portable_windows_test.py`.
+
+Remove `native/editor/main.c` with its Windows-only headers in
+`native/editor/`: `browser.h`, `conversations.h`, `item_dialog.h`, `links.h`,
+`mechanism_dialog.h`, `motion_dialog.h`, `pictures.h`, `properties.h`,
+`rules.h`, `scripts.h`, `dialog_checks.h`, `item_checks.h`,
+`mechanism_checks.h`, `motion_checks.h`, `property_checks.h`,
+`storage_checks.h`, `tripod_checks.h`, `ui_checks.h`. First decouple the
+editor entry points in `native/viewer.c`. `native/editor/storage.h` is
+still read by `check_editor_mesh.py` and `check_pod_stadium.py`; move their
+source extraction to the shared reader before retiring it.
+After removing Windows-only test branches and includes from the respective
+`play.h` files, retire `native/{crossing,lost,space}/checks.h`.
+Remove `native/render_benchmark.h` only with its `viewer.c` dispatch.
+
+**Keep and why.** All files outside the cut list stay. In particular:
+
+| Retained paths | Consumers |
+| --- | --- |
+| `web/portable.py`, `web/portable_windows_test.py`, `web/records.py` | Browser export and `data --from-windows` import, including both installed layouts. `modding/tools/edit_mission.py` also uses `records.windows_assets`. |
+| `native/gameplay.sh`, `viewer.c`, `clones/`, `include/`, shared gameplay and platform headers | `web/build.sh` builds the game objects and viewer. `progression.h` still formats a `level.exe` command for worker handoff. |
+| `native/benchmark.h`, `checks.h`, `cinema_checks.h`, `failure_checks.h`, `shock_checks.h`, `weapon_checks.h`, `drill_checks.h`, `pods/checks.h`, `defence/checks.h` | Compiled viewer test modes, including Node population, title, campaign, combat and Podrace. Keep the route, save, audio and tour readers and `native/routes/` inputs. |
+| `native/editor/api.h`, `recording.h`, `models.h`, `actor_info.h`, `steps.h` | `web/editor.c`, `web/editor_actions.h`, `native/audio.h`, `web/streams.test.mjs`, viewer model drawing and host actor/pose/step checks. |
+| `native/editor/{source,tripod_files,tripod,mesh,pick,guides,viewport,spatial,raster,terrain,records,document,movers,events,validate_mis,dialogue,mechanisms,item_rules,motion_rules,pieces}.h` | Browser editor view, actions, document validation and host editor tests. |
+| `modding/tools/{tripod_fixture,tripod,level,models,characters,script_compiler}.py` | `web/check_maps.mjs` constructs the same binary gun copies as Windows. The fixture imports `level` and `tripod`, which use the model, character and script readers. |
+| `modding/tools/{build_pack,edit_mission,formations,level_names,mission}.py` and pack sources | Pack generation, host editor and formation comparisons, `web/bonus_test.py`. Keep all remaining extraction, conversion and modding tools. |
+| All other `modding/tools/check_*` and their C fixtures | Independent host tests. In particular keep `check_pod_drive.py`, `check_pod_stadium.py`, `check_space_{flight,docking,hulls,deck,assault}.py`, `check_motion_rules.py`, `check_tripod.py`, `check_editor_tripod.py` and `check_world_data.py`. |
+| `web/check_*.mjs`, `headless.mjs`, `story_checks.mjs`, `story.json`, `lost_inputs.json`, `lift.MIS` | Combined gameplay, separate connected campaign, Windows input evidence and custom lift fixture. Browser tests remain responsible for the gaps in the replacement table. |
 
 ## Campaign completion
 

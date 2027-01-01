@@ -37,12 +37,16 @@ def check(root, pictures):
         assert result and 'Failed line ' not in log, log[-1500:]
         if level in ('FEDSHIP', 'SWAMP', 'GARDEN'):
             assert 'Live failure: neutral frames, rating and entrance preserved' in log
+        start = 31
+        if level in ('FEDSHIP', 'GARDEN'):
+            start = int(re.search(r'Opening released: (\d+)', log)[1])
+            assert start >= (895 if level == 'FEDSHIP' else 623)
         if why == 5:
-            assert int(result[1]) > 31 and not result[2].strip()
+            assert int(result[1]) > start and not result[2].strip()
         else:
             offset = unpack_from('<I', labels, 0x68844 + (22+why-6)*4)[0] - 0x8000f800
             reason = labels[offset:labels.index(b'\0', offset)]
-            assert int(result[1]) == 31 and reason == bytes(int(c, 16) for c in result[2].split())
+            assert int(result[1]) == start and reason == bytes(int(c, 16) for c in result[2].split())
         if pictures and not (pictures / f'failure-{why}.png').exists():
             with Image.open(exe.with_name('failure.bmp')) as image:
                 image.save(pictures / f'failure-{why}.png')

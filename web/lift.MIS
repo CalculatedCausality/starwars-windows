@@ -1,0 +1,5 @@
+overlay
+piece solid1 -3968 -3328 -256 256 -24576 -24560 1 1 0 0 0
+when
+if stand solid1
+do 0 move solid1 0 0 96 12

@@ -10,7 +10,7 @@ from zlib import crc32
 ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(ROOT / "web"), str(ROOT / "modding/tools")]
 from level_names import BATTLE_VARIANTS, CAMPAIGN, CUSTOM
-from native_fixture import installed_level
+from records import installed_level
 from world_data import ENTRY, HEADER, REF, convert
 
 

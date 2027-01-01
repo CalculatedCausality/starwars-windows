@@ -245,12 +245,16 @@ static void closeLoadWait(void){
 }
 // Called by the ordinary menu loop. Keep repainting and handling messages
 // while the new window restores the level. Cancellation also leaves us here.
+enum { LOAD_CANCELLED=3 };
 static int menuLoadResult(void){
     DWORD result=WaitForMultipleObjects(2,loadWait,FALSE,0);
     if(result==WAIT_TIMEOUT)return 0;
+    DWORD code=0;
+    if(result==WAIT_OBJECT_0+1)GetExitCodeProcess(loadWait[1],&code);
     closeLoadWait();
     if(result==WAIT_OBJECT_0)return 1;
-    menuNotice=titleScreen || menuPage==LOSS_MENU?"Could not load the saved game.":"Load failed. Your game is still paused.";
+    menuNotice=code==LOAD_CANCELLED?NULL:
+        titleScreen || menuPage==LOSS_MENU?"Could not load the saved game.":"Load failed. Your game is still paused.";
     menuDirty=1;
     return -1;
 }
