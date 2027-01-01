@@ -201,7 +201,8 @@ EM_JS(int, mapCommand,(double *raw),{
     if(data===e.view)e.view=null;
     const ops=["","view","open","select","apply","move","undo","redo","save","play",
                "clone","point","block","paste","clear","exit","actions","scene","gun","draft","dismiss","search","place",
-               "filter","choose","copy","nav"];
+               "filter","choose","copy","nav","eventDraft"];
+    if(data.op==="eventDraft")e.eventFields=data.source;
     if(data.op==="actions" || data.op==="search" || data.op==="filter" || data.op==="nav")e.action=data;
     const p=raw>>3, n=Array.isArray(data.args)?data.args.length:-1;
     HEAPF64[p]=typeof data.token==="number"?data.token:NaN;
@@ -229,15 +230,43 @@ static int renderMap(WebMap *m,int a[],char error[160]){
     return 1;
 }
 
+EM_JS(int,readEventFields,(char *out,int count),{
+    const values=self.tpmMap.eventFields;
+    if(!Array.isArray(values) || values.length!==count)return 0;
+    for(let i=0;i<count;i++){
+        const v=values[i];
+        if(typeof v!=="string" || v.length>=128)return 0;
+        for(let j=0;j<v.length;j++){
+            const c=v.charCodeAt(j);
+            if(!c || c>255)return 0;
+            HEAPU8[out+128*i+j]=c;
+        }
+        HEAPU8[out+128*i+v.length]=0;
+    }
+    return 1;
+});
 static void sendInspector(EdDoc *d,EdRef ref,int donor){
     EdItem r;
     if(!edItem(d,ref,&r))return;
     EM_ASM({self.tpmMap.selected=({type:$0,id:$1,point:$2,title:UTF8ToString($3)});},ref.type,ref.id,ref.point,r.title);
-    editorFields(ref,&r);
+    EditorEventForm event;
+    int mission=ref.type==ED_EVENT;
+    if(mission)r.count=editorEventForm(d,&event);
+    else editorFields(ref,&r);
     EM_ASM({
-        self.tpmMap.inspector=({route:$0,actor:$1,block:$2,paste:$3,focus:$4,edits:$5});
-    },ref.type==ED_ACTOR,ref.type==ED_ACTOR || ref.type==ED_WAY,ref.type==ED_BLOCK,donor>=0,r.location,r.count);
+        self.tpmMap.inspector=({route:$0,actor:$1,block:$2,paste:$3,focus:$4,edits:$5,mission:$6});
+    },ref.type==ED_ACTOR,ref.type==ED_ACTOR || ref.type==ED_WAY,ref.type==ED_BLOCK,donor>=0,r.location,r.count,mission);
     for(int i=0;i<r.count;i++){
+        if(mission){
+            EditorEventField *p=event.fields+i;
+            EM_ASM({
+                const value=String.fromCharCode(...HEAPU8.subarray($1,$1+$2));
+                self.tpmMap.fields.push([UTF8ToString($0),value,$3,$4,UTF8ToString($5),[]]);
+            },p->name,event.original.values[i],strlen(event.original.values[i]),p->low,p->high,p->type);
+            if(!strcmp(p->type,"select"))for(int flag=p->low;flag<=p->high;flag++)
+                EM_ASM({self.tpmMap.fields[$0][5].push([$1,UTF8ToString($2)]);},i,flag,itemName(flag));
+            continue;
+        }
         EdField f=r.field[i];
         EM_ASM({self.tpmMap.fields.push([UTF8ToString($0),$1,$2,$3]);},f.label,f.value,f.low,f.high);
     }
@@ -319,6 +348,8 @@ static int changeMap(WebMap *m,EditorSession *session,int op,int a[],char error[
     case CLONE:case ADD_POINT:
         return (s.type==ED_ACTOR || s.type==ED_WAY) && edAppend(d,s.id,op==ADD_POINT,error);
     case APPLY:{
+        if(session->draft.op==EVENT_DRAFT)
+            return editorEventApply(d,&session->event,session->draft.args[0],error);
         int *values=session->draft.args;
         if(s.type==ED_EVENT)return edMove(d,s,values[0],values[1],values[2],0,error);
         return edApply(d,s,values,a[0],error);
@@ -347,6 +378,13 @@ int nativeEditor(HWND game,const char *base,int original,int test){
     for(;;){
         int op=cmd.op;
         char *error=session.error;
+        if(op==EVENT_DRAFT){
+            if(!*error && readEventFields(&session.event.values[0][0],a[0])){
+                session.eventInvalid=0;
+                session.draft=cmd;
+            }
+            goto receive;
+        }
         if(op==NAVIGATE){
             if(!*error)navigate(&m,&session,raw+2);
             goto receive;

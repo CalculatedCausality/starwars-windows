@@ -349,6 +349,29 @@ int main(void){
     undo();
     edDocumentFree(&map);
     load("CANYON","modding/built/CANYON.LVL","modding/built/CANYON.MIS");
+    EditorEventForm form;
+    EdRef originalSelection=map.now.selected;
+    for(int j=0;j<map.eventCount;j++){
+        map.now.selected=(EdRef){ED_EVENT,j,0};
+        int count=editorEventForm(&map,&form);
+        assert(count<=EVENT_FIELDS);
+        if(count)assert(editorEventApply(&map,&form.original,count,error) && !map.cursor);
+    }
+    map.now.selected=(EdRef){ED_EVENT,1,0};
+    assert(editorEventForm(&map,&form)==15 && !strcmp(form.fields[12].type,"checkbox"));
+    strcpy(form.original.values[5],"99999");
+    assert(!editorEventApply(&map,&form.original,15,error) && !map.cursor);
+    strcpy(form.original.values[5],"-950");
+    assert(editorEventApply(&map,&form.original,15,error) && map.events[1].x2==-950);
+    undo();
+    EditorSession draftSession={.doc=&map};
+    EditorCommand eventCommand;
+    double countFields=15;
+    assert(sessionRead(&draftSession,&eventCommand,EVENT_DRAFT,0,&countFields,1));
+    draftSession.draft=eventCommand;
+    assert(!sessionRead(&draftSession,&eventCommand,EVENT_DRAFT,1,NULL,0) && draftSession.draft.count);
+    assert(!sessionRead(&draftSession,&eventCommand,EVENT_DRAFT,0,NULL,0) && !draftSession.draft.count);
+    map.now.selected=originalSelection;
     uint16_t edit[]={'a','\n','x','\n','b','\n','c',0};
     char *encoded=edRulesEncode("a\r\nb\nc",edit,1,error);
     assert(encoded && !strcmp(encoded,"a\r\nx\nb\nc"));

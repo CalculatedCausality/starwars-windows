@@ -4,13 +4,14 @@
 #include "../native/editor/item_rules.h"
 #include "editor_objects.h"
 #include "editor_camera.h"
+#include "editor_events.h"
 
 /* One generation per published state, including selection changes, reloads
    and undo back to the same document serial. Keep it outside the loaded map. */
 typedef enum {
     NONE,VIEW,OPEN,SELECT,APPLY,MOVE,UNDO,REDO,SAVE,PLAY,CLONE,ADD_POINT,
     BLOCK,PASTE,CLEAR,EXIT_EDITOR,ACTIONS,SCENE,GUN,PROPERTY_DRAFT,DISMISS_DIALOGUE,SCRIPT_SEARCH,PLACEMENT,
-    FILTER_OBJECTS,CHOOSE_OBJECT,COPY_BLOCK,NAVIGATE
+    FILTER_OBJECTS,CHOOSE_OBJECT,COPY_BLOCK,NAVIGATE,EVENT_DRAFT
 } EditorOp;
 enum { PLACE_NONE,PLACE_GUN,PLACE_ITEM };
 #include "editor_input.h"
@@ -20,6 +21,8 @@ typedef struct {
     EdDoc *doc; /* owns selection, history and saved serial */
     unsigned generation;
     EditorCommand draft;
+    EditorEventDraft event;
+    int eventInvalid;
     int pending;
     EditorTalkDraft talk;
     int placing;
@@ -37,6 +40,7 @@ static void sessionPublish(EditorSession *s){
     s->camera.moving=0;
     s->draft=(EditorCommand){0};
     s->pending=0;
+    s->eventInvalid=0;
 }
 
 /* Publish both transitions so a click in the same turn as input/reset
@@ -64,14 +68,17 @@ static int sessionRead(EditorSession *s,EditorCommand *cmd,int op,double token,
     static const int counts[]={-1,7,2,3,1,4,0,0,0,0,0,0,3,0,0,0,0,-1,3,-1,0,2,3,4,2,0};
     *cmd=(EditorCommand){.op=op,.count=n};
     s->error[0]=0;
-    if(op<=NONE || op>NAVIGATE)goto bad;
+    if(op<=NONE || op>EVENT_DRAFT)goto bad;
     if(token!=s->generation){
         if(op==OPEN)return edFail(s->error,"Choose a Base or Bonus map.");
         goto bad;
     }
     /* Even a malformed current replacement supersedes the previous values.
        A delayed input from a different selection must never clear them. */
-    if(op==PROPERTY_DRAFT){s->draft=(EditorCommand){0};s->pending=n!=0;}
+    if(op==PROPERTY_DRAFT || op==EVENT_DRAFT){
+        s->draft=(EditorCommand){0};s->pending=n!=0 || op==EVENT_DRAFT;
+        s->eventInvalid=op==EVENT_DRAFT;
+    }
     if(n<0 || n>16 || (n && !raw))goto bad;
     if(op==NAVIGATE){
         if(!s->doc->name || !cameraSetup(&s->camera,raw,n))goto bad;
@@ -88,7 +95,11 @@ static int sessionRead(EditorSession *s,EditorCommand *cmd,int op,double token,
     if((op==MOVE || op==PROPERTY_DRAFT) && s->doc->now.selected.type==ED_EVENT &&
        !edEventPosition(a[0],a[1],a[2]))
         return edFail(s->error,"Keep the whole event inside the map.");
-    if(op==SCENE){
+    if(op==EVENT_DRAFT){
+        EditorEventForm f;
+        if(n!=1 || a[0]<1 || a[0]!=editorEventForm(s->doc,&f))goto bad;
+        return 1;
+    }else if(op==SCENE){
         static const int sizes[]={7,7,9,9,8,12,11,11,11,11};
         if((unsigned)a[0]>=10 || sizes[a[0]]!=n || a[1]<1 || a[2]<1 ||
            a[3]<-1 || a[3]>=ED_TYPES || (unsigned)a[4]>1 || (unsigned)a[6]>1 ||
@@ -108,6 +119,8 @@ static int sessionRead(EditorSession *s,EditorCommand *cmd,int op,double token,
     }
     if(op==COPY_BLOCK && s->doc->now.selected.type!=ED_BLOCK)goto bad;
     if(op==PASTE)a[0]=s->list.donor;
+    if(op==APPLY && s->eventInvalid)
+        return edFail(s->error,"Use up to 127 single-byte characters in each mission field.");
     if(op==PLACEMENT){
         if((unsigned)a[0]>PLACE_ITEM || (a[0] && (!s->doc->now.mis || !*s->doc->now.mis)))goto bad;
         EdItemChoice choice={s->doc->now.serial,a[1],a[2]};

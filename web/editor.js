@@ -136,7 +136,11 @@ function createTPMEditor(host,worker,display){
             if($("list").value && discard()){focusNext=true;send("choose",[+$("list").value,query]);}
             else filter();
         };
-        const draft=()=>post("draft",Array.from($("fields").querySelectorAll("input"),el=>el.valueAsNumber));
+        function draft(){
+            const fields=Array.from($("fields").querySelectorAll("input,select"));
+            if(state.inspector.mission)post("eventDraft",[fields.length],fields.map(f=>f.type==="checkbox"?String(+f.checked):f.value));
+            else post("draft",fields.map(f=>f.valueAsNumber));
+        }
         $("fields").oninput=()=>{dirty(1);draft();};
         $("form").onreset=()=>{dirty(0);post("draft");};
         $("form").onsubmit=e=>{
@@ -233,11 +237,17 @@ function createTPMEditor(host,worker,display){
     function inspect(){
         const info=state.inspector;
         $("title").textContent=state.selected.title;
-        $("fields").replaceChildren(...state.fields.map(([name,value,min,max])=>{
-            const label=document.createElement("label"),input=document.createElement("input");
+        $("fields").replaceChildren(...state.fields.map(([name,value,min,max,type="number",options])=>{
+            const label=document.createElement("label"),input=document.createElement(type==="select"?"select":"input");
             label.textContent=name;
-            input.type="number";input.defaultValue=value;input.required=true;
-            input.min=min;input.max=max;
+            if(options?.length){
+                for(const [id,text] of options)input.add(new Option(`${text} (${id})`,id,id===+value,id===+value));
+            }else{
+                input.type=type;
+                if(type==="checkbox")input.defaultChecked=value==="1";
+                else input.defaultValue=value;
+                if(type==="number"){input.required=true;input.min=min;input.max=max;}
+            }
             label.append(input);
             return label;
         }));
