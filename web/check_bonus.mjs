@@ -1,10 +1,10 @@
 // node web/check_bonus.mjs PAGES [exits|formations|standalone]
-import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
-import {loadGame,withoutMember} from "./headless.mjs";
+import {inflateRawSync} from "node:zlib";
+import {loadGame,withoutMember,cases} from "./headless.mjs";
 import {fingerprint,levelBytes,levels,sha} from "./story_checks.mjs";
 
-const {play,world,manifest,asset}=loadGame(process.argv[2]);
+const {play,world,manifest,asset,version,expect:assert}=loadGame(process.argv[2]);
 const path=name=>`modding/built/${name}`;
 const canyon=path("CANYON.MIS"),battle=path("BATTLE.MIS");
 const script=key=>Buffer.concat(manifest[key][0].map(asset)).toString();
@@ -12,7 +12,7 @@ const overlay=script(battle),idle="0 0 0 20 -\n";
 const words=(...values)=>Buffer.from(new Uint32Array(values).buffer);
 const number={BATTLE:1,CANYON:2,RELAY:3,BATTLE512:5,BATTLE1024:6,BATTLE2048:7};
 function header([b,r],name,hash) {
-    const fields=[0x504d0002,3,0,number[name],100];
+    const fields=[version,3,0,number[name],100];
     if(hash!==undefined) fields.push(hash);
     assert.deepEqual(b.subarray(0,fields.length*4),words(...fields));
     assert.equal(b.length,2416);
@@ -149,12 +149,16 @@ async function standalone() {
     }
     for(const flag of ["--expanded","--plains","--control-ship","--return-ship"])
         assert((await play([flag],{code:2})).log.includes(`Unexpected argument: ${flag}`));
-    const frames=plain.subarray(1612,-4);
+    // Frozen b0647d5 slot. Never relabel a current input stream as version 1 or 2.
+    const v2=inflateRawSync(Buffer.from("Y2LwDWBiYGBgZICAFAYGhmpp3zUNxxpeNmyE8MWhcr5CEw6sc3+4j2EUjIJRMApGwShABoxQEkwLcEBphlF6kNMMQ5E2GHL0zLqAJgA=","base64"));
+    if(version===0x504d0002) assert.deepEqual(plain,v2);
+    else assert.match(await replay(originalSlot,files),/^Restored 100 ticks:/m);
+    const frames=v2.subarray(1612,-4);
     for(const size of [1612,52]) {
-        const h=Buffer.from(plain.subarray(0,size));
+        const h=Buffer.from(v2.subarray(0,size));
         if(size===52) h[0]=1;
         const slot=()=>[Buffer.concat([h,frames,words(fingerprint(h)^fingerprint(frames))]),null];
-        const restored=await replay(size===1612?originalSlot:slot(),files);
+        const restored=await replay(size===1612?[v2,null]:slot(),files);
         // Windows de9ce4a isolated-20 and -22, -28, -29 and -31.
         assert(restored.includes("Restored 100 ticks: -14720,-5760,-20096 health 100 actors 23"));
         assert.doesNotMatch(restored,/Mission /);
@@ -197,9 +201,4 @@ async function standalone() {
     assert.match(failed.log,/Failed load: paused game resumed/);
 }
 
-const checks={exits,formations,standalone};
-for(const name of process.argv.length>3?process.argv.slice(3):Object.keys(checks)) {
-    console.time(name);
-    await checks[name]();
-    console.timeEnd(name);
-}
+await cases({exits,formations,standalone});

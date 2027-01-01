@@ -4,10 +4,11 @@ import {resolve, join} from "node:path";
 import vm from "node:vm";
 import {crc32} from "node:zlib";
 import {pathToFileURL} from "node:url";
-import {sha,fingerprint,levels,levelBytes} from "./story_checks.mjs";
+import {sha,fingerprint,levels,levelBytes,SAVE_VERSION} from "./story_checks.mjs";
 
 let shared;
-export function loadGame(pages,build) {
+export const shippedWasm="053d068dcfd45776d457d22c85838d12d5b3c31890cd423ac06bb36e4389a670";
+export function loadGame(pages,build,version=SAVE_VERSION) {
     if(shared?.pages===pages && !build) return shared.game;
     const hashes={};
     const json = path => JSON.parse(readFileSync(path));
@@ -47,19 +48,21 @@ export function loadGame(pages,build) {
     const [parts,size]=manifest["refs/world.tpr"];
     const world=Buffer.concat(parts.map(asset));
     assert.equal(world.length,size);
-    return {play:play.bind(null,{pages,dir,asset,loader,worker,manifest,wasm,world}),hashes,world,asset,manifest};
+    if(version!==SAVE_VERSION) assert.equal(hashes["game.wasm"],shippedWasm);
+    return {play:play.bind(null,{pages,dir,asset,loader,worker,manifest,wasm,world,version}),
+        expect:assert,version,hashes,world,asset,manifest};
 }
 // Only the combined command shares its immutable snapshot across families.
-export function shareExport(pages) {
-    shared={pages,game:loadGame(pages)};
+export function shareExport(pages,game=loadGame(pages)) {
+    shared={pages,game};
 }
 export const slot = "/native/build/menu-test.sav";
 const suffixes = ["",".rating"];
 const custom=["","BATTLE","CANYON","RELAY","","BATTLE512","BATTLE1024","BATTLE2048"];
-function recording([b,r],name,n,world,blocked) {
+function recording([b,r],name,n,world,blocked,version) {
     const id=custom.indexOf(name),campaign=levels.indexOf(name);
     assert(id>0 || campaign>=0,name);
-    assert.deepEqual([0,4,8,12,16].map(i=>b.readUInt32LE(i)),[0x504d0002,id>0?3:campaign,+(id<0),Math.max(0,id),n]);
+    assert.deepEqual([0,4,8,12,16].map(i=>b.readUInt32LE(i)),[version,id>0?3:campaign,+(id<0),Math.max(0,id),n]);
     assert.equal(b.length,1616+n*8);
     const sum=(fingerprint(b.subarray(0,1612))^fingerprint(b.subarray(1612,-4)))>>>0;
     assert.equal(b.readUInt32LE(b.length-4),sum);
@@ -115,20 +118,37 @@ function instantiate(wasm,trace,done) {
     };
 }
 
+export function clockChannel(schedule) {
+    return class {
+        constructor() {
+            let closed=false;
+            const port=peer=>({
+                close(){closed=true;},
+                postMessage:data=>{
+                    if(!closed) schedule(()=>{if(!closed) this[peer].onmessage?.({data});},0);
+                }
+            });
+            this.port1=port("port2");
+            this.port2=port("port1");
+        }
+    };
+}
+
 async function play(host,args, state={}, depth=0) {
     const {pages,dir,asset,loader,worker,manifest,wasm}=host;
     state.lines??=[];
     const first=state.lines.length,previous=state.save;
     assert(depth <= 4);
-    let now=1000, timer, child, exit, ready=false;
+    let now=1000,child,exit,ready=false;
+    const tasks=[];
     const noop = () => {};
     const context = vm.createContext({
         console, URL, TextDecoder, TextEncoder, WebAssembly, atob, btoa, AbortController,
         location:pathToFileURL(join(pages,dir,"worker.js")),
         performance:{now:state.clock??(()=>now)},
         setTimeout(fn,ms) {
-            assert(!timer);
-            timer = () => { now+=Math.max(1,state.frameMs?.(context,ms)??ms); fn(); };
+            tasks.push({at:now+Math.max(1,state.frameMs?.(context,ms)??ms),fn});
+            tasks.sort((a,b)=>a.at-b.at);
         },
         importScripts:noop, addEventListener:noop,
         drawTPMText:({cell})=>({advance:Array(256).fill(10),pixels:new Uint8Array((cell||0)**2*1024)}),
@@ -145,7 +165,7 @@ async function play(host,args, state={}, depth=0) {
             if (msg.type==="audio" && msg.op==="write")
                 game.waveDevices.get(msg.id).finish(msg.ticket);
         },
-        MessageChannel:class {port1={close:noop}; port2={};}
+        MessageChannel:clockChannel((fn,ms)=>context.setTimeout(fn,ms))
     });
     context.self=context;
     // One read-only IndexedDB row. Let the shipped editor validate it.
@@ -156,8 +176,8 @@ async function play(host,args, state={}, depth=0) {
             const req={result:{close:noop,transaction(table,mode) {
                 assert.deepEqual([table,mode],["levels","readonly"]);
                 const tx={objectStore:()=>({get(id) {
-                    assert.equal(id,key);
-                    const read={result:missing?undefined:{revision:1,lvl:new Bytes(data),mis:new Bytes(mission),
+                    assert(id===key||id===state.edit.staleKey,`Unexpected editor lookup ${id}`);
+                    const read={result:missing&&id===key?undefined:{revision:1,lvl:new Bytes(data),mis:new Bytes(mission),
                         lvlHash,misHash}};
                     queueMicrotask(()=>{read.onsuccess();tx.oncomplete();});
                     return read;
@@ -179,6 +199,10 @@ async function play(host,args, state={}, depth=0) {
     });
     const fs = game.FS;
     context.mount(fs,Object.fromEntries(Object.entries(manifest).filter(([name])=>!Object.hasOwn(state.files??{},name))));
+    const sources=state.edit?Object.keys(manifest).filter(k=>k==="refs/world.tpr"||k.endsWith(".MIS")).map(path=>{
+        const node=fs.lookupPath(path).node;
+        return {path,node,size:node.usedBytes,contents:node.contents,mode:node.mode};
+    }):[];
     for (const [path,data] of Object.entries(state.files??{})) {
         fs.mkdirTree(path.slice(0,path.lastIndexOf("/")));
         if (data!=null) fs.writeFile(path,data);
@@ -198,9 +222,9 @@ async function play(host,args, state={}, depth=0) {
     state.setup?.(fs);
     game.callMain([...args]);
     for (let steps=0; exit===undefined; steps++) {
-        if (!timer) await new Promise(setImmediate);
+        if (!tasks.length) await new Promise(setImmediate);
         if (exit!==undefined) break;
-        assert(steps<5000 && timer, `Stalled: ${args.slice(0,2)}`);
+        assert(steps<5000 && tasks.length, `Stalled: ${args.slice(0,2)}`);
         if (child) {
             unchanged();
             const result=await play(host,child,state,depth+1);
@@ -209,9 +233,12 @@ async function play(host,args, state={}, depth=0) {
             context.child.ready=result.ready;
             context.child.exit=result.exit;
         }
-        const resume=timer;
-        timer=null;
-        resume();
+        const task=tasks.shift();
+        now=task.at;
+        task.fn();
+        // MessageChannel resolves the frame wait through a Promise. Finish
+        // the microtask turn before choosing the next simulated deadline.
+        await Promise.resolve();
     }
     // Ordinary menu launches can exit immediately without waiting for a child.
     if(child && state.followTitle) {
@@ -219,6 +246,10 @@ async function play(host,args, state={}, depth=0) {
         await play(host,child,state,depth+1);
     }
     unchanged();
+    for(const {path,node,size,contents,mode} of sources) {
+        assert(fs.lookupPath(path).node===node&&node.usedBytes===size&&node.contents===contents&&
+            node.mode===mode&&!(mode&0o222),`Edited play changed mounted source ${path}`);
+    }
     function checkSlots(dir) {
         for(const file of fs.readdir(dir||"/")) {
             if(file==="."||file==="..") continue;
@@ -260,7 +291,7 @@ async function play(host,args, state={}, depth=0) {
             assert.match(log,/non-silent blocks [1-9]\d*\/[1-9]\d*\/[1-9]\d*/);
         if(menu || resume || args.includes("--test-route-save")) {
             const n=menu?100:resume?previous[0].readUInt32LE(16)+100:+args[args.indexOf("--route-frame")+1];
-            recording(state.save,name,n,host.world,log.includes("Campaign rating not saved"));
+            recording(state.save,name,n,host.world,log.includes("Campaign rating not saved"),host.version);
         }
     }
     return {exit,ready,save:state.save,log:state.lines.join("\n")};
@@ -319,6 +350,7 @@ export function scenarios(pages) {
     return {...game,run,route,replay,edited};
 }
 export async function cases(checks) {
+    if(shared?.game.collect) return shared.game.collect(checks);
     for(const name of process.argv.length>3?process.argv.slice(3):Object.keys(checks)) {
         console.time(name);
         await checks[name]();

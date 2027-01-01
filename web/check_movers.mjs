@@ -1,7 +1,6 @@
-import {sha} from "./story_checks.mjs";
-import assert from "node:assert/strict";
+import {sha,levelBytes} from "./story_checks.mjs";
 import {scenarios,cases,routeText,rows} from "./headless.mjs";
-const {route,run,replay,edited}=scenarios(process.argv[2]);
+const {route,run,replay,edited,world,expect:assert}=scenarios(process.argv[2]);
 const lines=name=>routeText(name).trim().split(/\r?\n/);
 const text=a=>a.join("\n")+"\n";
 const shift=b=>b.writeInt16LE(b.readInt16LE(44)+1,44);
@@ -11,13 +10,51 @@ async function play(name,end,from,ids,probes,{edit,record=false,input,extra=[]}=
     const args=["--original",...extra];
     if(edit) args.push("--play-edited");
     const files=name==="GUNGA"?{"refs/speech.tpa":null}:{};
-    const {log,save}=await route(name,end,{args,input,trace,record,files,edit:edit&&edited(name,edit)});
+    const copy=edit&&edited(name,edit);
+    if(name==="GARDEN") {
+        const source=levelBytes(world,name);
+        const actor=source.readUInt32LE(source.readUInt32LE(336)+8);
+        const model=source.readUInt32LE(source.readUInt32LE(28)+4*source[actor+65]);
+        const scripts=source.readUInt32LE(36),start=source.readUInt32LE(scripts+16),stop=source.readUInt32LE(scripts+20);
+        assert.equal(source.toString("ascii",model,source.indexOf(0,model)).slice(0,-4),"inviso");
+        assert(source[actor+64]===4&&start<stop&&stop<=source.length,"GARDEN bridge controller");
+        if(copy) assert(copy.data.equals(source),"editor changed GARDEN controller or script");
+    }
+    const {log,save}=await route(name,end,{args,input,trace,record,files,edit:copy});
+    if(ids===41) ventCamera(log);
     const raw=rows(log,events);
     if(record) assert.deepEqual(rows((await replay(save,trace)).prefix,events),raw);
     // b0647d5, LF without trailing newline. Pin every sample including camera
     // rays, rider contact, passage probes, switch timing and final floors.
     const samples=rows(log,/^(Control|Mover|Deck|Passage|Speech|View|Ground|Route) /);
     return sha(samples.join("\n")).slice(0,32);
+}
+function ventCamera(log) {
+    const drop=+log.match(/^Mover (\d+) 41 16384 /m)[1],ribs=new Set([4352,4738,5250,5506,5762]);
+    let crossed=0,landed=false;
+    for(const line of rows(log,/^View /)) {
+        const [,tick,,x,y,z,h,,,,cam,ex,ey,ez,angle,pitch]=line.split(" ").map(Number);
+        const ahead=(x-ex)*Math.sin(angle)+(y-ey)*Math.cos(angle);
+        const aimed=Math.abs(pitch-Math.atan2(z+125-ez,ahead))<=.001;
+        if(z===-22016&&y>=11776&&y<12032&&x>=4226&&x<6144) {
+            assert(ez< -21760&&ahead>=200&&aimed,line);
+            for(const rib of ribs) if(ex<=rib&&rib<=x) ribs.delete(rib);
+        }
+        if(tick===drop+140) landed=z===-23296&&cam===4;
+        if(tick<=drop||tick>=drop+112) continue;
+        // Intersect the unrestricted follow arm with the finite sloping roof.
+        const yaw=-h/651.89865,dx=-Math.sin(yaw)*Math.cos(.44),dy=-Math.cos(yaw)*Math.cos(.44);
+        const gap=y-33792-z-125,slope=Math.sin(.44)-dy;
+        if(gap<=0||slope<=0) continue;
+        const d=gap/slope,rx=x+dx*d,ry=y+dy*d;
+        if(d>=480||rx<6400||rx>6912||ry<11008||ry>11520) continue;
+        const top=z+218-ez,depth=ahead*Math.cos(pitch)+top*Math.sin(pitch);
+        const up=top*Math.cos(pitch)-ahead*Math.sin(pitch);
+        assert(cam===0&&ez<ey-33792&&ahead>=170&&depth>4&&up>0&&up<.59*depth&&
+            Math.cos(angle-yaw)>=Math.cos(.001)&&aimed,line);
+        crossed++;
+    }
+    assert(!ribs.size&&crossed>=20&&landed,`FEDSHIP vent: ${crossed} clear rays, landing ${landed}`);
 }
 async function bridge() {
     const garden=edit=>play("GARDEN",860,1,"1,2,4","-7520,-9500,-24148;-7520,-9350,-24148;-7520,-9120,-24148;-7370,-8660,-24148",{edit,record:!edit});

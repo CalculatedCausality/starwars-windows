@@ -1,10 +1,9 @@
 // node web/check_play.mjs PAGES [failure|menu|rating|scene|gate]
-import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
-import {loadGame,slot} from "./headless.mjs";
+import {loadGame,slot,cases,shippedWasm} from "./headless.mjs";
 import {sha,fingerprint,levelBytes,verifySave} from "./story_checks.mjs";
 
-const {play,world,hashes}=loadGame(process.argv[2]);
+const {play,world,hashes,version,expect:assert}=loadGame(process.argv[2]);
 const route=name=>readFileSync(new URL(`../native/routes/${name}.txt`,import.meta.url));
 const trace="TPM_DIALOG_TRACE=1", load=["--test-load"];
 const words=(...values)=>Buffer.from(new Uint32Array(values).buffer);
@@ -57,7 +56,7 @@ async function failure() {
         const log=await lose(level,5);
         assert(log.includes(`Restart point: Gungan battle: ${label}`) && log.includes(`Campaign child passed: ${level} --capture`));
     }
-    const old=hashes["game.wasm"]==="053d068dcfd45776d457d22c85838d12d5b3c31890cd423ac06bb36e4389a670";
+    const old=hashes["game.wasm"]===shippedWasm;
     if(old) console.warn("b0647d5: delayed failure hook unavailable. Checking SWAMP and cross-level load from GUNGA.");
     const death=old?"SWAMP":"GARDEN",source=old?"GUNGA":"FEDSHIP";
     assert((await lose(death,5)).includes(`Campaign child passed: ${death} --capture`));
@@ -72,7 +71,7 @@ async function failure() {
 async function menu() {
     const {save}=await play(["CANYON","--test-menu"]);
     assert.equal(save[0].length,2416);
-    assert.deepEqual(save[0].subarray(0,20),words(0x504d0002,3,0,2,100));
+    assert.deepEqual(save[0].subarray(0,20),words(version,3,0,2,100));
     const args=["CANYON","--test-menu-load"],bad=damaged(save);
     assert.match(await read(args,save),/Menu received replay confirmation/);
     assert.match(await read(load,bad,{code:1}),/Could not reproduce/);
@@ -231,16 +230,11 @@ async function gate() {
     const {log,save}=await play([...args,"--test-transition"],{route:input});
     assert.match(log,/Speech 543:/);
     assert.match(log,/Campaign transition, save and replay passed/);
-    verifySave(save,levelBytes(world,"SWAMP"),[294]);
+    verifySave(save,levelBytes(world,"SWAMP"),[294],version);
     for(const flags of [[],["--original"]]) {
         const silent=await read([...args,...flags],undefined,{route:input,files:{"refs/speech.tpa":null}});
         assert.match(silent,/audio disabled/);
         assert.match(silent,/Route won FEDSHIP/);
     }
 }
-const checks={failure,menu,rating,scene,gate};
-for(const name of process.argv.length>3?process.argv.slice(3):Object.keys(checks)) {
-    console.time(name);
-    await checks[name]();
-    console.timeEnd(name);
-}
+await cases({failure,menu,rating,scene,gate});

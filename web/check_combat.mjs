@@ -1,8 +1,8 @@
-import assert from "node:assert/strict";
+import {inflateRawSync} from "node:zlib";
 import {scenarios,cases,editedSave,routeText,rows,column} from "./headless.mjs";
 import {sha} from "./story_checks.mjs";
 
-const {route,run,replay}=scenarios(process.argv[2]);
+const {route,run,replay,version,reviewTrace,expect:assert}=scenarios(process.argv[2]);
 const troop=["BATTLE","BATTLE512","BATTLE1024","BATTLE2048"];
 const targets=[[17,5,5],[259,15,3],[260,15,3]];
 const witness=items=>items.flatMap(a=>["--require-defeat",...a]);
@@ -10,9 +10,18 @@ const breaks="TPM_BREAK_TRACE=1",fly="TPM_FIGHTER_TRACE=1",shock="TPM_SHOCK_TRAC
 const events=/^(Break|Wreck|Plate|Signal|Salvo|Fighter|Defeated actor|Route won|Battle position|Restored|Resaved|Mission \d+: Both tanks|Route exhausted) /;
 // First 128 bits of SHA-256 over ordered Windows de9ce4a event lines (LF).
 // Includes all sling impacts, wreck poses and ground checks, and every flight sample.
+// Fresh v3 traces require independent review. A missing entry fails closed.
+const reviewed={};
 function compare(log,expected) {
     const lines=rows(log,events);
-    assert.equal(sha(lines.join("\n")).slice(0,32),expected,`${lines.length} events: ${lines.at(-1)}`);
+    const actual=sha(lines.join("\n")).slice(0,32);
+    if(version>0x504d0002) {
+        const entry=reviewed[expected];
+        if(reviewTrace) return reviewTrace(expected,actual,entry);
+        assert(entry?.reason?.trim(),`Unreviewed release 3 trace ${expected}`);
+        expected=entry.digest;
+    }
+    assert.equal(actual,expected,`${lines.length} events: ${lines.at(-1)}`);
 }
 const indices=(b,i,mask)=>[...column(b,i)].flatMap((v,t)=>v&mask?[t]:[]);
 async function battle() {
@@ -113,7 +122,10 @@ async function shocks() {
     assert.match(controls.log,/ten pulses, overlapping hits and cleanup passed/);
     assert.match(controls.log,/visibility, pose, bounce, random stream and reassignment passed/);
     const fresh=await run(["BATTLE","--test-menu"],{trace:shock});
-    for(const seed of [fresh,{save:editedSave(fresh.save,b=>{for(let i=6;i<b.length;i+=8)b[i]&=1;}),log:""}]) {
+    // Historical 100-frame prefix, including the original block bytes and checksum.
+    const old=inflateRawSync(Buffer.from("Y2LwDWBmgABGBgaGFAYGhoTHvke73jHcYFgA4bMzQuSfnJ524GHVlH0Mo2AUjIJRMApGATJgHKWHJD0K6AK269u8AwA=","base64"));
+    if(version===0x504d0002) assert.deepEqual(editedSave(fresh.save,b=>{for(let i=6;i<b.length;i+=8)b[i]&=1;})[0],old);
+    for(const seed of [fresh,{save:[old,null],log:""}]) {
         if(seed!==fresh) assert.equal(sha(seed.save[0]),"922f32bc0ed6a50575daaabc9bfbf5d2c771f9167a4de469b5088a7f3b597574");
         const [both]=await resume(seed,shock,/^Shock /);
         const starts=rows(both.log,/^Shock .* start /).map(s=>+s.split(" ")[1]);

@@ -1,6 +1,5 @@
-import assert from "node:assert/strict";
 import {cases,scenarios,rows,withoutMember} from "./headless.mjs";
-const {world,run,route}=scenarios(process.argv[2]);
+const {world,run,route,expect:assert}=scenarios(process.argv[2]);
 
 async function missing(mode,names,reason) {
     for(const name of names.split(" ")) {
@@ -42,10 +41,14 @@ async function space() {
     for(const team of [0,1]) for(const raid of [0,1]) {
         const args=["--space",...team?["--federation","--debris"]:[],...raid?["--assault"]:[]];
         const modes=[];
-        let frame=0,finish,title=false;
-        const {log}=await run(args,{readOnly:true,followTitle:true,frameMs:(_,ms)=>ms===10?250:ms,input(c) {
+        let frame=0,finish,title=false,first;
+        const {log}=await run(args,{readOnly:true,followTitle:true,frameMs:(_,ms)=>!title&&ms===10?250:ms,input(c,f) {
             const mode=c.controls?.mode;
-            if(c.controls?.title) {title=true;c.inputs.push([16,0,0]);return;}
+            if(title) {
+                if(f?.tick) {first=[f.level,f.tick,f.hp,f.battle];c.inputs.push([16,0,0]);}
+                return;
+            }
+            if(c.controls?.title) {title=true;c.inputs.push([256,13,0],[257,13,0]);return;}
             if(mode&&mode!==modes.at(-1)) modes.push(mode);
             const key=k=>c.inputs.push([256,k,0]);
             if(frame===1) for(const k of [13,87,17,70]) key(k); // launch, accelerate, lasers, missiles
@@ -60,6 +63,7 @@ async function space() {
         assert(log.includes(`Space battle: 24 fighters, ${raid?120:60} reinforcements per side`));
         assert.deepEqual(modes.slice(0,4),["choices","flight","choices","flight"]);
         assert(title,"space did not return to title");
+        assert.deepEqual(first,[0,1,100,0],"fresh FEDSHIP first tick");
         assert.equal(finish,[[271,478],[279,456]][team][raid]);
         assert.match(log,new RegExp(`Music 145:[\\s\\S]*Music 89:[\\s\\S]*Music ${team===raid?147:102}:`));
         assert.match(log,/Audio starts music\/speech\/fx \d+\/0\/[1-9]\d*,/);

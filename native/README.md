@@ -655,8 +655,8 @@ input, playback through speakers and storage across tabs require a browser.
 | `check_items.py` | `check_encounters.mjs items` | Ticket, denied console, both keys, doors, lift and inventory replay. Inspect the inventory picture in browser. |
 | `check_spiders.py` | `check_encounters.mjs spiders` | Original map hashes, launches, both fights, breakup, activation and historical replays. Editor isolation uses an in-memory read; test IndexedDB persistence and clips in browser. |
 | `check_pod_play.py` | `check_flight.mjs pod` | Four missing assets, three laps, finish, title and both RACE to MAUL handoffs. Add seven distinct rendered views to `touch.test.mjs`. |
-| `check_space_play.py` | `check_flight.mjs space` | Six missing assets, both teams and modes through pause, results and title. Wasm excludes Windows test counters. Keep host flight, docking, hull, assault and deck tests. Extend `touch.test.mjs` for player sabotage, evacuation, scoreboard, sound and distinct views. |
-| `check_editor_play.py` | `check_maps.mjs editor` | Eight starts, artwork, missions, missing and damaged copies and wrong edition/path. Real storage: `editor.test.mjs`. |
+| `check_space_play.py` | `check_flight.mjs space` | Six missing assets, both teams and modes through pause, results, title and FEDSHIP tick 1. Keep host flight, docking, hull, assault and deck tests. See open items below. |
+| `check_editor_play.py` | `check_maps.mjs editor` | Eight starts, artwork, missions, missing, stale and damaged copies, source integrity and wrong edition/path. Real storage: `editor.test.mjs`. |
 | `check_motion_play.py`, `check_tripod_play.py` | `check_maps.mjs motion tripod` | Five deck routes and five gun copies. Uses Python 3 for shared binary fixture generation. Keep host motion rules and tripod tests. |
 | `check_population.py` | `check_maps.mjs population` | Live combatants on all four shipped deployments; Windows timing retires. |
 | `check_story.py` | `check_story.mjs` | Separate connected campaign and save evidence. |
@@ -665,6 +665,49 @@ input, playback through speakers and storage across tabs require a browser.
 | `native/lost/checks.h` | `check_lost.mjs` | One main-route launch and win each for Swamp STAP, Across the river and Obi-Wan's AAT, using Windows inputs. |
 
 ### Windows retirement inventory
+
+**Open before deleting Windows checks, in priority order:**
+
+1. Space counters and respawns. Expose the match tick, deaths, respawns,
+   shields, laser/missile counts and tickets to the worker. Check death,
+   delay, full-health return and final scores for each team in `check_flight.mjs`.
+2. Space assault. Verify the player's ordered boarding, sabotage, countdown,
+   evacuation and destruction in `touch.test.mjs`, including the scoreboard,
+   visible views and sound. Result music alone cannot distinguish those steps.
+3. Editor storage. Exercise a stale publication alongside the real IndexedDB
+   copy in `editor.test.mjs` and verify persistence after reload. Node checks
+   stale keys, read-only access, mounted source identity and archive bytes.
+   The Windows pending-directory marker retires with its file publisher.
+
+Covered in Node: the fresh title starts FEDSHIP at tick 1 with 100 health,
+all four deployment spawn tables have valid script, model and actor links,
+and the tripod runs take animation 56, mounted 54 and released 15.
+
+**Release 3 review, once the final build and the merged source agree.**
+Use two trusted local exports with their receipts; `OLD` is `pages-b0647d5`.
+
+```
+TMPDIR=/tmp/opencode nice -n 12 node --experimental-wasm-inlining --wasm-tiering-budget=100000 web/check_all.mjs FINAL --parallel --review OLD
+```
+
+The command first runs `modding/tools/check_original_rules.mjs` from release 3.
+It checks the production retry path (skill 5 to 4 on death 3, then 3 on
+death 7), destroyer hits, and cannon scatter (pitch ±56, yaw ±22, both
+random draws, reload and shot ownership). Then it runs all eight families.
+Differences print as JSON lines with case, level, tick, field, old and new
+values and a possible cause. Tick 0 also identifies setup. An incomplete
+route leaves dependent checks open. Exit 1 requires investigation.
+The command writes no expectations. It reruns affected reference cases
+and replays original v2 combat slots on the candidate without retagging.
+Allow extra time for the reference runs.
+
+For fresh v3 combat, inspect the first divergence against the production
+rule and its host test. Verify projectile paths, grounding and victory order
+before accepting sling changes. Record the reviewed digest and specific
+reason in `check_combat.mjs` (`reviewed`, keyed by the former trace ID).
+An unreviewed trace fails the normal command. Keep Windows comparisons
+on historical rules and unchanged replay prefixes. Review campaign records
+separately through `check_story.mjs`.
 
 Keep these files through the last Windows release. This is the cut list for
 the 40 Python files in `modding/tools` and the associated player, build and

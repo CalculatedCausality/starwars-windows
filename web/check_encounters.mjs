@@ -1,9 +1,8 @@
-import assert from "node:assert/strict";
 import {cases,scenarios,rows,routeText,column,editedSave} from "./headless.mjs";
 import {levelBytes,sha} from "./story_checks.mjs";
 import story from "./story.json" with {type:"json"};
 
-const {world,route,replay,edited}=scenarios(process.argv[2]);
+const {world,route,replay,edited,expect:assert}=scenarios(process.argv[2]);
 const lines=name=>routeText(name).trim().split(/\r?\n/);
 const text=a=>a.join("\n")+"\n";
 const speech=log=>rows(log,/^Speech \d+: [1-9]\d* frames/).map(s=>parseInt(s.slice(7)));
@@ -67,7 +66,7 @@ async function dispenser() {
     for(const v of views) {
         const [,t,,x,y,z,h,button,on,hp,cam,ex,ey,ez,yaw,pitch]=v;
         if(cameras.at(-1)!==cam) cameras.push(cam);
-        if(cam===4&&button===5&&on) press??=t;
+        if(cam===4&&button===5&&on===1) press??=t;
         if(cam===4&&t>press&&prev[9]>0&&prev[9]<hp&&hp===100) heal=t;
         assert(Math.cos(yaw+h*Math.PI/2048)>Math.cos(Math.PI/12));
         if(prev) assert(t===prev[1]+1&&Math.cos(yaw-prev[14])>=Math.cos(Math.PI/18)&&
