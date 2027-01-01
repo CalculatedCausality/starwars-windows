@@ -1,0 +1,75 @@
+"""Private Across the river level. One metre is 128 game units."""
+from collections import defaultdict
+from struct import pack
+
+from field import FLOOR, WALL
+from front_terrain import Scene, GROUND
+from map import World
+
+
+class Plaza(Scene):
+    def __init__(self, original):
+        self.cells = defaultdict(lambda: defaultdict(list))
+        world = World(original)
+        self.paint = self
+        self.ids = {}
+        self.textures = original[world.textures:world.kinds]
+        self.kinds = bytearray(8) + pack('<II', WALL, 0)
+        for tile in (7, 11, 17, 18, 33, 36, 41, 103, 130, 313, 325, 327, 330, 406, 426, 678):
+            assert 24*(tile+1) <= len(self.textures)
+            for flags in (WALL, GROUND):
+                self.ids[tile, flags] = len(self.kinds)//8
+                self.kinds.extend(pack('<II', flags, tile))
+
+        for x in range(-2560, 2560, 256):
+            for y in range(-1024, 7168, 256):
+                water = 3072 <= y < 5248
+                edge = x in (-1792, 1536) or y == 2816
+                tile = (7 if water else 130 if y >= 5248 else 18 if abs(x+128)>1792
+                        else 36 if edge else 325 if abs(x+128)<384 and 1024<=y<1536 else 33)
+                z = -304 if water else 0
+                self.add(tile, [(x+i, y+j, z) for j in (0, 256) for i in (0, 256)], GROUND)
+            for y in (3072, 5376):
+                self.panel(103, (x,y), (x+256,y), -304, 0)
+                self.panel(41, (x,y), (x+256,y), 0, 88)
+            self.gallery((x,7168), (x+256,7168), 6+abs(x+128)//1024)
+            self.gallery((x,-1024), (x+256,-1024), 4)
+        for sign in (-1,1):
+            for y in range(-1024,7168,256):
+                x = sign*2560
+                self.gallery((x,y), (x,y+256), 4+(y//768)%3)
+                if y < 3072:
+                    x = sign*1792
+                    self.panel(41, (x,y), (x,y+256), 0, 108)
+            for x,y,h in ((640,1152,296),(896,2816,256)):
+                x = sign*x-128
+                self.box(x,y-128,256,256,0,40,313,11)
+                self.box(x+32,y-96,192,192,40,h-80,330,11)
+                self.box(x,y-128,256,256,h-40,40,17,11)
+            for x,y,width,depth,h in ((896,384,512,204,160),(1024,1536,512,204,180),
+                                      (448,2048,384,192,152)):
+                for dx in range(0,width,width//2):
+                    u = sign*(x+dx) - (width//2 if sign<0 else 0)
+                    self.box(u,y,width//2,depth,0,52,103,11)
+                    self.box(u,y,width//2,depth,52,h-52,18,327)
+
+    def gallery(self, a, b, n):
+        for i in range(n):
+            self.panel(406 if i<3 else 426, a,b,256*i,256*i+256)
+        self.panel(17,a,b,256*n,256*n+48)
+
+
+def check_ground(data, positions):
+    world = World(data)
+    deck = set()
+    for x,y,z,_,word in world.blocks():
+        for _,flags,tile,pts in world.faces(x,y,z,word):
+            a,b,c = zip(*pts)
+            if flags == GROUND and min(c)==max(c)==FLOOR:
+                assert tile != 7
+                deck.add((min(a),min(b)))
+            if flags == WALL and min(c)<=FLOOR<max(c):
+                for u,v in positions:
+                    assert not (min(a)-48<u<max(a)+48 and min(b)-48<v<max(b)+48), (u,v,pts)
+    assert all((x,y) in deck for x in range(-1792,1792,256) for y in range(-768,3072,256))
+    assert all((x//256*256,y//256*256) in deck for x,y in positions)

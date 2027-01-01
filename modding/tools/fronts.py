@@ -136,34 +136,44 @@ def verify(data, relay, start):
     terrain.check(data, clear)
 
 
+def garden(original):
+    level = Level(original)
+    b = level.g
+    del b[level.u32(3):]
+    pack_into('<3I', b, 8, 0, len(b), len(b))
+    level.text_end = len(b)
+    pack_into('<2I', b, 0x20, 0, 0)
+    return level
+
+
+def assemble(level, original, scene, spawn, facing, camera):
+    b = level.g
+    # Preserve model, sound and player tables at their original offsets.
+    for lo, hi in ((84, 107), (109, 89)):
+        b[level.u32(lo):level.u32(hi)] = bytes(level.u32(hi)-level.u32(lo))
+    for at in (0x158, 0x1b0):
+        pack_into('<2I', b, at, 0, 0)
+    b[0x2c:0x14c] = bytes(0x120)
+    pack_into('<3h', b, 0x2c, *spawn)
+    pack_into('<h', b, 0x36, facing)
+    pack_into('<3h', b, 0x3c, *camera)
+    level.pad()
+    pack_into('<I', b, 0x14, len(b))
+    b.extend(scene.encode(original))
+    return level.finish()
+
+
 def build(ext, pack, out, brain):
     original = (ext/'GARDEN.LVL').read_bytes()
     vrm = (ext/'GARDEN.VRM').read_bytes()
     out.mkdir(exist_ok=True)
     for name, start in (('CANYON', -4096), ('RELAY', -480)):
         relay = name == 'RELAY'
-        level = Level(original)
-        b = level.g
-        del b[level.u32(3):]
-        pack_into('<3I', b, 8, 0, len(b), len(b))
-        level.text_end = len(b)
-        pack_into('<2I', b, 0x20, 0, 0)
+        level = garden(original)
         populate(level, original, pack, brain, relay, start)
-        # Preserve model, sound and player tables at their original offsets.
-        for lo, hi in ((84, 107), (109, 89)):
-            b[level.u32(lo):level.u32(hi)] = bytes(level.u32(hi)-level.u32(lo))
-        for at in (0x158, 0x1b0):
-            pack_into('<2I', b, at, 0, 0)
-        b[0x2c:0x14c] = bytes(0x120)
-        pack_into('<3h', b, 0x2c, start, 0, FLOOR)
-        pack_into('<h', b, 0x36, 3072)
-        pack_into('<3h', b, 0x3c, start-880, 0, FLOOR+416)
         scene = terrain.Scene(relay)
         (terrain.relay if relay else terrain.canyon)(scene)
-        level.pad()
-        pack_into('<I', b, 0x14, len(b))
-        b.extend(scene.encode(original))
-        result = level.finish()
+        result = assemble(level, original, scene, (start, 0, FLOOR), 3072, (start-880, 0, FLOOR+416))
         verify(result, relay, start)
         mission = Mission(scene.paint.ids)
         (relay_mission if relay else canyon_mission)(mission)
