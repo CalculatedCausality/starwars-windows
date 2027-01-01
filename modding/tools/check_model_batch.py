@@ -42,13 +42,16 @@ typedef struct {Vec p;float u,v;} Vertex;
 static Vec eye;
 enum {GL_PROJECTION_MATRIX,GL_MODELVIEW_MATRIX};
 static float projection[16],viewMatrix[16];
-static double yaw,pitch,aspect;
+static double sinYaw,cosYaw,sinPitch,cosPitch,aspect;
 static void glGetFloatv(int which,float *out){
     memcpy(out,which==GL_PROJECTION_MATRIX?projection:viewMatrix,sizeof projection);
 }
 static void camera(double heading,double tilt,double ratio){
-    yaw=heading; pitch=tilt; aspect=ratio;
-    double s=sin(yaw),c=cos(yaw),t=sin(pitch),d=cos(pitch);
+    // Keep the double-precision reference directions for this frame.
+    // Only the simulated GL view matrix rounds them to floats.
+    aspect=ratio;
+    double s=sin(heading),c=cos(heading),t=sin(tilt),d=cos(tilt);
+    sinYaw=s;cosYaw=c;sinPitch=t;cosPitch=d;
     float a[]={c,-s*t,-s*d,0,-s,-c*t,-c*d,0,0,d,-t,0,0,0,0,1};
     for(int i=0;i<3;i++)a[12+i]=-a[i]*eye.x-a[4+i]*eye.y-a[8+i]*eye.z;
     memcpy(viewMatrix,a,sizeof a);
@@ -74,9 +77,9 @@ static int verify;
 // for the entire point set (vertices on opposite sides may span the view).
 static unsigned outcode(Vec p){
     double x=(double)p.x-eye.x,y=(double)p.y-eye.y,z=(double)p.z-eye.z;
-    double right=cos(yaw)*x-sin(yaw)*y,forward=sin(yaw)*x+cos(yaw)*y;
-    double up=cos(pitch)*z-sin(pitch)*forward;
-    double depth=cos(pitch)*forward+sin(pitch)*z;
+    double right=cosYaw*x-sinYaw*y,forward=sinYaw*x+cosYaw*y;
+    double up=cosPitch*z-sinPitch*forward;
+    double depth=cosPitch*forward+sinPitch*z;
     return (depth<4) | ((right>depth*.625*aspect)<<1) | ((-right>depth*.625*aspect)<<2)
            | ((up>depth*.625)<<3) | ((-up>depth*.625)<<4);
 }
