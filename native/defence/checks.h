@@ -75,7 +75,8 @@ static void tdCheckFinal(void){
     u8 *vrj=readFile(tdFinal,"VRJ",&bytes);
     unsigned hash=fingerprint(vrj,bytes);
     free(vrj);
-    CHECK(length==938812 && levelHash==0x93186f02u);
+    CHECK((length==938812 && levelHash==0x93186f02u) ||
+          (length==945044 && levelHash==0xd7a47864u));
     CHECK(bytes==293380 && hash==0xe4d8ba45u && terrainDraw.texture);
     unsigned high=0;
     for(unsigned i=0;i<cityRuns;i++){

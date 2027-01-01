@@ -26,6 +26,14 @@ missions and original dialogue from the European disc. Watch for two extra
 ship and one in the Gardens of Theed. Old bookmarks ending in `?base` or
 `?expanded` open the same game without an edition selector.
 
+At Mos Espa Arena, talk to the porter, Jira and Kreg. Watch for the
+Millennium Falcon over Coruscant and listen for Obi-Wan’s last words
+in The Final Battle. We reconstructed the placement of these restored
+scenes and the quest reward. If you saved in one of these missions
+before the change, **Load Game** offers to restart it with the health,
+ammunition and items recorded when you entered. Your save stays in place
+until you choose to replace it.
+
 On the title screen, **Campaign Levels** lists the story missions
 in order. **Bonus Games** opens the battles, Podrace, Theed river run,
 Lost missions and the map editor. To switch missions during a ground game,

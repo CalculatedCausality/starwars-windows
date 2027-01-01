@@ -18,9 +18,10 @@ sys.path[:0] = [str(ROOT / "web"), str(ROOT / "modding/tools")]
 # The standalone exporters need only this inventory, never the conversion
 # tools, raw image, extracted maps or an installed Windows game.
 LEGACY_WORLD = "f020db894ab4ed2ef457112a43106236bd1d5f703cde56964cb031d30fbcdeb9"
+PICTURE_WORLD = "b004d8369d123a46d3f3a8737ef415d94c1db9ab237623c052128a8180dbbeea"
 RECORDS = {
     "game.tpr": "30e5f7ed90501a89d7994bbd03cd5264343dfddf5f50d476bfd32c080d6b1f8a",
-    "world.tpr": "b004d8369d123a46d3f3a8737ef415d94c1db9ab237623c052128a8180dbbeea",
+    "world.tpr": "92ce6f09f8d22d0319a9d4caf148d95fb962a8d2634b66ac048c504d8b37a35f",
     "effects.tpa": "7ea7058d164adb7011ff3b6cd26e85ec055a35b4bc784aa73e44070332eac93b",
     "speech.tpa": "e20de279f1053b8c9c66b3b1462f26fe80866489f2c132a15774aed9a42be327",
     "music.tpa": "be1e1ee6ec5ca4a82f5257539ef7c4755c304476655a5b836403f705a7233b14",
@@ -31,7 +32,7 @@ RECORDS = {
 # Check these values against the same files as the whole-file pins on export.
 BROWSER_RECORDS = {
     "game.tpr": (29317, "5ff8e6df4bbf8eca90d120eb8503e47c7e603f800ef2c2d967100514ff88c4e7"),
-    "world.tpr": (20420724, "c578e6872b918854f2857d4e0e978e3ef9da885fb2b36d2e2864137f936c1caa"),
+    "world.tpr": (20473344, "39669abe840bb0f4bc48e29eb21f42a8d6321c3ec5ca4bfa0529cf1211ce58ee"),
     "effects.tpa": (2716812, "ce93be35a9722804d826885311d36e4a88c2eada802b6ea6a5b31cda76bb6159"),
     "speech.tpa": (97604368, "0858eba55e04122942c1435559690fdf3ad9cd147811d46a91262e5cbc132a5d"),
     "music.tpa": (199529104, "481caf51013abff6ea70b717ba1ea382e2a9e790876cc3eb06189b875c171918"),
@@ -104,7 +105,8 @@ def checksum(path):
 def check(path, *, allow_legacy=False):
     if path.name in RECORDS and not path.is_symlink() and path.is_file():
         digest = checksum(path)
-        if digest == RECORDS[path.name] or (allow_legacy and path.name == "world.tpr" and digest == LEGACY_WORLD):
+        if digest == RECORDS[path.name] or (allow_legacy and path.name == "world.tpr"
+                                            and digest in (LEGACY_WORLD, PICTURE_WORLD)):
             return digest
     option = " --windows" if path.parent.name == "assets" else ""
     raise ValueError(f"Missing or incorrect {path.name}. Run python3 -IB web/records.py{option}")
@@ -130,7 +132,7 @@ def installed_level(archive, level, *, bonus=False):
         raise ValueError(f"Missing {archive}. Restore the converted game files.")
     with archive.open("rb") as f:
         raw = f.read(BROWSER_RECORDS["world.tpr"][0] + 1)
-    if sha256(raw).hexdigest() not in (RECORDS["world.tpr"], LEGACY_WORLD):
+    if sha256(raw).hexdigest() not in (RECORDS["world.tpr"], LEGACY_WORLD, PICTURE_WORLD):
         raise ValueError(f"Incorrect {archive}. Restore the converted game files.")
     folder = "built" if bonus else "extracted"
     key = f"modding/{folder}/{level}.LVL".encode()
@@ -189,7 +191,7 @@ def prepare(windows=False):
             if not mission.is_file() or not mission.stat().st_size or mission.resolve() != mission:
                 raise ValueError(f"Missing {mission}. Build the bonus maps first.")
         (stage / "game.tpr").write_bytes(data)
-        world_data.convert(world_inputs(ROOT / "modding/extracted", bonus), stage / "world.tpr")
+        world_data.convert(world_inputs(ROOT / "modding/extracted", bonus), stage / "world.tpr", campaign=True)
         with IMAGE.open("rb") as image:
             sound_data.convert(source, image, stage, extract)
         for name in RECORDS:

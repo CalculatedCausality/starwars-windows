@@ -106,7 +106,18 @@ def _sections(name, data):
             yield b"TAIL", data[end:]
 
 
-def convert(files: dict[str, Path], target: Path):
+def campaign_level(name, data):
+    """Reconstruct the campaign from verified disc inputs, never from an install."""
+    if name == "RACE":
+        from restored_mos_espa import restore_race
+        return restore_race(data)
+    if name in ("BIGCITY", "FINAL"):
+        from restored_moments import restore_bigcity, restore_finale
+        return (restore_bigcity if name == "BIGCITY" else restore_finale)(data)
+    return data
+
+
+def convert(files: dict[str, Path], target: Path, *, campaign=False):
     entries = bytearray()
     refs = []
     offsets = {}
@@ -118,6 +129,9 @@ def convert(files: dict[str, Path], target: Path):
                 r"modding/(built|extracted)/[A-Z0-9_]+(?:\.TRIPOD)?\.(LVL|VRM|VRJ|TPD|BTP|RGB)", logical):
             raise ValueError(f"Invalid world resource: {logical}")
         data = path.read_bytes()
+        # Raw fixtures and older installations retain their own level bytes.
+        if campaign and logical.startswith("modding/extracted/") and logical.endswith(".LVL"):
+            data = campaign_level(Path(logical).stem, data)
         if not 0 < len(data) <= 16 << 20:
             raise ValueError(f"Invalid resource size: {logical}")
         first = len(refs)

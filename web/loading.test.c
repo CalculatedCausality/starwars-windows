@@ -57,9 +57,82 @@ static DWORD sample(DWORD port,XINPUT_STATE *state){
 #define glPopMatrix(...)
 #define glPopAttrib(...)
 #include "loading.h"
+#include "editor/steps.h"
+
+#include <errno.h>
+#include <limits.h>
+#include <wchar.h>
+typedef uint8_t u8;
+typedef int8_t s8;
+typedef uint16_t u16;
+typedef int32_t s32;
+typedef int16_t SVec[4];
+typedef wchar_t WCHAR;
+static int restoring,answer,prompts;
+static unsigned levelHash;
+#define MAX_PATH 260
+#define min(a,b) ((a)<(b)?(a):(b))
+#define customLevelReady(id) 0
+static FILE *_wfopen(const WCHAR *path,const WCHAR *mode){
+    char name[MAX_PATH];
+    assert(!wcscmp(mode,L"rb") && wcstombs(name,path,sizeof name)<sizeof name);
+    return fopen(name,"rb");
+}
+#define IDYES 6
+#define MessageBoxA(hwnd,message,title,flags) (++prompts,answer)
+#include "restart_input.h"
+_Static_assert(sizeof(SaveHeader)==1612 && offsetof(SaveHeader,initial)==52,"save layouts");
+
+static void checkRestart(const char *folder){
+    for(unsigned i=0;i<campaignCount;i++){
+        char key[64],path[4096];
+        snprintf(key,sizeof key,"modding/extracted/%s.LVL",campaignLevels[i]);
+        snprintf(path,sizeof path,"%s/%s.LVL",folder,campaignLevels[i]);
+        size_t n;
+        u8 *data=gameResource(key,16<<20,&n);
+        assert(data);
+        for(unsigned j=0;j<edStep32(data+32);j++){
+            EdStep step;
+            assert(edStepRead(data,n,j,0,&step));
+        }
+        levelHash=fingerprint(data,n);
+        free(data);
+        FILE *f=fopen(path,"rb");
+        assert(f);
+        unsigned hash=2166136261u;
+        u8 bytes[4096];
+        while((n=fread(bytes,1,sizeof bytes,f)))hash=extendFingerprint(hash,bytes,n);
+        assert(feof(f) && !fclose(f));
+        if(i!=6 && i!=8 && i!=10){
+            assert(hash==levelHash);
+            continue;
+        }
+        for(int v=1;v<=2;v++){
+            swprintf(savePath,MAX_PATH,L"%u-%d.sav",i,v);
+            assert(readSave(0) && readSave(1) && restoring && inputs);
+            assert(saved.levelHash==hash && hash!=levelHash && saved.level==i);
+            prompts=0;
+            assert(restartChangedSave(0)==(answer==IDYES?1:-1) && prompts==1);
+            assert(rating.loads==(v==2?3:0) && rating.deaths==(v==2?2:0));
+            if(v==2){
+                NativeStatus *p=initialCarry.player;
+                assert(initialCarry.level==i && p->health==73 && p->ammo[2]==37 && p->items[0]==8);
+            }else assert(!initialCarry.level);
+            levelHash^=1;
+            assert(!restartChangedSave(0) && prompts==1);
+            levelHash^=1;
+            if(answer==IDYES)assert(!inputs && !restoring && !inputCapacity);
+            else{
+                assert(inputs && restoring && inputCapacity==1);
+                free(inputs);inputs=NULL;restoring=inputCapacity=0;
+            }
+        }
+    }
+}
 
 int main(int argc,char **argv){
     archive=argv[1];
+    if(argc==4){answer=!strcmp(argv[3],"Yes")?IDYES:7;checkRestart(argv[2]);return 0;}
     assert(beginPicture(0,0,"BATTLE",0));
     assert(!shown);
     if(argc==2){

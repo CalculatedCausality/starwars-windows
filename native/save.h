@@ -164,6 +164,29 @@ static int readSave(int load){
     return readSaveChecked(load,NULL);
 }
 
+// Only offer a fresh start for a known disc replay on its restored map.
+// A changed script, a damaged map or the reverse transition still fails.
+static int restartChangedSave(HWND hwnd){
+    static const unsigned hashes[campaignCount][2]={
+        [6]={0xce0e7332u,0x2b103990u}, // Mos Espa Arena
+        [8]={0xf61722ebu,0x628a7ce1u}, // Coruscant
+        [10]={0x93186f02u,0xd7a47864u} // The Final Battle
+    };
+    const unsigned *pair=hashes[saved.level];
+    if(!saved.original || saved.battle || !pair[0] ||
+       saved.levelHash!=pair[0] || levelHash!=pair[1])return 0;
+    const char *message="This level has new content. You need to start it again. "
+                        "Your save will stay unchanged. Restart the level now?";
+    fprintf(stderr,"%s\n",message);
+    if(saveTest || MessageBoxA(hwnd,message,levelNames[saved.level],
+                              MB_YESNO|MB_DEFBUTTON2|MB_ICONQUESTION)!=IDYES)return -1;
+    // readSaveChecked already validated initialCarry and the rating. Discard
+    // the replay before spawn so recording starts at tick zero.
+    free(inputs);inputs=NULL;inputCapacity=0;restoring=0;
+    ratingEntry();
+    return 1;
+}
+
 static void checkRestartEntry(void){
     CHECK(initialCarry.level && !saveTest);
     saveTest=1;

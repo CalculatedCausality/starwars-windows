@@ -66,7 +66,7 @@ dialog button, #notice a {
     border: 1px solid #bca269;
     cursor: pointer;
 }
-dialog button:is(:hover, :focus-visible), #notice a:is(:hover, :focus-visible) {
+dialog button:is(:hover, :focus), #notice a:is(:hover, :focus-visible) {
     background: #34566a;
     outline: 2px solid #ffe7a2;
 }

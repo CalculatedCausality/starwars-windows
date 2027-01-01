@@ -78,8 +78,11 @@
         for (const [path, check] of Object.entries(checks)) {
             const blob = manifest[path][0][1];
             if (await matches(blob, ...check)) continue;
-            // The previous five-file pack has no campaign loading pictures.
-            if (path !== "refs/world.tpr" || !await matches(blob, 16330044,
+            // Earlier packs retain the supplied levels, with or without loading pictures.
+            if (path !== "refs/world.tpr") return null;
+            if (await matches(blob, 20420724,
+                "c578e6872b918854f2857d4e0e978e3ef9da885fb2b36d2e2864137f936c1caa")) continue;
+            if (!await matches(blob, 16330044,
                 "acc7fa5843a43e082b832796e359bbaf1a5560fbab468c604627236e1b828cf1")) return null;
         }
         return manifest;

@@ -216,6 +216,7 @@ function ask(level, {title, text, flags}) {
         level.worker.postMessage({type:"answer", value:Number(dialog.returnValue)});
         syncFocus();
     };
+    waitForRelease = true;
     dialog.showModal();
     syncFocus();
 }
@@ -411,10 +412,25 @@ host.addEventListener("wheel", mouse, {passive:false});
 window.addEventListener("mouseup", mouse);
 
 const padBits = [4096,8192,16384,32768,256,512,0,0,32,16,64,128,1,2,4,8];
+let waitForRelease = false;
 function pollPad() {
     requestAnimationFrame(pollPad);
-    if (!playing()) return;
+    if (dialog.open ? document.hidden || !document.hasFocus() : !playing()) return;
     controller = Array.from(navigator.getGamepads()).find(p => p?.mapping === "standard");
+    if (dialog.open || waitForRelease) {
+        // Consume both the opening press and the answer until neutral.
+        const {buttons, axes} = controller || {buttons:[], axes:[]};
+        const held = buttons.some(b => b.pressed) || axes.some(a => Math.abs(a) > .5);
+        if (dialog.open && held && !waitForRelease) {
+            const choices = dialog.querySelector("form").elements;
+            if (buttons[1]?.pressed) dialog.close();
+            else if (buttons[0]?.pressed) dialog.querySelector("button:focus")?.click();
+            else if (buttons[12]?.pressed || buttons[14]?.pressed || axes[0] < -.5 || axes[1] < -.5) choices[0].focus();
+            else if (buttons[13]?.pressed || buttons[15]?.pressed || axes[0] > .5 || axes[1] > .5) choices[choices.length-1].focus();
+        }
+        waitForRelease = held;
+        return;
+    }
     let state = null;
     if (controller) {
         const {buttons, axes} = controller;
