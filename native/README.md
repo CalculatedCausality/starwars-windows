@@ -664,6 +664,37 @@ input, playback through speakers and storage across tabs require a browser.
 | `benchmark_native.py`, `check_rendering.py`, `record_route.py`, `check_record_route.py` | Windows only | Windows timings, frame pipes and muxing retire. See retirement inventory for host dependencies. |
 | `native/lost/checks.h` | `check_lost.mjs` | One main-route launch and win each for Swamp STAP, Across the river and Obi-Wan's AAT, using Windows inputs. |
 
+### Campaign difficulty
+
+Run `node web/check_difficulty.mjs PAGES recorded ARCHIVE` or replace
+`recorded` with `rising`. PAGES is the release 3 export with its receipt;
+ARCHIVE is `proof-de9ce4a-story`. These diagnostics leave `story.json`,
+the shipped routes, the archive and the export unchanged.
+
+`recorded` starts an unrated history (10), which `frameSkill` maps to
+skill 4. Each win hands the actual carry and rating to the next route.
+Compare the finish tick, health and ordered music and speech. For the
+three changed fights, replay identical inputs twice, clearing just mask 0x04
+of the block byte on the second play to restore half damage. Compare
+breakup events and final state. A changed final state causes the game's
+replay check to reject that diagnostic copy. No tank rule bit was set in
+these three prefixes.
+
+`rising` starts a normal campaign. Each level tries the original inputs
+first. A failed route can retry with a few replacement waypoints from the
+same entrance, without recording a death or reducing skill. The first
+zero-health frame can precede the end of the death animation. The last
+waypoint announcement can precede both.
+
+The ASSAULT retry is the furthest partial route. Panaka reaches place 43
+with 10 health, then dies while the player still has 58. The trace prints
+actor 47 for both failures. FINAL therefore uses an archive entrance.
+
+After a failed level, the next level uses the hash-checked historical
+entrance and prints `Archive restart`. Supplying a starting level after
+ARCHIVE does the same. Any restart leaves exit status 1. A connected
+win requires the complete rising run to exit 0.
+
 ### Windows retirement inventory
 
 **Open before deleting Windows checks, in priority order:**
