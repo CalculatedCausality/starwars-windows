@@ -84,7 +84,7 @@ function createEditorActions(root,worker){
         }
     };
     function open(i){
-        if(pending)return;
+        if(pending || dialog.open)return;
         if(placement)endPlacement();
         const fields=get("fields");
         if(fields && Array.from(fields.querySelectorAll("input")).some(x=>x.value!==x.defaultValue)){

@@ -167,6 +167,8 @@ int main(void){
     assert(!actionRun(&session,0,&badPanel,1,error) && session.talk.dirty);
     int otherPanel=PANEL_SCRIPT;
     assert(!actionRun(&session,0,&otherPanel,1,error) && session.talk.dirty);
+    int repeat=PANEL_DIALOGUE;
+    assert(!actionRun(&session,0,&repeat,1,error) && session.talk.dirty);
     assert(!actionRun(&session,1,badLink,3,error) && session.talk.dirty);
     assert(!actionRun(&session,2,badStep,2,error) && session.talk.dirty);
     int otherLink[]={ED_DEATH,0,1};

@@ -430,7 +430,7 @@ static int actionRun(EditorSession *session,int command,const int *a,int n,char 
        (arity[command]>=0?n!=arity[command]:n<2))
         return edFail(error,"Check the values or reopen the tool for the current selection.");
     if(session->talk.dirty && command!=8 && command!=9 && command!=TALK_APPLY &&
-       command!=TALK_ASSIGN && command!=TALK_RESET && !(command==0 && a[0]==PANEL_DIALOGUE))
+       command!=TALK_ASSIGN && command!=TALK_RESET)
         return edFail(error,"Check the values or reopen the tool for the current selection.");
     if(command==0){
         if(!actionPanel(d,a[0],error))return 0;
