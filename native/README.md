@@ -664,6 +664,73 @@ input, playback through speakers and storage across tabs require a browser.
 | `benchmark_native.py`, `check_rendering.py`, `record_route.py`, `check_record_route.py` | Windows only | Windows timings, frame pipes and muxing retire. See retirement inventory for host dependencies. |
 | `native/lost/checks.h` | `check_lost.mjs` | One main-route launch and win each for Swamp STAP, Across the river and Obi-Wan's AAT, using Windows inputs. |
 
+### Windows retirement inventory
+
+Keep these files through the last Windows release. This is the cut list for
+the 40 Python files in `modding/tools` and the associated player, build and
+packaging entry points. The table above gives the replacement for each
+gameplay driver. Four of the 40 are helpers or host checks. No Windows
+launcher is needed to run the eight Node families.
+
+**Cut dependencies first.**
+
+1. `web/bonus_test.py` imports `benchmark_native` for `ROOT` and `pack_files`.
+   Move loose input selection into a retained pack helper and switch this
+   host test before retiring the benchmark. Keep the stale-file exclusions.
+2. `check_native_run.py` imports `benchmark_native`, `native_fixture` and
+   `record_route` inside `legacy_tools`. Keep `web/loading_test.py` and its
+   `web/loading.test.c` harness. Move the installed-map assertion for
+   `edit_mission.packed_editor_level` there before dropping the callback.
+3. `check_native_run.run` is imported by `check_menu_load` and
+   `check_standalone`; `record_route` imports `check_story.entry` lazily.
+   Remove the 40 together after steps 1–2, or use the batches below, removing
+   `legacy_tools` first. Update the Windows commands in both READMEs.
+
+**Delete after those cuts**, in dependency order. Names below are exact
+`modding/tools` filenames. Within a batch remove consumers first.
+
+| Batch | Files | Dependency or reason |
+| --- | --- | --- |
+| 1 | `check_spiders.py`, `check_fighter.py`, `check_rating.py`, `check_failure.py`, `check_guard.py`, `check_weapons.py`, `check_space_play.py` | Consumers of bridge, dialogue, orders, shocks, cinema, replay and recording helpers. |
+| 2 | `check_gunga_later.py`, `check_vent_camera.py`, `check_bridge_collapse.py`, `check_tripod_play.py`, `check_motion_play.py`, `check_gunga_play.py`, `check_vent_collapse.py` | Later Gunga uses the early driver; vent camera uses collapse. The bridge imports dialogue. All editor copy imports go here. |
+| 3 | `check_battle.py`, `check_battle_orders.py`, `check_cinema.py`, `check_custom_exits.py`, `check_dialogue_play.py`, `check_dispenser.py`, `check_editor_play.py`, `check_formations.py`, `check_gate_fade.py`, `check_items.py`, `check_pod_play.py`, `check_scene_input.py`, `check_ship_lifts.py`, `check_shocks.py`, `check_standalone.py` | Remaining gameplay callers of staging, story and menu helpers. |
+| 4 | `check_rendering.py`, `check_record_route.py`, `check_record_modes.py`, `record_route.py`, `check_benchmark_native.py` | Windows rendering clock, raw frames, stereo mux and executable receipts. Skip Python-only CLI mocks, packet splitting, argument rejection and script-hash unit tests in Node. |
+| 5 | `check_story.py`, `check_menu_load.py`, `check_native_run.py`, `check_population.py`, `benchmark_native.py`, `native_fixture.py` | Story imports menu helpers. Menu uses the subprocess wrapper. Population provides snapshot/environment helpers and imports benchmark and staging; benchmark imports staging. |
+
+**Windows build and UI.** Retire `Play Base.cmd`, `native/build.sh`
+and the Windows target in `native/gameplay.sh` together. `native/compile.sh`
+is a separate MinGW object inventory; retire it when Windows compilation
+proof ends. Remove `windows`, `windows_index` and the corresponding command
+from `web/portable.py` after preserving import tests with synthetic folders.
+Remove export-only cases from `web/portable_windows_test.py`.
+
+Remove `native/editor/main.c` with its Windows-only headers in
+`native/editor/`: `browser.h`, `conversations.h`, `item_dialog.h`, `links.h`,
+`mechanism_dialog.h`, `motion_dialog.h`, `pictures.h`, `properties.h`,
+`rules.h`, `scripts.h`, `dialog_checks.h`, `item_checks.h`,
+`mechanism_checks.h`, `motion_checks.h`, `property_checks.h`,
+`storage_checks.h`, `tripod_checks.h`, `ui_checks.h`. First decouple the
+editor entry points in `native/viewer.c`. `native/editor/storage.h` is
+still read by `check_editor_mesh.py` and `check_pod_stadium.py`; move their
+source extraction to the shared reader before retiring it.
+After removing Windows-only test branches and includes from the respective
+`play.h` files, retire `native/{crossing,lost,space}/checks.h`.
+Remove `native/render_benchmark.h` only with its `viewer.c` dispatch.
+
+**Keep and why.** All files outside the cut list stay. In particular:
+
+| Retained paths | Consumers |
+| --- | --- |
+| `web/portable.py`, `web/portable_windows_test.py`, `web/records.py` | Browser export and `data --from-windows` import, including both installed layouts. `modding/tools/edit_mission.py` also uses `records.windows_assets`. |
+| `native/gameplay.sh`, `viewer.c`, `clones/`, `include/`, shared gameplay and platform headers | `web/build.sh` builds the game objects and viewer. `progression.h` still formats a `level.exe` command for worker handoff. |
+| `native/benchmark.h`, `checks.h`, `cinema_checks.h`, `failure_checks.h`, `shock_checks.h`, `weapon_checks.h`, `drill_checks.h`, `pods/checks.h`, `defence/checks.h` | Compiled viewer test modes, including Node population, title, campaign, combat and Podrace. Keep the route, save, audio and tour readers and `native/routes/` inputs. |
+| `native/editor/api.h`, `recording.h`, `models.h`, `actor_info.h`, `steps.h` | `web/editor.c`, `web/editor_actions.h`, `native/audio.h`, `web/streams.test.mjs`, viewer model drawing and host actor/pose/step checks. |
+| `native/editor/{source,tripod_files,tripod,mesh,pick,guides,viewport,spatial,raster,terrain,records,document,movers,events,validate_mis,dialogue,mechanisms,item_rules,motion_rules,pieces}.h` | Browser editor view, actions, document validation and host editor tests. |
+| `modding/tools/{tripod_fixture,tripod,level,models,characters,script_compiler}.py` | `web/check_maps.mjs` constructs the same binary gun copies as Windows. The fixture imports `level` and `tripod`, which use the model, character and script readers. |
+| `modding/tools/{build_pack,edit_mission,formations,level_names,mission}.py` and pack sources | Pack generation, host editor and formation comparisons, `web/bonus_test.py`. Keep all remaining extraction, conversion and modding tools. |
+| All other `modding/tools/check_*` and their C fixtures | Independent host tests. In particular keep `check_pod_drive.py`, `check_pod_stadium.py`, `check_space_{flight,docking,hulls,deck,assault}.py`, `check_motion_rules.py`, `check_tripod.py`, `check_editor_tripod.py` and `check_world_data.py`. |
+| `web/check_*.mjs`, `headless.mjs`, `story_checks.mjs`, `story.json`, `lost_inputs.json`, `lift.MIS` | Combined gameplay, separate connected campaign, Windows input evidence and custom lift fixture. Browser tests remain responsible for the gaps in the replacement table. |
+
 ## Campaign completion
 
 Choose **New Game** to carry inventory, character status and story flags
