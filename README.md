@@ -287,7 +287,7 @@ and sound mix approximate the PlayStation presentation.
 
 ## Editors
 
-![The browser map editor showing the player start and its coordinates aboard the Trade Federation ship](docs/images/editor.jpg)
+![Canyon assault in the browser’s 3D map editor with Cut at Z enabled and the north gate’s movement and timing fields open](docs/images/editor.jpg)
 
 Choose **Bonus Games → Map editor**, pick a Base mission or bonus map and
 select **Open**. On a phone, tap **Properties** for the object list.
