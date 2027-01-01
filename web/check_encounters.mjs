@@ -23,7 +23,11 @@ async function dialogue() {
     async function play(input,n,edit,check=false) {
         const r=await route("ESPA",n,{input:text([...input,"0 0 0 18000 -"]),trace,record:!edit,
             edit,args:edit?["--original","--play-edited"]:[]});
-        if(check) assert.deepEqual(rows((await replay(r.save,trace)).prefix,spoken),rows(r.log,spoken));
+        if(check) {
+            const restored=await replay(r.save,trace);
+            assert.doesNotMatch(restored.log,/^Route \d+ tick /m);
+            assert.deepEqual(rows(restored.prefix,spoken),rows(r.log,spoken));
+        }
         return r.log;
     }
     // The first branch doubles as the approach probe. Keep both observed
@@ -66,7 +70,8 @@ async function dispenser() {
         if(cam===4&&button===5&&on) press??=t;
         if(cam===4&&t>press&&prev[9]>0&&prev[9]<hp&&hp===100) heal=t;
         assert(Math.cos(yaw+h*Math.PI/2048)>Math.cos(Math.PI/12));
-        if(prev) assert(t===prev[1]+1&&[14,15].every(i=>Math.cos(v[i]-prev[i])>Math.cos(Math.PI/18)));
+        if(prev) assert(t===prev[1]+1&&Math.cos(yaw-prev[14])>=Math.cos(Math.PI/18)&&
+            Math.abs(pitch-prev[15])<=Math.PI/18,"camera discontinuity");
         const forward=(x-ex)*Math.sin(yaw)+(y-ey)*Math.cos(yaw);
         const right=(x-ex)*Math.cos(yaw)-(y-ey)*Math.sin(yaw);
         for(const height of [0,125,200]) {
@@ -89,27 +94,31 @@ async function items() {
     const {log}=await route("BIGCITY",0,{input,trace});
     assert.doesNotMatch(log,/back to the checkpoint|modding\/built\//);
     const win=+log.match(/^Route won BIGCITY at tick (\d+) health [1-9]/m)[1];
-    const events=rows(log,inventory),changes=[];
-    for(const id of [57,80,84]) {
-        let held=false;
-        for(const s of events) {
-            const [,t,,,,...flags]=s.split(" ").map(Number);
-            if(held!==flags.includes(id)) {held=!held;changes.push(t);}
-        }
-        assert(!held);
-    }
-    assert.equal(changes.length,6);
-    const [ticket,used,white,opened,red,lift]=changes;
+    const events=rows(log,inventory),timeline=events.map(s=>{
+        const [,t,flags]=s.match(/^Inventory (\d+) player \d+ flags((?: \d+)*)$/);
+        return {t:+t,held:new Set(flags.trim().split(" ").map(Number))};
+    });
+    assert(timeline[0].t<=1&&timeline.every(({t},i)=>!i||t>=timeline[i-1].t));
+    const [ticket,used,white,opened,red,lift]=[57,80,84].flatMap(id=>{
+        const changes=timeline.filter(({held},i)=>held.has(id)!==!!timeline[i-1]?.held.has(id));
+        assert(changes.length===2&&changes[0].t>timeline[0].t,`pickup and removal ${id}`);
+        return changes.map(e=>e.t);
+    });
     let denied,granted;
     for(const block of log.split("\nTrace ").slice(1)) {
         const header=block.split("\n",1)[0],t=parseInt(header),doors=[5,68].filter(n=>header.includes(` ${n}:`));
         if(/^Actor 87 .* label 1 /m.test(block)) {assert(t<white&&!doors.length);denied??=t;}
         if(denied&&doors.length) {assert(t>=opened);if(doors.length===2) granted??=t;}
     }
-    assert(ticket<used&&used<denied&&denied<white&&white<=15600&&15600<opened&&opened<=granted&&granted<red&&red<lift&&lift<win,JSON.stringify({changes,denied,granted,win}));
+    assert(ticket<used&&used<denied&&denied<white&&white<=15600&&15600<opened&&opened<=granted&&granted<red&&red<lift&&lift<win,JSON.stringify({ticket,used,white,opened,red,lift,denied,granted,win}));
     const saved=await route("BIGCITY",15600,{input,trace,record:true});
-    const expected=events.filter(s=>parseInt(s.slice(10))<=15600);
+    const expected=events.filter((s,i)=>timeline[i].t<=15600);
     for(const s of [saved.log,(await replay(saved.save,trace)).prefix]) assert.deepEqual(rows(s,inventory),expected);
+}
+function sequence(values,...steps) {
+    let i=0;
+    for(const v of values) if(v===steps[i]) i++;
+    assert.equal(i,steps.length,`animation order ${steps}`);
 }
 async function spiders() {
     const trace=["TPM_SPIDER_TRACE=1","TPM_BREAK_TRACE=1"],events=/^(Spider|Speech|Break) /;
@@ -118,6 +127,14 @@ async function spiders() {
         // Protect the entire original launch and wreck scripts, including
         // linked actors that are outside the player's patrol route.
         assert.equal(sha(levelBytes(world,name)),story.levels[name].level);
+        const data=levelBytes(world,name),ptr=(table,i)=>data.readUInt32LE(data.readUInt32LE(table*4)+4*i);
+        const links=[];
+        for(let i=0;i<data.readUInt32LE(332);i++) {
+            const at=ptr(84,i),model=ptr(7,data[at+65]);
+            if(data.toString("ascii",model,model+7)==="drdfitr") links.push([i,data[at+64]]);
+        }
+        assert.deepEqual(links,ship?[[32,25],[33,26],[34,27],...[64,65,81,82,101,102].map(i=>[i,31])]:[[151,55]]);
+        if(!ship) assert.deepEqual([32,33,36].map(i=>data[ptr(84,151)+i]).concat(data[ptr(84,152)+64]),[15,16,152,56]);
         if(ship) {
             l[63]="0 0 0 12 E";l.splice(66,2,"0 0 0 1 A","0 0 0 10 S");
             l[73]="2044 7296 91 110 RE";l[75]="2176 6528 90 160 RKA";
@@ -131,18 +148,20 @@ async function spiders() {
         if(ship) for(const actor of [32,33,34]) {
             const a=rows(log,new RegExp(`^Actor ${actor} `)).map(s=>s.split(" ").map(Number));
             assert(a[0][3]>5000&&a.at(-1)[3]<0&&a.every(r=>r[6]===100));
-            assert.match(a.map(r=>r[14]).join(""),/0.*1.*3.*6.*7/);
+            sequence(a.map(r=>r[14]),0,1,3,6,7);
         }
         const poses=rows(log,/^Spider \d+ /).map(s=>s.match(/-?\d+/g).map(Number));
         const a=poses[0],b=poses.at(-1),wake=a[0],kill=poses.find(r=>r[7]===3)[0];
         assert(poses.every((r,i)=>r[0]===wake+i&&r[1]===id)&&poses.some(r=>r[6]>0&&r[6]<12));
         assert(a[6]===12&&b[6]<=0&&b[3]>a[3]&&a[5]!==b[5]&&b[12]>0&&b[12]<a[12]);
-        assert.match(poses.map(r=>r[8]).join(""),new RegExp(`^1.*3.*${turn}.*8.*2`));
+        assert(a[8]===1&&b[7]===3);
+        sequence(poses.map(r=>r[8]),1,3,turn,8,2);
         const bolts=rows(log,/^Spider bolt /);
         assert(+bolts[0].split(" ")[2]>=poses.find(r=>r[8]===8)[0]+8);
-        assert(bolts.every(s=>s.includes("kind 13 side 2")&&+s.split(" ")[2]<kill));
+        assert(bolts.every(s=>s.includes("kind 13 side 2")&&+s.split(" ")[2]>wake&&+s.split(" ")[2]<kill));
         assert([...log.matchAll(new RegExp(`^Trace (\\d+) .*\\nWeapon ${weapon} ammo `,"gm"))].some(m=>+m[1]>wake&&+m[1]<kill));
         assert(log.includes(`Defeated actor ${id} script ${script} label 3: health 12 at tick ${wake} to ${b[6]} at tick ${kill}`));
+        assert.equal(rows(log,new RegExp(`^Break \\d+ actor ${id} `)).length,1);
         assert(log.includes(`Break ${b[0]} actor ${id} drdfitr.baf parts 17 `)&&
             log.includes(` from ${b[0]} flat 0/17 moving 1 `)&&log.includes(` from ${b[0]} flat 17/17 moving 0 `));
         assert(first<wake&&kill<b[0]&&b[0]<last&&last<+log.match(new RegExp(`Route won ${name} at tick (\\d+) health [1-9]`))[1]);
@@ -155,6 +174,7 @@ async function spiders() {
             if(slot!==old) assert.deepEqual(rows(more.prefix,events),rows(live.log,events));
             assert.deepEqual(activation(more.save),[at]);
             assert.equal(+more.log.match(/^Spider (\d+) /m)[1],at);
+            assert(more.save[0].subarray(52,1619).equals(slot[0].subarray(52,1619)));
             assert(more.save[0].subarray(1620,slot[0].length-4).equals(slot[0].subarray(1620,-4)));
             assert.deepEqual(rows((await replay(more.save,trace)).prefix,events),rows(more.log,events));
         }
