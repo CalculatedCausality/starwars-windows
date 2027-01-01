@@ -10,10 +10,40 @@ from tempfile import TemporaryDirectory
 tools = Path(__file__).resolve().parent
 sys.path.insert(0, str(tools))
 from restored_mos_espa import CAPTIONS, Level, Scripts, OPS, restore_race
+from mos_espa_ground import reachable
+
+
+def placements(stock, out):
+    level = Level(out)
+    sites = reachable(stock)
+    # Walk from the market street and the approach to the lounge, then
+    # stand east of each speaker, inside both TALK and frog pickup range.
+    for actor, corner in ((255, (10176, -3968)), (256, (5760, 0))):
+        x, y, z = level.waypoints(actor)[0]
+        assert level.waypoints(actor-2) == [(x+192, y, z)]
+        sx, sy = corner
+        assert all((X, sy, z) in sites for X in range(min(sx, x+128), max(sx, x+128)+1, 64))
+        assert all((x+128, Y, z) in sites for Y in range(min(sy, y), max(sy, y)+1, 64))
+
+    # Individually break each record, including a real but disconnected
+    # patch of paving and the two former, unsupported speaker coordinates.
+    add = Level.add
+    for target, bad in enumerate(((2432, -11136, -23040), (3456, -5248, -25088),
+                                  (10592, -6240, -22784), (2144, -3800, -25088)), 253):
+        def misplaced(self, src, route, **kwargs):
+            return add(self, src, [bad] if len(self.table) == target else route, **kwargs)
+        with patch.object(Level, 'add', misplaced):
+            try:
+                restore_race(stock)
+            except ValueError as exc:
+                assert f'RACE spawn {target} unreachable or unsafe' in str(exc), exc
+            else:
+                raise AssertionError(f'accepted bad placement for {target}')
 
 
 def verify(stock, out):
     assert restore_race(stock) == out
+    placements(stock, out)
     for bad in (stock[:-1], out, stock[:-1]+bytes([stock[-1]^1])):
         try:
             restore_race(bad)

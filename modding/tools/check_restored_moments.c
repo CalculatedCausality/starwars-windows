@@ -201,7 +201,8 @@ void overrideLevelCamera(int n){
     camera=n;
 }
 void clearLevelCameraOverride(void){camera=-1;}
-void setCinematicLetterbox(int n){}
+static int story;
+void setCinematicLetterbox(int n){story=n;}
 void startSpeechStream(int id,int *done){
     if((scenario("missing") && id==224) || (scenario("missing2") && id==225)){
         printf("missing %d\n",id);
@@ -297,7 +298,7 @@ static void run(int n){
 }
 
 static void reset(void){
-    count=bodyCount=tick=audioEnd=denied=failures=0;
+    count=bodyCount=tick=audioEnd=denied=failures=story=0;
     camera=-1;
     D_800B6AD8=2;
     D_800B6AE8=0;
@@ -362,6 +363,10 @@ static void finale(void){
         run(58);
         if(!scenario("reverse"))run(229);
         if(scenario("reverse"))run(132);
+        if(D_800B84F4.on && D_800B84F4.with==player.body && isDialogLineActive()){
+            int id=TALK_TEXTS[D_800B84F4.text].speech;
+            if(id==224 || id==225)assert(camera==14 && story && !hasDialogInputPriority(5));
+        }
     }
     if(denied)assert(D_800B84F4.asks && D_800B84F4.with==&viewer);
     printf("result %d %d\n",D_800B6AD8,tick);

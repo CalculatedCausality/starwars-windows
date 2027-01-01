@@ -74,14 +74,15 @@ def _flyby(level):
         DIE 0
         END
         :move
-        SPEED 10240
+        SPEED 5120
         GO 1 0 258
         DIE 0
         END
     """, {})
     # Red taxi: movement 5 bypasses floor and obstacle probes.
     # what=0 excludes incoming bumps. PICTURE would stop movement entirely.
-    route = [(-8800, -18944, -8896), (-16992, -4756, -8896)]
+    # Cross between the camera and the landing pad, above the ship.
+    route = [(-7183, -13327, -7990), (-11279, -6233, -7990)]
     index = level.add(32, route, script=flight, here=False, facing=341)
     actor = level.record(index)
     pack_into('<I', level.g, actor, 0x800)  # THROUGH, no proximity respawn
@@ -133,6 +134,9 @@ def restore_finale(data):
     # The last reply set 759. Clip 40's end clears it, then use the same
     # five-tick beat as 88's replies. Check for contention on every tick
     # and abandon the addition after 20 ticks even if the signal is lost.
+    # Reuse script 127's fixed shot of the pair instead of following the
+    # kneeling player with slot 15. Like FEDSHIP 32, hide the HUD with
+    # SCENE -1 1. Set the shot separately so Use can skip either line.
     _extend(level, 130, {79: 5}, """
         state fw
         STATE 9
@@ -158,7 +162,7 @@ def restore_finale(data):
         ASK 6 0 else second
         RUN_STATE
         :second
-        SAY 15 {promise}
+        SAY -1 {promise}
         ASK 6 0 else win
         SET 1 74
         STATE 7
@@ -200,8 +204,10 @@ def restore_finale(data):
         LESS1 1
         END
         :first
-        SAY 15 {force}
+        SAY 14 {force}
         ASK 6 0 else finish
+        SCENE -1 1
+        CAMERA 14
         SET 1 54
         STATE 6
         END

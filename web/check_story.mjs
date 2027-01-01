@@ -91,7 +91,7 @@ const suffixes = ["",".rating"];
 
 // Supply the same environment variable as check_story.py through WASI.
 // The worker loader doesn't export Emscripten's private ENV object.
-function instantiate(trace,done) {
+function instantiate(trace) {
     return (imports, receive) => {
         let instance;
         if (trace) {
@@ -110,22 +110,8 @@ function instantiate(trace,done) {
             };
         }
         instance = new WebAssembly.Instance(wasm,imports);
-        // Asyncify may finish on a Promise (font atlas), outside the timer
-        // callback that normally calls onExit. Observe the actual C return.
-        const raw=instance.exports;
-        const exports={...raw, __main_argc_argv(...argv) {
-            let code;
-            try { code=raw.__main_argc_argv(...argv); }
-            catch (error) {
-                // exit() during an Asyncify rewind escapes callMain's catch.
-                if (error.name!=="ExitStatus") throw error;
-                code=error.status;
-            }
-            if (!raw.asyncify_get_state()) done(code);
-            return code;
-        }};
-        receive({exports},wasm);
-        return exports;
+        receive(instance,wasm);
+        return instance.exports;
     };
 }
 
@@ -166,8 +152,8 @@ async function play(args, state, depth=0) {
     const print = line => state.lines.push(line);
     const game = await context.createTPM({
         noInitialRun:true, print, printErr:print,
-        instantiateWasm:instantiate(state.name==="SWAMP" && !state.failure,code=>{exit=code;}),
-        onExit:code=>{if (code) exit=code;}
+        instantiateWasm:instantiate(state.name==="SWAMP" && !state.failure),
+        onExit:code=>{exit??=code;}
     });
     const fs = game.FS;
     context.mount(fs,manifest);

@@ -21,7 +21,7 @@ LEGACY_WORLD = "f020db894ab4ed2ef457112a43106236bd1d5f703cde56964cb031d30fbcdeb9
 PICTURE_WORLD = "b004d8369d123a46d3f3a8737ef415d94c1db9ab237623c052128a8180dbbeea"
 RECORDS = {
     "game.tpr": "30e5f7ed90501a89d7994bbd03cd5264343dfddf5f50d476bfd32c080d6b1f8a",
-    "world.tpr": "92ce6f09f8d22d0319a9d4caf148d95fb962a8d2634b66ac048c504d8b37a35f",
+    "world.tpr": "254e04c185529b9f58b1125663b0a69b4ce32b709d00c96baa014e20d19cb4ea",
     "effects.tpa": "7ea7058d164adb7011ff3b6cd26e85ec055a35b4bc784aa73e44070332eac93b",
     "speech.tpa": "e20de279f1053b8c9c66b3b1462f26fe80866489f2c132a15774aed9a42be327",
     "music.tpa": "be1e1ee6ec5ca4a82f5257539ef7c4755c304476655a5b836403f705a7233b14",
@@ -32,7 +32,7 @@ RECORDS = {
 # Check these values against the same files as the whole-file pins on export.
 BROWSER_RECORDS = {
     "game.tpr": (29317, "5ff8e6df4bbf8eca90d120eb8503e47c7e603f800ef2c2d967100514ff88c4e7"),
-    "world.tpr": (20473344, "39669abe840bb0f4bc48e29eb21f42a8d6321c3ec5ca4bfa0529cf1211ce58ee"),
+    "world.tpr": (20473356, "fef84201a37694d84bb3b66f9bbc7602348fca03dbbbf365b0b57e66cbf456ad"),
     "effects.tpa": (2716812, "ce93be35a9722804d826885311d36e4a88c2eada802b6ea6a5b31cda76bb6159"),
     "speech.tpa": (97604368, "0858eba55e04122942c1435559690fdf3ad9cd147811d46a91262e5cbc132a5d"),
     "music.tpa": (199529104, "481caf51013abff6ea70b717ba1ea382e2a9e790876cc3eb06189b875c171918"),
