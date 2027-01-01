@@ -689,6 +689,13 @@ pointers and callback bindings for comparisons with the reference code.
 
 ## Custom missions
 
+`modding/tools/fronts.py` builds Canyon assault and Relay defence.
+`modding/tools/gungans.py` defines the orders for the Gungan battle maps.
+When writing character scripts, face the speaker towards the player or
+use `GO` to approach first. Both characters must face each other to talk.
+Run `SHOOT` every frame during a burst. It sets its own animation, so
+starting another animation at the same time can prevent the shot.
+
 Choose **Bonus Games → Canyon assault**. Press **E** at the north switch,
 cross the lowered gate and use the south switch. Step onto the lit exit
 pad to finish. Accept the offer to play **Relay defence** or start it
