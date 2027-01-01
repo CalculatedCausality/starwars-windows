@@ -94,7 +94,8 @@ ${section("clones/actor_movement.c","static s32 spread(","static void twinGuns("
 ${section("clones/actor_movement.c","Shot* fireTankCannon(","static void tankCannon(")}
 #undef rand
 ${section("tanks.h","enum { TANK_NONE","// Also called")}
-${section("tanks.h","static int tankAngle(","static SVec tankJoint(")}
+#include "heading.h"
+${section("tanks.h","static int tankWrap(","static SVec tankJoint(")}
 static int nativeTankControls(Actor *a){return 1;}
 static void tankDrive(Actor *a,TankPilot *t){}
 static Body *tankEnemy(int id){return &target;}
