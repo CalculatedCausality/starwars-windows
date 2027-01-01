@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {crc32} from "node:zlib";
 import {loadGame} from "./headless.mjs";
-import {fingerprint,levelBytes,levels} from "./story_checks.mjs";
+import {fingerprint,levelBytes,levels,sha} from "./story_checks.mjs";
 
 const {play,world,manifest,asset}=loadGame(process.argv[2]);
 const path=name=>`modding/built/${name}`;
@@ -93,9 +93,15 @@ async function exits() {
 }
 
 async function formations() {
+    // Generated from the 271-spawn map and checked by bonus_test.py.
+    const maps={271:"2d12b2bd5322a0b8a405eba7657a11c4c7a1dcec465cef3e7d249a4ffcc0f8f5",
+        512:"cfbeeeb6d1b605b8732724d8ec6c35c3a7c3a9e096161be990fb34df6f74abc9",
+        1024:"bd6886f4b7ca2e339b5db09cdc8a5ac52c4c54ecd2ff6633bf393b958d0620c2",
+        2048:"34132f6680e73490f5f404506f1dbee4a85740f0359bc3fb58509320f42cbbc6"};
     assert.match(overlay,/^overlay\r?\n/);
     for(const [name,count] of Object.entries({BATTLE:271,BATTLE512:512,BATTLE1024:1024,BATTLE2048:2048})) {
         const data=levelBytes(world,name,"built");
+        assert.equal(sha(data),maps[count],name);
         assert.equal(data.readUInt32LE(83*4),count);
         // Web GetFullPathNameA keeps the literal archive key.
         const launch=count===512 || count===1024?path(name):name;
@@ -134,7 +140,8 @@ async function formations() {
 }
 
 async function standalone() {
-    const {save:[plain],log}=await play(["GUNGA","--test-menu"]);
+    const {save:originalSlot,log}=await play(["GUNGA","--test-menu"]);
+    const [plain]=originalSlot;
     assert.doesNotMatch(log,/Mission /);
     assert.equal(plain.readUInt32LE(20),fingerprint(levelBytes(world,"GUNGA")));
     const files={};
@@ -153,11 +160,11 @@ async function standalone() {
     for(const flag of ["--expanded","--plains","--control-ship","--return-ship"])
         assert((await play([flag],{code:2})).log.includes(`Unexpected argument: ${flag}`));
     const frames=plain.subarray(1612,-4);
-    for(const size of [52,1612]) {
+    for(const size of [1612,52]) {
         const h=Buffer.from(plain.subarray(0,size));
         if(size===52) h[0]=1;
         const slot=()=>[Buffer.concat([h,frames,words(fingerprint(h)^fingerprint(frames))]),null];
-        const restored=await replay(slot(),files);
+        const restored=await replay(size===1612?originalSlot:slot(),files);
         // Windows de9ce4a isolated-20 and -22, -28, -29 and -31.
         assert(restored.includes("Restored 100 ticks: -14720,-5760,-20096 health 100 actors 23"));
         assert.doesNotMatch(restored,/Mission /);
@@ -166,7 +173,7 @@ async function standalone() {
         assert.match(retired,/This version cannot load Expanded saves/);
         assert.doesNotMatch(retired,/Restored/);
     }
-    const original="overlay\r\npiece solid1 -3968 -3328 -256 256 -24576 -24560 1 1 0 0 0\r\nwhen\r\nif stand solid1\r\ndo 0 move solid1 0 0 96 12\r\n";
+    const original=readFileSync(new URL("lift.MIS",import.meta.url),"utf8").replace(/\r?\n/g,"\r\n");
     const ride=(ticks,target="-3648 0 80 100 -")=>play(["CANYON","--route","input","--route-frame",String(ticks),
         ...(ticks===60?["--test-route-save"]:[])],{route:target+"\n0 0 0 180 -\n",files});
     files[canyon]=original;

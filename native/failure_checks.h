@@ -18,9 +18,15 @@ static void checkWaterfall(HWND hwnd){
     CHECK(menuPage==LOSS_MENU && hasSave && !menuDisabled(0));
     printf("Waterfall: fall %u, depth death %u, loss menu %u\n",fall,ticks-1,ticks);
 }
+static unsigned stagedAt;
 static void stageFailure(int why){
-    CHECK(ticks<300 && !D_800B7818);
-    if(ticks!=31)return;
+    CHECK(ticks<(stagedAt?stagedAt+300:1500) && !D_800B7818);
+    if(stagedAt || ticks<31)return;
+    if(!menuBattle && (D_800B6AD4==0 || D_800B6AD4==3)){
+        if(D_8007774C==INPUT_TALK || shotCamera.fixed>=0)return;
+        printf("Opening released: %u\n",ticks);
+    }
+    stagedAt=ticks;
     CHECK(D_800B6AD8==2 && !D_8007A7A8->dead);
     if(why==5)decreasePlayerHealth(100);
     else{
@@ -35,10 +41,10 @@ static void checkFailureMenu(HWND hwnd,int why){
     CHECK(menuRow==!hasSave && !saveGame(ticks,menuOriginal,menuBattle));
     unsigned trigger=ticks-liveLoss;
     if(why==5){
-        CHECK(trigger>31 && D_8007A7A8->dead && !failureReason[0]);
+        CHECK(stagedAt && trigger>stagedAt && D_8007A7A8->dead && !failureReason[0]);
         printf("Restart point: %s\n",currentLevelName());
     }
-    else CHECK(trigger==31 && failureReason[0]);
+    else CHECK(stagedAt && trigger==stagedAt && failureReason[0]);
     if(liveLoss){
         CHECK(!recording && !restoring && !lossFirst && !lossLeaving);
         CHECK(!strcmp(menuText(0),"Load Game") && !strcmp(menuText(1),"Restart Level") &&

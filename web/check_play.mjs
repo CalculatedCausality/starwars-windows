@@ -4,7 +4,7 @@ import {readFileSync} from "node:fs";
 import {loadGame,slot} from "./headless.mjs";
 import {sha,fingerprint,levelBytes,verifySave} from "./story_checks.mjs";
 
-const {play,world}=loadGame(process.argv[2]);
+const {play,world,hashes}=loadGame(process.argv[2]);
 const route=name=>readFileSync(new URL(`../native/routes/${name}.txt`,import.meta.url));
 const trace="TPM_DIALOG_TRACE=1", load=["--test-load"];
 const words=(...values)=>Buffer.from(new Uint32Array(values).buffer);
@@ -41,9 +41,12 @@ async function lose(level,why,save,extra=[],allowChildFailure=false) {
     const log=await read([level,"--test-failure",String(why),...extra],save,{allowChildFailure});
     const row=log.match(/^Failure menu: outcome (\d+) tick (\d+) reason((?: 00[\da-f]{2})*)$/m);
     assert.equal(Number(row?.[1]),why);
-    if(why===5) assert(+row[2]>31 && !row[3]);
+    const minimum={FEDSHIP:895,GARDEN:623}[level];
+    const start=minimum?Number(log.match(/^Opening released: (\d+)$/m)?.[1]):31;
+    if(minimum) assert(start>=minimum && start<1500,`${level} opening still owns input`);
+    if(why===5) assert(+row[2]>start && !row[3]);
     else {
-        assert.equal(+row[2],31);
+        assert.equal(+row[2],start);
         assert.equal(sha(Buffer.from(row[3].trim().split(" ").map(s=>parseInt(s,16)))),labels[why-6]);
     }
     if(!level.startsWith("BATTLE")) assert.match(log,/Live failure: neutral frames, rating and entrance preserved/);
@@ -54,15 +57,17 @@ async function failure() {
         const log=await lose(level,5);
         assert(log.includes(`Restart point: Gungan battle: ${label}`) && log.includes(`Campaign child passed: ${level} --capture`));
     }
-    // Tick 31 is still scripted on FEDSHIP and GARDEN. SWAMP has player control.
-    assert.match(await lose("SWAMP",5),/Campaign child passed: SWAMP --capture/);
-    for(let why=6;why<=13;why++) assert.match(await lose("SWAMP",why),/Fresh FEDSHIP title and first tick passed/);
+    const old=hashes["game.wasm"]==="053d068dcfd45776d457d22c85838d12d5b3c31890cd423ac06bb36e4389a670";
+    if(old) console.warn("b0647d5: delayed failure hook unavailable. Checking SWAMP and cross-level load from GUNGA.");
+    const death=old?"SWAMP":"GARDEN",source=old?"GUNGA":"FEDSHIP";
+    assert((await lose(death,5)).includes(`Campaign child passed: ${death} --capture`));
+    for(let why=6;why<=13;why++) assert.match(await lose(old?"SWAMP":source,why),/Fresh FEDSHIP title and first tick passed/);
     const carry=entrance(73,50);
     const {save}=await play(["SWAMP","--test-menu",carry]);
     assert.equal(save[0].subarray(52,1612).toString("hex"),carry.slice(8));
     assert.match(await lose("SWAMP",12,save,[carry]),/Restart matched saved campaign entry/);
-    assert.match(await lose("SWAMP",12,save),/Menu received replay confirmation/);
-    assert.match(await lose("SWAMP",12,damaged(save),[],true),/Failed load: failure menu still available/);
+    assert.match(await lose(source,12,save),/Menu received replay confirmation/);
+    assert.match(await lose(source,12,damaged(save),[],true),/Failed load: failure menu still available/);
 }
 async function menu() {
     const {save}=await play(["CANYON","--test-menu"]);
@@ -171,8 +176,9 @@ async function scene() {
         assert.deepEqual(a[i].slice(3),b[i].slice(3));
         if(i>=639) assert.deepEqual(b[i].slice(3,6),[-1215,6226,-22016]);
     }
-    assert.deepEqual([a[895][4],b[895][4]],[6226,6231]);
-    assert.deepEqual(b.slice(-4).map(row=>row[4]),[7054,7083,7112,7141]);
+    assert.deepEqual(a[895].slice(3,6),[-1215,6226,-22016]);
+    assert.deepEqual(b[895].slice(3,6),[-1215,6231,-22016]);
+    assert.deepEqual(b.slice(-4).map(row=>row.slice(3,6)),[7054,7083,7112,7141].map(y=>[-1241,y,-22016]));
     assert.doesNotMatch(log,/PLAYER_ACT arrived/);
     const old=replay(save[0],buf=>{
         [-1241,8244,-22016].forEach((v,i)=>buf.writeInt16LE(v,24+2*i));

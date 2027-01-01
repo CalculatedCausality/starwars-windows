@@ -619,17 +619,21 @@ beside its JSON receipt. Append a case name to run it alone. The worker
 uses private memory for saves. Keep Windows release checks until migration
 is complete. Run `python3 -IB modding/tools/check_native_run.py` for the
 Windows staging probes alongside the host loading test.
+Run `python3 -IB web/bonus_test.py [DATA_ROOT]` for host checks. Windows
+drive letters, loose paths and mixed separators have no browser equivalent:
+the player resolves names and canonical archive paths. All pictures, physical
+input, playback through speakers and storage across tabs require a browser.
 
 | Windows driver in `modding/tools` | Node replacement | Coverage and remaining checks |
 | --- | --- | --- |
-| `check_failure.py` | `check_play.mjs failure` | Eight original reasons, defeat, restart and recovery. SWAMP has control at tick 31; FEDSHIP still owns the camera and GARDEN is in its opening script. Keep those opening probes pending. |
+| `check_failure.py` | `check_play.mjs failure` | Eight FEDSHIP reasons and GARDEN health death after input release, deployment restart and cross-level recovery. Requires a build with delayed staging. On b0647d5 only, SWAMP covers reasons/death and GUNGA loads SWAMP; the opening cases remain unverified. |
 | `check_menu_load.py` | `check_play.mjs menu` | Replay confirmation and failed load recovery |
 | `check_rating.py` | `check_play.mjs rating` | History, penalties, interruptions and credits. Check screen pixels in browser. |
 | `check_scene_input.py` | `check_play.mjs scene` | Opening camera, dialogue, input release and both replays. Check pictures in browser. |
 | `check_gate_fade.py` | `check_play.mjs gate` | Fade, handoff, silent routes and old saves. Check rendered brightness in browser. |
-| `check_custom_exits.py` | `check_bonus.mjs exits` | Edited plate, offers, destinations, saves and invalid scripts. The web test supplies the resulting MIS in memory. Windows still checks loose maps and the saved edit rebuild. |
-| `check_formations.py` | `check_bonus.mjs formations` | Four populations, old and current saves, missing files, shared script and restart. Use names or canonical archive paths in the browser. Windows also tests path normalization and the formation generator. |
-| `check_standalone.py` | `check_bonus.mjs standalone` | Campaign isolation, both save versions, retired flags, lift timing, replay and changed scripts. Keep host editor validation. |
+| `check_custom_exits.py` | `check_bonus.mjs exits` | Plate, offers, destinations, saves and invalid scripts. Host: strict editor generation and saved override rebuild. |
+| `check_formations.py` | `check_bonus.mjs formations` | Four map hashes, old and current saves, missing files, shared script and restart. Host: compare generator output byte for byte. |
+| `check_standalone.py` | `check_bonus.mjs standalone` | Isolation, untouched v2 and legacy replay, retired flags, timed lift and script changes. Host: name lists, stale pack exclusions, overlay and material validation. |
 | `check_battle.py` | `check_combat.mjs battle` | Formation and four boundaries. Inspect framing in browser. |
 | `check_battle_orders.py` | `check_combat.mjs orders` | Four Windows event streams, interruptions and saved flights. Reversed orders need 50 ticks guarding to clear the front line. |
 | `check_fighter.py` | `check_combat.mjs fighter` | Windows flight samples, siege, sling, replay. Verify touch, landing and exit in browser. |

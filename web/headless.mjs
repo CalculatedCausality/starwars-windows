@@ -3,7 +3,7 @@ import {readFileSync, readdirSync, lstatSync} from "node:fs";
 import {resolve, join} from "node:path";
 import vm from "node:vm";
 import {pathToFileURL} from "node:url";
-import {sha,fingerprint} from "./story_checks.mjs";
+import {sha,fingerprint,levels,levelBytes} from "./story_checks.mjs";
 
 export function loadGame(pages,build) {
     const hashes={};
@@ -44,10 +44,26 @@ export function loadGame(pages,build) {
     const [parts,size]=manifest["refs/world.tpr"];
     const world=Buffer.concat(parts.map(asset));
     assert.equal(world.length,size);
-    return {play:play.bind(null,{pages,dir,asset,loader,worker,manifest,wasm}),hashes,world,asset,manifest};
+    return {play:play.bind(null,{pages,dir,asset,loader,worker,manifest,wasm,world}),hashes,world,asset,manifest};
 }
 export const slot = "/native/build/menu-test.sav";
 const suffixes = ["",".rating"];
+const custom=["","BATTLE","CANYON","RELAY","","BATTLE512","BATTLE1024","BATTLE2048"];
+function recording([b,r],name,n,world,blocked) {
+    const id=custom.indexOf(name),campaign=levels.indexOf(name);
+    assert(id>0 || campaign>=0,name);
+    assert.deepEqual([0,4,8,12,16].map(i=>b.readUInt32LE(i)),[0x504d0002,id>0?3:campaign,+(id<0),Math.max(0,id),n]);
+    assert.equal(b.length,1616+n*8);
+    const sum=(fingerprint(b.subarray(0,1612))^fingerprint(b.subarray(1612,-4)))>>>0;
+    assert.equal(b.readUInt32LE(b.length-4),sum);
+    if(id>0) return assert.equal(r,null);
+    assert.equal(b.readUInt32LE(20),fingerprint(levelBytes(world,name)));
+    if(blocked) return;
+    assert.equal(r.length,124);
+    assert(b[1619]);
+    assert.deepEqual([0,4,8,16,120].map(i=>r.readUInt32LE(i)),
+        [0x52540001,b[1619],sum,campaign,fingerprint(r.subarray(0,120))]);
+}
 
 // Supply the same environment variable as check_story.py through WASI.
 // The worker loader doesn't export Emscripten's private ENV object.
@@ -95,6 +111,7 @@ function instantiate(wasm,trace,done) {
 async function play(host,args, state={}, depth=0) {
     const {pages,dir,asset,loader,worker,manifest,wasm}=host;
     state.lines??=[];
+    const first=state.lines.length,previous=state.save;
     assert(depth <= 4);
     let now=1000, timer, child, exit, ready=false;
     const noop = () => {};
@@ -175,6 +192,21 @@ async function play(host,args, state={}, depth=0) {
     if (!depth) assert.equal(exit,state.code??0,`${args.slice(0,2)} exit ${exit}: ${state.lines.slice(-6).join("\n")}`);
     else if (exit && !state.allowChildFailure) assert.fail(`${args[0]} child exit ${exit}: ${state.lines.slice(-4)}`);
     if (!depth || args.includes("--test-menu")) state.save=readSave();
+    if(!exit) {
+        const log=state.lines.slice(first).join("\n");
+        if(!state.allowChildFailure) assert.doesNotMatch(log,/Failed line |Mechanics test:/);
+        if(state.files?.["refs/speech.tpa"]!==null) assert.doesNotMatch(log,/audio disabled/);
+        const resume=args.includes("--test-resume"),menu=args.includes("--test-menu");
+        const name=resume?custom[previous[0][12]]||levels[previous[0][4]]:args[0].split("/").at(-1);
+        if(levels.includes(name)) {
+            assert(log.includes(`Loading modding/extracted/${name}.LVL`),name);
+            assert.doesNotMatch(log,/^Mission /m);
+        }
+        if(menu || resume || args.includes("--test-route-save")) {
+            const n=menu?100:resume?previous[0].readUInt32LE(16)+100:+args[args.indexOf("--route-frame")+1];
+            recording(state.save,name,n,host.world,log.includes("Campaign rating not saved"));
+        }
+    }
     return {exit,ready,save:state.save,log:state.lines.join("\n")};
 }
 
@@ -198,10 +230,6 @@ export function scenarios(pages) {
     const game=loadGame(pages);
     async function run(args,options={}) {
         const r=await game.play(args.map(String),options);
-        if(!options.code) {
-            assert.doesNotMatch(r.log,/Failed line |Mechanics test:/);
-            if(options.files?.["refs/speech.tpa"]!==null) assert.doesNotMatch(r.log,/audio disabled/);
-        }
         return r;
     }
     const route=(name,tick,{input=routeText(name),args=[],record=false,...opts}={})=>
