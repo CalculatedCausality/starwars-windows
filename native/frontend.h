@@ -12,7 +12,9 @@ static const char *menuNotice;
 static const char missingPack[]="Files missing. Rebuild the level pack.";
 static HANDLE loadWait[2]; // replay confirmed, child exited
 static GLuint menuTexture;
+static const char riverTitle[]="Across the river";
 static const char *currentLevelName(void){
+    if(menuBattle==riverLevelId)return riverTitle;
     if(!menuBattle)return campaignMap?levelNames[D_800B6AD4]:NULL;
     for(int i=0;i<armyCount;i++)if(battleIds[i]==menuBattle){
         static char name[64];
@@ -36,7 +38,7 @@ static int loadRow(void){return titleScreen?titleLoadRow:pauseLoadRow;}
 static int listPage(void){return menuPage==LEVELS || menuPage==BONUS_GAMES || menuPage==MOVIES;}
 static int bonusSubmenu(void){return menuPage==ARMIES || menuPage==DEFENCE_MAPS || menuPage==LOST_MISSIONS;}
 static const struct {const char *name,*option;} lostRows[]={
-    {"Swamp STAP"," --stap"},{"Across the river"," --antitank"},{"Obi-Wan's AAT"," --aat"},{"Back",NULL}
+    {"Swamp STAP"," --stap"},{riverTitle," --antitank"},{"Obi-Wan's AAT"," --aat"},{"Back",NULL}
 };
 static const char *playtestOptions[]={"Resume","Inventory","End playtest"};
 static const char *lossOptions[]={"Load game","Restart level","Main menu"};
@@ -129,7 +131,7 @@ static void menuAudioPause(int pause){
     else waveOutRestart(device);
 }
 static void openFailure(HWND hwnd){
-    liveLoss=campaignMap && !menuBattle;
+    liveLoss=campaignMap || menuBattle;
     if(liveLoss){
         static const unsigned labels[]={TEXT_LOAD_GAME,TEXT_RESTART,TEXT_QUIT,TEXT_SELECT};
         for(int i=0;i<4;i++)CHECK(noticeLabel(labels[i],lossLabels[i]));
@@ -548,7 +550,7 @@ static void drawMenu(HWND hwnd,HDC dc){
     else{
         if(!client.right || !client.bottom)return;
         if(following)follow();
-        drawFrame(client.right,client.bottom,0,0,NULL);
+        drawFrame(client.right,client.bottom,customMapId(menuBattle),0,NULL);
         if(!lossLeaving){
             hudBegin(320);
             glViewport(r.left,client.bottom-r.bottom,r.right-r.left,r.bottom-r.top);

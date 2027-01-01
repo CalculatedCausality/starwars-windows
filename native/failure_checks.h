@@ -43,7 +43,9 @@ static void checkFailureMenu(HWND hwnd,int why){
         CHECK(!recording && !restoring && !lossFirst && !lossLeaving);
         CHECK(!strcmp(menuText(0),"Load Game") && !strcmp(menuText(1),"Restart Level") &&
               !strcmp(menuText(2),"Quit"));
-        CampaignRating before=resultRating(0);
+        // Bonus games have no campaign entry. Check the untouched slot
+        // directly; computing a campaign result requires a campaign map.
+        CampaignRating before=menuBattle?rating:resultRating(0);
         CampaignCarry entry=initialCarry;
         int sawFailure=0;
         SendMessageA(hwnd,WM_KILLFOCUS,0,0);
@@ -53,7 +55,7 @@ static void checkFailureMenu(HWND hwnd,int why){
             lossTick();
             CHECK(!D_80086814 && !stickX && !stickY && D_800B6AD8==why && !D_800B7818);
         }
-        CampaignRating after=resultRating(0);
+        CampaignRating after=menuBattle?rating:resultRating(0);
         CHECK(why==5 || sawFailure);
         CHECK(ticks==trigger+9 && !memcmp(&before,&after,sizeof before) &&
               !memcmp(&entry,&initialCarry,sizeof entry) && !saveGame(ticks,menuOriginal,menuBattle));

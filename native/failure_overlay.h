@@ -21,11 +21,13 @@ static void lossCentered(const char *line,int y,u8 *color){
 static void drawLoss(void){
     // SCOL in existing packs stops at 20. SLES_020.34 0x683bc + 28*4.
     static u8 reasonInk[]={9,123,127},disabled[]={64,64,64};
-    if(failureReason[0]){
+    if(failureReason[0] || menuBattle){
         char line[64];
         for(int i=0;i<64;i++)if(!(line[i]=(char)failureReason[i]))break;
+        const char *label=failureReason[0]?line:currentLevelName();
         lossFrame(LOSS_BASE+46,200,48,15);
-        lossCentered(line,LOSS_BASE+76,reasonInk);
+        if(hudTextWidth(label,FONT_BIG)>176)hudLabel(label,LOSS_X,LOSS_BASE+76,0,176,FONT_SMALL,HUD_ICE);
+        else lossCentered(label,LOSS_BASE+76,reasonInk);
     }
     lossFrame(LOSS_BASE-26,2*LOSS_HALF,72,13);
     for(int i=0;i<LOSS_ROWS;i++){
