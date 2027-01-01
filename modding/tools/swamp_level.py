@@ -1,5 +1,5 @@
-"""Private SWAMP actor tables and contact deck. The engine builds the canopy
-from lostSwampBuild because its foliage exceeds the 17-bit LVL shape pool."""
+"""Private SWAMP actor tables and contact deck. Build the canopy at load time
+to preserve vertex colours and keep foliage outside the 17-bit shape pool."""
 from collections import defaultdict
 from pathlib import Path
 from struct import pack, pack_into, unpack_from
@@ -73,15 +73,30 @@ def verify(data,scouts):
     assert unpack_from('<3h',data,0x2c)==(0,0,FLOOR), 'Invalid boarding entrance'
     assert [a['name'] for a in level.actors[:2]]==['quiweap','jarjar']
     assert len(level.actors)==20
+    positions = [(0,0),(0,499)]
     for i,a in enumerate(level.actors):
         x,y,z = a['pos']
         assert level.waypoints(i)==[a['pos']] and z==FLOOR
+        assert a['flags']&1 and a['health']>0 and a['script']<level.u32(8)
+        assert all(hypot(x-u,y-v)>=96 for u,v in positions), 'Overlapping spawn'
+        positions.append((x,y))
+        assert data[a['at']+24]==(2 if 2<=i<18 else 1)
         if i<2:
             assert (x,y)==((-174,174)[i],182*128), 'Invalid reunion'
         elif i<18:
             assert a['name']=='baron' and (x,y)==scouts[i-2], 'Invalid patrol'
         else:
             assert (x,y)==((-320,320)[i-18],320)
+    # Check the encoded floor, including the dismount strip and both
+    # approaches. A misplaced or missing cell must fail before export.
+    world = World(data)
+    deck = set()
+    for x,y,z,_,word in world.blocks():
+        for _,flags,_,points in world.faces(x,y,z,word):
+            if flags==GROUND and set(points)=={(x+i,y+j,FLOOR) for i in (0,256) for j in (0,256)}:
+                deck.add((x,y))
+    assert all((x,y) in deck for x in range(-2560,2560,256)
+               for y in range(-1536,24576,256)), 'Gap in channel deck'
 
 
 def build(ext, out):
@@ -104,7 +119,7 @@ def build(ext, out):
     for name,x in [('quiweap',-320),('jarjar',320)]:
         place(level,name,idle,x,320,2048,999,1,0)
     level.table = level.table[first:]
-    for i,at in enumerate(level.table):
+    for at in level.table:
         pack_into('<hh',level.g,at+0x14,6144,7680)
     data = fronts.assemble(level,original,scene,(0,0,FLOOR),0,(0,-730,FLOOR+570))
     verify(data,scouts)

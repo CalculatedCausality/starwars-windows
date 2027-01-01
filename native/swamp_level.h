@@ -1,6 +1,7 @@
 static LostMission channel;
 static s16 channelEngine=-1;
 static double channelRate;
+static unsigned channelFallen;
 static int channelAboard(void){return channel.aboard;}
 // The actor retains its script, collision and health. On the lethal hit
 // return its rig to drawModels for the game's own falling animation.
@@ -11,6 +12,39 @@ static void channelStart(void){
     char error[160];
     CHECK(riverCastLoad(error,lostBakeBike));
     channel=(LostMission){.mode=LM_SWAMP,.craft={0,3.9f,0},.hull=100,.health=100};
+    channelFallen=0;
+}
+static void channelTick(Player *p){
+    LostMission *m=&channel;
+    if(!ticks){
+        CHECK(mission.hasFloor && D_8009A9A0->spawnCount==20);
+        lostTalk(m,2615,0,0,0);
+    }
+    // Like the river's waiting party, keep the companions visible and
+    // outside combat. Stray bolts must never remove the reunion target.
+    const int party[]={0,1,18,19};
+    for(int i=0;i<4;i++){
+        Actor *a=getActorBySpawnIndex(party[i]);
+        if(a && a->state==ACTOR_ACTS)suspendActor(a);
+    }
+    for(int i=2;i<18;i++){
+        Actor *a=getActorBySpawnIndex(i);
+        if(a && a->health<=0 && !(channelFallen&(1u<<i))){
+            channelFallen|=1u<<i;
+            m->kills++;
+        }
+    }
+    if(p->dead || D_800B2F10->health<=0 || levelFailed() || p->mode!=PLAYER_PLAYS)return;
+    if(!m->aboard)m->p=scV(p->at.x/128.f,p->at.y/128.f,(p->at.z-mission.floor)/128.f);
+    lostSay(m);
+    if(!m->ending && !m->dialogue[m->line] &&
+       (m->aboard || (getActorBySpawnIndex(0) && getActorBySpawnIndex(1))))
+        lostObjectives(m);
+    if(m->ending && !m->dialogue[m->line] && !--m->ending){
+        printf("Swamp reunion at tick %u health %d kills %d shots %d\n",
+               ticks,D_800B2F10->health,m->kills,m->shots);
+        missionDo(&(MissionAction){.type=DO_WIN});
+    }
 }
 static SVec channelPoint(SpaceVec p){
     return (SVec){lroundf(p.x*128),lroundf(p.y*128),mission.floor};
@@ -44,7 +78,9 @@ static void channelGuns(LostMission *m,int attack){
 }
 static int channelPilot(Player *p,int use){
     LostMission *m=&channel;
-    if(p->dead){
+    // The normal player process owns checkPlayerDeath and the animation.
+    // Hand control back on zero health, before the dead flag is set.
+    if(p->dead || D_800B2F10->health<=0){
         if(m->aboard)stopSoundChannel(channelEngine);
         m->aboard=0;
         return 0;

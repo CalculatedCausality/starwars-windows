@@ -466,6 +466,7 @@ static void advanceLevel(int actions,int buttons,int block,int fight){
     tickHalos();
     missionTick(p);
     if(battlefield==riverLevelId)riverLevelTick(p,use);
+    if(battlefield==swampLevelId)channelTick(p);
     // Scripts can turn the player again in updateActors(), including the
     // half turn in the ship's opening scene. Preserve the manual orbit
     // relative to the final heading when a floor camera hands control back.

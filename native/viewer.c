@@ -338,6 +338,7 @@ static void follow(void){
 static int fieldAboard(void);
 static int channelAboard(void);
 static int channelPilot(Player *p,int use);
+static void channelTick(Player *p);
 static void rideInput(int keys,int *actions);
 static void fieldInput(int keys,int *actions,int *buttons);
 static int fieldPilot(Player *p,int use,int buttons);
@@ -1449,8 +1450,10 @@ int main(int argc,char **argv){
                 Object.assign(self.gameFrame,{shockHits:$0,shockKills:$1,npcShots:$2,npcHits:$3});
             },drill->shockHits,drill->shockKills,drill->npcShots,drill->npcHits);
             if(battle==swampLevelId)EM_ASM({
-                Object.assign(self.gameFrame,{aboard:$0,vx:$1,vy:$2,collisions:$3});
-            },channel.aboard,channel.velocity.x,channel.velocity.y,channel.collisions);
+                Object.assign(self.gameFrame,{aboard:$0,vx:$1,vy:$2,collisions:$3,rounds:$4,
+                    kills:$5,reunion:$6,turn:$7});
+            },channel.aboard,channel.velocity.x,channel.velocity.y,channel.collisions,
+              channel.shots,channel.kills,channel.ending,channel.heading);
             if(field.ready)EM_ASM({
                 Object.assign(self.gameFrame,{fighter:$0,rounds:$1,gunHits:$2,gunKills:$3});
             },field.ship.mode,field.fired,field.hits,field.kills);

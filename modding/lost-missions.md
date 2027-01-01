@@ -27,7 +27,24 @@ menu dispatch and checks from `native/lost`. Keep `theedSquare` and its
 GARDEN helpers for `theed_export.c`; move the shared masonry and shadow
 helpers together before retiring the last Lost renderer.
 
-## Swamp STAP — proposed private conversion
+## Swamp STAP — private level 9
+
+From this worktree, with the verified export and extracted files used above:
+
+```
+TMPDIR=/tmp/opencode nice -n 12 python3 -IB modding/tools/swamp_level.py /path/to/modding/extracted native/build/web/swamp.tpr
+TMPDIR=/tmp/opencode nice -n 12 python3 -IB web/river_preview.py /path/to/verified/pages --swamp
+```
+
+The second command needs the private web build. It opens CHANNEL on
+`http://127.0.0.1:8249/`. Ctrl+C closes it. No campaign slot is recorded.
+Use E or Space to board, WASD to steer, Space to boost while moving forward,
+and Ctrl or left click to fire. Release movement to brake. Use E near the
+middle of the far bank to step off and walk forward to the companions.
+
+Run `TMPDIR=/tmp/opencode nice -n 12 node web/swamp_level_test.mjs ../node-checks/web/headless.mjs /path/to/verified/pages native/build/web/swamp.tpr`
+to compare the original and private crossings. The tests inject the private
+files into memory and use the worker's keyboard, touch and pad inputs.
 
 **Route.** Begin on foot with the STAP visible at the water. Use boards it.
 Follow the bends, pass either side of the wooded islands, fight the scout
@@ -36,13 +53,12 @@ Walk to Qui-Gon and Jar Jar to finish. Keep the existing voice cues and the
 two approaches through the trees. The landing and reunion should be legible
 from the scenery and companions alone.
 
-**Level.** Feed `native/lost/swamp.h` through the same quad exporter as the
-square. Take bank edges and tree collisions from the existing channel and
-tree coordinates. Bake the swamp textures, water, roots, banks and landing
-into LVL terrain. Check the full channel fits the engine's coordinate range
-and that shallow roots block a rider without catching the chase camera.
-Use the 14 scout positions and two bank riflemen from `lostStart`, actor scripts
-and mission triggers for the approach, landing and reunion.
+**Level.** The LVL stores the collision deck, shore barriers, root panels
+and actors. `swamp_course.c` reads the same trees and patrol offsets as
+`lostStart`. The engine adds the coloured water, banks and canopy at load
+time from `lostSwampBuild`, preserving the original UVs and vertex shading.
+This differs from the proposed fully baked terrain. Keep the original
+scenery builder while CHANNEL depends on it.
 
 **Riding.** Extract the shared boarding and exit checks from `fieldPilot`
 and `fieldExit` in `native/field_fighter.h`. Carry over the Use edge, player

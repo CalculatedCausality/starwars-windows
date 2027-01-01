@@ -1,5 +1,5 @@
--- Keep attack and death animations from the SWAMP rifle donor. The two
--- shore guards hold their position; mounted patrols shift between bursts.
+-- Keep attack and death animations from the SWAMP rifle donor.
+-- Mounted patrols shift between bursts.
 DEAD else alive
 STATE {state.di}
 RUN_STATE
