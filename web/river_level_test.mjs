@@ -64,6 +64,25 @@ ${first ? -72 : -56} 2970 70 120 -
     }
 }
 
+// Fire south, well outside the pickup radius, then return and reselect it.
+const retry = troops + captain + `0 0 0 140 -
+-1664 2280 70 100 -
+-1664 1930 45 100 -
+0 0 0 340 ATG
+0 0 0 45 TG
+-1170 2290 45 100 -
+0 0 0 10 E
+0 0 0 45 TG
+0 0 0 1 X
+0 2350 65 160 -
+-56 2970 70 120 -
+0 0 0 340 ATG
+`;
+const {log:retryLog}=await game.play(["RIVERBANK","--route","river.txt"],
+    {files,route:retry,readOnly:true});
+assert.match(retryLog,/Weapon 4 ammo 1 0 0 0 .*[\s\S]*Actor 8 .* health 15 [\s\S]*Weapon 1 ammo 1 0 0 5 [\s\S]*Weapon 4 ammo 1 0 0 4 [\s\S]*Route won RIVERBANK/);
+console.log("Five misses, captain refill:",retryLog.match(/Route won .*/)[0]);
+
 const revisit = `0 440 65 90 -
 0 0 0 440 -
 0 0 0 1 O

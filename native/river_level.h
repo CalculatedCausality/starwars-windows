@@ -50,8 +50,14 @@ static void riverLevelTick(Player *p,int use){
     int had=m->rocket;
     lostBriefing(m,use);
     if(m->briefed)pickup->flags|=SPAWN_ON;
-    Actor *launcher=pickup->actor;
-    if(!had && m->rocket && launcher && launcher->body)
-        handlePlayerItemPickup(19,launcher->body);
+    if(m->rocket && !D_800B2F10->ammo[4]){
+        // Let the actor loop recreate the spent pickup in its original
+        // slot. Never reset the slot while the previous body is retiring.
+        Actor *launcher=pickup->actor;
+        if(!launcher)pickup->made=0;
+        else if(launcher->body && (!had || lostDistance(m->p,lostPickup)<1.25f ||
+                  (use && lostDistance(m->p,lostCaptain)<2.8f)))
+            handlePlayerItemPickup(19,launcher->body);
+    }
     lostSay(m);
 }

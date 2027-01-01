@@ -35,7 +35,6 @@ static void lostBriefing(LostMission *m,int use){
         else lostTalk(m,19,1528,20,1529);
         m->met=m->rocket=1;
         m->swing=m->guard=0;
-        spaceCue(0x805b,.14f,0,1);
     }
 }
 static void lostObjectives(LostMission *m){
@@ -70,7 +69,11 @@ static void lostStep(LostMission *m,LostInput key){
             spaceCue(m->mode==LM_SWAMP?56:67,.18f,0,m->aboard?1:.8f);
         }
         lostMove(m,key);
-        if(m->mode==LM_RIVER)lostBriefing(m,key.use);
+        if(m->mode==LM_RIVER){
+            int had=m->rocket;
+            lostBriefing(m,key.use);
+            if(!had && m->rocket)spaceCue(0x805b,.14f,0,1);
+        }
         lostWeapons(m,key);
         lostEnemies(m);
         for(int i=0;i<LM_SHOTS && !m->ending;i++)
