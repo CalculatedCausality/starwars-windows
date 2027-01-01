@@ -10,6 +10,7 @@ import sys
 from tempfile import TemporaryDirectory
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from save_version import SAVE_VERSION
 from check_population import EXE, MAP, benchmark_env, snapshot
 
 
@@ -174,7 +175,7 @@ def check(root):
             partial = run(*cmd, '--route-frame', str(frame), '--test-route-save')
             assert f'Saved route at tick {frame}' in partial and replay_events(partial) == prefix, partial
             data = save.read_bytes()
-            assert unpack_from('<5I', data) == (0x504d0002, 3, 0, deployment, frame), name
+            assert unpack_from('<5I', data) == (SAVE_VERSION, 3, 0, deployment, frame), name
             replay, restored, child = run('--test-load').partition(f'Restored {frame} ticks:')
             assert restored and replay_events(replay) == prefix, replay
             assert f'Campaign child passed: {name} --capture' in child, child

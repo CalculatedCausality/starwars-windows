@@ -6,6 +6,7 @@ import sys
 from tempfile import TemporaryDirectory
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from save_version import SAVE_VERSION
 from check_native_run import run
 from check_population import EXE, MAP, snapshot
 
@@ -26,7 +27,7 @@ def check(folder):
     save = exe.with_name('menu-test.sav')
     run(exe, 'CANYON', '--test-menu')
     good = save.read_bytes()
-    assert struct.unpack_from('<5I', good) == (0x504d0002, 3, 0, 2, 100)
+    assert struct.unpack_from('<5I', good) == (SAVE_VERSION, 3, 0, 2, 100)
     assert len(good) == 1612 + 100*8 + 4
     assert 'Menu received replay confirmation' in run(exe, 'CANYON', '--test-menu-load')
     assert save.read_bytes() == good

@@ -10,6 +10,7 @@ import sys
 from tempfile import TemporaryDirectory
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from save_version import SAVE_VERSION
 from check_menu_load import fingerprint
 from check_population import EXE, MAP, benchmark_env, snapshot
 from formations import population
@@ -66,7 +67,7 @@ def check(root, pictures):
             good = save.read_bytes()
             header = struct.unpack_from('<6I', good)
             expected_hash = level_hash if legacy else combined
-            assert header == (0x504d0002, 3, 0, battle, 100, expected_hash), header
+            assert header == (SAVE_VERSION, 3, 0, battle, 100, expected_hash), header
 
             if legacy:
                 # The restart child need not inherit stdout. An invalid marked

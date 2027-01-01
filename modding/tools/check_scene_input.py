@@ -14,6 +14,7 @@ from tempfile import TemporaryDirectory
 from PIL import Image, ImageChops
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from save_version import SAVE_VERSION
 from check_menu_load import fingerprint
 from check_population import EXE, benchmark_env, sha256, snapshot
 from check_story import HEADER_SIZE
@@ -125,6 +126,7 @@ def historical(data):
     # Before the scene owned the pad, the player moved from tick 640
     # and reached the closed door. That also started the last lines early.
     header = bytearray(data[:HEADER_SIZE])
+    struct.pack_into('<I', header, 0, 0x504d0002)
     frames = bytearray(data[HEADER_SIZE:-4])
     struct.pack_into('<3h', header, 24, -1241, 8244, -22016)
     struct.pack_into('<i', header, 36, 12)
@@ -143,8 +145,8 @@ def replay(root, legacy_exe):
     slot = root / SLOT
     data = slot.read_bytes()
     if (len(data) != HEADER_SIZE + 8*LAST + 4 or
-            struct.unpack_from('<5I', data) != (0x504d0002, 0, 1, 0, LAST)):
-        raise ValueError('Unexpected v2 save')
+            struct.unpack_from('<5I', data) != (SAVE_VERSION, 0, 1, 0, LAST)):
+        raise ValueError('Unexpected save header')
     combo = data[HEADER_SIZE+6:-4:8]
     if any(b & (4 | 8) for b in combo) or 'PLAYER_ACT arrived' in log:
         raise ValueError('Unexpected ammo grant or transfer in the opening corridor')
@@ -200,7 +202,7 @@ def check(root, args):
         if a.size != b.size or bool(ImageChops.difference(a, b).getbbox()) != (frame == LAST):
             raise ValueError(f'Unexpected capture comparison at {frame}')
     replay(root, args.legacy_exe)
-    print('FEDSHIP: ownership 2..895, movement at 896, corridor, captures and both v2 replays passed')
+    print('FEDSHIP: ownership 2..895, movement at 896, corridor, captures and both replays passed')
 
 
 if __name__ == '__main__':

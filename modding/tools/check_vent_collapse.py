@@ -7,6 +7,7 @@ import sys
 from tempfile import TemporaryDirectory
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from save_version import SAVE_VERSION
 from check_editor_play import DISC, make_copy
 from check_population import EXE, benchmark_env, sha256, snapshot
 
@@ -101,7 +102,7 @@ def check(root):
     log, trace = play(root, 'FEDSHIP', '--original', *route, '--test-route-save')
     start, geometry = verify(trace, END)
     saved = (root / EXE.with_name('menu-test.sav')).read_bytes()
-    if unpack_from('<5I', saved) != (0x504d0002, 0, 1, 0, END):
+    if unpack_from('<5I', saved) != (SAVE_VERSION, 0, 1, 0, END):
         raise ValueError('Expected Base FEDSHIP save')
     replay, restored = play(root, '--test-load')
     if (f'Saved route at tick {END}' not in log or f'Restored {END} ticks:' not in replay

@@ -1,5 +1,9 @@
 // Re-run the recovered game from a clean level, never serialise pointers.
 #include <stddef.h>
+// V3 keeps the V2 layout. Older readers must reject the slot before
+// interpreting skill, destroyer and tank flags as guard input, or missing
+// the SLING_SHOCK flag (pad bit 32 after frame zero, fix/real-deaths).
+enum { SAVE_V1=0x504d0001, SAVE_V2=0x504d0002, SAVE_VERSION=0x504d0003 };
 typedef struct {s8 x,y;u8 actions,block;u16 buttons;u8 combo,pad;} InputFrame;
 _Static_assert(sizeof(InputFrame)==8,"Windows replay frame layout");
 // Older frames sent 1 to block. Keep their original close-range behaviour
@@ -97,7 +101,7 @@ static HANDLE lockSaveSlot(void){
     return CreateFileW(path,GENERIC_WRITE,0,NULL,OPEN_ALWAYS,FILE_ATTRIBUTE_NORMAL,NULL);
 }
 static int writeSave(unsigned count,int original,int battle){
-    SaveHeader h={0x504d0002,D_800B6AD4,original,battle,count,levelHash,
+    SaveHeader h={SAVE_VERSION,D_800B6AD4,original,battle,count,levelHash,
         D_8007A7A8->at,D_800B2F10->health,actors.count,combatStats.kills,yaw,pitch,initialCarry};
     FILE *f=_wfsopen(tempPath,L"wb",_SH_DENYRW);if(!f)return 0;
     inputs[0].pad=battle?0:nextRatingTag();
@@ -129,10 +133,10 @@ static int readSaveChecked(int load,const CampaignCarry *expected){
     // original prefix for those saves; menu probes must never change carry.
     SaveHeader h={0};unsigned check;
     size_t headerBytes=offsetof(SaveHeader,initial);
-    int ok=fread(&h,headerBytes,1,f)==1 && (h.version==0x504d0001 || h.version==0x504d0002) && h.level<campaignCount &&
+    int ok=fread(&h,headerBytes,1,f)==1 && h.version>=SAVE_V1 && h.version<=SAVE_VERSION && h.level<campaignCount &&
         h.battle<customSlots && h.original<=1 && (!h.battle || (h.level==3 && !h.original)) &&
         h.count && h.count<=2000000 && isfinite(h.viewYaw) && isfinite(h.viewPitch);
-    if(ok && h.version==0x504d0002){
+    if(ok && h.version>=SAVE_V2){
         headerBytes=sizeof h;
         ok=fread(&h.initial,sizeof h.initial,1,f)==1 && validCarry(&h.initial,h.level) &&
             !(h.battle && h.initial.level);

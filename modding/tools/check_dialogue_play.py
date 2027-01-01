@@ -13,6 +13,7 @@ import sys
 from tempfile import TemporaryDirectory
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from save_version import SAVE_VERSION
 from check_population import EXE, benchmark_env, sha256, snapshot
 from level import Level
 from level_names import CAMPAIGN
@@ -58,7 +59,7 @@ def record(root, lines, tick, replay=False):
               str(tick), '--test-route-save')
     require(f'Saved route at tick {tick}' in log.splitlines(), 'route did not finish', log)
     data = (root / SAVE).read_bytes()
-    require(struct.unpack_from('<5I', data) == (0x504d0002, CAMPAIGN.index('ESPA'), 1, 0, tick),
+    require(struct.unpack_from('<5I', data) == (SAVE_VERSION, CAMPAIGN.index('ESPA'), 1, 0, tick),
             'wrong save version, level, edition or input count', log)
     if replay:
         # A fresh process has no route and must reproduce every input edge.

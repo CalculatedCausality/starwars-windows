@@ -58,21 +58,22 @@ def legacy_tools(root, archive, digest):
 
 def restart_slots(tmp, supplied):
     from check_menu_load import fingerprint
+    from save_version import SAVE_VERSION
     slots = {}
     for i, data in enumerate(supplied.values()):
         if i not in (6, 8, 10):
             continue
-        for version in (1, 2):
+        for version in range(1, (SAVE_VERSION & 0xffff)+1):
             slot = tmp / f"{i}-{version}.sav"
             header = bytearray(52 if version == 1 else 1612)
             pack_into("<6I", header, 0, 0x504d0000+version, i, 1, 0, 1, fingerprint(data))
-            if version == 2:
+            if version >= 2:
                 pack_into("<3I", header, 52, i, 73, 50)
                 header[80], header[124] = 37, 8  # ammo[2], items[0]
             frame = bytes(7) + b"\x05"
             check = fingerprint(header) ^ fingerprint(frame)
             slots[slot] = header + frame + pack("<I", check)
-            if version == 2:
+            if version >= 2:
                 history = pack("<8I", 0x52540001, 5, check, i, i, 10, 2, 3) + bytes(88)
                 slots[slot.with_suffix(".sav.rating")] = history + pack("<I", fingerprint(history))
     for path, data in slots.items():
