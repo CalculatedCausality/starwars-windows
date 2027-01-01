@@ -40,9 +40,13 @@ async function lose(level,why,save,extra=[],allowChildFailure=false) {
     const log=await read([level,"--test-failure",String(why),...extra],save,{allowChildFailure});
     const row=log.match(/^Failure menu: outcome (\d+) tick (\d+) reason((?: 00[\da-f]{2})*)$/m);
     assert.equal(Number(row?.[1]),why);
-    const minimum={FEDSHIP:895,GARDEN:623}[level];
+    // viewer.c drives forward for the first 55 save-test ticks. GARDEN
+    // takes input on tick 4; the opening walk reaches its mark one tick
+    // sooner than an idle start, including on b0647d5.
+    const minimum={FEDSHIP:895,GARDEN:622}[level];
     const start=minimum?Number(log.match(/^Opening released: (\d+)$/m)?.[1]):31;
     if(minimum) assert(start>=minimum && start<1500,`${level} opening still owns input`);
+    if(level==="GARDEN") assert.equal(start,622);
     if(why===5) assert(+row[2]>start && !row[3]);
     else {
         assert.equal(+row[2],start);
@@ -166,6 +170,19 @@ function ownership(log,legacy=false) {
     });
 }
 async function scene() {
+    // b0647d5: all camera, ownership and speech samples, and the entire
+    // save except the version word and its dependent checksum.
+    for(const [walk,last,view,payload] of [
+        [false,623,"5f8088e5142a5970bfe9ad55b64626e941e49380f88dd3b8ce77206eb7b2316a","da530b73f9707a1270d659b1913cf734e56a6a1fc6ca284a02d09e5b84b22036"],
+        [true,622,"66309d85c77f934601b0c0f7688ab395151d85555eed25f57b200b1f08bc3229","169b945a44d8cf06f4d3803d5b59083a767d980921f9f60f1e013918863a948f"]
+    ]) {
+        const route=(walk?"0 0 0 55 WI\n":"")+"0 0 0 701 I\n";
+        const {log,save}=await play(["GARDEN","--route","input","--route-frame","700","--test-route-save"],{route,trace});
+        const input=samples(log,"TalkInput",700);
+        assert.equal(input.findLast(row=>row[3]===4)[1],last);
+        assert.equal(sha(log.split("\n").filter(s=>/^(View|TalkInput|Speech) /.test(s)).join("\n")),view);
+        assert.equal(sha(save[0].subarray(4,-4)),payload);
+    }
     const args=["FEDSHIP","--route","input","--route-frame","930","--original"];
     const idle=await read(args,undefined,{trace,route:"0 0 0 931 I\n"});
     const {log,save}=await play([...args,"--test-route-save"],{trace,route:"0 0 0 2 I\n0 0 0 929 WRI\n"});

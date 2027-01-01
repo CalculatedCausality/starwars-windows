@@ -729,17 +729,51 @@ below as unexplained, including later samples from the same run.
   FINAL header byte offset 20 is the map fingerprint. The earlier save
   produces the changed-content prompt and stays intact.
 * The reference lacks `2fb19ce`'s delayed failure hook. Its SWAMP/GUNGA
-  probes replace GARDEN/FEDSHIP. The new GARDEN release at tick 622
-  against minimum 623 remains unexplained.
+  probes replace GARDEN/FEDSHIP. The new hook inherited forward movement
+  for 55 ticks from `viewer.c:1375`. GARDEN takes control at tick 4.
+  Starting forward releases the opening at 622; idle releases at 623.
+  Both match b0647d5 through 700 ticks of camera, speech, ownership and
+  save payload. The v2 walking save restores at -7604,-10419,-24576.
 
-Other unexplained groups: BATTLE2048 fails the bounds check after
-waypoint 7; the BATTLE fighter diverges at tick 297 and the siege leaves
-259 alive at exhaustion (680); the BATTLE tripod trace differs despite
-passing mount checks. The shock and breakup traces, actor counts, other
-input changes and resumed states remain open. Clearing both rules on
-the 900-frame recording recovers only 526 events against 561, with the
-first breakup at 207 instead of 167. Orders and fighter checks after
-the failed routes were not reached. Keep their original expectations.
+### Battlefield rule comparisons
+
+Run `node web/check_battle_rules.mjs PAGES` on the merged export. Replay
+flags mark actual contacts. Removing only the original contact bits
+leaves new contacts without their rules. Enable each retained rule on
+every eligible frame. Compare before the endpoint check because alternate
+rules can produce a different actor count. Keep the save header intact.
+
+* b0647d5, 00df6fd and 7354e72 agree. The first change is 4b578e4
+  (cannon and destroyer); 3ac09bf adds sling lightning and malfunction.
+  The flight, siege, 2048 approach and idle samples then agree through
+  47cd629, 275c796 and 6c8853d.
+* At 48, before a sling can land, disabling pad bit 32 leaves actor 219
+  in state 4 instead of 15 at the same 19 HP. Disabling it only at the
+  first sling impact (56) cuts shock starts from 30 to 16. These two
+  mechanisms share a flag, so simultaneous contacts cannot be switched
+  independently. Actor 175 reaches -1 HP at 176 and breaks apart at 207.
+* The 900-tick test matches all 38,261 shock and 561 breakup events on
+  historical rules. Removing lightning alone matches 4b578e4's 35,688
+  and 558. For the tripod, mount the same fixture LVL and augmented VRM
+  in memory, replay its stick and action bytes without fighter boarding
+  and compare Control, Mounted, Barrel, Shock and Break lines. All
+  15,948 match edited play, 9,747 match 4b578e4 without lightning and
+  10,058 match b0647d5 with all three flags off.
+* `fieldApproach` chooses a clear landing patch among live troops.
+  The flight first differs at 166 on 4b578e4 and at 297 against the
+  original on 3ac09bf. All 66 samples return on historical rules.
+  In the siege, disabling either cannon or lightning restores the kill
+  on 259 at 334 or 323 respectively. A three-tick turn wins at 540.
+* The route guard in `viewer.c:1116` catches a one-tick landing below
+  the turf. `resolveLanding` adds `nearest` to z, then the switch to
+  standing runs `resolvePlayerGroundAndWater` with the same distance.
+  On 4b578e4 the jump lands at -3398,-10212,-24580 on tick 312; from
+  3ac09bf at -3574,-10355,-24580 on 327. Live input restores z=-24576
+  on 328 and allows retreat. The original jump stays in the live check;
+  the winning route walks to the forward plate. The smallest route-check
+  fix would allow this four-unit landing only over confirmed turf and
+  require recovery on the next tick. Keep horizontal bounds strict.
+  Changing the landing simulation itself would affect saved replays.
 
 Keep these files through the last Windows release. This is the cut list for
 the 40 Python files in `modding/tools` and the associated player, build and

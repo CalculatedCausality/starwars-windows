@@ -12,6 +12,54 @@ const events=/^(Break|Wreck|Plate|Signal|Salvo|Fighter|Defeated actor|Route won|
 // Includes all sling impacts, wreck poses and ground checks, and every flight sample.
 // Fresh v3 traces require independent review. A missing entry fails closed.
 const reviewed={
+    "8789f7daf16ecff202fc45b8baad5bf1":{
+        digest:"375e705e34769f429420ce3a23780c2e",
+        reason:"Cannon and lightning change the clear landing patch at 297. Historical rules recover all 66 flight samples."
+    },
+    dbdcc2bb7a755e8940a83ce972075902:{
+        digest:"d4bfb7d079f46bb7a710a08bb8927e8b",
+        reason:"With cannon and lightning active, tank 259 moves out of the old burst at 40 HP. Correct aim for three ticks; all three defeats confirmed."
+    },
+    "852613ef3a2d67d40b4df83b2b3f0c9c":{
+        digest:"e7b516e496eb0d931e0bedee6575da07",
+        reason:"Sling lightning and cannon fire change the restored battlefield population; the complete resumed flight trace replays identically."
+    },
+    "93132ee5777c5e9fa215e3e865f03279":{
+        digest:"7783aa3dda4f9f3b4a74ca6fce4998bf",
+        reason:"Droid malfunction and sling shock delay the first breakup from 167 to 207; cannon and destroyer contacts alter later poses."
+    },
+    "9d331b9a0fdc8d73bee9a4e113f14f9b":{
+        digest:"16eded2998023726124616738121dec3",
+        reason:"Restored 900-frame lightning, cannon and destroyer replay: all 485 events match live; legacy rules restore 561."
+    },
+    "5c7f817c0324b6276d8687867cc01eb3":{
+        digest:"089eb1008cfa3b8c90b378ed068d01d4",
+        reason:"2048: cannon and lightning change the crowd on the forward approach. Walk onto the plate; carrier signalled at 531."
+    },
+    "9001884ab183b05aa48c48769f34cab8":{
+        digest:"28eaf5e0f866edc50b4864d68ae84a17",
+        reason:"1024: cannon and lightning change clearance at the forward plate. Carrier signalled at 590, first impact 650."
+    },
+    "624a109e79fc9bf48fc60de56edf1d82":{
+        digest:"a7905364f724c91ef040dcf88ef9fcf8",
+        reason:"512: repeated interruptions during the forward hold after cannon and shock contacts; carrier signalled at 675."
+    },
+    "33ac3e8247092e7799456de7dee50caf":{
+        digest:"cc58bab1934b602fe261395a2e2a9057",
+        reason:"Cannon and shock contacts change tank defeat order and wreck timing; last defeat at 1114."
+    },
+    fd658725f1fb71ee5614d1cda06519bb:{
+        digest:"18de73e0d60342de381499618e22f130",
+        reason:"Reversed marks under cannon and lightning rules: 259, 17, 260 defeated; final wreck grounded at 1339."
+    },
+    "36d03f2d506123f92b63561e860ece63":{
+        digest:"4df9ce9118273fd1f1e584d578a5d1b9",
+        reason:"Idle lightning malfunctions change the breakup sequence; still exhausted on the start tile at 1200."
+    },
+    f02b475e8cf5a510c05afcedf986d791:{
+        digest:"96dcf2283e5d6f6fd4cb6b561aca7476",
+        reason:"Single tank order with lightning and cannon damage still exhausts without the carrier order."
+    },
     c1b0a491a6752406a1aeb9167d4df327:{
         digest:"32a33ee9d88ba57bfa65a5f109b1c681",
         reason:"BATTLE512: cannon reload/scatter (8efc96b) and sling lightning (1588c53) shift flight at tick 166. Clearing both flags recovers all 26 reference samples; neither alone does."
@@ -45,13 +93,24 @@ async function orders() {
     for(const [index,frames,digest] of [[3,[852],"5c7f817c0324b6276d8687867cc01eb3"],
         [2,[478],"9001884ab183b05aa48c48769f34cab8"],[1,[392,794,839],"624a109e79fc9bf48fc60de56edf1d82"],
         [0,[51],"33ac3e8247092e7799456de7dee50caf"]]) {
-        const name=troop[index],opts={input:index===3?routeText(name):input,trace:breaks};
+        const name=troop[index],current=version>0x504d0002;
+        let approach=index===3?routeText(name):input;
+        // The plate still needs 60 consecutive ticks. Stop inside its
+        // footprint instead of trying to run through the front rank.
+        if(current&&index) approach=approach.replace("110 300 "+(index===3?"RJ":"R"),`${index===2?150:190} 650 R`);
+        const opts={input:approach,trace:breaks};
         const {log}=await route(name,0,{...opts,args:win});
         compare(log,digest);
         assert.match(log,/Custom level complete/);
         assert.doesNotMatch(log,/Custom offer:/);
         const history=s=>rows(s,/^(Break|Wreck|Plate|Signal|Salvo) /);
-        for(const tick of frames) {
+        if(current) {
+            assert.equal(rows(log,/^Wreck .* grounded (8\/8|18\/18) hull 1 /).length,3);
+            assert.equal(rows(log,/^Signal .*catapults targeting /).length,3);
+        }
+        // Capture the carrier salvo between aim and impact, and the
+        // interrupted and completed forward holds in the 512 deployment.
+        for(const tick of current?[[51],[535,690,839],[630],[585]][index]:frames) {
             const live=await route(name,tick,{...opts,record:true});
             const prefix=history(log).filter(s=>+s.match(/\d+/)[0]<tick);
             if(index>=2) {
@@ -109,7 +168,9 @@ async function fighter() {
     const sling=await route("BATTLE",118,{input:cradle,trace:fly});
     assert.deepEqual(rows(sling.log,/^Manual sling /),["Manual sling 0 at tick 102"]);
     compare(sling.log,"dda5f0e2d27d9692de95d5a605f9cbba");
-    const win=await route("BATTLE",0,{input:siege,trace:fly,args:witness(targets)});
+    const aim=version>0x504d0002?siege.replace("124 SA","57 SA\n0 0 0 3 SHA\n0 0 0 64 SA")
+        .replace("7 SL","10 SL"):siege;
+    const win=await route("BATTLE",0,{input:aim,trace:fly,args:witness(targets)});
     assert.match(win.log,/shots 4 hits 0/);
     compare(win.log,"dbdcc2bb7a755e8940a83ce972075902");
     const live=await route("BATTLE",129,{input,trace:fly,record:true});

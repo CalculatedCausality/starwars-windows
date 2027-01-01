@@ -10,6 +10,16 @@ import story from "./story.json" with {type:"json"};
 let shared;
 export const shippedWasm="053d068dcfd45776d457d22c85838d12d5b3c31890cd423ac06bb36e4389a670";
 export const referenceWasm="d2bf382f2d96f580c8e71f07d0f700ca34cb63c2fdeced09f84a051d54fff4b9";
+// Diagnostic exports before viewer.c reported normal returns itself.
+const legacyBuilds=new Map([
+    [shippedWasm,2],[referenceWasm,2],
+    ["89141ff296e5b524cb14e7e2dd03360361ad0417816d7f0266923005effe00cf",2], // 00df6fd
+    ["e88324832bde3a54e9b7ec571ca97cec924e5f7a04d41c498cca30604ae1851f",2], // 7354e72
+    ["d7526961951a6ea1d76f18d3566e346a049b655318cef7b062fc5f2d1ec68855",3], // 4b578e4
+    ["ccc1e102b6b8fc0b4bd8b72e93b7f07e55bf2e017c506f91489a9c8b15b80e6d",3], // 3ac09bf
+    ["2249e782f4adda9b62e9a8418cf6e892babd1749469c13d4a4a82950f6ffcbc6",3], // 47cd629
+    ["35115f153ce79fe61c263a4d850a77b3bc3031756d5b9ff4b247a7e3e01d0c26",3] // 275c796
+]);
 export function loadGame(pages,build) {
     if(shared?.pages===pages && !build) return shared.game;
     const hashes={};
@@ -50,9 +60,10 @@ export function loadGame(pages,build) {
     const [parts,size]=manifest["refs/world.tpr"];
     const world=Buffer.concat(parts.map(asset));
     assert.equal(world.length,size);
-    const version=[shippedWasm,referenceWasm,story.program["game.wasm"]].includes(hashes["game.wasm"])
+    const legacy=legacyBuilds.get(hashes["game.wasm"]);
+    const version=legacy?0x504d0000+legacy:hashes["game.wasm"]===story.program["game.wasm"]
         ?0x504d0000+story.recordedSaveVersion:SAVE_VERSION;
-    const legacyExit=[shippedWasm,referenceWasm].includes(hashes["game.wasm"]);
+    const legacyExit=!!legacy;
     return {play:play.bind(null,{pages,dir,asset,loader,worker,manifest,wasm,world,version,legacyExit}),
         expect:assert,version,hashes,world,asset,manifest};
 }

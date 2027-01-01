@@ -2,7 +2,7 @@ import {execFileSync} from "node:child_process";
 import {fileURLToPath} from "node:url";
 import {cases,scenarios,rows} from "./headless.mjs";
 import {sha,member,levelBytes,levels} from "./story_checks.mjs";
-const {world,run,edited,route,asset,manifest,expect:assert}=scenarios(process.argv[2]);
+const {world,run,edited,route,asset,manifest,version,expect:assert}=scenarios(process.argv[2]);
 const battles=["BATTLE","BATTLE512","BATTLE1024","BATTLE2048"];
 async function play(name,edit,steps=[[1,"-"]],failure,base=levels.includes(name),trace) {
     const input=steps.map(([t,k])=>`0 0 0 ${t} ${k}\n`).join("");
@@ -88,7 +88,10 @@ async function tripod() {
         for(const t of [60,90,120,150,180])
             assert.equal(+rows(log,new RegExp(`^Trace ${t} `))[0].split(" ")[6],t===180?15:54,`${name} mount ${t}`);
         const events=rows(log,/^(Loading|Route|View|Trace|Actor|Shot|Control|Mounted|Barrel) /);
-        assert.equal(sha(events.join("\n")).slice(0,32),digest,`${name} tripod ${shift}`);
+        // BATTLE only: clearing sling/droid shock restores 4b578e4's 9,747
+        // simulation events; legacy cannon and destroyer restore all 10,058.
+        const expected=name==="BATTLE"&&version>0x504d0002?"4b7cc834ecf794f8b12ddd03f9ad4829":digest;
+        assert.equal(sha(events.join("\n")).slice(0,32),expected,`${name} tripod ${shift}`);
     }
 }
 await cases({editor,motion,tripod,population});
