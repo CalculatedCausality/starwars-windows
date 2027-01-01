@@ -1003,9 +1003,20 @@ to save again. Finishing the test level leaves your saved game unchanged.
    droid and squad counts and the frame rate. **Clear test droids** removes
    the added units.
 
-In **Gungan battle**, Gungans target the droids you add. In story missions,
-test droids can shoot ordinary characters. Key mission characters are protected
-from their fire.
+In **Gungan battle**, Gungans target the droids you add. To field the largest
+formation, start **Standard (271)**, choose **Across level**, set **Batch size**
+to **4096** and choose **Add mixed squads**. The 2,048 and 4,096 batches use
+two staggered rows per squad. Each batch starts with 256 Vultures and 512
+droidekas, then fills the remaining places with riflemen. Existing troops
+and patrol routes can limit how many fit.
+
+In story missions, test droids can shoot ordinary characters. Key mission
+characters are protected from their fire.
+
+`level.exe --test-drill-2048 BATTLE` and `level.exe --test-drill-4096 BATTLE`
+use the pause menu to place a full mixed batch. They check squad spacing
+at placement and after 60 ticks, confirm all three types fire and clear
+the added troops. `--test-drill BATTLE` checks smaller batches together.
 
 `level.exe --test-reinforcements BATTLE` checks two batches of riflemen and
 clears the droidekas’ shields. `level.exe --test-reinforcements RACE` checks

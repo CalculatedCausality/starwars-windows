@@ -62,9 +62,9 @@ void removeListItem(List *,void *);
 typedef s32 Lookup(int,Actor*,int,int,int,SVec*,Body**);
 Lookup before, previous, dense, after;
 Lookup *versions[]={before,previous,dense,after};
-enum { N = 1024 };
+enum { N = 1024, TARGET_LIMIT = 8192 };
 List actors, *D_8007A144 = &actors;
-Body bodies[N], *D_8007A1BC;
+Body bodies[TARGET_LIMIT+1], *D_8007A1BC;
 s32 D_8007A1B8, D_800B8208;
 SVec D_800B7810;
 Actor *a[N];
@@ -141,26 +141,31 @@ void lifecycle(int path) {
     removeListItem(&actors,fresh);
     search(path,3,-1,NULL);
     setBattlePass(1);
-    for(int i=0;i<4097;i++) {
+    // Probe only boundary sizes. Distinct bodies make every tie winner observable.
+    for(int n=1;n<=TARGET_LIMIT+1;n++) {
         Actor *p=prependListItem(&actors);
-        *p=(Actor){.what=2,.body=bodies+i%N,.health=1,.state=ACTOR_ACTS};
-        if((i>=1022 && i<=1025) || (i>=2044 && i<=2048)){
+        *p=(Actor){.what=2,.body=bodies+n-1,.health=1,.state=ACTOR_ACTS};
+        if((n>=1023 && n<=1026) || (n>=2045 && n<=2049) ||
+           (n>=4095 && n<=4097) || n>=TARGET_LIMIT-1){
+            assert(!packedTeams());
             search(path,2,-1,p->body);
-#ifdef __SSE2__
-            assert(packedTeams()==(i<2048?2:0));
-#endif
+            ListNode **targets=actorTargets(2,-1,&count);
+            assert(count==n && (targets==actors.nodes)==(n>TARGET_LIMIT));
+            assert(packedTeams()==(n<=TARGET_LIMIT?2:0));
             p->at=(SVec){1,1,1};
             refreshBattleTarget(p);
-            search(path,2,-1,bodies+(i-1)%N);
+            search(path,2,-1,bodies+n-2);
+            // The next insertion invalidates the packed positions before reuse.
             p->at=(SVec){0};
         }
-        if(i>=4094)search(path,2,-1,p->body);
     }
-    setBattlePass(0);
-    assert(actorTargets(2,-1,&count)==actors.nodes && count==4097);
-    search(path,2,-1,bodies);
+    // Removing the overflow actor restores indexing immediately.
     removeListItem(&actors,actors.first+1);
-    search(path,2,-1,bodies+N-1);
+    search(path,2,-1,bodies+TARGET_LIMIT-1);
+    assert(actorTargets(2,-1,&count)!=actors.nodes && count==TARGET_LIMIT);
+    assert(packedTeams()==2);
+    setBattlePass(0);
+    search(path,2,-1,bodies+TARGET_LIMIT-1);
     while(actors.first)removeListItem(&actors,actors.first+1);
 }
 void linkList(int n) {
@@ -340,6 +345,29 @@ int main(void) {
             }
         }
     }
+    // A live move brings the newest partial block level with the old
+    // winner. Reusing the hint must neither win a tie nor hide a death.
+    linkList(67);
+    for(int i=0;i<67;i++){
+        a[i]=(Actor*)(nodes[i]+1);
+        *a[i]=(Actor){.what=i?2:1,.health=1,.state=ACTOR_ACTS,.body=bodies+i,
+                      .at={i?100:0,0,0}};
+    }
+    a[66]->at.x=-5;
+    search(0,2,-1,bodies+66);
+    a[1]->at.x=5;
+    refreshBattleTarget(a[1]);
+    search(1,2,-1,bodies+1);
+    a[1]->health=0;
+    search(0,2,-1,bodies+66);
+    // With a zero-distance hint, a different full block still wins:
+    // all three axes together just exceed INT_MAX.
+    a[0]->at.x=-5;
+    a[34]->at=(SVec){26750,26755,26755};
+    refreshBattleTarget(a[34]);
+    assert(packedTeams()==2);
+    search(1,2,-1,bodies+34);
+    assert(cache.dist<0);
     // One full side, including the signed-short dot product overflow case.
     linkList(N);
     for(int i=0;i<N;i++){
@@ -347,9 +375,7 @@ int main(void) {
         a[i]->at=(SVec){-32768,-32768,32767};
     }
     search(0,2,-1,bodies+1);
-#ifdef __SSE2__
     assert(packedTeams()==2);
-#endif
     a[1]->at=(SVec){32767,32767,-32768};
     refreshBattleTarget(a[1]);
     search(1,2,-1,bodies+1);
@@ -399,7 +425,7 @@ unsigned packedTeams(void){return packedSides;}
             (work / f"{name}.c").write_text(lookup(name))
         (work / "test.c").write_text(HEAD + changes + TEST)
         for flags in (["-O1", "-DSANITIZED", "-no-pie", "-fsanitize=address,undefined",
-                       "-fno-sanitize-recover=all"], ["-O2"]):
+                       "-fno-sanitize-recover=all"], ["-O2"], ["-O2", "-U__SSE2__", "-DSANITIZED"]):
             subprocess.run(["clang", "-std=gnu11", *flags, "-fwrapv", "-fno-strict-aliasing",
                             "-ffunction-sections", "-Wl,--gc-sections",
                             "-I", ROOT / "native/include", "-I", ROOT / "native",

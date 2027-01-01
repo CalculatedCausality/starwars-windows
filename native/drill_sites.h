@@ -112,12 +112,13 @@ static int drillClear(SVec p,int r,int height){
     }
     return 1;
 }
+// Playable field in field.py. The surrounding hills have floors too.
+enum { DR_LEFT=-44*256, DR_RIGHT=20*256, DR_BOTTOM=-64*256, DR_TOP=-16*256 };
 static int drillFit(DrillSpace *d,int x,int y,SVec *at,int leader){
     SVec hero=D_8007A7A8->at;
     int r=d->radius+20;
     if(abs(x)+r>=32767 || abs(y)+r>=32767)return 0;
-    // field.py also builds hills outside the invisible perimeter.
-    if(battlefield==1 && (x-r<=-44*256 || x+r>=20*256 || y-r<=-64*256 || y+r>=-16*256))return 0;
+    if(battlefield==1 && (x-r<=DR_LEFT || x+r>=DR_RIGHT || y-r<=DR_BOTTOM || y+r>=DR_TOP))return 0;
     float dx=x-hero.x,dy=y-hero.y;
     // The follow camera can orbit independently of the player's heading.
     // Leave its full arm and the new hull clear, including for flank slots.
@@ -136,7 +137,64 @@ static int drillFit(DrillSpace *d,int x,int y,SVec *at,int leader){
     return 1;
 }
 
-static int drillSites(DrillSite *out,int want,int kind,int ahead,unsigned seed){
+// Two staggered rows, four files per full squad. Consecutive positions
+// alternate rows; skipping one still leaves a same-row connection.
+static int drillRanks(DrillSpace *d,DrillSite *out,int want){
+    Player *hero=D_8007A7A8;
+    int pitch=2*d->radius+48,half=pitch/2;
+    int rise=(int)ceilf(pitch*.866026f);
+    int total=0,group=0,edge=d->radius+21;
+    // Fill long runs before revisiting broken rows. Reserve each accepted
+    // squad in the same grid as the original bodies and earlier kinds.
+    for(int pass=0;pass<3 && total<want;pass++){
+        int minimum=pass==0?6:pass==1?2:1;
+        for(int y=DR_BOTTOM+edge;y<DR_TOP-edge && total<want;y+=2*rise){
+            int left=DR_LEFT+edge;
+            for(int file=0;left+file*half<DR_RIGHT-edge && total<want;){
+                int start=total,last=-1;
+                for(;total-start<8 && total<want;file++){
+                    int x=left+file*half,row=y+(file&1)*rise;
+                    if(x>=DR_RIGHT-edge)break;
+                    int first=total==start;
+                    SVec a=first?hero->at:out[total-1].at,b=a;
+                    if(!drillFit(d,x,row,&b,first)){
+                        if(!first && file-last>=2)break;
+                        continue;
+                    }
+                    if(!first){
+                        SVec mid={(a.x+b.x)/2,(a.y+b.y)/2,(a.z+b.z)/2};
+                        if(!drillFloor(&mid,24) || !drillClear(mid,half+3,d->height))break;
+                    }
+                    out[total++]=(DrillSite){b,0,group};
+                    last=file;
+                }
+                if(total==start || (total-start<minimum && total<want)){
+                    total=start;
+                    continue;
+                }
+                // Lead from the centre, favouring the row nearer the player.
+                int centre=start+(total-start-1)/2;
+                if((total-start)%2==0 && abs(hero->at.y-out[centre+1].at.y)<
+                   abs(hero->at.y-out[centre].at.y))centre++;
+                SVec p=out[centre].at;
+                int angle=(int)lroundf(atan2f(p.x-hero->at.x,hero->at.y-p.y)*651.89865f)&4095;
+                // Reverse the left half so every follower still has a
+                // previously placed neighbour with a checked midpoint.
+                for(int i=start,j=centre;i<j;i++,j--){
+                    DrillSite tmp=out[i];out[i]=out[j];out[j]=tmp;
+                }
+                for(int i=start;i<total;i++){
+                    out[i].angle=angle;
+                    drillReserve(d,out[i].at,d->radius,d->height);
+                }
+                group++;
+            }
+        }
+    }
+    return total;
+}
+
+static int drillSites(DrillSite *out,int want,int kind,int ahead,unsigned seed,int ranks){
     Player *hero=D_8007A7A8;
     if(!hero || !D_8009A9A0 || !out || want<=0 || (unsigned)kind>=DR_TYPES)return 0;
     want=min(want,DR_LIMIT);
@@ -156,6 +214,13 @@ static int drillSites(DrillSite *out,int want,int kind,int ahead,unsigned seed){
         }
         drillReserve(d,(SVec){b->x,b->y,b->z},radius,max(204,b->height));
     }
+    int saved=deltaZ;
+    if(ranks && battlefield==1 && !ahead){
+        int n=drillRanks(d,out,want);
+        deltaZ=saved;
+        free(d);
+        return n;
+    }
     int cellsUsed=0;
     for(int y=0;y<128;y++)for(int x=0;x<128;x++){
         Bucket *g=&grid[y][x];
@@ -170,7 +235,7 @@ static int drillSites(DrillSite *out,int want,int kind,int ahead,unsigned seed){
         d->cells[cellsUsed++]=(DrillCell){key,bx,by};
     }
     qsort(d->cells,cellsUsed,sizeof *d->cells,drillOrder);
-    int saved=deltaZ,total=0,group=0,budget=min(20000,2048+want*18);
+    int total=0,group=0,budget=min(20000,2048+want*18);
     int relax=budget/3;
     int pitch=kind==DR_RIFLE?208:kind==DR_ROLLER?304:432;
     // Centre front, flanks, then two ranks behind. Require a walkable link

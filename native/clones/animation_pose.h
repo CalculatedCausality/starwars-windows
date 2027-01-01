@@ -124,7 +124,44 @@ static void poseBoneTree(Skeleton *s,ModelBone *bones,int bone,Matrix *parent){
     }
 }
 
-void updateSkeletonPose(Skeleton *s,Matrix *root){
+// Share parent-relative transforms only within one pass over the bodies.
+// A collision replaces the slot; verify every sampling input before reuse.
+enum { POSE_SLOTS=256, POSE_BONES=32 };
+typedef struct {
+    Model *model;
+    int count;
+    AnimTrack tracks[4];
+    Matrix bones[POSE_BONES];
+} LocalPose;
+
+static int samePoseTrack(const AnimTrack *a,const AnimTrack *b){
+    return a->anim==b->anim && a->time==b->time && a->blend==b->blend
+        && a->groupPriority==b->groupPriority && a->defaultPriority==b->defaultPriority
+        && !((a->marks^b->marks)&MARK_HOLD)
+        && !memcmp(a->passedKeys,b->passedKeys,sizeof a->passedKeys);
+}
+
+static const Matrix *sampleLocalPose(LocalPose *cache,Model *model,PoseTrack *shown,int count){
+    unsigned key=(uintptr_t)model>>3;
+    for(int i=0;i<count;i++){
+        AnimTrack *t=shown[i].track;
+        key=key*31+((uintptr_t)t->anim>>2)+t->time*2654435761u+t->blend;
+    }
+    LocalPose *p=&cache[(key^(key>>16))&(POSE_SLOTS-1)];
+    if(p->model==model && p->count==count){
+        int i=0;
+        while(i<count && samePoseTrack(&p->tracks[i],shown[i].track))i++;
+        if(i==count)return p->bones;
+    }
+    p->model=model;
+    p->count=count;
+    for(int i=0;i<count;i++)p->tracks[i]=*shown[i].track;
+    for(int i=0;i<model->boneCount;i++)
+        poseLocalBone(&p->bones[i],&model->bones[i],i,shown,count);
+    return p->bones;
+}
+
+static void poseSkeleton(Skeleton *s,Matrix *root,LocalPose *cache){
     if(!s->anim || s->anim->paused)return;
     PoseTrack shown[4];
     int count=0;
@@ -135,10 +172,16 @@ void updateSkeletonPose(Skeleton *s,Matrix *root){
         if(track->flags&TRACK_SHOWS)shown[count++]=(PoseTrack){track,track->anim->keys};
     }
     Model *model=(Model *)(uintptr_t)s->model;
+    const Matrix *sample=cache && (unsigned)model->boneCount<=POSE_BONES
+        ?sampleLocalPose(cache,model,shown,count):NULL;
     SVec *offsets=s->rotationOffsets;
     for(int i=0;i<model->boneCount;i++){
         Matrix *local=&s->bones[i];
-        poseLocalBone(local,&model->bones[i],i,shown,count);
+        if(sample){
+            // Euler construction leaves turn untouched, even on detached limbs.
+            memcpy(local->m,sample[i].m,sizeof local->m);
+            memcpy(local->t,sample[i].t,sizeof local->t);
+        }else poseLocalBone(local,&model->bones[i],i,shown,count);
         if(offsets[i].x || offsets[i].y){
             Matrix rotation;
             buildEulerRotationMatrix(&rotation,&offsets[i]);
@@ -146,4 +189,8 @@ void updateSkeletonPose(Skeleton *s,Matrix *root){
         }
     }
     poseBoneTree(s,model->bones,0,root);
+}
+
+void updateSkeletonPose(Skeleton *s,Matrix *root){
+    poseSkeleton(s,root,NULL);
 }

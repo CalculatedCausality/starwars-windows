@@ -15,6 +15,9 @@ static Vec cross(Vec a,Vec b){return (Vec){a.y*b.z-a.z*b.y,a.z*b.x-a.x*b.z,a.x*b
 static float dot(Vec a,Vec b){return a.x*b.x+a.y*b.y+a.z*b.z;}
 static SVec narrow(Vec p){return (SVec){lroundf(p.x),lroundf(p.y),lroundf(p.z)};}
 static int cell(float x){return (int)fmaxf(0,fminf(127,floorf(x/512)+64));}
+// Queries start from integral map positions. Offset before shifting so
+// negative coordinates round down just as they do when indexing the mesh.
+static int queryCell(int x){return x<-32768?0:x>32767?127:(x+32768)>>9;}
 static unsigned fixedVertices,surfaceCap;
 static void buildSurfaces(int fixed){
     for(int y=0;y<128;y++)for(int x=0;x<128;x++){
@@ -71,14 +74,14 @@ static void freeSurfaces(void){
     free(surfaces);
 }
 void beginFaceSearch(SVec *a,int r,int how,SVec *to,int margin){
-    firstX=lastX=cell(a->x);
-    searchY=lastY=cell(a->y);
+    firstX=lastX=queryCell(a->x);
+    searchY=lastY=queryCell(a->y);
     // A reach can cross a grid boundary even when the player cannot.
     if(how==SEARCH_NEAR_SEGMENT && to){
-        firstX=cell(min(a->x,to->x)-margin);
-        lastX=cell(max(a->x,to->x)+margin);
-        searchY=cell(min(a->y,to->y)-margin);
-        lastY=cell(max(a->y,to->y)+margin);
+        firstX=queryCell(min(a->x,to->x)-margin);
+        lastX=queryCell(max(a->x,to->x)+margin);
+        searchY=queryCell(min(a->y,to->y)-margin);
+        lastY=queryCell(max(a->y,to->y)+margin);
     }
     searchX=firstX;
     bucket=&grid[searchY][searchX];cursor=0;
@@ -186,8 +189,12 @@ int findSphereSweepHitFace(SVec *from,SVec *to,int up,int radius,int mask,int ho
     int swimming=mask==3 && radius && swimWallSweep(from,to);
     float best=1.0001f;
     Surface *hit=NULL;
-    for(int y=cell(fminf(a.y,b.y)-radius);y<=cell(fmaxf(a.y,b.y)+radius);y++)
-    for(int x=cell(fminf(a.x,b.x)-radius);x<=cell(fmaxf(a.x,b.x)+radius);x++){
+    int left=queryCell((from->x<to->x?from->x:to->x)-radius);
+    int right=queryCell((from->x>to->x?from->x:to->x)+radius);
+    int low=queryCell((from->y<to->y?from->y:to->y)-radius);
+    int high=queryCell((from->y>to->y?from->y:to->y)+radius);
+    for(int y=low;y<=high;y++)
+    for(int x=left;x<=right;x++){
         Bucket *g=&grid[y][x];
         // For coplanar fixed faces with normals (0,0,±1), the distance
         // rejection below is identical throughout the leading run.

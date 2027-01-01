@@ -451,6 +451,9 @@ static void addPart(Model *model,int index,Matrix *matrix,u32 tint,int armour,Pa
 }
 static void advanceBreakup(Skeleton *s);
 static void poses(int elapsed){
+    static LocalPose samples[POSE_SLOTS];
+    LocalPose *cache=bodies.count>=128?samples:NULL;
+    if(cache)for(int i=0;i<POSE_SLOTS;i++)cache[i].model=NULL;
     if(elapsed>0)advanceWorldGlows(elapsed);
     for(ListNode *n=bodies.first;n;n=n->next){
         Body *b=(Body*)(n+1);
@@ -468,7 +471,7 @@ static void poses(int elapsed){
             int step=updateAnimationTrackAndBlend(s->anim,elapsed,track,0);
             if(step)playBodyAnimationKeySounds(b,track,step);
         }
-        updateSkeletonPose(s,&root);
+        poseSkeleton(s,&root,cache);
         s->drawn=~(s->hidden|s->flags);
         Model *model=&b->kind->model;
         for(int j=0;j<model->boneCount && j<32;j++){

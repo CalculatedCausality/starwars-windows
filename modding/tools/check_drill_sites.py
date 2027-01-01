@@ -98,6 +98,48 @@ static void hazards(void){
     free(d);
     vertices=0;
 }
+static void mixed(int want){
+    DrillSpace *space=calloc(1,sizeof *space);
+    assert(space && !bodies.count);
+    int groups=0,full=0;
+    for(int kind=DR_VULTURE;kind>=DR_RIFLE;kind--){
+        int n=kind==DR_VULTURE?256:kind==DR_ROLLER?512:want-bodies.count;
+        int r=space->radius=kind==DR_VULTURE?168:kind==DR_ROLLER?105:55;
+        int h=space->height=kind==DR_VULTURE?352:240;
+        int saved=deltaZ;
+        assert(drillSites(out,n,kind,0,222,1)==n && deltaZ==saved);
+        assert(drillSites(again,n,kind,0,222,1)==n && !memcmp(out,again,n*sizeof *out));
+        int group=-1,size=0;
+        for(int i=0;i<n;i++){
+            SVec a=out[i].at,p=a;
+            // Recheck floor, rim, clearance, camera, perimeter and patrol routes.
+            assert(drillFit(space,a.x,a.y,&p,0) && p.z==a.z);
+            if(out[i].group!=group){group++;size=0;}
+            assert(out[i].group==group && ++size<=8 && out[i].angle==out[i+1-size].angle);
+            full+=size==8;
+            int linked=size==1;
+            for(int j=i+1-size;j<i && !linked;j++){
+                SVec b=out[j].at,mid={(a.x+b.x)/2,(a.y+b.y)/2,(a.z+b.z)/2};
+                linked=abs(a.z-b.z)<=56 && hypotf(a.x-b.x,a.y-b.y)<=2*r+49 &&
+                       drillFloor(&mid,24) && drillClear(mid,r+27,h);
+            }
+            assert(linked);
+            for(int j=0;j<bodies.count;j++){
+                Body b=live[j].b;
+                int x=a.x-b.x,y=a.y-b.y,gap=r+b.radius+48;
+                assert(x*x+y*y>=gap*gap);
+            }
+            int id=bodies.count++;
+            live[id].b=(Body){a.x,a.y,a.z,r,h,NULL};
+            live[id].node.next=bodies.first;bodies.first=&live[id].node;
+        }
+        groups+=group+1;
+    }
+    assert(bodies.count==want && full*8>want/2);
+    printf("mixed %d: %d groups, %d full\n",want,groups,full);
+    bodies.count=0;bodies.first=NULL;
+    free(space);
+}
 int main(void){
     hazards();
     readData(&battlefield,4);readData(&player,sizeof player);
@@ -121,11 +163,11 @@ int main(void){
     for(int ahead=0;ahead<=1;ahead++)for(int kind=0;kind<3;kind++){
         int r=kind==0?55:kind==1?105:168;
         clock_t start=clock();
-        int n=drillSites(out,1024,kind,ahead,222);
+        int n=drillSites(out,1024,kind,ahead,222,0);
         double ms=(clock()-start)*1000./CLOCKS_PER_SEC;
         assert(n>0 && n<=1024);
         if(battlefield && !kind && !ahead)assert(n==1024);
-        assert(n==drillSites(again,1024,kind,ahead,222));
+        assert(n==drillSites(again,1024,kind,ahead,222,0));
         assert(!memcmp(out,again,n*sizeof *out));
         int group=0,size=0;
         for(int i=0;i<n;i++){
@@ -147,7 +189,7 @@ int main(void){
             live[i].b=(Body){a.x,a.y,a.z,35,352,models+kind};
             live[i].node.next=bodies.first;bodies.first=&live[i].node;bodies.count++;
         }
-        int next=drillSites(again,1024,kind,ahead,222);
+        int next=drillSites(again,1024,kind,ahead,222,0);
         for(int i=0;i<next;i++)for(int j=0;j<n;j++){
             SVec a=again[i].at,b=out[j].at;
             assert(abs(a.z-b.z)>204 || hypotf(a.x-b.x,a.y-b.y)>=2*r);
@@ -155,6 +197,10 @@ int main(void){
         bodies.count=0;bodies.first=NULL;
         printf("%s kind %d: %d in %d groups (%.1f ms), then %d\n",
                ahead?"ahead":"map",kind,n,group+1,ms,next);
+    }
+    if(battlefield){
+        mixed(2048);
+        mixed(4096);
     }
     freeSurfaces();
     for(int i=0;i<level.spawnCount;i++)free(level.spawns[i]);

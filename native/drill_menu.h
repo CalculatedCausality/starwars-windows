@@ -40,12 +40,16 @@ static void drillChoose(int direction){
         menuNotice="Test droids cleared.";
     }else{
         int want=drillSizes[drillBatch],added=0,missing=0;
+        int mixed=menuRow==DR_MIX;
+        int ranks=mixed && battlefield==1 && !drillAhead && want>=2048;
+        // Keep room for rifle squads between the large hulls and patrols.
+        int heavy=ranks?2048:want;
         // Place the largest hulls first. If space runs out, report exactly
         // how many actors entered the game, even for a partial mixed batch.
         for(int k=DR_VULTURE;k>=DR_RIFLE;k--){
-            int mixed=menuRow==DR_MIX;
             if(!mixed && menuRow!=DR_ADD+k)continue;
-            int n=drillAdd(k,mixed?(k==DR_VULTURE?want/8:k==DR_ROLLER?want/4:want-added):want,drillAhead);
+            int batch=k==DR_VULTURE?heavy/8:k==DR_ROLLER?heavy/4:want-added;
+            int n=drillAdd(k,mixed?batch:want,drillAhead,ranks);
             if(n<0)missing=1;
             else added+=n;
         }

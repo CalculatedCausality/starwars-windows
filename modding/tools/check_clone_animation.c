@@ -10,6 +10,43 @@ static SinCos modelAngles[1024];
 #include "clones/animation_tracks.h"
 #include "clones/animation_pose.h"
 
+static void checkLocalPoses(AnimSeq *clip){
+    static LocalPose cache[POSE_SLOTS];
+    static Model model;
+    ModelBone rest[3]={{.groups=1,.children=2,.child=1},
+                       {.place={8,0,0,0},.next=2},{.place={0,12,0,0}}};
+    model=(Model){.bones=rest,.boneCount=3};
+    AnimTrack track={.flags=TRACK_SHOWS,.anim=clip,.time=6<<12,.blend=4096,.groupPriority=2};
+    for(int i=0;i<8;i++){
+        // Priority and hold changes deliberately reuse the same hash slot.
+        AnimState state={.tracks={track,track,track},.paused=i==7};
+        state.tracks[1].groupPriority=i<2?1:3;
+        state.tracks[1].blend=2048;
+        if(i>=3)state.tracks[1].marks=MARK_HOLD;
+        state.tracks[2].flags=TRACK_PLAYS;
+        if(i>=5)state.tracks[0].flags=state.tracks[1].flags=0;
+        AnimState expected=state;
+        Matrix root={.m={{4096,0,0},{0,4096,0},{0,0,4096}},.t={100*i,1,-3}};
+        SVec offsets[3]={{0},{.y=(i&1)?2048:0},{0}};
+        Matrix bones[3]={{.turn=7},{.turn=8},{.turn=123}};
+        Matrix reference[3];
+        memcpy(reference,bones,sizeof bones);
+        Skeleton s={.model=(uintptr_t)&model,.anim=&state,.bones=bones,
+                    .rotationOffsets=offsets,.flags=(i&1)?4:0,.hidden=2};
+        Skeleton other=s;
+        other.bones=reference;
+        other.anim=&expected;
+        updateSkeletonPose(&other,&root);
+        poseSkeleton(&s,&root,cache);
+        assert(!memcmp(reference,bones,sizeof bones));
+        for(int j=0;j<4;j++)
+            assert(!memcmp(state.tracks[j].passedKeys,expected.tracks[j].passedKeys,
+                           sizeof state.tracks[j].passedKeys));
+        assert(state.tracks[2].passedKeys[0]==!state.paused);
+        if(i&1)assert(bones[2].turn==123);
+    }
+}
+
 int main(void){
     // A non-PIE static model fits the runtime's 32-bit pointer field.
     static Model model;
@@ -27,6 +64,7 @@ int main(void){
         {.bones=1,.groups=1,.moves=1,.length=8,.keys={4}},
         {{2,0,0,0},{ANIM_PLACES|ANIM_ANGLES,120,0,0},{4,12,0,0},{0,-120,0,0}}
     };
+    checkLocalPoses(&clip.seq);
     AnimTrack *t=state.tracks;
     t->marks=MARK_KEY|MARK_FROM|MARK_ENDED|MARK_PASSED;
     t->key=4;

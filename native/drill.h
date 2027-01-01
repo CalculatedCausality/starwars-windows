@@ -206,8 +206,8 @@ int drillRespond(Actor *a,int distance,int near){
     enum { reach=3328, span=reach+96 };
     Actor *threat=NULL;
     int best=reach*reach+1;
-    for(int y=cell(a->at.y-span);y<=cell(a->at.y+span);y++)
-    for(int x=cell(a->at.x-span);x<=cell(a->at.x+span);x++)
+    for(int y=queryCell(a->at.y-span);y<=queryCell(a->at.y+span);y++)
+    for(int x=queryCell(a->at.x-span);x<=queryCell(a->at.x+span);x++)
     for(int i=drill->head[y][x];i>=0;i=drill->units[i].next){
         DrillUnit *u=drill->units+i;
         if(!drillAlive(u))continue;
@@ -260,7 +260,7 @@ static void drillThink(Player *p){
         if(leader<0)leader=i;
         u->leader=leader;
         Actor *a=u->post.actor;
-        int *head=&drill->head[cell(a->at.y)][cell(a->at.x)];
+        int *head=&drill->head[queryCell(a->at.y)][queryCell(a->at.x)];
         u->next=*head;*head=i;
         if(!battlefield && squadNeighbour(a->at,p->at,3800))kinds|=1u<<u->kind;
     }
@@ -272,8 +272,8 @@ static void drillThink(Player *p){
 // one tick of motion, but read each live position as its turn completes.
 static int drillRoom(Actor *a,int dx,int dy){
     int span=a->body->radius+168+96;
-    for(int y=cell(a->at.y-span);y<=cell(a->at.y+span);y++)
-    for(int x=cell(a->at.x-span);x<=cell(a->at.x+span);x++)
+    for(int y=queryCell(a->at.y-span);y<=queryCell(a->at.y+span);y++)
+    for(int x=queryCell(a->at.x-span);x<=queryCell(a->at.x+span);x++)
     for(int i=drill->head[y][x];i>=0;i=drill->units[i].next){
         Actor *b=drill->units[i].post.actor;
         if(!b || b==a || abs(b->at.z-a->at.z)>256)continue;
@@ -283,6 +283,7 @@ static int drillRoom(Actor *a,int dx,int dy){
     }
     return 1;
 }
+enum { DR_FOLLOW_TICKS=15 };
 static int drillMove(Actor *a,DrillUnit *u,SVec goal){
     int x=goal.x-a->at.x,y=goal.y-a->at.y;
     float distance=hypotf(x,y);
@@ -290,6 +291,24 @@ static int drillMove(Actor *a,DrillUnit *u,SVec goal){
     int radius=a->body->radius;
     int speed=drillTypes[u->kind].speed;
     if(u->leader!=(int)(u-drill->units))speed+=speed/5;
+    else if(battlefield==1){
+        // Followers act before the leader. Slow the next step only when it
+        // would pull the formation apart. Give a blocked file time to turn,
+        // then let the others advance past the obstacle.
+        for(int i=u->leader+1;i<drill->count;i++){
+            DrillUnit *v=drill->units+i;
+            if(v->first!=u->first)break;
+            if(!drillAlive(v) || v->blocked>=DR_FOLLOW_TICKS)continue;
+            Actor *follower=v->post.actor;
+            int dx=follower->at.x-a->at.x-v->post.x+u->post.x;
+            int dy=follower->at.y-a->at.y-v->post.y+u->post.y;
+            int gap=max(abs(dx),abs(dy));
+            if(gap>40 && gap<256 && abs(follower->at.z-a->at.z)<=96 && dx*x+dy*y<0){
+                speed/=3;
+                break;
+            }
+        }
+    }
     float scale=fminf(speed/distance,24);
     static const float turns[][2]={{1,0},{.866f,.5f},{.866f,-.5f},{.5f,.866f},{.5f,-.866f},{0,1},{0,-1}};
     for(int i=0;i<7;i++){
@@ -298,7 +317,13 @@ static int drillMove(Actor *a,DrillUnit *u,SVec goal){
         int vx=lroundf((x*c-y*s)*scale),vy=lroundf((x*s+y*c)*scale);
         int dx=vx*D_800B7780>>12,dy=vy*D_800B7780>>12;
         SVec to;
-        if(!drillRoom(a,dx,dy))continue;
+        if(!drillRoom(a,dx,dy)){
+            // Try a shorter forward step before turning out of formation.
+            if(i || battlefield!=1)continue;
+            vx/=3;vy/=3;
+            dx=vx*D_800B7780>>12;dy=vy*D_800B7780>>12;
+            if((!dx && !dy) || !drillRoom(a,dx,dy))continue;
+        }
         if(!drillPoint(a->at,dx,dy,&to) || !drillFooting(&to) || !drillPath(a->at,to,radius)){
             // A squad can slide along a wall for ever without actually
             // stopping. Start a search when its *forward* lane is cut off.
@@ -348,15 +373,25 @@ void drillAct(Actor *a){
     int wantsShot=clear && squadNeighbour(a->at,target,1350+u->first%5*112);
     SVec goal=target;
     DrillUnit *lead=drill->units+u->leader;
-    if(!wantsShot && lead!=u && drillAlive(lead)){
+    int rollingLine=0;
+    if((!wantsShot || battlefield==1) && lead!=u && drillAlive(lead)){
         Actor *b=lead->post.actor;
         // Preserve the actual formation that fitted this floor. File in
         // behind the leader when a wall interrupts an outside lane.
         if(!drillPoint(b->at,u->post.x-lead->post.x,u->post.y-lead->post.y,&goal) ||
            !drillFooting(&goal) || !drillPath(b->at,goal,a->body->radius) ||
-           !drillPath(a->at,goal,a->body->radius) || u->blocked>=5){
-            goal=b->at;
-            if(!drillPath(a->at,goal,a->body->radius))drillWaypoint(kind,a->at,&goal);
+           !drillPath(a->at,goal,a->body->radius) || u->blocked>=(battlefield==1?DR_FOLLOW_TICKS:5)){
+            if(!wantsShot){
+                goal=b->at;
+                if(!drillPath(a->at,goal,a->body->radius))drillWaypoint(kind,a->at,&goal);
+            }
+        }else if(battlefield==1){
+            // Squad members can pick different opponents. Close a widening
+            // gap before stopping for an individual firing opportunity.
+            if(wantsShot && !squadNeighbour(a->at,goal,48))wantsShot=0;
+            // Match the leader's fold, but only move to correct a slot error.
+            rollingLine=kind==DR_ROLLER && (lead->transform==5 ||
+                        (lead->folded && !lead->transform));
         }
     }else if(!wantsShot){
         // Player-relative waypoints cannot guide a squad attacking a
@@ -371,7 +406,7 @@ void drillAct(Actor *a){
     }
     int move=!wantsShot && !squadNeighbour(a->at,goal,32);
     if(kind==DR_ROLLER){
-        if(drillRoll(a,u,move))return;
+        if(drillRoll(a,u,move || rollingLine))return;
     }
     if(move && drillMove(a,u,goal))return;
     if(!clear || ticks<u->ready || u->folded){
@@ -394,7 +429,7 @@ void drillAct(Actor *a){
     }else a->animNext=drillTypes[kind].rest;
 }
 
-static int drillAdd(int kind,int want,int ahead){
+static int drillAdd(int kind,int want,int ahead,int ranks){
     BodyKind *model=drillKind(kind);
     if(!model)return -1;
     int base=D_8009A9A0->spawnCount;
@@ -414,7 +449,7 @@ static int drillAdd(int kind,int want,int ahead){
     DrillSite *sites=malloc(want*sizeof *sites);
     if(!sites)return -1;
     unsigned seed=levelHash^(++drill->serial*2654435761u)^ticks;
-    int n=drillSites(sites,want,kind,ahead,seed);
+    int n=drillSites(sites,want,kind,ahead,seed,ranks);
     int first=count;
     for(int i=0;i<n;i++){
         if(i && sites[i].group!=sites[i-1].group)first=count+i;

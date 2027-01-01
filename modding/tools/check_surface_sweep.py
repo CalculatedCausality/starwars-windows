@@ -111,6 +111,7 @@ static void swim(void){
     #undef HIT
 }
 int main(void){
+    for(int x=-65536;x<=65536;x++)assert(cell(x)==queryCell(x));
     Vertex points[12];Contact kinds[4];
     mesh=points;contacts=kinds;capacity=12;carrierTime=2;
     triangle(&floorFace,0,0);triangle(&plate,0,1);buildSurfaces(1);

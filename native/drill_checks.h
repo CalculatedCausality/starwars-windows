@@ -23,7 +23,7 @@ static void checkDrillSaber(void){
 }
 // Exercise actual menu hit targets on the running level. No camera or
 // character relocation, no save access and no control of another window.
-static void drillCheckRanks(int placed){
+static void drillCheckRanks(int placed,int batch){
     int moving=0,live=0,leaders=0,followers=0,aligned=0,overlap=0;
     for(int i=0;i<drill->count;i++){
         DrillUnit *u=drill->units+i;
@@ -55,16 +55,12 @@ static void drillCheckRanks(int placed){
     CHECK(!overlap && !D_800B7818);
     if(placed)CHECK(live==drill->count && !moving && aligned==followers);
     if(!placed && battlefield==1)CHECK(moving && followers && aligned);
+    if(batch>=2048){
+        CHECK(live==batch && followers*4>=batch*3);
+        if(!placed)CHECK(ticks==90 && moving*5>=4*batch && aligned*5>=4*followers);
+    }
 }
-static void checkDrill(HWND hwnd,HDC dc){
-    CHECK(!IsWindowVisible(hwnd) && !savePath[0] && !recording && !device);
-    int spawns=D_8009A9A0->spawnCount;
-    for(int i=0;i<30;i++){advanceMoving();runTick(0,0,0);audioTick();}
-    menuEnabled=1;
-    cinemaKey(hwnd,VK_ESCAPE);
-    CHECK(menuPage==ROOT_MENU && !titleScreen);
-    clickMenuRow(hwnd,pauseDrillRow);
-    CHECK(menuPage==DRILL_MENU && menuRows()==DR_ROWS && drillAhead);
+static void checkSmallBatches(HWND hwnd){
     cinemaKey(hwnd,VK_LEFT);
     CHECK(drillSizes[drillBatch]==8);
     clickMenuRow(hwnd,DR_ADD);
@@ -86,9 +82,32 @@ static void checkDrill(HWND hwnd,HDC dc){
     for(int i=0;i<4;i++)cinemaKey(hwnd,VK_RIGHT);
     CHECK(drillSizes[drillBatch]==1024);
     clickMenuRow(hwnd,DR_MIX);
-    CHECK(drillStarted && drill->count<=1048 && !recording && spawns==D_8009A9A0->spawnCount);
+    CHECK(drill->count<=1048);
     if(battlefield==1)CHECK(drill->count>=1024);
-    drillCheckRanks(1);
+}
+static void checkDrill(HWND hwnd,HDC dc,int batch){
+    CHECK(!IsWindowVisible(hwnd) && !savePath[0] && !recording && !device);
+    int spawns=D_8009A9A0->spawnCount;
+    for(int i=0;i<30;i++){advanceMoving();runTick(0,0,0);audioTick();}
+    menuEnabled=1;
+    cinemaKey(hwnd,VK_ESCAPE);
+    CHECK(menuPage==ROOT_MENU && !titleScreen);
+    clickMenuRow(hwnd,pauseDrillRow);
+    CHECK(menuPage==DRILL_MENU && menuRows()==DR_ROWS && drillAhead);
+    if(batch>=2048){
+        CHECK(battlefield==1 && !drillStarted);
+        clickMenuRow(hwnd,DR_WHERE);
+        cinemaKey(hwnd,VK_HOME);
+        for(int i=0;i<(batch==4096?5:4);i++)cinemaKey(hwnd,VK_RIGHT);
+        CHECK(!drillAhead && drillSizes[drillBatch]==batch);
+        clickMenuRow(hwnd,DR_MIX);
+        CHECK(drill && drill->count==batch);
+        int counts[DR_TYPES]={0};
+        for(int i=0;i<batch;i++)counts[drill->units[i].kind]++;
+        CHECK(counts[DR_VULTURE]==256 && counts[DR_ROLLER]==512 && counts[DR_RIFLE]==batch-768);
+    }else checkSmallBatches(hwnd);
+    CHECK(drillStarted && !recording && spawns==D_8009A9A0->spawnCount);
+    drillCheckRanks(1,batch);
     cinemaCapture="native/build/drill-menu.bmp";
     drawMenu(hwnd,dc);
     cinemaKey(hwnd,VK_ESCAPE);
@@ -111,7 +130,7 @@ static void checkDrill(HWND hwnd,HDC dc){
     printf("Drill projectiles: rifle %u, destroyer %u, Vulture %u\n",
            drill->shots[DR_RIFLE],drill->shots[DR_ROLLER],drill->shots[DR_VULTURE]);
     if(battlefield==1)for(int i=0;i<DR_TYPES;i++)CHECK(drill->shots[i]>0);
-    drillCheckRanks(0);
+    drillCheckRanks(0,batch);
     follow();
     drawFrame(MENU_W,MENU_HEIGHT,battlefield,0,NULL);
     captureTo("native/build/drill-play.bmp",MENU_W,MENU_HEIGHT);

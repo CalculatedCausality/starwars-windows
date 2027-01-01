@@ -274,6 +274,12 @@ static void formation(Move f) {
     }
     SVec to={10000,0,0};
     assert(f(&s.e[0].b,&to) && s.calls==8 && s.e[0].b.bumpedInto==&line[31].b);
+    /* Removal invalidates the index. The partial second page must
+     * forget slot 1055 even though its storage is still accessible. */
+    moves.count=0;
+    bodies.count=1025;
+    bodies.first=nodes[1024];
+    assert(f(&s.e[0].b,&to) && s.calls==10 && s.e[0].b.bumpedInto==&line[31].b);
     printf("4096 formation moves %s %.3f ms\n",f==candidate?"indexed":"reference",elapsed);
     stopMovementIndex();
 }

@@ -21,7 +21,9 @@ HARNESS = r'''
 #define _stricmp strcasecmp
 static List actors;
 static int battlefield=1;
+Script nativeDrillScript;
 s32 D_800B7780;
+ANGLE_LOOKUP
 // Compare the spacing decision with identical incoming velocities.
 static void tankMove(Actor *a){}
 static void squadMove(Actor *a){}
@@ -95,6 +97,12 @@ static void cases(void){
     }
     assert(seen==255);
     puts("30000 matched cases, all seven turns and stop");
+    // Added squads steer in drillAct. A second turn here would split a rank.
+    setup(2);
+    b->at.x=110;
+    a->script=&nativeDrillScript;
+    steerSquad(a);
+    match(a->v,(SVec){600,0,11});
     // Coincident neighbours let the actor move away. Blockers beyond
     // the local buffer must still force a turn, then a stop.
     setup(40);
@@ -174,6 +182,11 @@ static void bench(int pitch){
            N,pitch,rounds,ms[0]/rounds,ms[1]/rounds,ms[2]/rounds);
 }
 int main(void){
+    // Both directions of a turn, repeated queries, and the uncached range.
+    for(int n=-32768;n<=32767;n++){
+        assert(lookupFixedCosine(n)==lround(cos(n/651.8986469)*4096));
+        assert(lookupFixedSine(n)==lround(sin(n/651.8986469)*4096));
+    }
     srand(73);
     cases();
     bench(48);bench(136);bench(144);bench(512);
@@ -190,6 +203,9 @@ def check(parent):
     current = (ROOT / 'native/play.h').read_text()
     previous = subprocess.check_output(['git', 'show', PREVIOUS + ':native/play.h'], cwd=ROOT, text=True)
     source = HARNESS.replace('BASELINE', spacing(old)).replace('PREVIOUS_CODE', spacing(previous))
+    runtime = (ROOT / 'native/runtime.h').read_text()
+    source = source.replace('ANGLE_LOOKUP', runtime[runtime.index('static int lookupAngle('):
+                                                    runtime.index('int normalizeVectorAndGetLength(')])
     source = source.replace('CURRENT', spacing(current))
     with TemporaryDirectory(dir=parent) as tmp:
         exe = Path(tmp).resolve() / 'spacing'

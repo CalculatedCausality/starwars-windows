@@ -604,7 +604,9 @@ int main(int argc,char **argv){
             routeView=(CameraView){{v[0],v[1],v[2]},v[3]/57.29578f,v[4]/57.29578f};
             inspectView=1;
         }
-        else if(!strcmp(argv[i],"--test-drill")){CHECK(!drillTest);drillTest=1;}
+        else if(!strcmp(argv[i],"--test-drill")){CHECK(!drillTest);drillTest=1024;}
+        else if(!strcmp(argv[i],"--test-drill-2048")){CHECK(!drillTest);drillTest=2048;}
+        else if(!strcmp(argv[i],"--test-drill-4096")){CHECK(!drillTest);drillTest=4096;}
         else if(!strcmp(argv[i],"--test-reinforcements")){CHECK(!drillTest);drillTest=2;}
         else if(!strcmp(argv[i],"--test-menu")){CHECK(!saveTest);saveTest=title=1;}
         else if(!strcmp(argv[i],"--test-load")){CHECK(!saveTest);saveTest=2;load=1;}
@@ -738,6 +740,7 @@ int main(int argc,char **argv){
         !captureProof && !testTransition && !testCarry));
     CHECK(!tour || spaceMode || podrace || defence || (route && !routeFrame && !testTransition && !load && !saveTest));
     if(drillTest)CHECK(name && argc==3 && !title && !load && !saveTest && !route);
+    if(drillTest>=2048)CHECK(!_stricmp(name,"BATTLE"));
     if(!spaceMode && !podrace && !defence && !riverMode && !lostMode && !playEdited && !tour && movie<0 && !cinemaTest && !weaponTest && !drillTest)saveLocation();
     if(tour)tourOpen();
     if(load){
@@ -954,7 +957,7 @@ int main(int argc,char **argv){
     if(battle)setFallbackMusicTrack(110);
     if(drillTest){
         if(drillTest==2)checkReinforcements(hwnd,dc);
-        else checkDrill(hwnd,dc);
+        else checkDrill(hwnd,dc,drillTest);
         goto done;
     }
     if(benchmark){

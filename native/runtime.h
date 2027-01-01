@@ -191,18 +191,18 @@ void *prependListItem(List *l){
     return n+1;
 }
 #include "body_grid.h"
-// Only cache side membership, in the same oldest-first order as actors.nodes.
+// Cache side membership in the same oldest-first order as actors.nodes.
 // A script can change another actor's side between two searches.
+enum { TARGET_CAPACITY=8192, TARGET_BLOCK=32 };
 static unsigned validTargets;
 static int battleTargetPass;
 static unsigned packedSides;
 void invalidateActorTargets(void){validTargets=packedSides=0;}
 ListNode **actorTargets(s32 what,s32 alt,s32 *count){
-    enum { CAPACITY=4096 };
-    static ListNode *targets[3][CAPACITY];
+    static ListNode *targets[3][TARGET_CAPACITY];
     static int sizes[3];
     *count=actors.count;
-    if(actors.count>CAPACITY || what<1 || what>3 || alt!=(what==1?9:-1))return actors.nodes;
+    if(actors.count>TARGET_CAPACITY || what<1 || what>3 || alt!=(what==1?9:-1))return actors.nodes;
     int k=what-1;
     if(!(validTargets&(1u<<k))){
         int n=0;
@@ -220,87 +220,144 @@ ListNode **actorTargets(s32 what,s32 alt,s32 *count){
 
 #ifdef __SSE2__
 #include <emmintrin.h>
-// Same order as actorTargets. Store |p|^2 and two pairs of signed shorts
-// so |a-p|^2 = |a|^2 + |p|^2 - 2 a.p works even for a 65535 difference.
-enum { BATTLE_TARGET_CAPACITY=2048 };
+#endif
+typedef struct { SVec lo,hi; } TargetBounds;
 typedef struct {
-    int xy[BATTLE_TARGET_CAPACITY],z[BATTLE_TARGET_CAPACITY],norm[BATTLE_TARGET_CAPACITY];
+#ifdef __SSE2__
+    int xy[TARGET_CAPACITY],z[TARGET_CAPACITY],norm[TARGET_CAPACITY];
+#else
+    SVec at[TARGET_CAPACITY];
+#endif
+    TargetBounds bounds[TARGET_CAPACITY/TARGET_BLOCK];
+    Actor *hint;
     ListNode **nodes;
     int pending;
 } BattleSide;
 static BattleSide packed[2];
+static int eligibleTarget(Actor *a,Actor *b){
+    return b!=a && b->state==ACTOR_ACTS && !b->stateBefore && b->health>0;
+}
+static int targetDistance(SVec a,SVec b){
+    u32 x=a.x-b.x,y=a.y-b.y,z=a.z-b.z;
+    return x*x+y*y+z*z;
+}
+static int skipTargets(TargetBounds b,SVec q,int best){
+    // 3 * 26754^2 fits signed int. Beyond that, a wrapped distance may
+    // beat even a negative best, so scan the block exactly.
+    if(q.x-b.lo.x>26754 || b.hi.x-q.x>26754 ||
+       q.y-b.lo.y>26754 || b.hi.y-q.y>26754 ||
+       q.z-b.lo.z>26754 || b.hi.z-q.z>26754)return 0;
+    int x=q.x<b.lo.x?b.lo.x-q.x:q.x>b.hi.x?q.x-b.hi.x:0;
+    int y=q.y<b.lo.y?b.lo.y-q.y:q.y>b.hi.y?q.y-b.hi.y:0;
+    return x*x+y*y>=best; // XY alone is a lower bound.
+}
+#ifdef __SSE2__
+// Same order as actorTargets. Store |p|^2 and two pairs of signed shorts
+// so |a-p|^2 = |a|^2 + |p|^2 - 2 a.p works even for a 65535 difference.
 static int targetXY(SVec p){return (u16)p.x | ((u32)(u16)p.y<<16);}
 static int targetNorm(SVec p){return (u32)p.x*p.x+(u32)p.y*p.y+(u32)p.z*p.z;}
-static void packTarget(BattleSide *s,int i,SVec p){
+#endif
+static void packTarget(BattleSide *s,int i,SVec p,int reset){
+    // Rebuild in order. Moves can only widen the box during this pass.
+    TargetBounds *b=s->bounds+i/TARGET_BLOCK;
+    if(reset)b->lo=b->hi=p;
+    else{
+        if(p.x<b->lo.x)b->lo.x=p.x;
+        if(p.y<b->lo.y)b->lo.y=p.y;
+        if(p.z<b->lo.z)b->lo.z=p.z;
+        if(p.x>b->hi.x)b->hi.x=p.x;
+        if(p.y>b->hi.y)b->hi.y=p.y;
+        if(p.z>b->hi.z)b->hi.z=p.z;
+    }
+#ifdef __SSE2__
     s->xy[i]=targetXY(p);
     s->z[i]=(u16)p.z;
     s->norm[i]=targetNorm(p);
-}
+#else
+    s->at[i]=p;
 #endif
+}
 
 // Within updateActors only the current actor moves (and searches exclude
 // self). Publish after grounding, before the next script. Halted and unbound
 // actors can be skipped. Side changes, insertion and removal clear packedSides.
 void refreshBattleTarget(Actor *a){
     refreshMover(a->body);
-#ifdef __SSE2__
     if(!battleTargetPass || !packedSides)return;
     int k=a->what==9?0:a->what-1;
     if((unsigned)k>1 || !(packedSides&(1u<<k)))return;
     BattleSide *s=packed+k;
     while(s->pending){
         int i=--s->pending;
-        if((Actor*)(s->nodes[i]+1)==a){packTarget(s,i,a->at);return;}
+        if((Actor*)(s->nodes[i]+1)==a){packTarget(s,i,a->at,0);return;}
     }
     packedSides=0;
-#endif
 }
 
 int nearestBattleTarget(Actor *a,int what,ListNode **nodes,int count,Actor **winner,int *distance){
-#ifdef __SSE2__
     if(!battleTargetPass || nodes==actors.nodes || what<1 || what>2 ||
-       count<32 || count>BATTLE_TARGET_CAPACITY)return 0;
+       count<TARGET_BLOCK || count>TARGET_CAPACITY)return 0;
     int k=what-1;
     BattleSide *s=packed+k;
     if(!(packedSides&(1u<<k))){
         s->nodes=nodes;
         s->pending=count;
-        for(int j=0;j<count;j++)packTarget(s,j,((Actor*)(nodes[j]+1))->at);
+        s->hint=NULL;
+        for(int j=0;j<count;j++)packTarget(s,j,((Actor*)(nodes[j]+1))->at,j%TARGET_BLOCK==0);
         packedSides|=1u<<k;
     }
+#ifdef __SSE2__
     __m128i xy=_mm_set1_epi32(targetXY(a->at)),z=_mm_set1_epi32((u16)a->at.z);
     __m128i norm=_mm_set1_epi32(targetNorm(a->at));
+#endif
     int best=FAR_AWAY;
     Actor *found=NULL;
-    // Walk groups and lanes newest first. Only improving distances need
-    // a pointer chase. Recheck against best after each preceding lane.
-    for(int i=count;i>0;){
-        int j=i>=4?i-4:0;
-        __m128i dot=_mm_add_epi32(_mm_madd_epi16(xy,_mm_loadu_si128((const __m128i*)(s->xy+j))),
-                                  _mm_madd_epi16(z,_mm_loadu_si128((const __m128i*)(s->z+j))));
-        __m128i d=_mm_sub_epi32(_mm_add_epi32(norm,_mm_loadu_si128((const __m128i*)(s->norm+j))),
-                                _mm_slli_epi32(dot,1));
-        unsigned mask=_mm_movemask_ps(_mm_castsi128_ps(_mm_cmplt_epi32(d,_mm_set1_epi32(best))));
-        mask&=(1u<<(i-j))-1;
-        int distances[4];
-        _mm_storeu_si128((__m128i*)distances,d);
-        while(mask){
-            int lane=31-__builtin_clz(mask);
-            mask^=1u<<lane;
-            Actor *b=(Actor*)(nodes[j+lane]+1);
-            if(distances[lane]<best && b!=a && b->state==ACTOR_ACTS && !b->stateBefore && b->health>0){
-                best=distances[lane];
-                found=b;
-            }
-        }
-        i=j;
+    // Use the previous winner only to set a cutoff. Still visit ties
+    // newest first, including ties across block boundaries.
+    if(s->hint && eligibleTarget(a,s->hint)){
+        int d=targetDistance(a->at,s->hint->at);
+        if(d<best)best=d+1;
     }
+    for(int i=count;i>0;){
+        int block=(i-1)/TARGET_BLOCK,start=block*TARGET_BLOCK;
+        if(skipTargets(s->bounds[block],a->at,best)){
+            i=start;
+            continue;
+        }
+        while(i>start){
+#ifdef __SSE2__
+            // Fixed arrays end on a vector boundary. Mask unused tail lanes.
+            int j=(i-1)&~3;
+            __m128i dot=_mm_add_epi32(_mm_madd_epi16(xy,_mm_loadu_si128((const __m128i*)(s->xy+j))),
+                                      _mm_madd_epi16(z,_mm_loadu_si128((const __m128i*)(s->z+j))));
+            __m128i d=_mm_sub_epi32(_mm_add_epi32(norm,_mm_loadu_si128((const __m128i*)(s->norm+j))),
+                                    _mm_slli_epi32(dot,1));
+            unsigned mask=_mm_movemask_ps(_mm_castsi128_ps(_mm_cmplt_epi32(d,_mm_set1_epi32(best))));
+            mask&=(1u<<(i-j))-1;
+            int distances[4];
+            _mm_storeu_si128((__m128i*)distances,d);
+            while(mask){
+                int lane=31-__builtin_clz(mask);
+                mask^=1u<<lane;
+                Actor *b=(Actor*)(nodes[j+lane]+1);
+                if(distances[lane]<best && eligibleTarget(a,b)){
+                    best=distances[lane];
+                    found=b;
+                }
+            }
+            i=j;
+#else
+            int d=targetDistance(a->at,s->at[--i]);
+            if(d>=best)continue;
+            Actor *b=(Actor*)(nodes[i]+1);
+            if(eligibleTarget(a,b)){best=d;found=b;}
+#endif
+        }
+    }
+    s->hint=found;
     *winner=found;
     *distance=best;
     return 1;
-#else
-    return 0;
-#endif
 }
 void *firstListItem(List *l){l->at=l->first;return l->at?l->at+1:NULL;}
 void *nextListItem(List *l){
@@ -367,8 +424,24 @@ void destroySkeleton(Skeleton *s){
 }
 int SquareRoot0(int n){return sqrt((unsigned)n);}
 int ratan2(int y,int x){return (int)lround(atan2(y,x)*651.8986469);}
-int lookupFixedSine(int angle){return lround(sin(angle/651.8986469)*4096);}
-int lookupFixedCosine(int angle){return lround(cos(angle/651.8986469)*4096);}
+// The conversion factor is rounded. Keep signed angles distinct and
+// evaluate larger turns directly so recorded inputs still round identically.
+static int lookupAngle(int angle,int cosine){
+    static struct {s16 s,c;int valid;} cache[8192];
+    if(angle< -4096 || angle>=4096){
+        double t=angle/651.8986469;
+        return lround((cosine?cos(t):sin(t))*4096);
+    }
+    int i=angle+4096;
+    if(!cache[i].valid){
+        cache[i].s=lround(sin(angle/651.8986469)*4096);
+        cache[i].c=lround(cos(angle/651.8986469)*4096);
+        cache[i].valid=1;
+    }
+    return cosine?cache[i].c:cache[i].s;
+}
+int lookupFixedSine(int angle){return lookupAngle(angle,0);}
+int lookupFixedCosine(int angle){return lookupAngle(angle,1);}
 int normalizeVectorAndGetLength(int x,int y,int z,SVec *v){
     double n=sqrt((double)x*x+(double)y*y+(double)z*z);
     if(v)*v=n?(SVec){x*4096/n,y*4096/n,z*4096/n}:(SVec){0,0,4096};
