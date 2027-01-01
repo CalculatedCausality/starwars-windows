@@ -9,6 +9,7 @@ import story from "./story.json" with {type:"json"};
 
 let shared;
 export const shippedWasm="053d068dcfd45776d457d22c85838d12d5b3c31890cd423ac06bb36e4389a670";
+export const referenceWasm="d2bf382f2d96f580c8e71f07d0f700ca34cb63c2fdeced09f84a051d54fff4b9";
 export function loadGame(pages,build) {
     if(shared?.pages===pages && !build) return shared.game;
     const hashes={};
@@ -49,7 +50,7 @@ export function loadGame(pages,build) {
     const [parts,size]=manifest["refs/world.tpr"];
     const world=Buffer.concat(parts.map(asset));
     assert.equal(world.length,size);
-    const version=[shippedWasm,story.program["game.wasm"]].includes(hashes["game.wasm"])
+    const version=[shippedWasm,referenceWasm,story.program["game.wasm"]].includes(hashes["game.wasm"])
         ?0x504d0000+story.recordedSaveVersion:SAVE_VERSION;
     return {play:play.bind(null,{pages,dir,asset,loader,worker,manifest,wasm,world,version}),
         expect:assert,version,hashes,world,asset,manifest};
@@ -82,7 +83,7 @@ function recording([b,r],name,n,world,blocked,version) {
 
 // Supply the same environment variable as check_story.py through WASI.
 // The worker loader doesn't export Emscripten's private ENV object.
-function instantiate(wasm,trace,done) {
+function instantiate(wasm,trace) {
     return (imports, receive) => {
         let instance;
         if (trace) {
@@ -104,22 +105,8 @@ function instantiate(wasm,trace,done) {
             };
         }
         instance = new WebAssembly.Instance(wasm,imports);
-        // Asyncify may finish on a Promise (font atlas), outside the timer
-        // callback that normally calls onExit. Observe the actual C return.
-        const raw=instance.exports;
-        const exports={...raw, __main_argc_argv(...argv) {
-            let code;
-            try { code=raw.__main_argc_argv(...argv); }
-            catch (error) {
-                // exit() during an Asyncify rewind escapes callMain's catch.
-                if (error.name!=="ExitStatus") throw error;
-                code=error.status;
-            }
-            if (!raw.asyncify_get_state()) done(code);
-            return code;
-        }};
-        receive({exports},wasm);
-        return exports;
+        receive(instance,wasm);
+        return instance.exports;
     };
 }
 
@@ -203,8 +190,8 @@ async function play(host,args, state={}, depth=0) {
     const trace=state.trace ?? (state.name==="SWAMP" && !state.failure ? "TPM_MOVER_TRACE=8000:9500" : "");
     const game = await context.createTPM({
         noInitialRun:true, print, printErr:print,
-        instantiateWasm:instantiate(wasm,trace,code=>{exit=code;}),
-        onExit:code=>{if (code) exit=code;}
+        instantiateWasm:instantiate(wasm,trace),
+        onExit:code=>{exit??=code;}
     });
     const fs = game.FS;
     context.mount(fs,Object.fromEntries(Object.entries(manifest).filter(([name])=>!Object.hasOwn(state.files??{},name))));

@@ -4,9 +4,19 @@ from struct import pack, pack_into
 from textwrap import wrap
 
 from level import Level
+from mos_espa_ground import check_placements
 from scripts import Level as Scripts, OPS
 
 RACE = '1e9e2419e54f3977e9b42899819972106b5d51a50d636af61ca7bef99cfe7ae5'
+JIRA = (11200, -5248, -22784)
+PORTER = (5696, -384, -24064)  # lounge steps, west of pedestrian 90's turn
+
+
+def _beside(position):
+    x, y, z = position
+    return x+192, y, z  # both face east
+
+
 # Local quest bits. Do not reuse 66 (the generic item script can set it).
 REQUEST, GIVEN, HELD, RETURNED, PAID, OFFER = range(973, 979)
 SECOND = 454  # restored script 23's second drink
@@ -312,22 +322,25 @@ def restore_race(data):
         END""", {})
     reward = level.add_script(f'RUN_STATE\nstate hp\nDONE_ON {PAID}\nEND', {})
     # Byte-sized MAKE targets first. Actor numbers themselves are signed shorts.
-    f = level.add(39, [(10760, -6240, -22784)], script=frog, here=False)
-    hp = level.add(218, [(2480, -3800, -25088)], script=reward, here=False)
+    first = len(level.table)
+    f = level.add(39, [_beside(JIRA)], script=frog, here=False)
+    hp = level.add(218, [_beside(PORTER)], script=reward, here=False)
     level.g[level.record(f)+65] = 46
     for i in (f, hp):
         q = level.record(i)
         level.g[q+4] = 0
         pack_into('<HH', level.g, q+20, 0, 0)
     for src, pos, kind, item, code in [
-            (12, (10592, -6240, -22784), 15, f, _jira(t, frog)),
-            (122, (2144, -3800, -25088), 38, hp, _porter(t, reward))]:
+            (12, JIRA, 15, f, _jira(t, frog)),
+            (122, PORTER, 38, hp, _porter(t, reward))]:
         script = level.add_script(code, {})
         actor = level.add(src, [pos], script=script, others=[item], facing=3072)
         q = level.record(actor)
-        # PICTURE: no collision or targeting. Retain the supplied idle rig.
-        pack_into('<I', level.g, q, 0x10000001)
+        # FIRM + THROUGH with what=0: visible, untargetable by contact.
+        # PICTURE would leave BODY_THERE clear and hide the speaker.
+        pack_into('<I', level.g, q, 0x821)
         pack_into('<HH', level.g, q+20, 1152, 1536)
         level.g[q+24] = 0
         assert level.g[q+65] == kind
+    check_placements(data, level, first)
     return level.finish()
