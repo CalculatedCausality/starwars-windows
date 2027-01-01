@@ -7,13 +7,13 @@ static unsigned winningSkill(unsigned skill,unsigned deaths){
 }
 // SLES_020.34 reads and resets the per-level counter but never raises it.
 // Owner, 2 Jan 2027: "Ease off after deaths" enables this unused rule.
-static unsigned levelReductions(unsigned deaths){
-    return (deaths>=3)+(deaths>=7);
+static unsigned levelReductions(unsigned failures){
+    return (failures>=3)+(failures>=7);
 }
 typedef struct {
     // Little-endian Windows and Wasm: both level indices used only their
     // low halves. Older histories start with zero per-level counters.
-    unsigned short first,levelDeaths,next,reductions;
+    unsigned short first,levelDeaths,next,failures;
     unsigned skill,deaths,loads;
     unsigned seconds[campaignCount],skills[campaignCount];
 } CampaignRating;
@@ -30,12 +30,9 @@ static CampaignRating startRating(unsigned level,int newGame){
 static int validRating(const CampaignRating *r,unsigned level){
     if(level>campaignCount || r->next!=level || r->first>level || r->first>=campaignCount ||
        r->skill>UNKNOWN_SKILL || (r->first && r->skill!=UNKNOWN_SKILL))return 0;
-    unsigned highest=min(FIRST_SKILL+level,LAST_SKILL);
-    if(r->levelDeaths>r->deaths || (level==campaignCount && r->levelDeaths) ||
-       r->reductions!=(r->skill==UNKNOWN_SKILL?0:levelReductions(r->levelDeaths)))return 0;
-    if(r->skill!=UNKNOWN_SKILL && (r->skill>highest ||
-       (!r->deaths && r->skill!=highest)))return 0;
-    unsigned previous=FIRST_SKILL,spent=0;
+    if(r->levelDeaths>r->deaths || (level==campaignCount && r->failures) ||
+       r->failures>7 || r->failures<min(7,r->levelDeaths))return 0;
+    unsigned previous=FIRST_SKILL,priorDeaths=r->deaths-r->levelDeaths;
     for(unsigned i=0;i<campaignCount;i++){
         if(i<r->first || i>=level){
             if(r->seconds[i] || r->skills[i])return 0;
@@ -46,22 +43,23 @@ static int validRating(const CampaignRating *r,unsigned level){
                 continue;
             }
             unsigned s=r->skills[i];
-            if(i && !spent && s>previous)previous=winningSkill(previous,0);
-            else if(i && !spent && s==previous && s<LAST_SKILL)spent=1;
-            if(s>previous || previous-s>2)return 0;
-            spent+=previous-s==2?7:previous-s==1?3:0;
+            // Earlier levels store the finishing skill, but neither the
+            // number of objective failures nor the timing of deaths.
+            unsigned low=i?winningSkill(previous,priorDeaths):previous;
+            unsigned high=i?winningSkill(previous,0):previous;
+            if(s>high || s+2<low)return 0;
             previous=s;
         }
     }
     if(r->skill!=UNKNOWN_SKILL){
-        if(spent>r->deaths-r->levelDeaths)return 0;
+        unsigned reductions=levelReductions(r->failures);
         // Old saves counted deaths across the whole game without saying
         // which level. The last win could still have been clean, with all
         // deaths on the current level.
-        if(level && level<campaignCount && !spent &&
-           r->skill+r->reductions==winningSkill(previous,0))return 1;
-        unsigned entry=level?winningSkill(previous,r->deaths-r->levelDeaths):previous;
-        if(r->skill!=(entry>r->reductions?entry-r->reductions:0))return 0;
+        if(level && level<campaignCount &&
+           r->skill+reductions==winningSkill(previous,0))return 1;
+        unsigned entry=level?winningSkill(previous,priorDeaths):previous;
+        if(r->skill!=(entry>reductions?entry-reductions:0))return 0;
     }
     return 1;
 }
@@ -70,26 +68,28 @@ static void ratingEntry(void){
 }
 // The child process receives a snapshot, never an increment: a failed
 // launch, repeated load or an already-saved death cannot count twice.
-static void keepLevelDeaths(CampaignRating *r,unsigned count){
-    if(count<=r->levelDeaths)return;
-    unsigned extra=count-r->levelDeaths;
-    r->deaths+=min(extra,UINT_MAX-r->deaths);
-    r->levelDeaths=count;
-    if(r->skill!=UNKNOWN_SKILL){
-        unsigned reductions=levelReductions(count);
-        unsigned drop=reductions-r->reductions;
-        r->skill-=min(r->skill,drop);
-        r->reductions=reductions;
-    }
-}
 static unsigned retrySnapshot(void){
-    unsigned count=rating.levelDeaths;
-    // actor6.c counts the death. An escort failure alone does not count.
-    if(combatStats.deaths && count<USHRT_MAX)count++;
-    return (rating.next<<16)|count;
+    unsigned deaths=rating.levelDeaths,failures=rating.failures;
+    if(combatStats.deaths && deaths<USHRT_MAX)deaths++;
+    // Only the first seven attempts affect easing. A death may also
+    // trigger a failed objective in the same attempt.
+    if((combatStats.deaths || levelFailed()) && failures<7)failures++;
+    if(!failures)return 0;
+    return ((unsigned)rating.next<<24)|(failures<<16)|deaths;
 }
 static void applyRetry(CampaignRating *r,unsigned snapshot){
-    if((snapshot>>16)==r->next)keepLevelDeaths(r,snapshot&0xffff);
+    if((snapshot>>24)!=r->next)return;
+    unsigned deaths=snapshot&0xffff,failures=(snapshot>>16)&255;
+    if(deaths>r->levelDeaths){
+        unsigned extra=deaths-r->levelDeaths;
+        r->deaths+=min(extra,UINT_MAX-r->deaths);
+        r->levelDeaths=deaths;
+    }
+    if(failures>r->failures){
+        unsigned drop=levelReductions(failures)-levelReductions(r->failures);
+        if(r->skill!=UNKNOWN_SKILL)r->skill-=min(r->skill,drop);
+        r->failures=failures;
+    }
 }
 static CampaignRating resultRating(int win){
     CampaignRating r=rating;
@@ -101,7 +101,7 @@ static CampaignRating resultRating(int win){
             r.skills[r.next]=r.skill;
             r.skill=winningSkill(r.skill,r.deaths);
         }
-        r.levelDeaths=r.reductions=0;
+        r.levelDeaths=r.failures=0;
         r.next++;
     }
     return r;

@@ -551,9 +551,10 @@ A full game from the Trade Federation ship earns a rating with the EU
 disc's rank names. Skill starts at four and rises by one after each win,
 up to nine, until the first death in your campaign record. Successful loads
 in that record cost one rank each time you pass 5, 15, 40, 80 and 100 loads.
-At three and seven deaths in a level, skill drops by one, down to zero.
+After three and seven failed attempts in a level, skill drops by one, down
+to zero. Dying and losing an objective together count as one attempt.
 This affects damage, enemy placement and scripted encounters. Restarting
-or loading an earlier save of that level keeps your deaths. Loading a
+or loading an earlier save of that level keeps your failed attempts. Loading a
 different level restores its saved record. Each successful load counts once.
 
 You can play a compatible Base save without a matching rating file.

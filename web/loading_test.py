@@ -103,7 +103,7 @@ def main(root, pack=None):
                 ("include/player.h", "typedef struct", "AT(NativeStatus"),
                 ("carry.h", "typedef struct", "enum { itemOffset"),
                 ("carry.h", "static int validCarry", "static CampaignCarry captureCarry"),
-                ("rating.h", "enum { FIRST_SKILL", "static void keepLevelDeaths"),
+                ("rating.h", "enum { FIRST_SKILL", "static unsigned retrySnapshot"),
                 ("save.h", "#include <stddef.h>", "static void saveLocation"),
                 ("save.h", "static unsigned extendFingerprint", '#include "rating_save.h"'),
                 ("rating_save.h", "typedef struct", "static u8 nextRatingTag"),
