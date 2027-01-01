@@ -42,7 +42,7 @@ def assets(movies=False, *, allow_legacy=False):
 
 def program():
     files = {"/" + name: WEB / name for name in
-             ("main.js", "worker.js", "gpu.js", "gl.js", "renderer.js", "audio.js", "editor.js", "editor_actions.js",
+             ("compat.js", "main.js", "worker.js", "gpu.js", "gl.js", "renderer.js", "audio.js", "editor.js", "editor_actions.js",
               "editor.css", "editor_actions.css", "touch.js", "touch.css", "main.css")}
     files["/"] = WEB / "index.html"
     sums = (BUILD / "program.sha256").read_text().splitlines()

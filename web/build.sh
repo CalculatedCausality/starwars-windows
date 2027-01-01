@@ -9,7 +9,8 @@ out=native/build/web
 mkdir -p "$out"
 : >"$out/program.sha256"
 bash native/gameplay.sh --web
-flags=(-std=gnu11 -fwrapv -fno-strict-aliasing -ffp-contract=off -O2 -DNON_MATCHING -DTPM_PORT -Inative/include -Inative -Iweb)
+# Map the existing SSE2 paths for spacing, targeting and poses to fixed-width Wasm SIMD.
+flags=(-std=gnu11 -fwrapv -fno-strict-aliasing -ffp-contract=off -O2 -msimd128 -msse2 -DNON_MATCHING -DTPM_PORT -Inative/include -Inative -Iweb)
 for name in native/viewer web/draw web/platform web/editor; do
     nice -n 10 emcc "${flags[@]}" -c "$name.c" -o "$out/${name##*/}.o"
 done

@@ -26,7 +26,7 @@ const page = vm.createContext({
     requestAnimationFrame:noop, createTouchControls:()=>({cancel:noop,playing:()=>true}),
     level:{active:true,painted:true,worker:{postMessage:m=>messages.push(m)}}
 });
-vm.runInContext(source.slice(0,source.indexOf("start().catch"))+"current=level;",page);
+vm.runInContext(source+"\ncurrent=level;",page);
 function tick(key=-1, x=0) {
     pad.buttons=Array.from({length:16},(_,i)=>({pressed:i===key}));
     pad.axes=[x,0,0,0];
