@@ -1,21 +1,24 @@
 static LostMission channel;
 static s16 channelEngine=-1;
 static double channelRate;
-static unsigned channelFallen;
+static unsigned channelFallen,channelDismounted;
 static int channelAboard(void){return channel.aboard;}
 // The actor retains its script, collision and health. On the lethal hit
 // return its rig to drawModels for the game's own falling animation.
 static int channelScout(const Actor *a){
-    return channel.mode && a && a->number>=2 && a->number<16 && a->health>0;
+    return channel.mode && a && a->number>=2 && a->number<16 && a->health>0 &&
+           !(channelDismounted&(1u<<a->number));
 }
 static void channelStart(void){
     char error[160];
     CHECK(riverCastLoad(error,lostBakeBike));
     channel=(LostMission){.mode=LM_SWAMP,.craft={0,3.9f,0},.hull=100,.health=100};
-    channelFallen=0;
+    channelFallen=channelDismounted=0;
+    tdClearDebris();
 }
 static void channelTick(Player *p){
     LostMission *m=&channel;
+    tdDropPieces();
     if(!ticks){
         CHECK(mission.hasFloor && D_8009A9A0->spawnCount==20);
         lostTalk(m,2615,0,0,0);
@@ -29,6 +32,19 @@ static void channelTick(Player *p){
     }
     for(int i=2;i<18;i++){
         Actor *a=getActorBySpawnIndex(i);
+        if(a && i<16 && (a->health<=0 || a->state==ACTOR_SHOCKED) &&
+           !(channelDismounted&(1u<<i))){
+            channelDismounted|=1u<<i;
+            SVec at=a->at;
+            SpaceVec base=scV(at.x/128.f,at.y/128.f,(at.z-mission.floor)/128.f);
+            at.z+=195;
+            TdWreck *w=breakBike(base,-a->angle/651.89865f,ticks+15*i,at,0);
+            if(breakTrace)printf("STAP %u rider %d bike parts %d\n",ticks,i,w->count);
+            if(a->body){
+                a->body->radius=a->kind->radius;
+                a->body->height=a->kind->height;
+            }
+        }
         // The mounted silhouette includes the footboard and steering vanes.
         // Use the original 1.14 m contact distance including the bolt.
         if(channelScout(a) && a->body){
@@ -36,10 +52,6 @@ static void channelTick(Player *p){
             a->body->height=2*195;
         }
         if(a && a->health<=0 && !(channelFallen&(1u<<i))){
-            if(a->body){
-                a->body->radius=a->kind->radius;
-                a->body->height=a->kind->height;
-            }
             channelFallen|=1u<<i;
             m->kills++;
         }
@@ -147,6 +159,7 @@ static void channelView(void){
 static void channelDraw(void){
     glPushMatrix();
     glTranslatef(0,0,mission.floor);glScalef(128,128,128);
+    tdDrawDebris(NULL,1);
     lostSTAP(channel.craft,channel.heading,channel.lean,channel.aboard,ticks);
     for(ListNode *n=actors.first;n;n=n->next){
         Actor *a=(Actor*)(n+1);

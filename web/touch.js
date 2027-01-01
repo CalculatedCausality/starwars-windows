@@ -7,7 +7,7 @@ function createTouchControls(host, root, activeWorker) {
     const arrows = [37,39,38,40], walk = [65,68,87,83];
     // These modes get an extra Escape on blur. The river and lost missions
     // pause on WM_KILLFOCUS itself, so a second toggle would resume play.
-    const live = ["walk","scene","reply","parked","flying","flight","boarding","race","gun","build","wave"];
+    const live = ["walk","scene","reply","parked","flying","stap","flight","boarding","race","gun","build","wave"];
     const play = () => enabled && live.includes(screen?.mode);
     const pointing = ["menu","choices","build","wave","hangar","inventory","log","movie","continue"];
     const pause = ["Pause",27,"Ⅱ"], back = ["Back",27,"↶"], ok = ["Select",13,"Select"];
@@ -15,6 +15,7 @@ function createTouchControls(host, root, activeWorker) {
     const left = ["Left",37,"◀"], right = ["Right",39,"▶"];
     const use = ["Use",69], fire = ["Fire",1], jump = ["Jump",32], boost = ["Boost",32];
     const guns = ["Swap gun",9], mount = ["Mount",69];
+    const stap = {stick:walk, top:[pause], buttons:[["Exit",69],boost,fire]};
     const layouts = {
         walk:     {stick:walk, top:[pause,["Items",73],["Weapon",88]], buttons:[use,["Push",81],jump,["Block",2],["Attack",1]]},
         scene:    {top:[pause], buttons:[use]},
@@ -23,7 +24,7 @@ function createTouchControls(host, root, activeWorker) {
         river:    {stick:walk, top:[pause], buttons:[jump]},
         lostFoot: {stick:walk, top:[pause], buttons:[use,jump,["Block",2],["Attack",1]]},
         lostRocket:{stick:walk, top:[pause], buttons:[use,jump,fire]},
-        lostSTAP: {stick:walk, top:[pause], buttons:[["Exit",69],boost,fire]},
+        stap, lostSTAP: stap,
         lostAAT:  {stick:walk, top:[pause], buttons:[["Exit",69],["Cannon",32],fire]},
         parked:   {top:[pause], buttons:[["Exit",69],["Take off",87]]},
         flying:   {stick:arrows, top:[pause], buttons:[["Land",69],["Brake",83],["Faster",87],boost,fire]},
@@ -59,7 +60,7 @@ function createTouchControls(host, root, activeWorker) {
             if (!n) {
                 if (key===1 || key===2) send(t.worker,key===1?513:516,key);
                 else send(t.worker,256,key,0,0,0,
-                    ["walk","reply","scene","parked","flying"].includes(screen.mode) && ![27,73].includes(key));
+                    ["walk","reply","scene","parked","flying","stap"].includes(screen.mode) && ![27,73].includes(key));
             }
         }
         t.keys=keys;

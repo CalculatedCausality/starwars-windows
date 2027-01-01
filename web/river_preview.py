@@ -10,7 +10,7 @@ import serve
 
 
 def preview(pages, tmp, swamp=False):
-    port, level, archive = (8249,'CHANNEL','swamp.tpr') if swamp else (8248,'RIVERBANK','river3.tpr')
+    port, level, archive = (8251,'CHANNEL','swamp.tpr') if swamp else (8250,'RIVERBANK','river3.tpr')
     files = serve.program()
     main = files['/main.js'].read_text()
     start = 'launch(["--title","--original"])'

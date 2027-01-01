@@ -25,7 +25,7 @@ static const char *webControlMode(void){
     if(menuPage)return "menu";
     if(D_800B84F4.asks)return "reply";
     if(D_8007774C==INPUT_TALK || (D_8007A7A8 && D_8007A7A8->mode!=PLAYER_PLAYS))return "scene";
-    if(channelAboard())return "lostSTAP";
+    if(channelAboard())return "stap";
     const char *field=fieldControlMode();
     return field?field:"walk";
 }

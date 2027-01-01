@@ -182,8 +182,10 @@ static SpaceVec lostRocketMuzzle(SpaceVec feet,float bearing,int running,unsigne
 
 /* In the mounted rig the keel is at -120 and the rider's crown at 221. */
 static const float lostBikeScale=.0083f,lostHover=1.26f;
+enum { STAP_BIKE_PARTS=0xe00000u }; // 21..23 only; no rider
+static float stapLift(unsigned tick){return lostHover+.032f*sinf(tick*.12f);}
 static void lostDrawBike(SpaceVec base,float bearing,float lean,GLuint rider,unsigned tick){
-    base.z+=lostHover+.032f*sinf(tick*.12f);
+    base.z+=stapLift(tick);
     riverCastBegin(base,bearing,lostBikeScale);
     glTranslatef(0,0,92);
     glRotatef(57.29578f*lean,0,1,0);
@@ -203,6 +205,6 @@ static SpaceVec lostSTAPMuzzle(SpaceVec base,float bearing,float lean,int side,u
     /* Rotate the barrel tips about the same pivot as the footboard. */
     float x=side<0?-38:36,s=sinf(lean),c=cosf(lean);
     return lostCastPoint(base,bearing,(x*c+95*s)*lostBikeScale,211*lostBikeScale,
-                         lostHover+.032f*sinf(tick*.12f)+(92+95*c-x*s)*lostBikeScale);
+                         stapLift(tick)+(92+95*c-x*s)*lostBikeScale);
 }
 #endif

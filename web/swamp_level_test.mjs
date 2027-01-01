@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {resolve} from "node:path";
 import {pathToFileURL} from "node:url";
+import {shockFiles} from "./lost_shock_fixture.mjs";
 
 const [runner,pages,archive]=process.argv.slice(2);
 const {loadGame}=await import(pathToFileURL(resolve(runner)));
@@ -16,9 +17,11 @@ assert.match(log,/Live failure: neutral frames, rating and entrance preserved/);
 console.log(log.match(/Failure menu:.*/)[0]);
 
 const route=async steps=>(await game.play(["CHANNEL","--route","input","--route-frame",
-    String(steps.reduce((n,[t])=>n+t,0)-1)],{files,readOnly:true,
+    String(steps.reduce((n,[t])=>n+t,0)-1)],{files,readOnly:true,trace:"TPM_BREAK_TRACE=1",
     route:steps.map(([n,k])=>`0 0 0 ${n} ${k}\n`).join("")})).log;
 const combat=await route([[5,"-"],[1,"O"],[30,"WATG"],[130,"ATG"]]);
+assert.deepEqual([...combat.matchAll(/^STAP \d+ rider (\d+) bike parts (\d+)$/gm)]
+    .map(m=>m.slice(1)),[["2","3"],["3","3"]]);
 assert.match(combat,/Actor 2 .* health 1 state 5 [\s\S]*Actor 2 .* health -5 state 1 label 3 place 0 anim 5/);
 assert.match(combat,/Trace 150 /);
 assert.doesNotMatch(combat.split("Trace 150 ").at(-1),/^Actor 2 /m);
@@ -55,11 +58,12 @@ assert.equal(loss?.outcome,5);
 console.log("Mounted death reached the failure menu at",loss.tick);
 
 const islands=[[1,26],[8,40],[0,54],[-7,68],[-2,82],[4,96],[3,111],[5,124],[-5,138],[-1,153]];
-async function cross(original,left,device="keyboard",delay=0){
+async function cross(original,left,device="keyboard",delay=0,shock=false){
     let previous=[],lastX=0,landed=false,peak=0,finish,island=0,lastY=0,answer;
     const lines=[];
     try{
-        await game.play([original?"--stap":"CHANNEL"],{files,readOnly:true,lines,
+        await game.play([original?"--stap":"CHANNEL"],{files:shock?shockFiles(game,files):files,readOnly:true,lines,
+            trace:shock?"TPM_SHOCK_TRACE=1":undefined,
             frameMs:(c,ms)=>ms===10?33+Number(c.gameFrame.tick%3===0):ms,
             input(c,f){
                 if(!f)return;
@@ -67,7 +71,7 @@ async function cross(original,left,device="keyboard",delay=0){
                 const t=f.tick-delay;
                 c.ask=async text=>{answer=text;return 1;};
                 const scale=original?1:128,x=f.x/scale,y=f.y/scale;
-                if(f.phase||f.outcome||f.tick>1400){
+                if(f.phase||f.outcome||f.tick>(shock?720:1400)){
                     finish=f;c.inputs.push([16,0,0]);return;
                 }
                 if(island<islands.length&&y>islands[island][1]+3.2)island++;
@@ -75,10 +79,13 @@ async function cross(original,left,device="keyboard",delay=0){
                 const dx=target-x-(original?x-lastX:f.vx)*2.2;
                 if(f.aboard&&y>9)peak=Math.max(peak,original?y-lastY:f.vy);
                 const board=!f.aboard&&y<7&&t>=6&&t%10===6;
-                const leave=f.aboard&&y>=174&&t%5===0;
+                const leave=f.aboard&&y>=(shock?171.4:174)&&t%5===0;
                 if(!f.aboard&&y>169)landed=true;
-                const held=[f.aboard&&dx<-.32,f.aboard&&dx>.32,t<6||!!f.aboard||(landed&&y<180.6),
-                    !!f.aboard&&y<170,left&&(board||!!f.aboard&&y<160),board&&!left||leave];
+                const held=[f.aboard&&dx<-.32,f.aboard&&dx>.32,t<6||!!f.aboard||(landed&&y<(shock?172:180.6)),
+                    !!f.aboard&&y<(shock?160:170)||shock&&landed,left&&(board||!!f.aboard&&y<160),board&&!left||leave];
+                if(shock && landed){
+                    if(t<=580)c.keys.add(88);else c.keys.delete(88);
+                }
                 if(device==="pad"){
                     c.onmessage({data:{type:"pad",state:[
                         (held[4]?4096:0)|(held[5]?8192:0),0,held[3]?255:0,
@@ -102,6 +109,11 @@ async function cross(original,left,device="keyboard",delay=0){
             shots:finish?.rounds??finish?.shots},lines.filter(s=>/Speech |reunion|Failed/.test(s)));
     }
     assert(landed);
+    if(shock){
+        assert.match(lines.join("\n"),/Shock \d+ slot \d+ pulse actor 1[67] hp [1-9]\d* state 15/);
+        console.log("Swamp: live shore guard malfunctioned after energy ball contact");
+        return;
+    }
     assert(Math.abs(peak-(left?.545:.351))<.0001);
     if(original)assert.equal(finish.phase,1);
     else {
@@ -114,6 +126,7 @@ async function cross(original,left,device="keyboard",delay=0){
 if(process.argv.includes("--sample")){
     for(let delay=0;delay<24;delay+=3)for(const left of [false,true])await cross(false,left,"keyboard",delay);
 }else{
+    await cross(false,false,"keyboard",0,true);
     for(const original of [true,false])for(const left of [false,true])await cross(original,left);
     for(const device of ["touch","pad"])for(const left of [false,true])await cross(false,left,device);
 }

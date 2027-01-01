@@ -19,7 +19,7 @@ static void pixel(int x,int y,int r,int g){
     assert(c[0]==r && c[1]==g && !c[2]);
 }
 static void check(int w,int h,int scene,int width,int height){
-    WorldFrame f=worldProjection(w,h,scene);
+    WorldFrame f=worldProjection(w,h,scene,0);
     int x=(w-width)/2,y=(h-height)/2;
     assert(f.x==x && f.y==y && f.w==width && f.h==height);
     int view[4];glGetIntegerv(GL_VIEWPORT,view);

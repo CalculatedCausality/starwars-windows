@@ -270,11 +270,12 @@ static int sfLaunch(SpaceMatch *m,int seat,int target,SpaceVec dir){
     }
     return 0;
 }
+static const float fighterAssist=.992f;
 static void sfWeapons(SpaceMatch *m,int seat,SpaceInput in){
     SpaceShip *s=&m->ship[seat];
     SpaceVec f=sfHeading(s),laser=f;
     int target=-1;
-    float best=.945f,assist=.992f;
+    float best=.945f,assist=fighterAssist;
     for(int i=1-(seat&1);i<SPACE_SEATS;i+=2){
         SpaceShip *t=&m->ship[i];
         if(!spaceFlying(t) || t->shield)continue;

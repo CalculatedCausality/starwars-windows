@@ -242,12 +242,12 @@ static float fieldScore(Actor *a,SpaceVec from,SpaceVec dir,SpaceVec p,float ran
     if(range>8000 || range<320)return 0;
     float alignment=spaceDot(dir,spaceSub(p,from))/range;
     // Prefer armour under the sight over a rifleman at its feet.
-    if(alignment>.992f && nativeTankControls(a) && sfContact(from,dir,range,p,292)<=range)
+    if(alignment>fighterAssist && nativeTankControls(a) && sfContact(from,dir,range,p,292)<=range)
         alignment+=.008f;
     return alignment;
 }
 static SpaceVec fieldAim(SpaceShip *s){
-    return vehicleAim(s->pos,sfHeading(s),4000,0,.992f,fieldScore,-1,&s->target);
+    return vehicleAim(s->pos,sfHeading(s),4000,0,fighterAssist,fieldScore,-1,&s->target);
 }
 static void fieldFire(SpaceShip *s){
     SpaceVec side=spaceAdd(spaceScale(spaceRight(s->yaw),cosf(s->bank)),

@@ -194,10 +194,12 @@ static void swampShore(int end){
     for(int s=-1;s<=1;s+=2){
         for(int j=0;j<3;j++){
             float y=edge+side*(2.1f+6*j+s*.8f);
-            swampTree((Vec){s*10.5f,y,.12f},2.15f,1.6f*s+j,1);
+            // The dry deck ends at |x|=9. Keep even the widest foot and
+            // its projecting roots beyond that rail, leaving both paths open.
+            swampTree((Vec){s*11.6f,y,.12f},2.15f,1.6f*s+j,1);
             for(int k=-1;k<=1;k+=2){
-                Vec root={s*9.8f,y,.24f},bend={s*(7+.62f*k),y+k,.06f};
-                Vec tip={s*(4.1f+.85f*j),y+k*1.85f,-.04f};
+                Vec root={s*11.4f,y,.57f},bend={s*(10.2f+.32f*k),y+k,.31f};
+                Vec tip={s*(9.1f+.15f*j),y+k*1.85f,.09f};
                 Vec ridge={bend.x,bend.y+.14f,.36f};
                 riverQuad(SW_ROOT,root,bend,(Vec){root.x,y,.98f},ridge,0xff766957,0xffcbd4ae);
                 riverQuad(SW_ROOT,bend,tip,ridge,(Vec){tip.x,tip.y+.19f,0},0xff766957,0xffb7bb96);

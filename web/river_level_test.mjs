@@ -3,12 +3,19 @@ import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {resolve} from "node:path";
 import {pathToFileURL} from "node:url";
+import {shockFiles} from "./lost_shock_fixture.mjs";
 
 const [runner, pages, archive] = process.argv.slice(2);
 const {loadGame} = await import(pathToFileURL(resolve(runner)));
 const game = loadGame(pages, "native/build/web");
 const script = "modding/built/RIVERBANK.MIS";
 const files = {"refs/world.tpr": readFileSync(archive), [script]: readFileSync(script)};
+const {log:shock}=await game.play(["RIVERBANK","--route","input","--route-frame","270"],{
+    files:shockFiles(game,files),readOnly:true,trace:"TPM_SHOCK_TRACE=1",
+    route:"0 0 0 10 -\n0 0 0 1 X\n0 0 0 35 T\n0 0 0 83 WT\n0 0 0 200 ATG\n"
+});
+assert.match(shock,/Shock \d+ slot \d+ pulse actor [4-7] hp [1-9]\d* state 15/);
+console.log("River: live rifleman malfunctioned after energy ball contact");
 const captain = `-1664 0 36 180 -
 -1664 2350 45 200 -
 -1170 2290 45 100 -
