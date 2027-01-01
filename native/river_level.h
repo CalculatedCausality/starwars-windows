@@ -18,8 +18,8 @@ static void riverLevelShadows(void){
 }
 
 #include "river_dialogue.h"
+static RiverConversation conversation;
 static void riverLevelTick(Player *p,int use){
-    static RiverConversation conversation;
     static int released;
     RiverConversation *m=&conversation;
     if(!ticks){

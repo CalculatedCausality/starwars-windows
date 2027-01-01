@@ -34,10 +34,9 @@ ${first ? -72 : -56} 2970 70 120 -
     const route = (first ? captain + back : "") + troops + captain + attack;
     const lines = [];
     try {
-        let prompt,openedTank=false;
-        await game.play(["--antitank","--route","river.txt","--test-transition"], {
+        let openedTank=false;
+        await game.play(["--antitank","--route","river.txt","--test-transition",...first?["--decline-exit"]:[]], {
             lines,route,readOnly:true,trace:"TPM_TANK_TRACE=1",
-            ask:async text=>{prompt=text;return first?7:6;},
             input(c,f){
                 if(f?.mode===3){
                     openedTank=true;
@@ -45,14 +44,15 @@ ${first ? -72 : -56} 2970 70 120 -
                 }
             }
         });
-        assert.equal(prompt,"Across the river complete. Play Obi-Wan's AAT?");
+        assert(lines.includes("Victory: Obi-Wan's AAT | Start over | Main menu"));
+        if(first)assert(lines.includes("Campaign child passed: RIVERBANK --capture"));
         assert.equal(openedTank,!first);
     } finally {
         console.log(lines.filter(s=>/^(Route won|Speech |Waypoint |Route exhausted|Failed line)/.test(s)));
     }
     const speech = lines.flatMap(line=>/^Speech (\d+):/.exec(line)?.slice(1).map(Number) ?? []);
     assert.deepEqual(speech.filter(id=>id<2000),first ?
-        [1490,19,1532,1523,16,1491,17,1492,1531,21,1529,1497] :
+        [1490,19,1532,1523,16,1491,17,1492,1531,21,1529,1497,1490] : // Restart repeats the opening.
         [1490,16,1491,18,1493,19,1528,20,1529,1497]);
     assert(lines.some(s=>s.startsWith("Route won RIVERBANK")));
     const shots=lines.filter(s=>s.startsWith("tank 8 tick "));

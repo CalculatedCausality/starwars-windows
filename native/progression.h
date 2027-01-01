@@ -83,6 +83,7 @@ static void progressionStart(const char *base){
 static int levelFailed(void){return D_800B6AD8>=5 && D_800B6AD8<=13;}
 #include "rating.h"
 static int transitionTest;
+static void openLostWin(void);
 
 /* Pass the executable path separately. A menu load inherits just one
    event; the caller keeps the current level until the replay sets it. */
@@ -223,13 +224,8 @@ static int progressionAfterTick(HWND hwnd,int original){
         return 1;
     }
     if(fixedLevel(menuBattle)){
-        int next=menuBattle==swampLevelId?1:2;
-        char message[128];
-        snprintf(message,sizeof message,"%s complete. Play %s?",lostRows[next-1].name,lostRows[next].name);
-        if(MessageBoxA(hwnd,message,"Lost missions",MB_YESNO|MB_ICONQUESTION)==IDYES &&
-           (!lostReady(next+1) || launchGame("",0,lostRows[next].option)))
-            MessageBoxA(hwnd,"Could not start the next mission. Check the game files.","Lost missions",MB_ICONERROR);
-        return 1;
+        openLostWin();
+        return 0;
     }
     if(menuBattle && (customExit || menuBattle==2)){
         if(!D_8007A7A8->dead && !restoring)offerCustomLevel(hwnd,customExit?customExit:3);

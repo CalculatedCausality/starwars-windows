@@ -501,6 +501,17 @@ EM_ASYNC_JS(void,webFrameWait,(double started,DWORD original,int idle),{
 #include "swamp_level.h"
 #include "scatter.h"
 
+static const char *lostObjective(void){
+    if(menuBattle==swampLevelId){
+        if(channel.p.y<7 && !channel.aboard)return "Board the STAP at the water's edge.";
+        if(channel.aboard && channel.p.y>170)return "Leave the STAP on the far bank.";
+        return "Join Qui-Gon and Jar Jar at the end of the channel.";
+    }
+    if(conversation.rocket)return "Move clear of the pillars and fire at the tank across the river.";
+    if(!conversation.briefed)return "Find the Naboo soldiers near the entrance.";
+    return "Find their captain on the left bank and take the launcher.";
+}
+
 static void drawFrame(int w,int h,int battle,int shieldTest,const CameraView *inspect){
     CameraView view=cameraBegin();
     if(fieldAboard())fieldView();
@@ -1178,7 +1189,16 @@ static int runGame(int argc,char **argv){
             printf("Route won %s at tick %u health %d\n",base,ticks,D_800B2F10->health);
             if(testTransition && battle){
                 transitionTest=declineExit?2:1;
-                CHECK(progressionAfterTick(hwnd,original));
+                int leaving=progressionAfterTick(hwnd,original);
+                if(fixedLevel(battle)){
+                    CHECK(!leaving && menuPage==LOST_WIN && menuRows()==3);
+                    CHECK(!strcmp(menuText(1),"Start over") && !strcmp(menuText(2),"Main menu"));
+                    printf("Victory: %s | %s | %s\n",menuText(0),menuText(1),menuText(2));
+                    menuEnabled=1; // Route proofs normally disable menu input.
+                    if(declineExit)cinemaKey(hwnd,VK_DOWN);
+                    cinemaKey(hwnd,VK_RETURN);
+                    CHECK(!menuNotice);
+                }else CHECK(leaving);
             }else if(testTransition)testCampaignTransition(hwnd,original);
             goto done;
         }

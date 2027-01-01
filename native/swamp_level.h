@@ -86,10 +86,11 @@ static SVec channelPoint(SpaceVec p){
 }
 static float channelScore(Actor *a,SpaceVec from,SpaceVec dir,SpaceVec p,float range){
     SpaceVec d=spaceSub(p,from);
-    if(d.y<0 || range>32*128 || fabsf(d.x)>6*128+.64f*d.y)return 0;
     float len=range/128;
+    float cost=vehicleAimCost(d.x/128,d.y/128,len,32);
+    if(cost<0)return 0;
     if(lostCoverRay(LM_SWAMP,spaceScale(from,1.f/128),sfUnit(d),len)<=len)return 0;
-    return 40-len-.35f*fabsf(d.x)/128;
+    return 40-cost;
 }
 static void channelGuns(LostMission *m,int attack){
     if(m->gun)m->gun--;

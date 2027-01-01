@@ -246,7 +246,13 @@ static void escort(int mixed){
     rating=resultRating(1);
     assert(validRating(&rating,11) && rating.skill==(mixed?7:9));
 }
+#include "vehicle_aim.h"
 int main(void){
+    assert(vehicleAimCost(0,-1,1,32)<0);
+    assert(vehicleAimCost(0,32,32,32)==32);
+    assert(vehicleAimCost(0,33,33,32)<0 && vehicleAimCost(0,33,33,37)==33);
+    assert(vehicleAimCost(22,25,34,37)>0 && vehicleAimCost(-22.01f,25,34,37)<0);
+    assert(vehicleAimCost(-4,10,11,26)==12.4f);
     escort(0);escort(1);
     retries();
     campaign(0);campaign(9);

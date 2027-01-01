@@ -52,7 +52,7 @@ static void drawOptions(void){
             playEdited?"Playtest Paused":menuPage==LEVELS?"Campaign Levels":menuPage==BONUS_GAMES?"Bonus Games":
             menuPage==ARMIES?"Gungan Battle":menuPage==DEFENCE_MAPS?"Tower defence":menuPage==MOVIES?"Movies":
             menuPage==LOST_MISSIONS?"Lost missions":menuPage==LOADING?"Restoring Game":
-            menuPage==LOSS_MENU?"Mission Failed":"Paused";
+            menuPage==LOST_WIN?"Mission Complete":menuPage==LOSS_MENU?"Mission Failed":"Paused";
         int y=listPage()?139:menuPage==LOADING?319:192;
         frontLine(heading,MENU_MID,y,3.25f,2.65f,390,FONT_BIG,HUD_GOLD);
     }
@@ -64,6 +64,7 @@ static void drawOptions(void){
         frontLine(progress,MENU_MID,385,2,2,388,FONT_SMALL,HUD_ICE);
         return;
     }
+    if(menuPage==LOST_WIN)frontLine(currentLevelName(),MENU_MID,255,2.25f,2.25f,396,FONT_SMALL,HUD_ICE);
     if(menuPage==LOSS_MENU){
         const char *level=currentLevelName();
         char why[64];
@@ -95,9 +96,10 @@ static void drawOptions(void){
         const char *hint=menuNotice?menuNotice:
             menuPage==DRILL_MENU?"Adding droids turns off saving for this level.":
             menuPage==ROOT_MENU && drillStarted?"Performance Test    Restart or load to save again.":
+            menuPage==ROOT_MENU && fixedLevel(menuBattle)?lostObjective():
             menuPage==ARMIES?"Counts include reinforcements":
             listPage() || bonusSubmenu()?"Esc to go back":
-            menuPage==LOSS_MENU?"Click or use arrows and Enter":"I for inventory     Esc to resume";
+            menuPage==LOSS_MENU || menuPage==LOST_WIN?"Click or use arrows and Enter":"I for inventory     Esc to resume";
         frontLine(hint,MENU_MID,680,2,2,558,FONT_SMALL,menuNotice?HUD_GOLD:0xcac4b4);
     }
 }

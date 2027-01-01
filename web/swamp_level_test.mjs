@@ -53,7 +53,8 @@ console.log("Mounted death reached the failure menu at",loss.tick);
 
 const islands=[[1,26],[8,40],[0,54],[-7,68],[-2,82],[4,96],[3,111],[5,124],[-5,138],[-1,153]];
 async function cross(left,device="keyboard",delay=0,shock=false){
-    let launched,previous=[],landed=false,peak=0,finish,island=0,answer;
+    let launched,previous=[],landed=false,peak=0,finish,island=0,choices;
+    const choice=left?device==="pad"?2:1:0;
     const lines=[];
     try{
         await game.play(["--stap"],{files:shock?shockFiles(game):{},readOnly:true,lines,
@@ -64,7 +65,14 @@ async function cross(left,device="keyboard",delay=0,shock=false){
                 if(!f)return;
                 if(f.tick<delay)return;
                 const t=f.tick-delay;
-                c.ask=async text=>{answer=text;return left?7:6;};
+                if(c.controls?.mode==="menu"){
+                    if(!choices){
+                        choices=Array.from(c.controls.rows,r=>r.label);
+                        for(let i=0;i<choice;i++)c.inputs.push([256,40,0],[257,40,0]);
+                        c.inputs.push([256,13,0],[257,13,0]);
+                    }
+                    return;
+                }
                 const x=f.x/128,y=f.y/128;
                 if(f.phase||f.outcome||f.tick>(shock?720:1400)){
                     finish=f;c.inputs.push([16,0,0]);return;
@@ -111,8 +119,8 @@ async function cross(left,device="keyboard",delay=0,shock=false){
     }
     assert(Math.abs(peak-(left?.545:.351))<.0001);
     {
-        assert.equal(answer,"Swamp STAP complete. Play Across the river?");
-        assert.deepEqual(launched,left?undefined:["--antitank"]);
+        assert.deepEqual(choices,["Across the river","Start over","Main menu"]);
+        assert.deepEqual(launched,[["--antitank"],["CHANNEL"],["--original","--title"]][choice]);
         assert.match(lines.join("\n"),/Speech 2615:[\s\S]*Speech 1273:[\s\S]*Speech 570:[\s\S]*Speech 569:[\s\S]*Swamp reunion/);
         assert(finish.scouts>=11 && finish.scouts<=14 && finish.rounds>0 && finish.rounds%2===0);
         assert(finish.gunHits>=2*finish.scouts && finish.gunHits<finish.rounds);

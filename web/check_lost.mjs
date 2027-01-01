@@ -6,6 +6,37 @@ import routes from "./lost_inputs.json" with {type:"json"};
 // horizontal + 1, forward (3), then six times the four-button mask.
 const alphabet="ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 const {run}=scenarios(process.argv[2]);
+for(const swamp of [true,false]){
+    let stopped,frames=0,actions=0,peak=0;
+    await run([swamp?"--stap":"--antitank"],{readOnly:true,input(c,f){
+        if(!f)return;
+        const t=f.tick;
+        if(stopped!==undefined){
+            assert.equal(t,stopped,"Desktop blur advanced the level");
+            if(++frames===6){
+                assert.equal(c.controls.mode,"menu");
+                assert.match(c.controls.objective,swamp?/Qui-Gon/:/Naboo soldiers/);
+                assert(!c.keys.size);
+                c.onmessage({data:{type:"focus",active:true}});
+                c.inputs.push([16,0,0]);
+            }
+            return;
+        }
+        actions|=f.actions;
+        if(!swamp)c.onmessage({data:{type:"pad",state:[0,t>=5&&t<8?255:0,t>=10&&t<13?255:0,0,0,0,0]}});
+        if(swamp && t>=6){
+            if(!f.aboard)c.keys.add(69);
+            else {c.keys.delete(69);c.keys.add(87);c.keys.add(32);peak=Math.max(peak,f.vy);}
+        }
+        if(t>=38){
+            stopped=t;
+            c.onmessage({data:{type:"focus",active:false,pause:false}});
+        }
+    }});
+    if(!swamp)assert.equal(actions&0xc0,0xc0,"Both triggers must select weapons on foot");
+    if(swamp)assert(peak>.5,"Boost must be held on blur");
+    assert(frames>=6);
+}
 await import("./river_level_test.mjs");
 await import("./swamp_level_test.mjs");
 {

@@ -52,5 +52,9 @@ void webControls(void){
             self.controls.rows.push({label:UTF8ToString($0),y:$1,disabled:!!$2});
         },menuText(i),rowTop()+i*rowStep()+rowStep()/2,menuDisabled(i));
     }
+    if(fixedLevel(menuBattle))EM_ASM({
+        self.controls.nativePause=true;
+        self.controls.objective=UTF8ToString($0);
+    },mode && menuPage==ROOT_MENU?lostObjective():"");
     EM_ASM({self.postMessage(self.controls);});
 }

@@ -3,6 +3,9 @@
 enum { PLAYING, ROOT_MENU, LEVELS, BONUS_GAMES, ARMIES, LOADING, MOVIES, CREDITS, LOSS_MENU, RATING, INVENTORY_MENU, SHIP_LOG, DEFENCE_MAPS, DRILL_MENU, LOST_MISSIONS };
 enum { MENU_W=1280,MENU_HEIGHT=720, MENU_MID=MENU_W/2, MENU_HALF=198 };
 static int menuPage,menuRow,menuEnabled,titleScreen,menuOriginal,saveSuccess;
+enum { LOST_WIN=LOST_MISSIONS+1 };
+static const char *lostObjective(void);
+static int lostNextRow(void){return menuBattle==swampLevelId?1:2;}
 static int menuDirty,hasSave;
 static int menuSlide;
 static DWORD slideStart;
@@ -53,6 +56,7 @@ static const struct {int id,level;const char *name;} movieRows[]={
 };
 _Static_assert(sizeof movieRows/sizeof *movieRows==MOVIE_COUNT+1,"movie menu");
 static int menuRows(void){
+    if(menuPage==LOST_WIN)return 3;
     if(menuPage==LOADING)return 0;
     if(menuPage==DRILL_MENU)return DR_ROWS;
     if(playEdited)return sizeof playtestOptions/sizeof *playtestOptions;
@@ -69,7 +73,7 @@ static int rowTop(void){
     if(liveLoss)return LOSS_TOP*3;
     if(menuPage==DRILL_MENU)return 263;
     if(listPage())return 182;
-    if(menuPage==LOSS_MENU || playEdited)return 320;
+    if(menuPage==LOSS_MENU || menuPage==LOST_WIN || playEdited)return 320;
     if(bonusSubmenu())return 280;
     return 252;
 }
@@ -94,6 +98,7 @@ static float slideOffset(DWORD now){
     return (menuSlide>0?1:-1)*(18-2*(int)(elapsed/20))*rowStep()/18.f;
 }
 static const char *menuText(int i){
+    if(menuPage==LOST_WIN)return !i?lostRows[lostNextRow()].name:i==1?"Start over":"Main menu";
     if(menuPage==DRILL_MENU)return drillOption(i);
     if(playEdited)return playtestOptions[i];
     if(menuPage==LOSS_MENU)return liveLoss?lossLabels[i]:lossOptions[i];
@@ -126,6 +131,10 @@ static void menuAudioPause(int pause){
     if(!device)return;
     if(pause)waveOutPause(device);
     else waveOutRestart(device);
+}
+static void openLostWin(void){
+    menuAudioPause(1);
+    menuShow(LOST_WIN);
 }
 static void openFailure(HWND hwnd){
     liveLoss=campaignMap || menuBattle;
@@ -275,7 +284,13 @@ static void returnToTitle(HWND hwnd){
     }else PostQuitMessage(0);
 }
 static void menuChoose(HWND hwnd){
-    if(menuPage==DRILL_MENU){
+    if(menuPage==LOST_WIN){
+        int next=lostNextRow();
+        if(menuRow==1)chooseRestart();
+        else if(menuRow==2)returnToTitle(hwnd);
+        else if(!lostReady(next+1)){menuNotice=missingPack;menuDirty=1;}
+        else menuLaunch(hwnd,"",0,lostRows[next].option);
+    }else if(menuPage==DRILL_MENU){
         if(menuRow==DR_BACK)menuBack();
         else if(menuRow==DR_RESUME)resumeGame();
         else drillChoose(1);
@@ -402,6 +417,11 @@ static int menuNextRow(int row,int count,int direction){
 }
 static int menuInput(HWND hwnd,UINT msg,WPARAM key,LPARAM l){
     if(!menuEnabled)return 0;
+    if(!menuPage && fixedLevel(menuBattle) && (msg==WM_KILLFOCUS || (msg==WM_ACTIVATEAPP && !key))){
+        menuAudioPause(1);
+        menuShow(ROOT_MENU);
+        return 1;
+    }
     if(lossLeaving || loadWait[0] || openMovie>=0 || openEditor)return msg==WM_KEYDOWN || msg==WM_LBUTTONDOWN || msg==WM_RBUTTONDOWN;
     if(menuPage==CREDITS)return creditsInput(msg,key,l);
     if(menuPage==RATING)return ratingInput(msg,key,l);

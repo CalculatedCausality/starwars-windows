@@ -213,7 +213,6 @@ async function play(host,args, state={}, depth=0) {
     }
     loader.runInContext(context);
     worker.runInContext(context);
-    if(state.ask)context.ask=state.ask;
     const print = line => state.lines.push(line);
     const trace=state.trace ?? (state.name==="SWAMP" && !state.failure ? "TPM_MOVER_TRACE=8000:9500" : "");
     const game = await context.createTPM({

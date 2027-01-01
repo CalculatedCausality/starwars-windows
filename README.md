@@ -96,6 +96,10 @@ where you left it.
 
 Swamp STAP and Across the river use the [campaign controls](#campaign-controls)
 on foot. Both maps have fixed encounters and stay out of the map editor.
+On a controller, the left and right triggers now select the previous and
+next weapon on foot. In the earlier versions they blocked and attacked.
+Use the left stick button to block and **X** to attack. The right trigger
+still fires the STAP's blasters.
 
 | Action | Keyboard and mouse | Phone | XInput controller |
 | --- | --- | --- | --- |

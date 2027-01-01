@@ -1,5 +1,6 @@
 #ifndef NATIVE_LOST_COMBAT_H
 #define NATIVE_LOST_COMBAT_H
+#include "../vehicle_aim.h"
 
 /* Traverse about the AAT's ring, then elevate at the barrel trunnion.
    Both the draw and the simulation use the transforms from tank.baf. */
@@ -143,8 +144,9 @@ static SpaceVec lostTarget(const LostMission *m,int heavy){
             delta.x=to.x-from.x;
         }
         float len=spaceLength(delta);
-        if(delta.y<0 || len>(heavy?37:26) || fabsf(delta.x)>6+.64f*delta.y)continue;
-        float score=len+.35f*fabsf(delta.x)+(e->kind>=LM_ARMOUR && !heavy?36:0);
+        float score=vehicleAimCost(delta.x,delta.y,len,heavy?37:26);
+        if(score<0)continue;
+        if(e->kind>=LM_ARMOUR && !heavy)score+=36;
         if(score<best && lostCoverRay(m->mode,from,sfUnit(delta),len)>len){
             best=score;pick=to;
         }
