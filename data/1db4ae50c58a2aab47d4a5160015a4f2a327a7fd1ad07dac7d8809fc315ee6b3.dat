@@ -1,0 +1,10 @@
+floor -24576
+group patrol 4 5 6 7
+group armour 8
+when
+if enter -2560 2560 1024 3072
+do 0 wake patrol
+do 0 wake armour
+when
+if dead armour
+do 47 win

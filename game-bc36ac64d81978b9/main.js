@@ -68,7 +68,7 @@ function syncFocus() {
         if (active) current.resumeMovie();
         else current.video.pause();
     }
-    const pause = !active && !dialog.open && touch.playing();
+    const pause = !active && !dialog.open && !current.controls?.nativePause && touch.playing();
     current.worker.postMessage({type:"focus", active, pause});
     if (!active) {
         touch.cancel();
